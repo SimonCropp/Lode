@@ -61,7 +61,9 @@ public class GitChangesTests
     }
 
     // Where git can't read what is uncommitted, what it said, for Changes to show in place of the
-    // files, with nothing else read; Read, for the rest, has nothing.
+    // files, with nothing else read; Read, for the rest, has nothing. Of a .git file pointing
+    // nowhere, git before 2.56 says it isn't a repository, naming where it points; from 2.56,
+    // that the .git file doesn't point to one, naming the file.
     [Test]
     public async Task ReadSaysWhatGitSaidWhereItCouldNot()
     {
@@ -72,7 +74,7 @@ public class GitChangesTests
 
         var read = GitChanges.ReadOrWhyNot(repo, Cancel.None);
 
-        await Assert.That(read.Failure).StartsWith("fatal: not a git repository");
+        await Assert.That(read.Failure).StartsWith("fatal: not a git repository").Or.StartsWith("fatal: gitfile does not point to a valid repository");
         await Assert.That(read.Files).IsEmpty();
         await Assert.That(GitChanges.Read(repo, Cancel.None)).IsNull();
         await Assert.That(GitChanges.ReadOrWhyNot(scratch.CreateRepo("Repo"), Cancel.None).Failure).IsNull();

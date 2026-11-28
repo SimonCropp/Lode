@@ -317,10 +317,10 @@ public class LargeIconsTests
     }
 
     // What the shell makes of a picture, as a thumbnail no bigger than asked, the right way up
-    // and opaque; and of a file with no thumbnail, its icon, as big, with what is around it
-    // transparent.
+    // and opaque. Only where the shell makes thumbnails of a JPEG at all: on GitHub's Windows
+    // Server runners it gives the JPEG's icon in its place.
     [Test]
-    public async Task TheShellsThumbnailOrIcon()
+    public async Task TheShellsThumbnail()
     {
         using var fixture = Fixture.Create();
         var jpeg = fixture.At("picture.jpg");
@@ -335,14 +335,26 @@ public class LargeIconsTests
             drawn.Save(jpeg, ImageFormat.Jpeg);
         }
 
+        Skip.Unless(ShellMakesAThumbnail(jpeg, 96), "The shell here makes no thumbnail of a JPEG.");
+
         using var picture = Thumbnails.FromShell(jpeg, 96)!;
-        using var icon = Thumbnails.FromShell(fixture.At("notes.aleph"), 96)!;
         var top = picture.GetPixel(48, 4);
         var bottom = picture.GetPixel(48, picture.Height - 4);
 
         await Assert.That(picture.Size).IsEqualTo(new Size(96, 48));
         await Assert.That((top.R > 200, top.B < 60, top.A)).IsEqualTo((true, true, (byte) 255));
         await Assert.That((bottom.B > 200, bottom.R < 60, bottom.A)).IsEqualTo((true, true, (byte) 255));
+    }
+
+    // What the shell makes of a file with no thumbnail: its icon, as big as asked, with what is
+    // around it transparent.
+    [Test]
+    public async Task TheShellsIcon()
+    {
+        using var fixture = Fixture.Create();
+
+        using var icon = Thumbnails.FromShell(fixture.At("notes.aleph"), 96)!;
+
         await Assert.That(icon.Size).IsEqualTo(new Size(96, 96));
         await Assert.That(icon.GetPixel(0, 0).A).IsEqualTo((byte) 0);
     }
@@ -427,4 +439,50 @@ public class LargeIconsTests
     {
         protected override bool ShowWithoutActivation => true;
     }
+
+    // Whether the shell makes a thumbnail of the file, asked for that alone, so that where it
+    // can't it fails, rather than giving the file's icon in its place as it does for
+    // Thumbnails.FromShell.
+    static bool ShellMakesAThumbnail(string path, int size)
+    {
+        var interfaceId = typeof(IShellItemImageFactory).GUID;
+        if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref interfaceId, out var factory) < 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            if (factory.GetImage(new(size, size), thumbnailOnly, out var bitmap) < 0 ||
+                bitmap == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            DeleteObject(bitmap);
+            return true;
+        }
+        finally
+        {
+            Marshal.ReleaseComObject(factory);
+        }
+    }
+
+    // SIIGBF_THUMBNAILONLY.
+    const int thumbnailOnly = 0x08;
+
+    [ComImport]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+    interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(Size size, int flags, out IntPtr bitmap);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern int SHCreateItemFromParsingName(string path, IntPtr bindContext, ref Guid interfaceId, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory factory);
+
+    [DllImport("gdi32.dll")]
+    static extern bool DeleteObject(IntPtr handle);
 }

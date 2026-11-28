@@ -282,7 +282,9 @@ static class CodeCommands
     static Dictionary<string, string> quietly = new()
     {
         // Git Credential Manager's own switch, which credential.interactive is too, for one
-        // that reads only this.
+        // that reads only this. Git itself reads credential.interactive from 2.47, and then
+        // asks nothing, neither a program nor the terminal; an older git leaves it to the
+        // helper, and is stopped asking by what follows.
         ["GCM_INTERACTIVE"] = "never",
 
         // Empty, so git asks no program for what it has no answer to, neither core.askPass's

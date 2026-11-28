@@ -265,7 +265,9 @@ public class BackgroundFetchTests
     // GIT_ASKPASS, the user's or an editor's terminal's, which would; and the credential helper,
     // Git Credential Manager say, is told not to ask either, by its own setting and switch. It
     // fails at once, as nothing waits on an answer. Given a program to ask, git would: the
-    // origin really does want a password.
+    // origin really does want a password. Git from 2.47 reads credential.interactive too, and
+    // so fails before it would prompt, as it can't get a password; an older git reaches the
+    // prompt, and fails there as terminal prompts are disabled.
     [Test]
     public async Task NeverAsks()
     {
@@ -292,7 +294,7 @@ public class BackgroundFetchTests
         var allowed = CodeCommands.Git(repo, Cancel.None, network: true, null, ["fetch"], new Dictionary<string, string> {["GIT_ASKPASS"] = Slashed(askPass)});
 
         await Assert.That(quiet.Succeeded).IsFalse();
-        await Assert.That(quiet.Output).Contains("terminal prompts disabled");
+        await Assert.That(quiet.Output).Contains("unable to get password from user").Or.Contains("terminal prompts disabled");
         await Assert.That(took).IsLessThan(TimeSpan.FromSeconds(30));
         await Assert.That(askedQuietly).IsFalse();
         await Assert.That(helperAsked[0]).IsEqualTo("get never false");
