@@ -1,25 +1,4 @@
 /// <summary>
-/// A repository on a site, for Clone to list: which site, the heading it is listed under (Your
-/// repositories, an organization, an Azure DevOps project), its name as the site shows it, and
-/// the urls to clone it from and to open it at.
-/// </summary>
-sealed record HostedRepo(string Site, string Group, string Name, string CloneUrl, string WebUrl, bool Fork, bool Private);
-
-/// <summary>
-/// The repository a fork was made from: the url to fetch it from, and its default branch.
-/// </summary>
-sealed record ForkParent(string Url, string DefaultBranch);
-
-/// <summary>
-/// The repositories a site listed, and why any it couldn't list weren't: not signed in, say.
-/// </summary>
-sealed record HostedListing(IReadOnlyList<HostedRepo> Repos, IReadOnlyList<string> Problems)
-{
-    public static HostedListing Failed(string problem) =>
-        new([], [problem]);
-}
-
-/// <summary>
 /// Lists the repositories the user can clone from GitHub, its Enterprise servers too, and Azure
 /// DevOps, signed in with git's own credentials (see <see cref="GitCredentials"/>), and which of
 /// them are already in the code folder, for Clone to leave out.
