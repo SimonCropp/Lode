@@ -328,7 +328,8 @@ public class RepositoryCloneTests
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(urls).IsEquivalentTo([Slashed(code.Origin("Library"))]);
-        await Assert.That(File.ReadAllText(Path.Combine(destination, "Library", "tracked.txt"))).IsEqualTo("original");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(destination, "Library", "tracked.txt")))
+            .IsEqualTo("original");
         await Assert.That(reported).Contains(_ => _.Contains("Library", StringComparison.Ordinal));
     }
 

@@ -205,14 +205,14 @@ public class VirtualFilesTests
     {
         using var fixture = Fixture.Create();
         var zip = fixture.At("photos.zip");
-        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        await using (var archive = await ZipFile.OpenAsync(zip, ZipArchiveMode.Create))
         {
-            await using (var writer = new StreamWriter(archive.CreateEntry("top.txt").Open()))
+            await using (var writer = new StreamWriter(await archive.CreateEntry("top.txt").OpenAsync()))
             {
                 await writer.WriteAsync("top");
             }
 
-            await using (var writer = new StreamWriter(archive.CreateEntry("Trip/beach.txt").Open()))
+            await using (var writer = new StreamWriter(await archive.CreateEntry("Trip/beach.txt").OpenAsync()))
             {
                 await writer.WriteAsync("sand");
             }

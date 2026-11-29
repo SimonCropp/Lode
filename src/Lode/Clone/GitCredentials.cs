@@ -1,21 +1,4 @@
 /// <summary>
-/// A user name and password, or token, as git signs in to a site with them.
-/// </summary>
-sealed record GitCredential(string Username, string Password)
-{
-    /// <summary>
-    /// What an Authorization header holds to sign in as git does: Basic, the name and password
-    /// together.
-    /// </summary>
-    public string Basic =>
-        Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Username}:{Password}"));
-
-    // Never the password, should one be written out by mistake.
-    public override string ToString() =>
-        $"{Username}:***";
-}
-
-/// <summary>
 /// The credentials git signs in to a site with, from whatever git uses to keep them, Git
 /// Credential Manager or gh say, so listing the repositories to clone signs in as cloning would.
 /// Lode keeps none: each is asked for when needed, and held only while it is used. How one went

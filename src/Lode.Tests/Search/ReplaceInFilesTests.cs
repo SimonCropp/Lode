@@ -208,7 +208,7 @@ public class ReplaceInFilesTests
         await File.WriteAllTextAsync(file, "alpha");
 
         ReplaceInFiles.Outcome outcome;
-        using (var holder = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        await using (var holder = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
         {
             holder.Lock(10, 1);
             outcome = Replace([file], new("alpha", ""), "omega omega omega");

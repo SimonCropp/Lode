@@ -1,5 +1,7 @@
 global using System.Buffers;
 global using System.Buffers.Binary;
+global using System.Collections.Frozen;
+global using System.Collections.Immutable;
 global using System.Collections.Specialized;
 global using System.ComponentModel;
 global using System.Drawing;
@@ -12,6 +14,7 @@ global using System.Formats.Tar;
 global using System.Globalization;
 global using System.IO.Compression;
 global using System.IO.Enumeration;
+global using System.IO.MemoryMappedFiles;
 global using System.IO.Pipes;
 global using System.Net;
 global using System.Numerics;

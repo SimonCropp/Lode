@@ -50,7 +50,9 @@ sealed class PaneHeader : Panel
     // Pixels at 100% scale.
     const int iconSize = 16;
 
-    const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding;
+    const TextFormatFlags flags = TextFormatFlags.NoPrefix |
+                                  TextFormatFlags.SingleLine |
+                                  TextFormatFlags.NoPadding;
 
     Font bold;
     Font counter;

@@ -889,7 +889,7 @@ public class CodeCommandsTests
 
         var pulling = CodeCommands.Pull([repo], cancel: cancel.Token);
         await Until(() => File.Exists(asked));
-        cancel.Cancel();
+        await cancel.CancelAsync();
         var result = (await pulling.WaitAsync(TimeSpan.FromSeconds(30), Cancel.None)).Single();
 
         await Assert.That(result.Succeeded).IsFalse();
@@ -924,7 +924,7 @@ public class CodeCommandsTests
 
         var pulling = CodeCommands.Pull([repo], cancel: cancel.Token);
         await Until(() => File.Exists(reached));
-        cancel.Cancel();
+        await cancel.CancelAsync();
         var result = (await pulling.WaitAsync(TimeSpan.FromSeconds(30), Cancel.None)).Single();
 
         await Assert.That(result.Succeeded).IsTrue();

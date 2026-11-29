@@ -1,5 +1,3 @@
-using System.Collections.Immutable;
-
 /// <summary>
 /// Which of a file's added and deleted lines go in the next commit, as GitHub Desktop's
 /// DiffSelection keeps them: all or none, but for those picked otherwise, each by the

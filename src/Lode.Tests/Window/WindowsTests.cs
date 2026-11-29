@@ -3195,7 +3195,7 @@ public class WindowsTests
 
         await fetcher.Tick();
 
-        await Assert.That(fetched).IsEquivalentTo([first, second, selected], CollectionOrdering.Any);
+        await Assert.That(fetched).IsEquivalentTo([first, second, selected]);
     }
 
     // A branch tracking none isn't on origin yet, so Create pull request asks to push it first,

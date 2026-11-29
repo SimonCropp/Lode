@@ -1,5 +1,3 @@
-using System.Collections.Frozen;
-
 /// <summary>
 /// What a run of a line's characters is, for the colour it is drawn in, as github.com colours
 /// code with Primer's pl- classes: a keyword, a string, a comment, a constant (a number, true,

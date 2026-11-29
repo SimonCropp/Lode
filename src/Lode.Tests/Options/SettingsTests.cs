@@ -1034,7 +1034,7 @@ public class SettingsTests
         await File.WriteAllTextAsync(path, """{ "ShowHidden": true }""");
 
         Settings settings;
-        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
         {
             settings = Settings.Load(path);
         }

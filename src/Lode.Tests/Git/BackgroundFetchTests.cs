@@ -253,7 +253,7 @@ public class BackgroundFetchTests
         }
 
         await Assert.That(ended.Select(_ => _.State)).IsEquivalentTo([ActionLog.State.Succeeded, ActionLog.State.Succeeded, ActionLog.State.Succeeded]);
-        await Assert.That(counting.Fetched).IsEquivalentTo([repo, inside, held], CollectionOrdering.Any);
+        await Assert.That(counting.Fetched).IsEquivalentTo([repo, inside, held]);
     }
 
     // Nobody asked for it, so it never asks anything: git fails where it would have to ask for a

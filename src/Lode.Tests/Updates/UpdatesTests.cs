@@ -296,7 +296,7 @@ public class UpdatesTests
             await File.WriteAllTextAsync(outcome, "failed\nUnhandled exception: Access to the path 'lode.dll' is denied.\n");
             var updates = Reporting(outcome);
             UpdateNotice? notice;
-            using (new FileStream(outcome, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            await using (new FileStream(outcome, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             {
                 notice = updates.Report();
             }

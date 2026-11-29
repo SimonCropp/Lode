@@ -1,5 +1,3 @@
-
-
 // The Actions panel's log, which compressing and extracting add to, is shared with the window
 // tests, so these take turns with them.
 [NotInParallel("windows")]
@@ -29,12 +27,12 @@ public class ZipTests
         var outcome = Zip.Compress(zip, [fixture.At("Source"), fixture.At("notes.aleph")], null, Cancel.None);
 
         await Verify(
-            new
-            {
-                outcome.Succeeded,
-                outcome.Summary,
-                entries = Entries(zip)
-            })
+                new
+                {
+                    outcome.Succeeded,
+                    outcome.Summary,
+                    entries = Entries(zip)
+                })
             .Snapshot(
                 """
                 {
@@ -61,7 +59,7 @@ public class ZipTests
         var second = await Zip.CompressInBackground([fixture.At("notes.aleph")], fixture.Root);
         var folder = await Zip.CompressInBackground([fixture.At("Docs")], fixture.Root);
 
-        await Assert.That(new[] { first, second, folder }.Select(_ => Path.GetFileName(_!)))
+        await Assert.That(new[] {first, second, folder}.Select(_ => Path.GetFileName(_!)))
             .IsEquivalentTo(["notes.zip", "notes (2).zip", "Docs.zip"], CollectionOrdering.Matching);
     }
 
@@ -165,13 +163,13 @@ public class ZipTests
         var (outcome, _) = Zip.ExtractTo(zip, fixture.Root, false, null, Cancel.None);
 
         await Verify(
-            new
-            {
-                outcome.Succeeded,
-                outcome.Summary,
-                leftOut = outcome.Details.Split(Environment.NewLine).Skip(1),
-                tree = fixture.Tree().Where(_ => _.StartsWith("Projects/Case/", StringComparison.Ordinal))
-            })
+                new
+                {
+                    outcome.Succeeded,
+                    outcome.Summary,
+                    leftOut = outcome.Details.Split(Environment.NewLine).Skip(1),
+                    tree = fixture.Tree().Where(_ => _.StartsWith("Projects/Case/", StringComparison.Ordinal))
+                })
             .Snapshot(
                 """
                 {
@@ -209,7 +207,7 @@ public class ZipTests
         using var fixture = Fixture.Create();
         Directory.CreateDirectory(fixture.At("Target"));
         var asUtf8 = fixture.At("utf8.zip");
-        using (var archive = await ZipFile.OpenAsync(asUtf8, ZipArchiveMode.Create, Encoding.Latin1))
+        await using (var archive = await ZipFile.OpenAsync(asUtf8, ZipArchiveMode.Create, Encoding.Latin1))
         {
             archive.CreateEntry(Encoding.Latin1.GetString("naïve.txt"u8.ToArray()));
         }
@@ -220,7 +218,7 @@ public class ZipTests
         if (unsaid != null)
         {
             var inCodePage = fixture.At("codepage.zip");
-            using (var archive = await ZipFile.OpenAsync(inCodePage, ZipArchiveMode.Create, unsaid))
+            await using (var archive = await ZipFile.OpenAsync(inCodePage, ZipArchiveMode.Create, unsaid))
             {
                 archive.CreateEntry("café.txt");
             }
@@ -276,13 +274,13 @@ public class ZipTests
         var (outcome, topLevel) = Zip.ExtractTo(zip, fixture.Root, false, null, Cancel.None);
 
         await Verify(
-            new
-            {
-                outcome.Succeeded,
-                outcome.Summary,
-                topLevel = topLevel.Select(fixture.Relative),
-                tree = fixture.Tree().Where(_ => _.StartsWith("Projects/Bundle", StringComparison.Ordinal))
-            })
+                new
+                {
+                    outcome.Succeeded,
+                    outcome.Summary,
+                    topLevel = topLevel.Select(fixture.Relative),
+                    tree = fixture.Tree().Where(_ => _.StartsWith("Projects/Bundle", StringComparison.Ordinal))
+                })
             .Snapshot(
                 """
                 {
@@ -585,13 +583,13 @@ public class ZipTests
         var (outcome, _) = Zip.ExtractTo(zip, fixture.Root, false, null, Cancel.None);
 
         await Verify(
-            new
-            {
-                outcome.Succeeded,
-                outcome.Summary,
-                leftOut = outcome.Details.Split(Environment.NewLine).Skip(1),
-                tree = fixture.Tree().Where(_ => _.StartsWith("Projects/Devices/", StringComparison.Ordinal))
-            })
+                new
+                {
+                    outcome.Succeeded,
+                    outcome.Summary,
+                    leftOut = outcome.Details.Split(Environment.NewLine).Skip(1),
+                    tree = fixture.Tree().Where(_ => _.StartsWith("Projects/Devices/", StringComparison.Ordinal))
+                })
             .Snapshot(
                 """
                 {
@@ -698,35 +696,35 @@ public class ZipTests
         var folders = Zip.Read(zip);
 
         await Verify(
-            folders
-                .OrderBy(_ => _.Key, StringComparer.Ordinal)
-                .ToDictionary(
-                    _ => _.Key,
-                    _ => _.Value.Values
-                        .Select(item => $"{item.Name}{(item.IsFolder ? "/" : $" ({item.Size} bytes)")}")
-                        .Order(StringComparer.Ordinal)
-                        .ToList()))
-                        .Snapshot(
-                            """
-                            {
-                              : [
-                                Both/,
-                                Empty/,
-                                Inner/,
-                                top.txt (3 bytes)
-                              ],
-                              Both: [
-                                in.txt (2 bytes)
-                              ],
-                              Inner: [
-                                Deeper/,
-                                deep.txt (4 bytes)
-                              ],
-                              Inner\Deeper: [
-                                leaf.txt (4 bytes)
-                              ]
-                            }
-                            """);
+                folders
+                    .OrderBy(_ => _.Key, StringComparer.Ordinal)
+                    .ToDictionary(
+                        _ => _.Key,
+                        _ => _.Value.Values
+                            .Select(item => $"{item.Name}{(item.IsFolder ? "/" : $" ({item.Size} bytes)")}")
+                            .Order(StringComparer.Ordinal)
+                            .ToList()))
+            .Snapshot(
+                """
+                {
+                  : [
+                    Both/,
+                    Empty/,
+                    Inner/,
+                    top.txt (3 bytes)
+                  ],
+                  Both: [
+                    in.txt (2 bytes)
+                  ],
+                  Inner: [
+                    Deeper/,
+                    deep.txt (4 bytes)
+                  ],
+                  Inner\Deeper: [
+                    leaf.txt (4 bytes)
+                  ]
+                }
+                """);
     }
 
     // Opened, copied or dragged, an item in a zip is extracted to the temp folder, a folder with
@@ -766,11 +764,11 @@ public class ZipTests
     {
         using var fixture = Fixture.Create();
         var zip = fixture.At("Big.zip");
-        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        await using (var archive = await ZipFile.OpenAsync(zip, ZipArchiveMode.Create))
         {
             foreach (var name in new[] {"Before/big.bin", "Fresh/big.bin"})
             {
-                await using var stream = archive.CreateEntry(name).Open();
+                await using var stream = await archive.CreateEntry(name).OpenAsync();
                 stream.Write(new byte[2_000_000]);
             }
         }
@@ -778,18 +776,18 @@ public class ZipTests
         var before = Zip.ExtractToTemp([Path.Combine(zip, "Before")])[0];
         var fresh = Zip.TempTarget(new(zip, "Fresh"));
         var reported = new List<int>();
+
         IReadOnlyList<string> StoppedPartWay(string item)
         {
             using var cancel = new CancelSource();
-            var progress = new Reporting<int>(
-                _ =>
+            var progress = new Reporting<int>(_ =>
+            {
+                reported.Add(_);
+                if (_ is > 0 and < 100)
                 {
-                    reported.Add(_);
-                    if (_ is > 0 and < 100)
-                    {
-                        cancel.Cancel();
-                    }
-                });
+                    cancel.Cancel();
+                }
+            });
             return Zip.ExtractToTemp([Path.Combine(zip, item)], progress, cancel.Token);
         }
 
@@ -825,15 +823,14 @@ public class ZipTests
     static (Reporting<string> Progress, List<string> Reports) CancelOnTheSecondReport(CancelSource cancel)
     {
         var reports = new List<string>();
-        var progress = new Reporting<string>(
-            _ =>
+        var progress = new Reporting<string>(_ =>
+        {
+            reports.Add(_);
+            if (reports.Count == 2)
             {
-                reports.Add(_);
-                if (reports.Count == 2)
-                {
-                    cancel.Cancel();
-                }
-            });
+                cancel.Cancel();
+            }
+        });
         return (progress, reports);
     }
 
@@ -846,9 +843,9 @@ public class ZipTests
     {
         using var fixture = Fixture.Create();
         var zip = fixture.At("Big.zip");
-        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        await using (var archive = await ZipFile.OpenAsync(zip, ZipArchiveMode.Create))
         {
-            await using var stream = archive.CreateEntry("big.bin", CompressionLevel.NoCompression).Open();
+            await using var stream = await archive.CreateEntry("big.bin", CompressionLevel.NoCompression).OpenAsync();
             stream.Write(new byte[bigLength]);
         }
 
@@ -897,12 +894,12 @@ public class ZipTests
         await Assert.That(fixture.Tree()).IsEquivalentTo(before, CollectionOrdering.Matching);
         await Assert.That(here.TopLevel.Concat(all.TopLevel)).IsEmpty();
         await Verify(
-            new
-            {
-                here = here.Outcome,
-                all = all.Outcome,
-                askedOf
-            })
+                new
+                {
+                    here = here.Outcome,
+                    all = all.Outcome,
+                    askedOf
+                })
             .Snapshot(
                 """
                 {
@@ -1131,7 +1128,7 @@ public class ZipTests
         await File.WriteAllTextAsync(trusted + ":Zone.Identifier", "[ZoneTransfer]\r\nZoneId=2\r\n");
         var local = MakeZip(fixture, "Local.zip", ("invoice.docm", "macro"));
         DateTime written;
-        using (var archive = ZipFile.OpenRead(downloaded))
+        await using (var archive = await ZipFile.OpenReadAsync(downloaded))
         {
             written = archive.GetEntry("invoice.docm")!.LastWriteTime.DateTime;
         }
@@ -1312,6 +1309,7 @@ public class ZipTests
     public async Task WhatIsNotATarIsRefused()
     {
         using var fixture = Fixture.Create();
+
         void Gzipped(string name, string text)
         {
             using var stream = new GZipStream(File.Create(fixture.At(name)), CompressionLevel.Optimal);
@@ -1365,7 +1363,8 @@ public class ZipTests
 
         try
         {
-            await Assert.That(Zip.Split(Path.Combine(tar, "src", "main.c"))).IsEqualTo(new Zip.Location(tar, @"src\main.c"));
+            await Assert.That(Zip.Split(Path.Combine(tar, "src", "main.c")))
+                .IsEqualTo(new Zip.Location(tar, @"src\main.c"));
             await Assert.That(Zip.Split(fixture.At("Source.tar"))).IsNull();
             await Assert.That(Zip.Find(new(tar, @"src\deep"))).IsEqualTo(Zip.Kind.Folder);
             await Assert.That(Zip.Find(new(tar, "empty"))).IsEqualTo(Zip.Kind.Folder);
@@ -1379,7 +1378,7 @@ public class ZipTests
                         .ToDictionary(
                             _ => _.Key,
                             _ => _.Value.Values
-                                .Select(item => $"{item.Name}{(item.IsFolder ? "/" : $" ({item.Size} bytes)")}")
+                                .Select(_ => $"{_.Name}{(_.IsFolder ? "/" : $" ({_.Size} bytes)")}")
                                 .Order(StringComparer.Ordinal)
                                 .ToList()))
                 .Snapshot(

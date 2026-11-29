@@ -479,8 +479,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
         {
         }
 
-        if (prefix is not { Length: > 0 } ||
-            prefix == "auto")
+        if (prefix is not { Length: > 0 } or "auto")
         {
             return "#";
         }

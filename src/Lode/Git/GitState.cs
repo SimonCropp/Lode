@@ -49,14 +49,14 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
         {
             const string prefix = "origin/";
             if (UpstreamGone ||
-                UpstreamName is not { } name ||
-                !name.StartsWith(prefix, StringComparison.Ordinal) ||
-                name.Length == prefix.Length)
+                UpstreamName is null ||
+                !UpstreamName.StartsWith(prefix, StringComparison.Ordinal) ||
+                UpstreamName.Length == prefix.Length)
             {
                 return null;
             }
 
-            return name[prefix.Length..];
+            return UpstreamName[prefix.Length..];
         }
     }
 

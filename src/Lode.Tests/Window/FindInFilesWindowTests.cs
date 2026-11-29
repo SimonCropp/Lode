@@ -304,6 +304,7 @@ public class FindInFilesWindowTests
             {
                 ToolStripSeparator => "-",
                 ToolStripMenuItem { ShortcutKeyDisplayString: { } keys } item => $"{item.Text} ({keys})",
+                // ReSharper disable once InlineTemporaryVariable
                 var other => other.Text ?? ""
             })
             .ToList();

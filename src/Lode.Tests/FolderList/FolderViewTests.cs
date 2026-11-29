@@ -3505,15 +3505,15 @@ public class FolderViewTests
     {
         using var fixture = Fixture.Create();
         var tar = fixture.At("Bundle.tgz");
-        using (var writer = new TarWriter(new GZipStream(File.Create(tar), CompressionLevel.Optimal), TarEntryFormat.Pax))
+        await using (var writer = new TarWriter(new GZipStream(File.Create(tar), CompressionLevel.Optimal), TarEntryFormat.Pax))
         {
-            writer.WriteEntry(new PaxTarEntry(TarEntryType.Directory, "./Docs/"));
-            writer.WriteEntry(
+            await writer.WriteEntryAsync(new PaxTarEntry(TarEntryType.Directory, "./Docs/"));
+            await writer.WriteEntryAsync(
                 new PaxTarEntry(TarEntryType.RegularFile, "./Docs/guide.aleph")
                 {
                     DataStream = new MemoryStream(new byte[5])
                 });
-            writer.WriteEntry(
+            await writer.WriteEntryAsync(
                 new PaxTarEntry(TarEntryType.SymbolicLink, "./outside")
                 {
                     LinkName = "../.."
@@ -3896,9 +3896,9 @@ public class FolderViewTests
     {
         using var fixture = Fixture.Create();
         var zip = fixture.At("Big.zip");
-        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        await using (var archive = await ZipFile.OpenAsync(zip, ZipArchiveMode.Create))
         {
-            await using var stream = archive.CreateEntry("big.aleph").Open();
+            await using var stream = await archive.CreateEntry("big.aleph").OpenAsync();
             stream.Write(new byte[4_000_000]);
         }
 
@@ -3937,9 +3937,9 @@ public class FolderViewTests
     {
         using var fixture = Fixture.Create();
         var zip = fixture.At("Big.zip");
-        using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+        await using (var archive = await ZipFile.OpenAsync(zip, ZipArchiveMode.Create))
         {
-            await using var stream = archive.CreateEntry("big.aleph").Open();
+            await using var stream = await archive.CreateEntry("big.aleph").OpenAsync();
             stream.Write(new byte[4_000_000]);
         }
 

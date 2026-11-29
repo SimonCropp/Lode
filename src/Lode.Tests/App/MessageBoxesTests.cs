@@ -78,7 +78,7 @@ public class MessageBoxesTests
                 continue;
             }
 
-            var lines = File.ReadAllLines(file);
+            var lines = await File.ReadAllLinesAsync(file);
             for (var i = 0; i < lines.Length; i++)
             {
                 if (lines[i].Contains("MessageBox.Show(") ||

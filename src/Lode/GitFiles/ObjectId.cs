@@ -2,21 +2,14 @@
 /// The SHA-1 git names an object by: twenty bytes, held most significant first so that ordering
 /// the fields orders the ids as git sorts them.
 /// </summary>
-readonly struct ObjectId :
+readonly struct ObjectId(ByteSpan bytes) :
     IEquatable<ObjectId>
 {
     public const int Length = 20;
 
-    readonly ulong first;
-    readonly ulong second;
-    readonly uint third;
-
-    public ObjectId(ByteSpan bytes)
-    {
-        first = BinaryPrimitives.ReadUInt64BigEndian(bytes);
-        second = BinaryPrimitives.ReadUInt64BigEndian(bytes[8..]);
-        third = BinaryPrimitives.ReadUInt32BigEndian(bytes[16..]);
-    }
+    readonly ulong first = BinaryPrimitives.ReadUInt64BigEndian(bytes);
+    readonly ulong second = BinaryPrimitives.ReadUInt64BigEndian(bytes[8..]);
+    readonly uint third = BinaryPrimitives.ReadUInt32BigEndian(bytes[16..]);
 
     /// <summary>
     /// The first byte, which a pack index and a commit graph fan out by.

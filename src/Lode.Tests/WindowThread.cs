@@ -1,5 +1,3 @@
-using TUnit.Core.Interfaces;
-
 /// <summary>
 /// Runs a test, and the hooks of its class, as STAThreadExecutor does: each on a thread of its
 /// own, in the single-threaded apartment windows need. And fails the test on anything thrown in

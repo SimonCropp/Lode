@@ -1,5 +1,3 @@
-using System.IO.MemoryMappedFiles;
-
 /// <summary>
 /// A file read in place through a map of it, as git reads its pack indexes, packs and commit
 /// graphs: only what is looked at is read. Shared for writing and deleting, so git, repacking

@@ -13,3 +13,4 @@ global using Microsoft.Win32;
 global using NuGet.Versioning;
 global using TUnit.Assertions.Enums;
 global using TUnit.Core.Executors;
+global using TUnit.Core.Interfaces;

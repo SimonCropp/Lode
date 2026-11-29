@@ -1018,8 +1018,8 @@ public class GitPanesTests
 
         Keystroke.Holding(Keys.LButton, () =>
         {
-            PostMessage(list.Handle, mouseMove, 1, (IntPtr) (y << 16 | (x + 60)));
-            NativeMethods.SendMessage(list.Handle, leftButtonDown, 1, (IntPtr) (y << 16 | x));
+            PostMessage(list.Handle, mouseMove, 1, y << 16 | (x + 60));
+            NativeMethods.SendMessage(list.Handle, leftButtonDown, 1, y << 16 | x);
         });
 
         await Assert.That(dragged).IsEqualTo(1);
@@ -1661,15 +1661,15 @@ public class GitPanesTests
         ChangesPane.Read = GitChanges.ReadOrWhyNot;
         using var code = new CodeCommandsTests.Scratch();
         var repo = code.CreateRepo("Repo");
-        File.WriteAllText(Path.Combine(repo, "tracked.txt"), "feature\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "feature\n");
         CodeCommandsTests.Scratch.Git(repo, "commit", "-qam", "Feature");
         var feature = CodeCommandsTests.Scratch.Git(repo, "rev-parse", "HEAD");
-        File.WriteAllText(Path.Combine(repo, "tracked.txt"), "later\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "later\n");
         CodeCommandsTests.Scratch.Git(repo, "commit", "-qam", "Later");
         var revert = CodeCommands.Git(repo, "revert", "--no-edit", feature);
         await Assert.That(revert.Succeeded).IsFalse();
-        await Assert.That(File.ReadAllText(Path.Combine(repo, ".git", "MERGE_MSG"))).Contains("# Conflicts:");
-        File.WriteAllText(Path.Combine(repo, "tracked.txt"), "settled\n");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, ".git", "MERGE_MSG"))).Contains("# Conflicts:");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "settled\n");
 
         var (summary, description, message) = await CommittedInChanges(repo, code);
 
@@ -1692,18 +1692,18 @@ public class GitPanesTests
         var repo = code.CreateRepo("Repo");
         CodeCommandsTests.Scratch.Git(repo, "config", "core.commentChar", ";");
         CodeCommandsTests.Scratch.Git(repo, "switch", "-q", "-c", "feature");
-        File.WriteAllText(Path.Combine(repo, "tracked.txt"), "feature\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "feature\n");
         CodeCommandsTests.Scratch.Git(repo, "commit", "-qam", "Feature one");
-        File.WriteAllText(Path.Combine(repo, "feature.txt"), "feature\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "feature.txt"), "feature\n");
         CodeCommandsTests.Scratch.Git(repo, "add", ".");
         CodeCommandsTests.Scratch.Git(repo, "commit", "-qm", "Feature two");
         CodeCommandsTests.Scratch.Git(repo, "switch", "-q", "main");
-        File.WriteAllText(Path.Combine(repo, "tracked.txt"), "main\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "main\n");
         CodeCommandsTests.Scratch.Git(repo, "commit", "-qam", "Main");
         var merge = CodeCommands.Git(repo, "merge", "--log", "--no-edit", "feature");
         await Assert.That(merge.Succeeded).IsFalse();
-        await Assert.That(File.ReadAllText(Path.Combine(repo, ".git", "MERGE_MSG"))).Contains("; Conflicts:");
-        File.WriteAllText(Path.Combine(repo, "tracked.txt"), "settled\n");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, ".git", "MERGE_MSG"))).Contains("; Conflicts:");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "settled\n");
 
         var (summary, description, message) = await CommittedInChanges(repo, code);
 
@@ -2246,8 +2246,8 @@ public class GitPanesTests
         ChangesPane.ReadStashes = GitStashes.Read;
         using var code = new CodeCommandsTests.Scratch();
         var repo = code.CreateRepo("Repo");
-        File.WriteAllText(Path.Combine(repo, "tracked.txt"), "changed");
-        File.WriteAllText(Path.Combine(repo, "new.txt"), "new");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "changed");
+        await File.WriteAllTextAsync(Path.Combine(repo, "new.txt"), "new");
         var settings = new Settings
         {
             CodeDirectory = code.Root
@@ -2284,7 +2284,7 @@ public class GitPanesTests
             await Pump.Until(() => pane is { Stashing.IsCompleted: true, Reading.IsCompleted: true, Changes.Files.Count: 2 } && list.Stashes.Count == 0);
 
             await Assert.That(list.Visible).IsFalse();
-            await Assert.That(File.ReadAllText(Path.Combine(repo, "new.txt"))).IsEqualTo("new");
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "new.txt"))).IsEqualTo("new");
 
             CodeCommandsTests.Scratch.Git(repo, "stash", "push", "-m", "kept");
             CodeCommandsTests.Scratch.Git(repo, "stash", "push", "--include-untracked", "-m", "discarded");
