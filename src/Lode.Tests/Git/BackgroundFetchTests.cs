@@ -193,10 +193,10 @@ public class BackgroundFetchTests
             InCode(code),
             [repo, worktree, repo],
             clock,
-            (fetching, _) =>
+            (fetching, cancel) =>
             {
                 started.Enqueue(fetching);
-                release.Task.Wait();
+                release.Task.Wait(cancel);
                 return new(fetching, true, "");
             });
 

@@ -220,7 +220,7 @@ sealed class DiffView : UserControl
         var asked = ++version;
         var hideWhitespace = settings.DiffHideWhitespace;
         var split = settings.DiffSplit;
-        var read = await Task.Run(() =>
+        var read = await Task.Run(Prepared () =>
         {
             FileDiff diff;
             IReadOnlyList<string>? lines = null;
@@ -239,7 +239,7 @@ sealed class DiffView : UserControl
 
             if (diff is not TextDiff text)
             {
-                return new Prepared(diff, null);
+                return new(diff, null);
             }
 
             if (file.IsUncommitted)
@@ -254,7 +254,7 @@ sealed class DiffView : UserControl
             }
 
             var layout = LayOut(text, lines, split);
-            return new Prepared(
+            return new(
                 diff,
                 layout with
                 {
