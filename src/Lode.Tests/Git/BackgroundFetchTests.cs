@@ -1,7 +1,3 @@
-using System.Collections.Concurrent;
-using System.Net.Sockets;
-using System.Text;
-
 /// <summary>
 /// The background fetch of the repositories open in tabs: on its interval, as its clock says,
 /// once at a time for each repository, not while the Actions panel runs anything on one, nor

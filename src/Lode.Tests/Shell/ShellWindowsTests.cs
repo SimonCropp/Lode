@@ -460,7 +460,7 @@ public class ShellWindowsTests
             Marshal.GetDelegateForFunctionPointer<T>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(dispatch), slot * IntPtr.Size));
 
         public static string Text(IntPtr dispatch, string name) =>
-            Get(dispatch, name, textType, _ => Marshal.PtrToStringBSTR(_));
+            Get(dispatch, name, textType, Marshal.PtrToStringBSTR);
 
         public static Counted Object(IntPtr dispatch, string name) =>
             Get(

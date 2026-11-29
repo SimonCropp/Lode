@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-using System.Text;
 using ComDataObject = System.Runtime.InteropServices.ComTypes.IDataObject;
 
 /// <summary>

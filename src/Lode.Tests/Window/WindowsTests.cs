@@ -2858,7 +2858,7 @@ public class WindowsTests
     // panel says Cancelled, and what was done, the clone, and what wasn't, upstream, which the
     // next fetch or Sync fork sets up. GitHub is answered for, and only for this clone's origin.
     [Test]
-    [NotInParallel(new[] { "windows", "forkParent" })]
+    [NotInParallel(["windows", "forkParent"])]
     public async Task AForkCancelledOnceItIsClonedStillOpens()
     {
         using var code = new CodeCommandsTests.Scratch();

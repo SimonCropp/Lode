@@ -2001,8 +2001,11 @@ sealed class ChangesPane : UserControl
         repo != null &&
         !stashing &&
         failure == null &&
-        !changes.Merging &&
-        !changes.Conflicted;
+        changes is
+        {
+            Merging: false,
+            Conflicted: false
+        };
 
     /// <summary>
     /// What a stash's right-click menu offers: Restore, as GitHub Desktop's does, and Discard,
@@ -2408,7 +2411,7 @@ sealed class ChangesPane : UserControl
             GitChanges.FoldersOf(only.Path) is { Count: > 0 } folders)
         {
             var ignoreFolders = folders
-                .Select(_ => (QuickMenu.Command?) new QuickMenu.Command($"{_}/", () => Ignore([GitChanges.IgnoreFolderLine(_)])))
+                .Select(QuickMenu.Command? (_) => new($"{_}/", () => Ignore([GitChanges.IgnoreFolderLine(_)])))
                 .ToList();
             commands.Add(QuickMenu.Submenu("Ignore folder", ignoreFolders));
         }

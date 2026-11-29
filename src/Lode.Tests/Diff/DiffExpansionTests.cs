@@ -125,12 +125,13 @@ public class DiffExpansionTests
 
         var expanded = DiffExpansion.ExpandAsShown(hunks, shown, FileLines());
 
-        await Assert.That(expanded.Select(_ => _.Header)).IsEquivalentTo(
+        await Assert.That(expanded.Select(_ => _.Header))
+            .IsEquivalentTo<IEnumerable<HunkHeader>, HunkHeader>(
             [
-                new HunkHeader(7, 27, 7, 27),
-                new HunkHeader(47, 7, 47, 7),
-                new HunkHeader(57, 27, 57, 27),
-                new HunkHeader(84, 17, 84, 17)
+                new(7, 27, 7, 27),
+                new(47, 7, 47, 7),
+                new(57, 27, 57, 27),
+                new(84, 17, 84, 17)
             ],
             CollectionOrdering.Matching);
         await Assert.That(expanded[0].Expansion).IsEqualTo(HunkExpansion.Up);

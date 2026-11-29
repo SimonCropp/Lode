@@ -4856,8 +4856,8 @@ sealed class FolderView : UserControl
                 var beforeEntries = entries;
                 var beforeFound = found;
                 var beforeEdits = entryEdits;
-                var sortedEntries = sortEntries ? new List<FileEntry>(entries) : entries;
-                var sortedFound = sortFound ? new List<FileEntry>(found) : found;
+                var sortedEntries = sortEntries ? [.. entries] : entries;
+                var sortedFound = sortFound ? [.. found] : found;
                 await Task.Run(() =>
                 {
                     if (sortEntries)
@@ -6453,8 +6453,11 @@ sealed class FolderView : UserControl
     {
         var edge = list.LogicalToDeviceUnits(dragScrollEdge);
         var top = 0;
-        if (list.View == View.Details &&
-            list.TopItem is { } first)
+        if (list is
+            {
+                View: View.Details,
+                TopItem: { } first
+            })
         {
             top = first.Bounds.Top;
         }
@@ -6612,7 +6615,7 @@ sealed class FolderView : UserControl
     {
         var generation = watchGeneration;
         var start = StartWatch;
-        Action changed = () =>
+        var changed = () =>
         {
             if (Volatile.Read(ref watchGeneration) == generation)
             {

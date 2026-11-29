@@ -782,13 +782,13 @@ public class GitPanesTests
 
             pane.Toggle([0, 1, 2]);
             await Assert.That((told, toldOf, Ticked())).IsEqualTo((3, 3, 2997));
-            await Assert.That((pane.TickOf(files[0]), pane.TickOf(files[2]), pane.TickOf(files[3]))).IsEqualTo(((bool?) false, (bool?) false, (bool?) true));
+            await Assert.That((pane.TickOf(files[0]), pane.TickOf(files[2]), pane.TickOf(files[3]))).IsEqualTo((false, false, true));
             await Assert.That((pane.CommitButton.Text, pane.CommitButton.Enabled)).IsEqualTo(("Commit 2,997 files to ", true));
 
             // All as the first becomes: the first was unticked, so both are ticked.
             pane.Toggle([1, 5]);
             await Assert.That((told, toldOf, Ticked())).IsEqualTo((4, 2, 2998));
-            await Assert.That((pane.TickOf(files[1]), pane.TickOf(files[5]))).IsEqualTo(((bool?) true, (bool?) true));
+            await Assert.That((pane.TickOf(files[1]), pane.TickOf(files[5]))).IsEqualTo((true, true));
             await Assert.That(pane.CommitButton.Text).IsEqualTo("Commit 2,998 files to ");
         }
         finally
@@ -1501,7 +1501,7 @@ public class GitPanesTests
         await Assert.That((pane.CommitButton.Text, pane.CommitButton.Enabled)).IsEqualTo(("Continue rebase", false));
         await Assert.That(pane.SummaryBox.Text).IsEqualTo("");
         await Assert.That(entries).IsEqualTo("Use the file from origin/main, Use the file from feature, Mark as resolved, ----");
-        await Assert.That((pane.TickOf(conflicted), pane.TickOf(untracked))).IsEqualTo(((bool?) true, (bool?) false));
+        await Assert.That((pane.TickOf(conflicted), pane.TickOf(untracked))).IsEqualTo((true, false));
 
         string? asked = null;
         var ask = ChangesPane.AskAbort;
@@ -1560,7 +1560,7 @@ public class GitPanesTests
         await Assert.That((pane.CommitButton.Text, pane.CommitButton.Enabled)).IsEqualTo(("Continue cherry-pick", false));
         await Assert.That(pane.SummaryBox.Text).IsEqualTo("");
         await Assert.That(entries).IsEqualTo("Use the file from main, Use the file from 1a2b3c4, Mark as resolved, ----");
-        await Assert.That((pane.TickOf(conflicted), pane.TickOf(untracked))).IsEqualTo(((bool?) true, (bool?) false));
+        await Assert.That((pane.TickOf(conflicted), pane.TickOf(untracked))).IsEqualTo((true, false));
 
         string? asked = null;
         var ask = ChangesPane.AskAbort;

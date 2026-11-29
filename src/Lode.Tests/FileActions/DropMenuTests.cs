@@ -102,7 +102,8 @@ public class DropMenuTests
     public async Task FilesNotOnDiskCanOnlyBeCopied()
     {
         using var fixture = Fixture.Create();
-        VirtualSource Source() =>
+
+        static VirtualSource Source() =>
             new(new VirtualSource.Entry("attachment.txt", "attached"u8.ToArray()));
         static DragEventArgs VirtualDrag(VirtualSource source) =>
             new(new DataObject(source), 0, 0, 0, every, DragDropEffects.None);

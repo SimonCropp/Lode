@@ -1,5 +1,3 @@
-using System.Reflection;
-
 /// <summary>
 /// Window tests run on a thread that fails them on what a window's message handler throws,
 /// rather than WinForms putting up its error dialog and the run waiting on it.

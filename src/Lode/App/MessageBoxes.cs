@@ -45,8 +45,7 @@ static class MessageBoxes
     /// Puts up a message box, and answers which button closed it. Tests fail on it instead.
     /// </summary>
     internal static Func<IWin32Window?, string, string, MessageBoxButtons, MessageBoxIcon, MessageBoxDefaultButton, DialogResult> Showing { get; set; } =
-        (owner, text, caption, buttons, icon, defaultButton) =>
-            MessageBox.Show(owner, text, caption, buttons, icon, defaultButton);
+        MessageBox.Show;
 
     /// <summary>
     /// Puts up a task dialog, and answers which button closed it. Tests fail on it instead, but

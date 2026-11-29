@@ -180,7 +180,7 @@ static class Zip
 
         public override IEnumerable<ArchiveEntry> Entries() =>
             entries ??= archive.Entries
-                .Select(_ => (ArchiveEntry) new ZipMember(_))
+                .Select(ArchiveEntry (_) => new ZipMember(_))
                 .ToList();
 
         public override void Dispose() =>
@@ -388,7 +388,7 @@ static class Zip
 
         var files = items.Count(_ => !_.IsFolder);
         var reporter = new Reporter(progress, "Compressing", files, items.Sum(_ => _.Length));
-        Action<long> copied = reporter.Copied;
+        var copied = reporter.Copied;
         try
         {
             using var archive = ZipFile.Open(zip, ZipArchiveMode.Create);
@@ -1029,7 +1029,7 @@ static class Zip
             Path.TrimEndingDirectorySeparator(destination)
         };
         var reporter = new Reporter(progress, "Extracting", files.Count, total);
-        Action<long> copied = reporter.Copied;
+        var copied = reporter.Copied;
         try
         {
             // Through the archive again, in its order, which the targets are in, each written as

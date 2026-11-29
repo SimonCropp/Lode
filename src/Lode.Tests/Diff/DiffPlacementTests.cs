@@ -341,7 +341,12 @@ public class DiffPlacementTests
         try
         {
             var view = window.View;
-            await Pump.Until(() => view.Source != null && view.Reading.IsCompleted);
+            await Pump.Until(() =>
+                view is
+                {
+                    Source: not null,
+                    Reading.IsCompleted: true
+                });
 
             view.Canvas.Focus();
             await Assert.That(Keystroke.Press(view.Canvas, Keys.Control | Keys.F)).IsTrue();

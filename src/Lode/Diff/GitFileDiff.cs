@@ -28,7 +28,7 @@ sealed record DiffSource(string Repo, Change File, GitCommit? Commit = null, boo
         Locations.Same(Repo, other.Repo) &&
         File.Path == other.File.Path &&
         Commit?.Sha == other.Commit?.Sha &&
-        (Preview == null) == (other.Preview == null);
+        Preview == null == (other.Preview == null);
 }
 
 /// <summary>

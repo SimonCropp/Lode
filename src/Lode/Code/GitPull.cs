@@ -272,7 +272,7 @@ static class GitPull
 
             return File.ReadAllLines(Path.Combine(git, "FETCH_HEAD"))
                 .Select(_ => _.Split('\t'))
-                .Where(_ => _.Length >= 2 && _[1].Length == 0)
+                .Where(_ => _ is [_, {Length: 0}, ..])
                 .Select(_ => _[0])
                 .ToList();
         }
@@ -320,8 +320,11 @@ static class GitPull
         }
 
         var merge = CodeCommands.Git(repo, "config", "--get", $"branch.{branch}.merge");
-        if (merge.Succeeded &&
-            merge.Output.Length > 0)
+        if (merge is
+            {
+                Succeeded: true,
+                Output.Length: > 0
+            })
         {
             return $"Your configuration specifies to merge with the ref '{merge.Output}'\nfrom the remote, but no such ref was fetched.";
         }

@@ -149,7 +149,7 @@ sealed class FindResults(FindQuery query)
 
         IReadOnlyList<ResultLine> skipped = [.. result.Skipped, taken];
 
-        bool IsLeft(int match, IReadOnlyList<ResultLine> left) =>
+        static bool IsLeft(int match, IReadOnlyList<ResultLine> left) =>
             left.Any(_ => match >= _.FirstMatch && match <= _.LastMatch);
 
         bool IsAllLeft(ResultLine shown)

@@ -4,6 +4,7 @@ global using System.Formats.Tar;
 global using System.Globalization;
 global using System.IO.Compression;
 global using System.Net;
+global using System.Net.Sockets;
 global using System.Runtime.InteropServices;
 global using System.Security.Cryptography;
 global using System.Text.Json;

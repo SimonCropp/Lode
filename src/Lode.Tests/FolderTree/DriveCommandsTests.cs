@@ -124,7 +124,7 @@ public class DriveCommandsTests
             .IsEquivalentTo(
                 new List<(string, string)> { ("disconnect", drive), ("disconnect", drive), ("eject", drive), ("eject", drive) },
                 CollectionOrdering.Matching);
-        await Assert.That(ran.All(_ => !_.OnUIThread && _.Apartment == ApartmentState.STA)).IsTrue();
+        await Assert.That(ran.All(_ => _ is {OnUIThread: false, Apartment: ApartmentState.STA})).IsTrue();
     }
 
     // Rename in the tree edits the drive's label, not the name the tree shows it by, with its

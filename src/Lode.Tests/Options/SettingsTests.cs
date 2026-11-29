@@ -667,7 +667,7 @@ public class SettingsTests
                     })));
 
         var saved = Settings.Load(path);
-        await Assert.That(new[] { saved.PaneWidth, saved.FindContextLines, saved.UnusedTabHours, saved.Width, saved.Height, saved.TreeWidth })
+        await Assert.That([saved.PaneWidth, saved.FindContextLines, saved.UnusedTabHours, saved.Width, saved.Height, saved.TreeWidth])
             .IsEquivalentTo([20, 20, 20, 20, 20, 20], CollectionOrdering.Matching);
         await Assert.That(Directory.EnumerateFiles(fixture.Root, "*.writing")).IsEmpty();
 

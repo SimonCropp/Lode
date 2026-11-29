@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 /// <summary>
 /// The colours of a diff's code, in the language of the file it is of, as GitHub Desktop
 /// colours them: each line's runs, from the state it starts in, which what goes on over lines,
@@ -113,8 +111,7 @@ sealed class DiffSyntax
     {
         if (!old &&
             fileStates != null &&
-            line.NewNumber is { } number &&
-            number >= 1 &&
+            line.NewNumber is { } number and >= 1 &&
             number < fileStates.Length)
         {
             return fileStates[number - 1];

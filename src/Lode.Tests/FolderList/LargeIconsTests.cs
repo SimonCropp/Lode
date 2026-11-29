@@ -1,5 +1,3 @@
-using System.Collections.Concurrent;
-
 /// <summary>
 /// The list in Large icons: each item's thumbnail, or its icon, big, with its name under it.
 /// What the shell would make of an item is stood in for, so these hold on any machine, whatever
@@ -341,7 +339,7 @@ public class LargeIconsTests
         var top = picture.GetPixel(48, 4);
         var bottom = picture.GetPixel(48, picture.Height - 4);
 
-        await Assert.That(picture.Size).IsEqualTo(new Size(96, 48));
+        await Assert.That(picture.Size).IsEqualTo(new(96, 48));
         await Assert.That((top.R > 200, top.B < 60, top.A)).IsEqualTo((true, true, (byte) 255));
         await Assert.That((bottom.B > 200, bottom.R < 60, bottom.A)).IsEqualTo((true, true, (byte) 255));
     }
@@ -355,7 +353,7 @@ public class LargeIconsTests
 
         using var icon = Thumbnails.FromShell(fixture.At("notes.aleph"), 96)!;
 
-        await Assert.That(icon.Size).IsEqualTo(new Size(96, 96));
+        await Assert.That(icon.Size).IsEqualTo(new(96, 96));
         await Assert.That(icon.GetPixel(0, 0).A).IsEqualTo((byte) 0);
     }
 

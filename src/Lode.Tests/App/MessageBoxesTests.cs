@@ -29,7 +29,7 @@ public class MessageBoxesTests
         var thrown = await Failed(() =>
         {
             MessageBoxes.ShowDialog(
-                new TaskDialogPage
+                new()
                 {
                     Caption = "Lode",
                     Heading = "Replace?",

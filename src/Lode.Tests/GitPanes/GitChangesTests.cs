@@ -421,7 +421,7 @@ public class GitChangesTests
         var changes = GitChanges.Read(repo, Cancel.None)!;
 
         await Assert.That(pull.Succeeded).IsFalse();
-        await Assert.That(changes.Rebasing).IsEqualTo(new Rebase("main", "origin/main"));
+        await Assert.That(changes.Rebasing).IsEqualTo(new("main", "origin/main"));
         await Assert.That(ChangesPane.MergeBarText(changes)).IsEqualTo("Rebasing main onto origin/main: 1 conflicted file left. Right-click one to pick a side, or settle its markers in the editor.");
         await Assert.That(ChangesPane.SideNames(changes)).IsEqualTo(("origin/main", "main"));
     }
@@ -615,7 +615,7 @@ public class GitChangesTests
 
         var result = GitChanges.Commit(repo, [renamed], merging: false, "Renamed and edited", Cancel.None);
 
-        await Assert.That(renamed).IsEqualTo(new Change("renamed.txt", "tracked.txt", GitChange.Modified));
+        await Assert.That(renamed).IsEqualTo(new("renamed.txt", "tracked.txt", GitChange.Modified));
         await Assert.That(ChangeRows.Describe(renamed)).IsEqualTo("renamed.txt, modified, renamed from tracked.txt");
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Git(repo, "ls-tree", "-r", "--name-only", "HEAD")).IsEqualTo("renamed.txt");

@@ -383,7 +383,7 @@ public class BreadcrumbClickTests
     // the list does, moving being what a left drag would do on the same drive. The button is
     // up by the drop.
     [Test]
-    [NotInParallel(new[] { "windows", "dropMenu" })]
+    [NotInParallel(["windows", "dropMenu"])]
     public async Task ARightDragOntoAFolderAsks()
     {
         using var fixture = Fixture.Create();

@@ -917,7 +917,7 @@ class MainForm : Form
         var closed = settings.ClosedTabs.NewestFirst();
         var labels = Locations.Labels(closed.Select(_ => _.Folder));
         return closed
-            .Select(_ => (QuickMenu.Command?) new QuickMenu.Command(labels[_.Folder], () => ReopenClosedTab(_))
+            .Select(QuickMenu.Command? (_) => new(labels[_.Folder], () => ReopenClosedTab(_))
             {
                 ShellIcon = TabIcon(_.Folder)
             })

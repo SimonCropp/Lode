@@ -486,10 +486,12 @@ public class ObjectStoreTests
     static void WritePack(string objects, string name, params (ObjectId Id, byte[] Entry)[] entries)
     {
         var folder = Path.Combine(objects, "pack");
-        var pack = new List<byte>();
-        pack.AddRange("PACK"u8.ToArray());
-        pack.AddRange(BigEndian(2));
-        pack.AddRange(BigEndian((uint)entries.Length));
+        List<byte> pack =
+        [
+            .. "PACK"u8.ToArray(),
+            .. BigEndian(2),
+            .. BigEndian((uint) entries.Length)
+        ];
         var offsets = new List<(ObjectId Id, uint Offset)>();
         foreach (var (id, entry) in entries)
         {
@@ -502,14 +504,14 @@ public class ObjectStoreTests
         File.WriteAllBytes(Path.Combine(folder, $"pack-{name}.pack"), pack.ToArray());
 
         var sorted = offsets.OrderBy(_ => _.Id.ToString(), StringComparer.Ordinal).ToList();
-        var index = new List<byte>
-        {
+        List<byte> index =
+        [
             0xff,
-            (byte)'t',
-            (byte)'O',
-            (byte)'c'
-        };
-        index.AddRange(BigEndian(2));
+            (byte) 't',
+            (byte) 'O',
+            (byte) 'c',
+            .. BigEndian(2)
+        ];
         for (var first = 0; first < 256; first++)
         {
             index.AddRange(BigEndian((uint)sorted.Count(_ => _.Id.FirstByte <= first)));
@@ -539,7 +541,7 @@ public class ObjectStoreTests
     // there at once.
     static async Task RefusedAtOnce(string objects, Func<ObjectDatabase, object?> read) =>
         await Assert.That(
-                async () => await Task.Run(() =>
+                () => Task.Run(() =>
                     {
                         using var database = new ObjectDatabase(objects);
                         return read(database);

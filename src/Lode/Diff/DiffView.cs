@@ -395,8 +395,17 @@ sealed class DiffView : UserControl
     /// A binary file has no lines.
     /// </summary>
     internal static bool CanDiscard(DiffSource file, TextDiff diff, bool hideWhitespace) =>
-        file is { IsUncommitted: true, HasCommits: true, Merging: false } &&
-        file.File is { OldPath: null, Kind: GitChange.Modified or GitChange.Staged } &&
+        file is
+        {
+            IsUncommitted: true,
+            HasCommits: true,
+            Merging: false,
+            File:
+            {
+                OldPath: null,
+                Kind: GitChange.Modified or GitChange.Staged
+            }
+        } &&
         !hideWhitespace &&
         LinePatch.CanDiscard(diff);
 

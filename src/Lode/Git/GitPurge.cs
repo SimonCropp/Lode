@@ -261,8 +261,9 @@ static class GitPurge
 
     // Folders builds and package managers make, and make again: what is in one, or is one, is
     // named after the rest.
-    static HashSet<string> buildOutput = new(StringComparer.OrdinalIgnoreCase)
-    {
+    static HashSet<string> buildOutput =
+    [
+        with(StringComparer.OrdinalIgnoreCase),
         "bin",
         "obj",
         "node_modules",
@@ -277,7 +278,7 @@ static class GitPurge
         "__pycache__",
         ".gradle",
         ".next"
-    };
+    ];
 
     static bool IsBuildOutput(string name) =>
         name

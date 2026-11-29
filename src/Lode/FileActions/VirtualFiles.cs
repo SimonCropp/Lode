@@ -107,7 +107,7 @@ static partial class VirtualFiles
     /// Whether what is dragged is such files: it has both formats, and no paths, as files on
     /// disk have, which are taken as those.
     /// </summary>
-    public static bool Offered(System.Windows.Forms.IDataObject? data) =>
+    public static bool Offered(IDataObject? data) =>
         data != null &&
         !data.GetDataPresent(DataFormats.FileDrop) &&
         data.GetDataPresent(DescriptorFormat) &&
@@ -120,7 +120,7 @@ static partial class VirtualFiles
     /// Explorer reads one that can't, which may be gone once the drop is over. Null when it names
     /// nothing, or what it names can't be read.
     /// </summary>
-    public static Task<Staged>? Stage(System.Windows.Forms.IDataObject data)
+    public static Task<Staged>? Stage(IDataObject data)
     {
         if (data is not ComDataObject com)
         {
@@ -243,7 +243,7 @@ static partial class VirtualFiles
     const uint dropEffectCopy = 1;
 
     // The source that is to be read afterwards, when it says it can be.
-    static object? Asynchronous(System.Windows.Forms.IDataObject data)
+    static object? Asynchronous(IDataObject data)
     {
         try
         {
@@ -275,7 +275,7 @@ static partial class VirtualFiles
     /// them otherwise say, and the drop is then read before it returns, as for a source that
     /// can't be read after.
     /// </summary>
-    internal static object? Source(System.Windows.Forms.IDataObject data)
+    internal static object? Source(IDataObject data)
     {
         if (data is not DataObject)
         {
