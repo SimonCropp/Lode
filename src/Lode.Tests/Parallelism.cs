@@ -2,7 +2,9 @@
 // A window test takes the windows key and only then queues for a slot, behind the parallel
 // tests, which hold theirs for as long as they run, so the windows lane, which takes as long as
 // the whole run, sat waiting between its tests while they ran. The slots are made too many to
-// run out, and the tests outside the windows lane take turns at as many as there were slots.
+// run out, and the tests outside the windows lane take turns at half as many as there are
+// processors. Most of them run git, over and over, and with four times as many at once each took
+// four times as long, so they were done no sooner, and the windows lane was held up meanwhile.
 [assembly: OutsideTheWindowsLane]
 
 static class Parallelism
@@ -31,6 +33,6 @@ sealed class OutsideTheWindowsLaneAttribute : Attribute, ITestRegisteredEventRec
 
     sealed class Turns : IParallelLimit
     {
-        public int Limit { get; } = Environment.ProcessorCount * 2;
+        public int Limit { get; } = Math.Max(4, Environment.ProcessorCount / 2);
     }
 }

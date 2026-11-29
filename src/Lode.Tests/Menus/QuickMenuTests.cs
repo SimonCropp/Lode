@@ -1419,11 +1419,13 @@ public class QuickMenuTests
     // selected once Quick access has been read again after the move, so moving it again with
     // the keyboard carries on from it, but from then on the tree follows the open folder again,
     // rather than selecting the pin each time it is made again. The move goes through the
-    // tree's hook, and what Quick access is read as is made up: the order it had before.
+    // tree's hook, and what Quick access is read as is made up: the order it had before. Not in
+    // the temp folder, which the tree would list on its way down from the drive, and which can
+    // hold tens of thousands of folders, ten seconds of them and more.
     [Test]
     public async Task AMoveThatDoesntComeOutLeavesTheTreeFollowingTheOpenFolder()
     {
-        using var fixture = Fixture.Create();
+        using var fixture = Fixture.CreateAtFixedPath();
         string[] pinned = [fixture.At("Archive"), fixture.At("Docs"), fixture.At("Source")];
         var places = Places.Remembering(
             new()

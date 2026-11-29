@@ -86,7 +86,7 @@ public class AddressCompletionTests
     // read, and once they are, the list offers them, the first picked with the down arrow.
     [Test]
     [WindowThread]
-    [NotInParallel("windows")]
+    [NotInParallel]
     public async Task TheFoldersAreReadOffTheUIThreadAsTheAddressIsTyped()
     {
         using var fixture = Scratch();
@@ -119,9 +119,8 @@ public class AddressCompletionTests
         Type(box, "\b\b\b\b\b\b\b" + @"rc\Lo");
         var whileReading = box.Text;
         gate.Set();
-        await Pump.Until(() => completion.Suggesting);
         await Pump.Until(() => Read(readOn).Count > 1);
-        Press(box, Keys.Down);
+        await PickFirst(completion, box);
 
         await Assert.That(shellWhileReading).IsEqualTo("shell:Do");
         await Assert.That(whileReading).IsEqualTo(@"src\Lo");
@@ -133,7 +132,7 @@ public class AddressCompletionTests
     // those of the folder open when it was last typed in.
     [Test]
     [WindowThread]
-    [NotInParallel("windows")]
+    [NotInParallel]
     public async Task EachTimeTheAddressIsTypedItIsFromTheFolderOpenThen()
     {
         using var fixture = Scratch();
@@ -143,15 +142,13 @@ public class AddressCompletionTests
 
         Edit(form);
         Type(box, "So");
-        await Pump.Until(() => completion.Suggesting);
-        Press(box, Keys.Down);
+        await PickFirst(completion, box);
         var first = box.Text;
         Press(box, Keys.Enter);
         await Pump.Loaded(form.ActiveView!);
         Edit(form);
         Type(box, "D");
-        await Pump.Until(() => completion.Suggesting);
-        Press(box, Keys.Down);
+        await PickFirst(completion, box);
 
         await Assert.That(first).IsEqualTo("Source");
         await Assert.That(form.ActiveView!.CurrentPath).IsEqualTo(fixture.At("Source"));
@@ -162,7 +159,7 @@ public class AddressCompletionTests
     // works out what to suggest only as a separator is typed, which shell: has none of.
     [Test]
     [WindowThread]
-    [NotInParallel("windows")]
+    [NotInParallel]
     public async Task TheShellsNamesAreOfferedOnceShellIsTyped()
     {
         using var fixture = Scratch();
@@ -172,8 +169,7 @@ public class AddressCompletionTests
 
         Edit(form);
         Type(box, "shell:Downl");
-        await Pump.Until(() => completion.Suggesting);
-        Press(box, Keys.Down);
+        await PickFirst(completion, box);
 
         await Assert.That(box.Text).IsEqualTo("shell:Downloads");
     }
@@ -206,6 +202,36 @@ public class AddressCompletionTests
         {
             return readOn.ToList();
         }
+    }
+
+    // The first that Windows' list offers for what was typed, with the down arrow, once the list
+    // shows. Windows doesn't show it, or puts it away, while another window is in front, and
+    // should the list be under way then, not once that window has gone either: so the tests of it
+    // run with nothing else, as another test's window can be one, the shell's for the progress of
+    // files it is copying say. Should one that isn't a test's come to the front, then with no list
+    // a while, all of it is typed over.
+    static Task PickFirst(AddressCompletion completion, TextBox box)
+    {
+        var typed = box.Text;
+        var typedAt = Stopwatch.GetTimestamp();
+        return Pump.Until(
+            () =>
+            {
+                if (Stopwatch.GetElapsedTime(typedAt) > TimeSpan.FromMilliseconds(500))
+                {
+                    typedAt = Stopwatch.GetTimestamp();
+                    box.Focus();
+                    box.SelectAll();
+                    Type(box, typed);
+                }
+
+                if (completion.Suggesting)
+                {
+                    Press(box, Keys.Down);
+                }
+
+                return box.Text != typed;
+            });
     }
 
     // Each sent as typing it sends it, through Windows' list, which watches what is typed.

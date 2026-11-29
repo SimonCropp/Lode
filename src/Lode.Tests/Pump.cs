@@ -5,6 +5,17 @@
 /// </summary>
 static class Pump
 {
+    // As often as Windows' timer ticks, which is every millisecond once asked to, for as long as
+    // the process runs. Otherwise it ticks 64 times a second, and a wait of 15 ms, which takes
+    // two, was most of what most waits took.
+    const int poll = 1;
+
+    static Pump() =>
+        timeBeginPeriod(poll);
+
+    [DllImport("winmm.dll")]
+    static extern int timeBeginPeriod(int milliseconds);
+
     public static async Task Until(Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string description = "")
     {
         var deadline = DateTime.UtcNow.AddSeconds(20);
@@ -16,7 +27,7 @@ static class Pump
             }
 
             Application.DoEvents();
-            await Task.Delay(15);
+            await Task.Delay(poll);
         }
 
         Application.DoEvents();
@@ -32,7 +43,7 @@ static class Pump
         while (DateTime.UtcNow < end)
         {
             Application.DoEvents();
-            await Task.Delay(15);
+            await Task.Delay(poll);
         }
 
         Application.DoEvents();

@@ -19,6 +19,7 @@ sealed class PaneStubs : IDisposable
     Func<string, string, Cancel, (int Ahead, int Behind)?> readApart = HistoryPane.ReadApart;
     TimeProvider time = HistoryPane.Time;
     TimeSpan slide = GitPanes.SlideDuration;
+    TimeSpan settle = GitCache.Settle;
 
     public static IReadOnlyList<Change> Files { get; } =
     [
@@ -96,6 +97,9 @@ sealed class PaneStubs : IDisposable
         HistoryPane.ReadApart = (_, _, _) => (0, 0);
         HistoryPane.Time = new Clock(Now);
         GitPanes.SlideDuration = TimeSpan.Zero;
+        // Git is stubbed, so nothing writes a repository file after file: no need to wait long
+        // for a change to be the last.
+        GitCache.Settle = TimeSpan.FromMilliseconds(50);
     }
 
     public void Dispose()
@@ -112,6 +116,7 @@ sealed class PaneStubs : IDisposable
         HistoryPane.ReadApart = readApart;
         HistoryPane.Time = time;
         GitPanes.SlideDuration = slide;
+        GitCache.Settle = settle;
         GitCache.Reset();
     }
 
@@ -128,6 +133,36 @@ sealed class PaneStubs : IDisposable
             CodeDirectory = fixture.Root,
             ShowHidden = false
         };
+    }
+
+    /// <summary>
+    /// A change at a path in <paramref name="repo"/>, and whoever asked to be told of it told:
+    /// what it leads to is under way, and what it doesn't lead to never will be.
+    /// </summary>
+    public static async Task Change(string repo, string path)
+    {
+        var told = 0;
+        GitCache.Stale += OnStale;
+        try
+        {
+            GitCache.ChangedAt(path);
+            await Pump.Until(() => Volatile.Read(ref told) > 0);
+        }
+        finally
+        {
+            GitCache.Stale -= OnStale;
+        }
+
+        // Told on another thread, which posts what it leads to to the window's.
+        await Pump.For(TimeSpan.FromMilliseconds(50));
+
+        void OnStale(IReadOnlyCollection<string> stale)
+        {
+            if (stale.Any(_ => Locations.Same(_, repo)))
+            {
+                Interlocked.Increment(ref told);
+            }
+        }
     }
 
     /// <summary>

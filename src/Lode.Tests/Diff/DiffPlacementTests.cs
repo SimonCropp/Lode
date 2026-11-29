@@ -349,9 +349,7 @@ public class DiffPlacementTests
 
         form.Hide();
         Volatile.Write(ref ahead, 2);
-        GitCache.ChangedAt(fixture.At("notes.aleph"));
-        // Longer than a change takes to be told of.
-        await Pump.For(TimeSpan.FromSeconds(4));
+        await PaneStubs.Change(fixture.Root, fixture.At("notes.aleph"));
         var whileHidden = form.GitPanes.State?.Ahead;
 
         form.Show();
@@ -458,9 +456,7 @@ public class DiffPlacementTests
             held.Reset();
             await ChangeAndAwaitRead(3);
             Volatile.Write(ref ahead, 4);
-            GitCache.ChangedAt(fixture.At("Docs", "guide.aleph"));
-            // Longer than a change takes to be told of.
-            await Pump.For(TimeSpan.FromSeconds(4));
+            await PaneStubs.Change(docs, fixture.At("Docs", "guide.aleph"));
             held.Set();
             await Pump.Until(() => part.Text == "4 ahead");
         }

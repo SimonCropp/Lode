@@ -1256,51 +1256,47 @@ public class GitPanesTests
             Interlocked.Increment(ref historyRead);
             return PaneStubs.History.Skip(skip).Take(count).ToList();
         };
-        var settle = GitCache.Settle;
-        GitCache.Settle = TimeSpan.FromMilliseconds(50);
+
+        // Another state each time, as one the same as the last has the cache hold off reading the
+        // repository for seconds.
+        var ahead = 0;
+        FolderView.ReadGit = (_, _) => new("main", PaneStubs.History[0].Sha, Interlocked.Increment(ref ahead), 0, []);
         using var fixture = Repositories();
         var repo = fixture.At("Docs");
         var settings = new Settings
         {
             CodeDirectory = fixture.Root
         };
-        try
+        using var form = await Show(repo, settings, wide);
+        await PaneStubs.Settled(form);
+
+        // Whether History was read again as Changes was, once told of a change at the path.
+        async Task<bool> HistoryReadFor(params string[] path)
         {
-            using var form = await Show(repo, settings, wide);
+            var changesBefore = Volatile.Read(ref changesRead);
+            var historyBefore = Volatile.Read(ref historyRead);
+            GitCache.ChangedAt(Path.Combine([repo, .. path]));
+            await Pump.Until(() => Volatile.Read(ref changesRead) > changesBefore);
+
+            // Long enough for whatever else the change was told of with to have come too.
+            await Pump.For(TimeSpan.FromMilliseconds(300));
             await PaneStubs.Settled(form);
-
-            // Whether History was read again as Changes was, once told of a change at the path.
-            async Task<bool> HistoryReadFor(params string[] path)
-            {
-                var changesBefore = Volatile.Read(ref changesRead);
-                var historyBefore = Volatile.Read(ref historyRead);
-                GitCache.ChangedAt(Path.Combine([repo, .. path]));
-                await Pump.Until(() => Volatile.Read(ref changesRead) > changesBefore);
-
-                // Long enough for whatever else the change was told of with to have come too.
-                await Pump.For(TimeSpan.FromMilliseconds(300));
-                await PaneStubs.Settled(form);
-                return Volatile.Read(ref historyRead) > historyBefore;
-            }
-
-            var saved = await HistoryReadFor("notes.aleph");
-            var savedDeeper = await HistoryReadFor("Source", "main.aleph");
-            var staged = await HistoryReadFor(".git", "index");
-            var committed = await HistoryReadFor(".git", "refs", "heads", "main");
-            var branched = await HistoryReadFor(".git", "refs", "heads", "feature");
-            var tagged = await HistoryReadFor(".git", "refs", "tags", "v1.0");
-            var packed = await HistoryReadFor(".git", "packed-refs");
-            var checkedOut = await HistoryReadFor(".git", "HEAD");
-            var fetched = await HistoryReadFor(".git", "refs", "remotes", "origin", "main");
-            var mailmap = await HistoryReadFor(".mailmap");
-
-            await Assert.That((saved, savedDeeper, staged)).IsEqualTo((false, false, false));
-            await Assert.That((committed, branched, tagged, packed, checkedOut, fetched, mailmap)).IsEqualTo((true, true, true, true, true, true, true));
+            return Volatile.Read(ref historyRead) > historyBefore;
         }
-        finally
-        {
-            GitCache.Settle = settle;
-        }
+
+        var saved = await HistoryReadFor("notes.aleph");
+        var savedDeeper = await HistoryReadFor("Source", "main.aleph");
+        var staged = await HistoryReadFor(".git", "index");
+        var committed = await HistoryReadFor(".git", "refs", "heads", "main");
+        var branched = await HistoryReadFor(".git", "refs", "heads", "feature");
+        var tagged = await HistoryReadFor(".git", "refs", "tags", "v1.0");
+        var packed = await HistoryReadFor(".git", "packed-refs");
+        var checkedOut = await HistoryReadFor(".git", "HEAD");
+        var fetched = await HistoryReadFor(".git", "refs", "remotes", "origin", "main");
+        var mailmap = await HistoryReadFor(".mailmap");
+
+        await Assert.That((saved, savedDeeper, staged)).IsEqualTo((false, false, false));
+        await Assert.That((committed, branched, tagged, packed, checkedOut, fetched, mailmap)).IsEqualTo((true, true, true, true, true, true, true));
     }
 
     // The next page, read as the list nears the end of those read, goes on from where the first

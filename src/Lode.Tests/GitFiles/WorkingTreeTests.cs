@@ -659,7 +659,9 @@ public class WorkingTreeTests
 
     // A .gitattributes in a conflict and since deleted, that says how a file is hashed: git
     // reads ours, staged second, from the index, which has the file's CRLFs made LFs, so it
-    // isn't what was staged.
+    // isn't what was staged. The file is from well before it was staged: written the same moment
+    // as the index, git can't tell whether it has changed since, so hashes it at the next commit,
+    // when ours says how already, and stages what that comes to.
     [Test]
     public async Task HashesByOurAttributesInAConflict()
     {
@@ -668,6 +670,7 @@ public class WorkingTreeTests
         Git(repo, "config", "core.autocrlf", "false");
         await File.WriteAllTextAsync(Path.Combine(repo, ".gitattributes"), "# base\n");
         await File.WriteAllTextAsync(Path.Combine(repo, "lines.txt"), "one\r\ntwo\r\n");
+        File.SetLastWriteTimeUtc(Path.Combine(repo, "lines.txt"), DateTime.UtcNow.AddMinutes(-10));
         Git(repo, "add", ".");
         Git(repo, "commit", "-q", "-m", "Base");
         Git(repo, "switch", "-q", "-c", "side");
