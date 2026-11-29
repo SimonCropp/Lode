@@ -210,16 +210,20 @@ public class ShellIconsTests
 
     // A console has its own icon, read from the file, as a program has: its type registers the
     // file itself as its icon, with a handler to read it, so Computer Management and Services
-    // each show theirs, rather than the one every console would have from its type alone.
+    // each show theirs, rather than the one every console would have from its type alone. Compared
+    // by what they look like, as the shell can give the same icon another index when asked again.
     [Test]
     public async Task AConsoleHasItsOwnIcon()
     {
         var console = Path.Combine(Environment.SystemDirectory, "compmgmt.msc");
+        var size = ShellIcons.SmallIconSize;
 
-        var icon = ShellIcons.GetIcon(console, false);
+        using var lode = ShellIcons.Render(ShellIcons.GetIcon(console, false), size, Point.Empty);
+        using var shell = ShellIcons.Render(ShellIcons.GetActualIcon(console), size, Point.Empty);
+        using var type = ShellIcons.Render(ShellIcons.GetTypeIcon(console, false), size, Point.Empty);
 
-        await Assert.That(icon).IsEqualTo(ShellIcons.GetActualIcon(console));
-        await Assert.That(icon).IsNotEqualTo(ShellIcons.GetTypeIcon(console, false));
+        await Assert.That(Differences(lode, shell)).IsEqualTo(0);
+        await Assert.That(Differences(lode, type)).IsGreaterThan(0);
     }
 
     // Whether each file of a type has its own icon is read from how the type is registered: an
