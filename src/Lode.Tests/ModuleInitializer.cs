@@ -59,6 +59,10 @@ public static class ModuleInitializer
         // were drawn in before Lode took the accent.
         ExplorerStyle.UserAccent = () => Color.FromArgb(0x00, 0x78, 0xD7);
 
+        // Windows and Windows Terminal each have a Cascadia Mono, and which is drawn with varies.
+        // Code is drawn with Windows'.
+        ExplorerStyle.CodeFamily = CaptureFont.Load();
+
         // Only some machines have the Claude desktop app; the menus and captures offer Open in
         // Claude, as they would with it.
         ClaudeDesktop.IsInstalled = () => true;

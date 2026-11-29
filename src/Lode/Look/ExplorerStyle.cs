@@ -249,6 +249,11 @@ static class ExplorerStyle
     /// </summary>
     public static Font CodeFont(Font font)
     {
+        if (CodeFamily is { } family)
+        {
+            return new(family, font.SizeInPoints);
+        }
+
         var cascadia = new Font("Cascadia Mono", font.SizeInPoints);
         if (cascadia.Name == "Cascadia Mono")
         {
@@ -258,6 +263,12 @@ static class ExplorerStyle
         cascadia.Dispose();
         return new("Consolas", font.SizeInPoints);
     }
+
+    /// <summary>
+    /// The family <see cref="CodeFont"/> is of; null for the one installed. Tests pin it, as more
+    /// than one Cascadia Mono can be, which draw differently.
+    /// </summary>
+    internal static FontFamily? CodeFamily { get; set; }
 
     public static GraphicsPath RoundedRectangle(Rectangle bounds, int radius)
     {
