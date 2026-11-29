@@ -1734,7 +1734,7 @@ class OptionsForm : Form
         if (outcome.Removed.Count > 0)
         {
             text += $"\n\nRemoved {outcome.Removed.Count} exclusions under it, which this made redundant:\n" +
-                    string.Join("\n", outcome.Removed);
+                    string.Join('\n', outcome.Removed);
         }
 
         MessageBoxes.Show(this, text, "Lode", MessageBoxButtons.OK, MessageBoxIcon.Information);

@@ -442,7 +442,7 @@ sealed class CloneDialog : Form
             rows = RowsFor(CommandPalette.Match(cloneable, _ => _.Name, filterFrame.Box.Text));
         }
 
-        problems.Text = string.Join("\n", listing?.Problems ?? []);
+        problems.Text = string.Join('\n', listing?.Problems ?? []);
         problems.Visible = !loading && problems.Text.Length > 0;
         if (problems.Visible)
         {

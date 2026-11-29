@@ -1129,7 +1129,7 @@ static class FileOperations
         static string Listed(IReadOnlyList<string> names)
         {
             const int listed = 10;
-            var lines = string.Join("\n", names.Take(listed).Select(_ => $"  {_}"));
+            var lines = string.Join('\n', names.Take(listed).Select(_ => $"  {_}"));
             if (names.Count > listed)
             {
                 lines += $"\n  and {names.Count - listed} more";

@@ -575,7 +575,7 @@ static class ReplaceInFiles
             string? failure = null;
             if (left.Count > 0)
             {
-                failure = $"Left as they are:\n{string.Join("\n", left)}";
+                failure = $"Left as they are:\n{string.Join('\n', left)}";
             }
 
             if (done == 0)

@@ -1502,7 +1502,7 @@ static class CodeMenu
             listed.Add($"and {reads.Count - 8} more");
         }
 
-        lines.Add(string.Join("\n", listed));
+        lines.Add(string.Join('\n', listed));
         void Note(Func<TagRead, bool> applies, string one, string several)
         {
             var names = reads
