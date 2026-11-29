@@ -736,6 +736,112 @@ public class DiffPlacementTests
         await Assert.That(canvas.MenuCommands(added, right: false).Any(_ => _?.Text.StartsWith("Discard", StringComparison.Ordinal) == true)).IsFalse();
     }
 
+    // A right-click picks the file for its menu, and shows no diff, nor does reading the files
+    // again after it. Clicked then, picked already, it does.
+    [Test]
+    public Task ARightClickInChangesShowsNoDiffInATab() =>
+        ARightClickInChangesShowsNoDiff(DiffPlacement.Tab);
+
+    [Test]
+    public Task ARightClickInChangesShowsNoDiffOverTheFolder() =>
+        ARightClickInChangesShowsNoDiff(DiffPlacement.Folder);
+
+    static async Task ARightClickInChangesShowsNoDiff(DiffPlacement placement)
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = placement;
+        using var form = await Show(fixture.Root, settings);
+        var pane = form.GitPanes.ChangesPane;
+        var host = form.DiffHost;
+
+        await RightClick(pane.List, 1);
+        var picked = pane.List.Selected();
+        var shownByClick = host.TabShowing || host.Overlaid;
+        pane.Reload();
+        await Pump.Until(() => pane.Reading.IsCompleted);
+        await Pump.For(TimeSpan.FromMilliseconds(100));
+        var shownByReading = host.TabShowing || host.Overlaid;
+
+        await Assert.That(picked).IsEquivalentTo([1]);
+        await Assert.That(shownByClick).IsFalse();
+        await Assert.That(shownByReading).IsFalse();
+
+        Click(pane.List, 1, 0x0201, 0x0202);
+        await Pump.Until(() => host.TabShowing || host.Overlaid);
+    }
+
+    // With a diff showing, it stays as it is, and picking its file again shows it.
+    [Test]
+    public async Task ARightClickLeavesTheDiffShowing()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.Root, settings);
+        var list = form.GitPanes.ChangesPane.List;
+        var host = form.DiffHost;
+        await Pick(form, 0);
+        await Pump.Until(() => host.TabShowing);
+
+        await RightClick(list, 1);
+        await Assert.That(list.Selected()).IsEquivalentTo([1]);
+        await Assert.That(host.TabView!.Source!.File).IsEqualTo(PaneStubs.Files[0]);
+
+        form.Tabs.SelectedIndex = 0;
+        await Pick(form, 0);
+        await Pump.Until(() => host.TabShowing);
+    }
+
+    // As in Changes, a commit's file right-clicked shows no diff till it is clicked.
+    [Test]
+    public async Task ARightClickInHistoryShowsNoDiff()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        settings.SetPaneTab(fixture.Root, GitPane.History);
+        using var form = await Show(fixture.Root, settings);
+        var history = form.GitPanes.HistoryPane;
+        history.CommitList.SelectedIndices.Add(1);
+        await Pump.Until(() => history.ReadingFiles.IsCompleted && history.FileList.VirtualListSize > 0);
+
+        await RightClick(history.FileList, 2);
+        await Assert.That(history.FileList.Selected()).IsEquivalentTo([2]);
+        await Assert.That(form.DiffHost.TabShowing).IsFalse();
+
+        Click(history.FileList, 2, 0x0201, 0x0202);
+        await Pump.Until(() => form.DiffHost.TabShowing);
+    }
+
+    // Pressed, which is when the list picks the row. No menu shows, as WinForms tells of the button
+    // coming up only where the pointer really is.
+    static async Task RightClick(RowList list, int row)
+    {
+        Click(list, row, 0x0204, 0x0205);
+        await Pump.For(TimeSpan.FromMilliseconds(100));
+    }
+
+    // The button up waiting in the queue, as the list doesn't come back from the press until
+    // it is.
+    static void Click(RowList list, int row, int down, int up)
+    {
+        var bounds = list.GetItemRect(row);
+        var point = (IntPtr) ((bounds.Top + bounds.Height / 2) << 16 | (bounds.Left + list.LogicalToDeviceUnits(60)));
+        PostMessage(list.Handle, up, 0, point);
+        NativeMethods.SendMessage(list.Handle, down, 1, point);
+        Application.DoEvents();
+    }
+
+    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
+    static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+
     // Lines discarded in the Diff tab: the Changes pane reads the repository again, and the diff
     // its file, as after Discard changes in Changes.
     [Test]

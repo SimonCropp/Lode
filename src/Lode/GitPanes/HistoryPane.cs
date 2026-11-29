@@ -224,6 +224,7 @@ sealed class HistoryPane : UserControl
         files.ItemActivate += (_, _) => Activate(files.FocusedItem?.Index ?? -1);
         files.SelectedIndexChanged += (_, _) => PickedChanged();
         files.VirtualItemsSelectionRangeChanged += (_, _) => PickedChanged();
+        files.MouseDown += OnFilesMouseDown;
         files.MouseUp += OnFilesMouseUp;
         files.GotFocus += (_, _) => files.Invalidate();
         files.LostFocus += (_, _) => files.Invalidate();
@@ -726,12 +727,42 @@ sealed class HistoryPane : UserControl
             return;
         }
 
+        rightClicked = null;
         lastRequest = null;
         DiffRequested?.Invoke(new(repo, new(repo, change, selected), changed, selected, 1, Open: true));
     }
 
     DiffRequest? lastRequest;
     bool pickedPending;
+
+    // The path of the file a right-click picked, for its menu rather than its diff. Null once
+    // another is picked, or it is clicked or asked for.
+    string? rightClicked;
+
+    // Told of before the list picks the row, for what it picks to be known as right-clicked.
+    void OnFilesMouseDown(object? sender, MouseEventArgs args)
+    {
+        if (files.HitTest(args.Location).Item is not { } item ||
+            item.Index >= changed.Count)
+        {
+            return;
+        }
+
+        var path = changed[item.Index].Path;
+        if (args.Button == MouseButtons.Right &&
+            !files.SelectedIndices.Contains(item.Index))
+        {
+            rightClicked = path;
+        }
+
+        // Picked already, by the right-click, so the list has no change to tell of.
+        if (args.Button == MouseButtons.Left &&
+            path == rightClicked)
+        {
+            rightClicked = null;
+            PickedChanged();
+        }
+    }
 
     // What is picked changed: told once the list has finished changing it.
     void PickedChanged()
@@ -770,6 +801,16 @@ sealed class HistoryPane : UserControl
             source = new(repo, changed[rows[0]], selected);
         }
 
+        // Picked for its menu, its diff isn't asked for. The one told before is forgotten, so
+        // picking that again shows it.
+        if (source != null &&
+            source.File.Path == rightClicked)
+        {
+            lastRequest = null;
+            return;
+        }
+
+        rightClicked = null;
         var request = new DiffRequest(repo, source, changed, selected, rows.Count, Open: false);
         if (request.Same(lastRequest))
         {

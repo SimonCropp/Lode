@@ -2174,6 +2174,7 @@ sealed class ChangesPane : UserControl
             return;
         }
 
+        rightClicked = null;
         lastRequest = null;
         DiffRequested?.Invoke(new(repo, SourceOf(change), shown, null, 1, Open: true));
     }
@@ -2183,6 +2184,10 @@ sealed class ChangesPane : UserControl
 
     DiffRequest? lastRequest;
     bool pickedPending;
+
+    // The path of the file a right-click picked, for its menu rather than its diff. Null once
+    // another is picked, or it is clicked or asked for.
+    string? rightClicked;
 
     // What is picked changed: told once the list has finished changing it, as reading the files
     // again picks each again, one by one.
@@ -2221,6 +2226,16 @@ sealed class ChangesPane : UserControl
             source = SourceOf(shown[rows[0]]);
         }
 
+        // Picked for its menu, its diff isn't asked for, nor as the files are read again. The
+        // one told before is forgotten, so picking that again shows it.
+        if (source != null &&
+            source.File.Path == rightClicked)
+        {
+            lastRequest = null;
+            return;
+        }
+
+        rightClicked = null;
         var request = new DiffRequest(repo, source, shown, null, rows.Count, Open: false);
         if (request.Same(lastRequest))
         {
@@ -2271,19 +2286,47 @@ sealed class ChangesPane : UserControl
 
     void OnListMouseDown(object? sender, MouseEventArgs args)
     {
-        if (args.Button != MouseButtons.Left ||
-            !OnTick(args.Location) ||
-            list.HitTest(args.Location).Item is not { } item)
+        if (list.HitTest(args.Location).Item is not { } item ||
+            item.Index >= shown.Count)
         {
             return;
         }
 
+        // Told of before the list picks the row, for what it picks to be known as right-clicked.
+        var path = shown[item.Index].Path;
+        if (args.Button == MouseButtons.Right &&
+            !list.SelectedIndices.Contains(item.Index))
+        {
+            rightClicked = path;
+        }
+
+        if (args.Button != MouseButtons.Left)
+        {
+            return;
+        }
+
+        if (OnTick(args.Location))
+        {
+            ToggleAt(item.Index);
+            return;
+        }
+
+        // Picked already, by the right-click, so the list has no change to tell of.
+        if (path == rightClicked)
+        {
+            rightClicked = null;
+            PickedChanged();
+        }
+    }
+
+    void ToggleAt(int index)
+    {
         // The rows selected all take the tick's new state when the tick of one of them is
         // clicked; otherwise just the row clicked.
         var rows = list.Selected();
-        if (!rows.Contains(item.Index))
+        if (!rows.Contains(index))
         {
-            rows = [item.Index];
+            rows = [index];
         }
 
         Toggle(rows);
