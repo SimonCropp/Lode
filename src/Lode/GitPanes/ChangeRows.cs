@@ -1,7 +1,9 @@
 /// <summary>
 /// How a changed file is drawn in a row, in the Changes pane and under a commit in History, as
 /// GitHub Desktop draws it: its folder dimmed, then its name, a renamed file's old name before it
-/// with an arrow, and at the right Desktop's icon for what happened to it, in its colour.
+/// with an arrow, and at the right Desktop's icon for what happened to it, in its colour. A folder
+/// too long for the row is cut short at its start, where Desktop cuts its end, as it is the end
+/// that tells apart files of one name: the readmes of Scry.Server.Redis and Scry.Server.Rebus.
 /// </summary>
 static class ChangeRows
 {
@@ -108,7 +110,7 @@ static class ChangeRows
         if (change.Conflict is { } conflict)
         {
             var note = conflict.Note;
-            var noteWidth = Math.Min(room.Width / 2, TextRenderer.MeasureText(graphics, note, font, Size.Empty, flags).Width);
+            var noteWidth = Math.Min(room.Width / 2, Width(graphics, font, note));
             var noteColour = iconColour;
             if (conflict is { Manual: false, Markers: 0 })
             {
@@ -123,7 +125,8 @@ static class ChangeRows
         // since, it is Modified, and still renamed.
         if (change.OldPath is { } old)
         {
-            var oldWidth = Math.Min(room.Width / 2, TextRenderer.MeasureText(graphics, old, font, Size.Empty, flags).Width);
+            var (oldFolder, oldName) = Split(old);
+            var oldWidth = Math.Min(room.Width / 2, Width(graphics, font, oldFolder) + Width(graphics, font, oldName));
             DrawPath(graphics, font, new(room.Left, room.Top, oldWidth, room.Height), old, text, secondary);
             var arrowSize = control.LogicalToDeviceUnits(12);
             var arrowLeft = room.Left + oldWidth + gap;
@@ -149,18 +152,68 @@ static class ChangeRows
             return;
         }
 
-        var slash = path.LastIndexOf('/');
-        var folder = path[..(slash + 1)];
-        var name = path[(slash + 1)..];
-        var nameWidth = TextRenderer.MeasureText(graphics, name, font, Size.Empty, flags).Width;
-        var folderWidth = Math.Max(0, Math.Min(room.Width - nameWidth, TextRenderer.MeasureText(graphics, folder, font, Size.Empty, flags).Width));
-        if (folder.Length > 0 &&
-            folderWidth > 0)
+        var (folder, name) = Split(path);
+        folder = FitFolder(folder, room.Width - Width(graphics, font, name), _ => Width(graphics, font, _));
+        var nameLeft = room.Left;
+        if (folder.Length > 0)
         {
-            TextRenderer.DrawText(graphics, folder, font, new Rectangle(room.Left, room.Top, folderWidth, room.Height), secondary, flags | TextFormatFlags.PathEllipsis);
+            nameLeft += Width(graphics, font, folder);
+            TextRenderer.DrawText(graphics, folder, font, Rectangle.FromLTRB(room.Left, room.Top, nameLeft, room.Bottom), secondary, flags);
         }
 
-        var nameBounds = Rectangle.FromLTRB(room.Left + folderWidth, room.Top, room.Right, room.Bottom);
-        TextRenderer.DrawText(graphics, name, font, nameBounds, text, flags | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(graphics, name, font, Rectangle.FromLTRB(nameLeft, room.Top, room.Right, room.Bottom), text, flags | TextFormatFlags.EndEllipsis);
+    }
+
+    // The folder with the slash after it, which is drawn with it, then the name.
+    static (string Folder, string Name) Split(string path)
+    {
+        var slash = path.LastIndexOf('/');
+        return (path[..(slash + 1)], path[(slash + 1)..]);
+    }
+
+    static int Width(Graphics graphics, Font font, string text) =>
+        TextRenderer.MeasureText(graphics, text, font, Size.Empty, flags).Width;
+
+    /// <summary>
+    /// A folder, with the slash after it, as it is drawn in <paramref name="width"/>: whole where
+    /// it fits, otherwise an ellipsis then as much of its end as does, never less than the slash.
+    /// Empty where there is no room for that.
+    /// </summary>
+    internal static string FitFolder(string folder, int width, Func<string, int> measure)
+    {
+        if (folder.Length == 0 ||
+            measure(folder) <= width)
+        {
+            return folder;
+        }
+
+        // Cut only between characters as they are read, never within a surrogate pair, or between
+        // a letter and its accent. The less that is cut the wider it is, so the least that fits
+        // is searched for by halves.
+        var starts = StringInfo.ParseCombiningCharacters(folder);
+        var low = 0;
+        var high = starts.Length - 1;
+        while (low < high)
+        {
+            var middle = (low + high) / 2;
+            if (measure(CutAt(middle)) <= width)
+            {
+                high = middle;
+                continue;
+            }
+
+            low = middle + 1;
+        }
+
+        var cut = CutAt(low);
+        if (measure(cut) <= width)
+        {
+            return cut;
+        }
+
+        return "";
+
+        string CutAt(int index) =>
+            $"…{folder[starts[index]..]}";
     }
 }

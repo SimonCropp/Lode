@@ -61,6 +61,30 @@ public class GitPanesCaptureTests
                 form.GitPanes.ChangesPane.Reload();
             });
 
+    // Files of one name in long folders: each folder that doesn't fit cut short at its start, so
+    // its end tells the files apart. One is renamed, from and to such a folder, and one's name
+    // leaves its folder no room.
+    [Test]
+    public Task ChangesLongFolders() =>
+        Capture(
+            PaneLayout.Medium,
+            arrange: form =>
+            {
+                ChangesPane.Read = (_, _) => new(
+                    "main",
+                    true,
+                    false,
+                    [
+                        new("src/Scry.Server.Disclosure.Explorer/nuget-readme.md", null, GitChange.Modified),
+                        new("src/Scry.Server.Disclosure.SqlServer/nuget-readme.md", null, GitChange.Modified),
+                        new("src/Scry.Server.MassTransit/nuget-readme.md", null, GitChange.Modified),
+                        new("src/Scry.Server.Delivery.Redis/nuget-readme.md", "src/Scry.Server.Delivery.Rebus/nuget-readme.md", GitChange.Renamed),
+                        new("src/Scry.Server.Disclosure.Explorer/DisclosureExplorerEndpointRouteBuilderExtensions.cs", null, GitChange.Added),
+                        new("src/Scry/readme.md", null, GitChange.Modified)
+                    ]);
+                form.GitPanes.ChangesPane.Reload();
+            });
+
     // Room for one beside the list: the two as tabs along its top, Changes showing.
     [Test]
     public Task ChangesTab() =>
