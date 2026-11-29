@@ -1,7 +1,10 @@
 public class JumpListTests
 {
     static readonly string[] pinned = [@"C:\Users\Simon\Desktop", @"D:\Code", @"D:\Other\src", @"\\server\video"];
-    static readonly string[] frequent = [@"D:\Code\Lode\src", @"D:\Downloads", @"\\server\video\Films"];
+
+    // None where Lode itself could be checked out: Verify would put {SolutionDirectory} in place of
+    // the path of its own solution.
+    static readonly string[] frequent = [@"D:\Code\Sample\src", @"D:\Downloads", @"\\server\video\Films"];
 
     // Pinned, then Frequent, each called what a tab would call it, with the two src folders
     // told apart across the sections.
@@ -36,8 +39,8 @@ public class JumpListTests
                     Name: Frequent,
                     Items: [
                       {
-                        Title: Lode\src,
-                        Folder: D:\Code\Lode\src
+                        Title: Sample\src,
+                        Folder: D:\Code\Sample\src
                       },
                       {
                         Title: Downloads,
@@ -91,8 +94,8 @@ public class JumpListTests
                       Name: Frequent,
                       Items: [
                         {
-                          Title: Lode\src,
-                          Folder: D:\Code\Lode\src
+                          Title: Sample\src,
+                          Folder: D:\Code\Sample\src
                         }
                       ]
                     }
@@ -154,8 +157,8 @@ public class JumpListTests
                       Name: Frequent,
                       Items: [
                         {
-                          Title: Lode\src,
-                          Folder: D:\Code\Lode\src
+                          Title: Sample\src,
+                          Folder: D:\Code\Sample\src
                         },
                         {
                           Title: Films (\\server),
@@ -170,7 +173,7 @@ public class JumpListTests
                       Items: [
                         {
                           Title: src,
-                          Folder: D:\Code\Lode\src
+                          Folder: D:\Code\Sample\src
                         },
                         {
                           Title: Downloads,
