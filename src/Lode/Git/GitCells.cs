@@ -30,13 +30,17 @@ sealed class GitCells
             return;
         }
 
+        // Counted by where it is in the file's path, so a folder's own path is made once, rather
+        // than for every file changed in it.
+        var counts = folders.GetAlternateLookup<CharSpan>();
         foreach (var file in state.Files)
         {
             files[file.Path] = file.Change;
             for (var slash = file.Path.IndexOf('/'); slash >= 0; slash = file.Path.IndexOf('/', slash + 1))
             {
-                var folder = file.Path[..slash];
-                folders[folder] = folders.GetValueOrDefault(folder) + 1;
+                var folder = file.Path.AsSpan(0, slash);
+                counts.TryGetValue(folder, out var count);
+                counts[folder] = count + 1;
             }
         }
     }

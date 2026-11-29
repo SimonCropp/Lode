@@ -173,8 +173,28 @@ sealed record TextDiff(IReadOnlyList<DiffHunk> Hunks, string Patch) : FileDiff
     /// <summary>
     /// The <see cref="PatchHash"/> of a diff whose text is <paramref name="patch"/>.
     /// </summary>
-    public static string HashOf(string patch) =>
-        Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(patch)))[..16];
+    public static string HashOf(string patch)
+    {
+        // As UTF-8, a part at a time, rather than all of it copied to be hashed: it is worked out
+        // each time the diff of an uncommitted change is read. The encoder keeps the first half
+        // of a surrogate pair a part ends with for the next.
+        const int charactersAtOnce = 1024;
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        var encoder = Encoding.UTF8.GetEncoder();
+        Span<byte> bytes = stackalloc byte[Encoding.UTF8.GetMaxByteCount(charactersAtOnce)];
+        var rest = patch.AsSpan();
+        while (rest.Length > 0)
+        {
+            var part = rest[..Math.Min(charactersAtOnce, rest.Length)];
+            rest = rest[part.Length..];
+            var written = encoder.GetBytes(part, bytes, flush: rest.Length == 0);
+            hash.AppendData(bytes[..written]);
+        }
+
+        Span<byte> digest = stackalloc byte[SHA256.HashSizeInBytes];
+        hash.GetHashAndReset(digest);
+        return Convert.ToHexStringLower(digest[..8]);
+    }
 
     // Whether its hash has been worked out yet is no part of what a diff is.
     public bool Equals(TextDiff? other) =>

@@ -153,4 +153,19 @@ public class DiffExpansionTests
         await Assert.That(DiffExpansion.LinesOf("one\ntwo")).IsEquivalentTo(["one", "two"]);
         await Assert.That(DiffExpansion.LinesOf("")).IsEmpty();
     }
+
+    // Lines of nothing are lines, the last of them only where nothing ends it, and carriage
+    // returns count for nothing at a line's end, alone, more than one, or after the last line
+    // ending, but are kept within it.
+    [Test]
+    [Arguments("\n", new[] { "" })]
+    [Arguments("\r\n", new[] { "" })]
+    [Arguments("\r", new[] { "" })]
+    [Arguments("one\n\n", new[] { "one", "" })]
+    [Arguments("\n\none", new[] { "", "", "one" })]
+    [Arguments("one\r\r\ntwo", new[] { "one", "two" })]
+    [Arguments("one\r\n\r", new[] { "one", "" })]
+    [Arguments("one\rtwo\nthree\r", new[] { "one\rtwo", "three" })]
+    public async Task LinesOfOddEndings(string text, string[] expected) =>
+        await Assert.That(DiffExpansion.LinesOf(text)).IsEquivalentTo(expected, CollectionOrdering.Matching);
 }

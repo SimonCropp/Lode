@@ -373,10 +373,12 @@ sealed class GitRepository : IDisposable
             return packed;
         }
 
+        // The only strings made are the names, which are kept: there can be thousands of tags.
         string? last = null;
-        foreach (var raw in text.Split('\n'))
+        var lines = text.AsSpan();
+        foreach (var range in lines.Split('\n'))
         {
-            var line = raw.TrimEnd('\r');
+            var line = lines[range].TrimEnd('\r');
             if (line.Length == 0)
             {
                 continue;
@@ -386,8 +388,12 @@ sealed class GitRepository : IDisposable
             {
                 if (line.StartsWith("# pack-refs with:", StringComparison.Ordinal))
                 {
-                    var traits = line["# pack-refs with:".Length..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    packedPeeled = traits.Contains("peeled") || traits.Contains("fully-peeled");
+                    var traits = line["# pack-refs with:".Length..];
+                    packedPeeled = false;
+                    foreach (var trait in traits.Split(' '))
+                    {
+                        packedPeeled |= traits[trait] is "peeled" or "fully-peeled";
+                    }
                 }
 
                 continue;
@@ -396,7 +402,7 @@ sealed class GitRepository : IDisposable
             if (line.StartsWith('^'))
             {
                 if (last != null &&
-                    ObjectId.TryParse(line.AsSpan(1).Trim(), out var peeled))
+                    ObjectId.TryParse(line[1..].Trim(), out var peeled))
                 {
                     packed[last] = (packed[last].Id, peeled);
                 }
@@ -405,12 +411,12 @@ sealed class GitRepository : IDisposable
             }
 
             if (line.Length < 42 ||
-                !ObjectId.TryParse(line.AsSpan(0, 40), out var id))
+                !ObjectId.TryParse(line[..40], out var id))
             {
                 throw new GitFilesException("packed-refs is corrupt");
             }
 
-            last = line[41..];
+            last = line[41..].ToString();
             packed[last] = (id, null);
         }
 

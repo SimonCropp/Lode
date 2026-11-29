@@ -397,20 +397,29 @@ static class DiffExpansion
     /// </summary>
     public static IReadOnlyList<string> LinesOf(string text)
     {
-        var lines = text.Split('\n');
-        var count = lines.Length;
-
         // Text ending in a line ending has no line after it.
-        if (count > 0 &&
-            lines[^1].Length == 0)
+        var count = text.AsSpan().Count('\n');
+        if (text.Length > 0 &&
+            text[^1] != '\n')
         {
-            count--;
+            count++;
         }
 
+        // Each line made once: split and then trimmed, a file with Windows' line endings had
+        // every line of it made twice.
         var result = new string[count];
+        var rest = text.AsSpan();
         for (var index = 0; index < count; index++)
         {
-            result[index] = lines[index].TrimEnd('\r');
+            var line = rest;
+            var end = rest.IndexOf('\n');
+            if (end >= 0)
+            {
+                line = rest[..end];
+                rest = rest[(end + 1)..];
+            }
+
+            result[index] = line.TrimEnd('\r').ToString();
         }
 
         return result;

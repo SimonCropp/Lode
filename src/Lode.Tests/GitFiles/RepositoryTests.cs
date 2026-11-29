@@ -168,6 +168,40 @@ public class RepositoryTests
         await Assert.That(state.Tag).IsEqualTo("light");
     }
 
+    // packed-refs' lines: ids and names, lines of nothing passed over, and a ^ line what the tag
+    // before it is of, which is known of every tag where the header says peeled, among others,
+    // and of none where it doesn't, however the lines end.
+    [Test]
+    [Arguments("# pack-refs with: peeled fully-peeled sorted ", "\n", true)]
+    [Arguments("# pack-refs with: peeled fully-peeled sorted ", "\r\n", true)]
+    [Arguments("# pack-refs with: fully-peeled", "\r\n", true)]
+    [Arguments("# pack-refs with: sorted peeled", "\n", true)]
+    [Arguments("# pack-refs with: sorted unpeeled", "\n", false)]
+    [Arguments("# pack-refs with:", "\n", false)]
+    [Arguments("# peeled", "\n", false)]
+    public async Task ReadsPackedRefs(string header, string ending, bool peelKnown)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var one = new string('1', 40);
+        var two = new string('2', 40);
+        var three = new string('3', 40);
+        await File.WriteAllTextAsync(
+            Path.Combine(repo, ".git", "packed-refs"),
+            string.Join(ending, header, $"{one} refs/heads/other", "", $"{two} refs/tags/annotated", $"^{three}", $"{one} refs/tags/a name/Ünï", ""));
+
+        using var repository = GitRepository.Open(repo)!;
+
+        await Assert.That(repository.Tags().Select(_ => $"{_.Name} {_.Id} {_.Peeled?.ToString() ?? "none"} {_.PeelKnown}"))
+            .IsEquivalentTo(
+                [
+                    $"refs/tags/a name/Ünï {one} none {peelKnown}",
+                    $"refs/tags/annotated {two} {three} {peelKnown}"
+                ],
+                CollectionOrdering.Matching);
+        await Assert.That(repository.Resolve("refs/heads/other")?.ToString()).IsEqualTo(one);
+    }
+
     // The branch a branch tracks: one of origin's by its fetch refspec, one of its own with
     // remote ".", by its name or its whole ref, worktree's own refs among them; none where a
     // negative refspec leaves it out, no refspec fetches it, or no remote is named.

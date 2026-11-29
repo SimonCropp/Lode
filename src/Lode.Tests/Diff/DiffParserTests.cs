@@ -150,6 +150,31 @@ public class DiffParserTests
         await Assert.That(added).IsNotEqualTo(added with { Text = "+other" });
     }
 
+    // Hashed a part at a time, a patch has the hash of it whole: one that is empty, or ends with
+    // a part or just past it, and one with a surrogate pair across two parts, or half of one
+    // where a part ends, or at the end of it all, each half written as U+FFFD. Here rather than
+    // arguments of the test, as an attribute can't hold half a pair.
+    [Test]
+    public async Task TheHashIsOfThePatchWhole()
+    {
+        string[] odd = ["", "é", "\ud83d\ude00", "\ud83d", "\ude00", "\ud83dé", "\ud83d\ud83d\ude00"];
+        int[] lengths = [0, 1, 1021, 1022, 1023, 1024, 1025, 2046, 2047, 2048];
+        string[] ends = ["", "x", new('€', 1500)];
+        foreach (var then in odd)
+        {
+            foreach (var before in lengths)
+            {
+                foreach (var after in ends)
+                {
+                    var patch = new string('é', before) + then + after;
+                    var whole = SHA256.HashData(Encoding.UTF8.GetBytes(patch));
+
+                    await Assert.That(TextDiff.HashOf(patch)).IsEqualTo(Convert.ToHexStringLower(whole)[..16]);
+                }
+            }
+        }
+    }
+
     // A line too long to show straight away, or too much altogether.
     [Test]
     public async Task Large()

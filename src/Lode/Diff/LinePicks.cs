@@ -251,7 +251,7 @@ static class LinePatch
     static bool PickedAddedAfter(IReadOnlyList<DiffLine> hunkLines, int position, LinePicks picks) =>
         hunkLines
             .Skip(position + 1)
-            .Any(_ => _ is { Kind: DiffLineKind.Add, Index: { } index } && picks.IsPicked(index));
+            .Any(_ => _ is {Kind: DiffLineKind.Add, Index: { } index} && picks.IsPicked(index));
 
     /// <summary>
     /// Whether lines of <paramref name="diff"/>, the diff git wrote of an uncommitted change, can
@@ -268,14 +268,13 @@ static class LinePatch
             return false;
         }
 
-        return !header.Any(
-            _ => _.StartsWith("new file mode", StringComparison.Ordinal) ||
-                 _.StartsWith("deleted file mode", StringComparison.Ordinal) ||
-                 _.StartsWith("rename from ", StringComparison.Ordinal) ||
-                 _.StartsWith("copy from ", StringComparison.Ordinal) ||
-                 _.StartsWith("--- /dev/null", StringComparison.Ordinal) ||
-                 _.StartsWith("+++ /dev/null", StringComparison.Ordinal) ||
-                 _.EndsWith(" 160000", StringComparison.Ordinal));
+        return !header.Any(_ => _.StartsWith("new file mode", StringComparison.Ordinal) ||
+                                _.StartsWith("deleted file mode", StringComparison.Ordinal) ||
+                                _.StartsWith("rename from ", StringComparison.Ordinal) ||
+                                _.StartsWith("copy from ", StringComparison.Ordinal) ||
+                                _.StartsWith("--- /dev/null", StringComparison.Ordinal) ||
+                                _.StartsWith("+++ /dev/null", StringComparison.Ordinal) ||
+                                _.EndsWith(" 160000", StringComparison.Ordinal));
     }
 
     // The lines git wrote above the first hunk, each without its newline. Split at newlines
@@ -287,19 +286,18 @@ static class LinePatch
         var start = 0;
         while (start < patch.Length)
         {
+            if (patch.AsSpan(start).StartsWith("@@", StringComparison.Ordinal))
+            {
+                break;
+            }
+
             var end = patch.IndexOf('\n', start);
             if (end < 0)
             {
                 end = patch.Length;
             }
 
-            var line = patch[start..end];
-            if (line.StartsWith("@@", StringComparison.Ordinal))
-            {
-                break;
-            }
-
-            lines.Add(line);
+            lines.Add(patch[start..end]);
             start = end + 1;
         }
 
@@ -415,7 +413,12 @@ static class LinePatch
     static bool KeptAddedAfter(IReadOnlyList<DiffLine> hunkLines, int position, IReadOnlySet<int> discarding) =>
         hunkLines
             .Skip(position + 1)
-            .Any(_ => _ is { Kind: DiffLineKind.Add, Index: { } index } && !discarding.Contains(index));
+            .Any(_ => _ is
+                      {
+                          Kind: DiffLineKind.Add,
+                          Index: { } index
+                      } &&
+                      !discarding.Contains(index));
 
     // The lines git wrote above the first hunk, but for a change of mode: discarding lines
     // leaves the file's mode as it is, where the patch applied in reverse would put it back.
@@ -441,13 +444,8 @@ static class LinePatch
     static string Header(string patch, bool deleted)
     {
         var header = new StringBuilder();
-        foreach (var line in patch.Split('\n'))
+        foreach (var line in HeaderLines(patch))
         {
-            if (line.StartsWith("@@", StringComparison.Ordinal))
-            {
-                break;
-            }
-
             if (!deleted)
             {
                 header.Append(line).Append('\n');
