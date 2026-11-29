@@ -30,6 +30,12 @@ sealed class VirtualSource(params VirtualSource.Entry[] entries) :
     public bool Asynchronous { get; init; }
 
     /// <summary>
+    /// What FileContents waits for before it gives anything, if anything: for a while, rather
+    /// than for good, as a drop that waited on it would never return to let it go.
+    /// </summary>
+    public Task? HeldUntil { get; init; }
+
+    /// <summary>
     /// The threads FileContents was asked for on.
     /// </summary>
     public ConcurrentBag<int> ContentThreads { get; } = [];
@@ -65,6 +71,7 @@ sealed class VirtualSource(params VirtualSource.Entry[] entries) :
         }
 
         ContentThreads.Add(Environment.CurrentManagedThreadId);
+        HeldUntil?.Wait(TimeSpan.FromSeconds(10));
         if (format.lindex < 0 ||
             format.lindex >= entries.Length ||
             entries[format.lindex].Bytes is not { } bytes)

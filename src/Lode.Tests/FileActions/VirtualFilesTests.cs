@@ -148,19 +148,24 @@ public class VirtualFilesTests
     // A source that says it can be read once the drop has returned, as Explorer's own data
     // objects and so a phone's do, is: the drop starts its operation and returns, the files are
     // read on a thread of their own, and the source is told it was copied. Read before the drop
-    // returns, one that can't say so would keep the window waiting on it.
+    // returns, one that can't say so would keep the window waiting on it. The source gives nothing
+    // till the drop has returned, as otherwise it could be read, and its operation ended, before
+    // the test looks.
     [Test]
     public async Task ASourceThatCanWaitIsReadOffTheUIThread()
     {
         using var fixture = Fixture.Create();
+        var returned = new TaskCompletionSource();
         var source = new VirtualSource(new VirtualSource.Entry("notes.txt", "hello"u8.ToArray(), Written: written))
         {
-            Asynchronous = true
+            Asynchronous = true,
+            HeldUntil = returned.Task
         };
         var drag = Drag(source);
 
         FileOperations.Drop(IntPtr.Zero, drag, fixture.At("Archive"));
         var duringDrop = source.Operations.ToList();
+        returned.SetResult();
         await Pump.Until(() => File.Exists(fixture.At("Archive", "notes.txt")));
         var ended = await source.Ended.Task;
 
