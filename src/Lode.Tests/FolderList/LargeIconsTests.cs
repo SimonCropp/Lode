@@ -315,8 +315,8 @@ public class LargeIconsTests
     }
 
     // What the shell makes of a picture, as a thumbnail no bigger than asked, the right way up
-    // and opaque. Only where the shell makes thumbnails of a JPEG at all: on GitHub's Windows
-    // Server runners it gives the JPEG's icon in its place.
+    // and opaque. Only where the shell makes thumbnails of a JPEG at all, and Explorer isn't set
+    // to always show icons, never thumbnails, as then the shell gives the JPEG's icon in its place.
     [Test]
     public async Task TheShellsThumbnail()
     {
@@ -333,6 +333,7 @@ public class LargeIconsTests
             drawn.Save(jpeg, ImageFormat.Jpeg);
         }
 
+        Skip.When(AlwaysShowsIcons(), "Explorer is set here to always show icons, never thumbnails.");
         Skip.Unless(ShellMakesAThumbnail(jpeg, 96), "The shell here makes no thumbnail of a JPEG.");
 
         using var picture = Thumbnails.FromShell(jpeg, 96)!;
@@ -437,6 +438,29 @@ public class LargeIconsTests
     {
         protected override bool ShowWithoutActivation => true;
     }
+
+    // Whether Explorer is set to always show icons, never thumbnails, which what
+    // Thumbnails.FromShell asks for heeds, and asking for a thumbnail alone does not.
+    static bool AlwaysShowsIcons()
+    {
+        SHGetSetSettings(out var state, iconsOnlySetting, false);
+        return (state.Flags & iconsOnlyFlag) != 0;
+    }
+
+    // SSF_ICONSONLY, and fIconsOnly, the fifth of SHELLSTATE's last bit fields.
+    const uint iconsOnlySetting = 0x01000000;
+    const uint iconsOnlyFlag = 1 << 4;
+
+    // SHELLSTATE: the bit fields at its end, and as much before them as it holds.
+    [StructLayout(LayoutKind.Explicit, Size = 32)]
+    struct ShellState
+    {
+        [FieldOffset(28)]
+        public uint Flags;
+    }
+
+    [DllImport("shell32.dll")]
+    static extern void SHGetSetSettings(out ShellState state, uint mask, [MarshalAs(UnmanagedType.Bool)] bool set);
 
     // Whether the shell makes a thumbnail of the file, asked for that alone, so that where it
     // can't it fails, rather than giving the file's icon in its place as it does for

@@ -52,6 +52,12 @@ jobs:
       - name: Build
         run: dotnet build src --configuration Release ${{ env.VERSION_ARGUMENT }}
 
+      # Windows Server may have Explorer always show icons, never thumbnails, where the test of the
+      # shell's thumbnails is skipped.
+      - name: Have the shell show thumbnails
+        shell: pwsh
+        run: Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced IconsOnly 0 -Type DWord
+
       - name: Test
         run: dotnet test --solution src/Lode.slnx --configuration Release --no-build --no-restore
 
