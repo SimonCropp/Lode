@@ -4530,9 +4530,9 @@ public class FolderViewTests
             using var view = await Open(code.Root, InCode(code));
             await GitRead(view);
 
-            // Whatever making the repositories left to be heard has been, and read.
-            await Pump.For(TimeSpan.FromSeconds(1));
-            await GitRead(view);
+            var clean = code.At("Clean");
+            await GitSettled(view, clean);
+            var changes = GitCache.Changes(clean);
             lock (reads)
             {
                 reads.Clear();
@@ -4552,7 +4552,11 @@ public class FolderViewTests
                 read = reads.ToList();
             }
 
-            await Assert.That(read).IsEquivalentTo(["Changed"]);
+            // That none counted as a change, and not only that it wasn't read, as a read may be
+            // held. Changed may be read twice, for what Windows tells of its folder as it is read.
+            await Assert.That(GitCache.Changes(clean)).IsEqualTo(changes);
+            await Assert.That(read).Contains("Changed");
+            await Assert.That(read).DoesNotContain("Clean");
         }
         finally
         {
@@ -4779,7 +4783,8 @@ public class FolderViewTests
     public async Task ChangesInAFolderGitIgnoresAreNotRead()
     {
         using var code = Repositories();
-        var bin = Path.Combine(IgnoringOutput(code), "bin");
+        var ignoring = IgnoringOutput(code);
+        var bin = Path.Combine(ignoring, "bin");
         Directory.CreateDirectory(Path.Combine(bin, "Debug"));
         var reads = new List<string>();
         var readGit = FolderView.ReadGit;
@@ -4799,9 +4804,8 @@ public class FolderViewTests
             await File.WriteAllTextAsync(Path.Combine(bin, "first.dll"), "");
             await Pump.Until(() => GitCache.Ignored(bin) == true);
 
-            // Whatever making the repositories left to be heard has been, and read.
-            await Pump.For(TimeSpan.FromSeconds(1));
-            await GitRead(view);
+            await GitSettled(view, ignoring);
+            var changes = GitCache.Changes(ignoring);
             lock (reads)
             {
                 reads.Clear();
@@ -4819,7 +4823,12 @@ public class FolderViewTests
                 read = reads.ToList();
             }
 
-            await Assert.That(read).IsEquivalentTo(["Changed"]);
+            // That none counted as a change, and not only that it wasn't read: after a read that
+            // found nothing new it is held, so would not have been read by now whatever was heard.
+            // Changed may be read twice, for what Windows tells of its folder as it is read.
+            await Assert.That(GitCache.Changes(ignoring)).IsEqualTo(changes);
+            await Assert.That(read).Contains("Changed");
+            await Assert.That(read).DoesNotContain("Ignoring");
         }
         finally
         {
@@ -5738,6 +5747,21 @@ public class FolderViewTests
     {
         await Pump.Until(() => view.GitReading.IsCompleted);
         await view.GitReading;
+    }
+
+    // Whatever making the repository left to be heard has been, and read. The second alone is as
+    // long as a change takes to settle, so its read may be yet to come. And a read can have
+    // Windows tell of the folder read as changed, so fresh again after.
+    static async Task GitSettled(FolderView view, string repo)
+    {
+        bool IsFresh() =>
+            GitCache.TryGet(repo, out _, out _, out var fresh) &&
+            fresh;
+
+        await Pump.Until(IsFresh);
+        await Pump.For(TimeSpan.FromSeconds(1));
+        await Pump.Until(IsFresh);
+        await GitRead(view);
     }
 
     // Each row's name, and the mark after it.
