@@ -1,9 +1,10 @@
 /// <summary>
 /// A window's actions bar, Explorer's command bar under the address bar: buttons for what is
 /// most often done to the selection, in LodeActions' order with a separator between groups,
-/// those Options nests under a parent in that parent's drop-down, then See more for the actions
-/// that are not buttons and those whose buttons don't fit. Each acts on the window's active view,
-/// or, while the Diff tab shows, which has none, the git and NuGet ones on its diff's repository.
+/// those Options nests under a parent in that parent's drop-down, and the rest of that parent's
+/// before it, then See more for the actions that are not buttons and those whose buttons don't
+/// fit. Each acts on the window's active view, or, while the Diff tab shows, which has none, the
+/// git and NuGet ones on its diff's repository.
 /// </summary>
 sealed class ActionsBar
 {
@@ -176,7 +177,7 @@ sealed class ActionsBar
     /// <summary>
     /// What right-clicking the action <paramref name="id"/> in its parent's drop-down offers:
     /// hide it, which puts it under See more, still nested there for when it is a button again,
-    /// and un-nest it, a button of its own after the drop-down.
+    /// and un-nest it, a button of its own before the drop-down.
     /// </summary>
     internal List<QuickMenu.Command?> NestedMenuCommands(string id) =>
     [
@@ -189,7 +190,8 @@ sealed class ActionsBar
     /// <summary>
     /// What right-clicking <paramref name="item"/> on the bar offers. For an action's own button:
     /// hide it, which puts it under See more, and nest it under its parent. For a parent's
-    /// drop-down: hide it, and un-nest what is in it, all or one, each a button of its own.
+    /// drop-down: hide it, and un-nest what is in it, all or one, each a button of its own before
+    /// the drop-down.
     /// Then, wherever the bar is right-clicked, the Button actions page of Options, for the rest
     /// and to show again what was hidden. Each changes every window, as a tick on that page does.
     /// </summary>
@@ -269,7 +271,8 @@ sealed class ActionsBar
     }
 
     /// <summary>
-    /// Makes the bar again from what Options asks for: the buttons, in LodeActions' order, with a
+    /// Makes the bar again from what Options asks for: the buttons, in LodeActions' order, but for
+    /// those not nested under a parent others are, which come before its drop-down, with a
     /// separator between groups, then See more, as Explorer's command bar ends, for the actions
     /// that are not buttons and those whose buttons don't fit.
     /// </summary>
@@ -294,12 +297,20 @@ sealed class ActionsBar
         foreach (var action in LodeActions.Offered().Where(_ => settings.ShowsAsButton(_.Id)))
         {
             // A nested button is in its parent's drop-down, which stands where its first member
-            // would have.
+            // would have. One of that parent's that isn't nested is before the drop-down, even
+            // where it would have come after it, in its group or a later one, rather than some
+            // of them on either side of it.
             var parent = settings.NestsButton(action.Id) ? action.Parent : null;
-            if (parent != null &&
-                parentButtons.TryGetValue(parent, out var known))
+            if (action.Parent != null &&
+                parentButtons.TryGetValue(action.Parent, out var known))
             {
-                known.Members.Add(action);
+                if (parent != null)
+                {
+                    known.Members.Add(action);
+                    continue;
+                }
+
+                barItems.Insert(barItems.IndexOf(known.Button), AddButton(action));
                 continue;
             }
 
@@ -319,9 +330,7 @@ sealed class ActionsBar
                 continue;
             }
 
-            var button = CreateButton(action, iconSize);
-            actionButtons[action.Id] = button;
-            barItems.Add(button);
+            barItems.Add(AddButton(action));
         }
 
         foreach (var item in barItems)
@@ -340,6 +349,13 @@ sealed class ActionsBar
         strip.ResumeLayout();
         Fit();
         Update();
+
+        ToolStripItem AddButton(LodeActions.Definition action)
+        {
+            var button = CreateButton(action, iconSize);
+            actionButtons[action.Id] = button;
+            return button;
+        }
     }
 
     // As in Explorer's command bar, the buttons that don't fit go under See more, from the end of

@@ -1458,8 +1458,8 @@ public class WindowsTests
     }
 
     // Buttons nested under a parent share its drop-down, which stands where the first of them
-    // would have, and lists them as See more would: here Copy as path, not a button by default,
-    // joins Cut and Copy under Clipboard.
+    // would have, after the parent's that aren't nested, and lists them as See more would: here
+    // Copy as path joins Cut and Copy under Clipboard, and Paste, left out, is before it.
     [Test]
     public async Task NestedButtonsShareTheirParentsDropDown()
     {
@@ -1489,8 +1489,8 @@ public class WindowsTests
                     ----,
                     Undo (disabled),
                     Redo (disabled),
-                    Clipboard,
                     Paste,
+                    Clipboard,
                     Rename,
                     Delete,
                     ----,
@@ -1592,7 +1592,7 @@ public class WindowsTests
 
     // Right-clicking an action's button nests it under its parent, in a drop-down where it was,
     // which takes in the next nested, or hides it, under See more. Where it is in the right-click
-    // menu stays as it was.
+    // menu stays as it was. Compress, File's too and in a later group, is before the drop-down.
     [Test]
     public async Task RightClickingAButtonNestsOrHidesIt()
     {
@@ -1642,6 +1642,7 @@ public class WindowsTests
                     Redo (disabled),
                     Cut,
                     Paste,
+                    Compress to ZIP file,
                     File,
                     ----,
                     Edit (disabled),
@@ -1650,7 +1651,6 @@ public class WindowsTests
                     Terminal (admin),
                     AI,
                     ----,
-                    Compress to ZIP file,
                     Copy as path,
                     Properties,
                     ----,
@@ -1670,7 +1670,7 @@ public class WindowsTests
     }
 
     // Right-clicking a parent's drop-down un-nests one of what is in it, a button of its own
-    // after the drop-down, or hides the drop-down, the rest going under See more, still nested
+    // before the drop-down, or hides the drop-down, the rest going under See more, still nested
     // there for when they are buttons again.
     [Test]
     public async Task RightClickingADropDownUnnestsOneOrHidesIt()
@@ -1735,8 +1735,8 @@ public class WindowsTests
                   unnested: [
                     Properties,
                     ----,
-                    Git (disabled),
                     Git pull (disabled),
+                    Git (disabled),
                     ----,
                     See more
                   ],
@@ -1761,6 +1761,79 @@ public class WindowsTests
                 """);
     }
 
+    // Of a parent's actions, those that aren't nested are before its drop-down, in their order,
+    // wherever those that are come among them: the first, the last, or some in the middle. With
+    // none nested there is no drop-down, and each is where it was.
+    [Test]
+    [Arguments("gitPull gitPush gitTag", "Git pull, Git push, Git tag, Git")]
+    [Arguments("gitFetch gitPull", "Git fetch, Git pull, Git")]
+    [Arguments("gitDiscard gitPurge", "Git discard, Git purge, Git")]
+    [Arguments("gitFetch gitMerge gitPurge", "Git fetch, Git merge into current branch, Git purge, Git")]
+    [Arguments("", "Git")]
+    public async Task ButtonsNotNestedAreBeforeTheirParentsDropDown(string unnested, string expected)
+    {
+        using var fixture = Fixture.Create();
+        var settings = new Settings();
+        foreach (var id in unnested.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            settings.SetButtonPlacement(id, true, false);
+        }
+
+        using var form = await Show(fixture, settings, fixture.Root);
+        Widen(form, 2400);
+
+        var bar = form.ActionsBar
+            .Describe()
+            .Select(_ => _.Replace(" (disabled)", ""))
+            .SkipWhile(_ => _ != "Properties")
+            .Skip(2)
+            .TakeWhile(_ => _ != "----");
+        await Assert.That(string.Join(", ", bar)).IsEqualTo(expected);
+    }
+
+    // Those of a later group come out of it, to be before the drop-down, and a group left with
+    // none has no separator of its own: Clipboard, of the second group, with Copy as path of the
+    // fourth, and nothing else there.
+    [Test]
+    public async Task ButtonsOfALaterGroupAreBeforeTheirParentsDropDown()
+    {
+        using var fixture = Fixture.Create();
+        var settings = new Settings();
+        settings.SetButtonPlacement("cut", true, true);
+        settings.SetButtonPlacement("compress", false, false);
+        settings.SetButtonPlacement("properties", false, false);
+
+        using var form = await Show(fixture, settings, fixture.Root);
+        Widen(form, 2400);
+
+        await Verify(form.ActionsBar.Describe())
+            .Snapshot(
+                """
+                [
+                  New,
+                  ----,
+                  Undo (disabled),
+                  Redo (disabled),
+                  Copy (disabled),
+                  Paste,
+                  Copy as path,
+                  Clipboard (disabled),
+                  Rename (disabled),
+                  Delete (disabled),
+                  ----,
+                  Edit (disabled),
+                  Open with (disabled),
+                  Terminal,
+                  Terminal (admin),
+                  AI,
+                  ----,
+                  Git (disabled),
+                  ----,
+                  See more
+                ]
+                """);
+    }
+
     // Un-nest all puts each of a drop-down's actions back as a button of its own, where it was.
     [Test]
     public async Task RightClickingADropDownUnnestsAll()
@@ -1780,7 +1853,7 @@ public class WindowsTests
         await Verify(
                 new
                 {
-                    nested = nested.Take(6).ToList(),
+                    nested = nested.Take(7).ToList(),
                     unnested = form.ActionsBar.Describe().Take(7).ToList()
                 })
             .Snapshot(
@@ -1791,8 +1864,9 @@ public class WindowsTests
                     ----,
                     Undo (disabled),
                     Redo (disabled),
-                    Clipboard (disabled),
-                    Paste
+                    Paste,
+                    Copy as path,
+                    Clipboard (disabled)
                   ],
                   unnested: [
                     New,
@@ -1807,9 +1881,9 @@ public class WindowsTests
                 """);
     }
 
-    // Right-clicking an action in its parent's drop-down un-nests it, a button of its own in its
-    // place among the others, or hides it, under See more, still nested there for when it is a
-    // button again. With Fetch hidden, the drop-down stands where Sync fork does, after Pull.
+    // Right-clicking an action in its parent's drop-down un-nests it, a button of its own before
+    // the drop-down, or hides it, under See more, still nested there for when it is a button
+    // again. With Fetch hidden, the drop-down stands where Sync fork does, after Pull.
     // Outside the code folder none of them applies, and greyed out they are still called what
     // the Git submenu calls them.
     [Test]
