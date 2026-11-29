@@ -162,6 +162,329 @@ public class DiffPlacementTests
         }
     }
 
+    // The actions bar's git actions act on the diff's repository in the Diff tab, which has no
+    // folder: Push asks whether to push it.
+    [Test]
+    public Task ActionsBarPushesWhileTheTabShows() =>
+        ActionsBarPushes(DiffPlacement.Tab);
+
+    // And on the folder's, with the diff over its list.
+    [Test]
+    public Task ActionsBarPushesWithTheDiffOverTheFolder() =>
+        ActionsBarPushes(DiffPlacement.Folder);
+
+    static async Task ActionsBarPushes(DiffPlacement placement)
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = placement;
+        settings.SetButtonPlacement("gitPush", true, false);
+        using var form = await Show(fixture.Root, settings);
+        // Wide enough for every button, as one that doesn't fit isn't there to click.
+        WindowSize.Set(form, 2400, form.Height);
+        await PaneStubs.Settled(form);
+        await Pick(form, 0);
+        await Pump.Until(() => form.DiffHost.TabShowing || form.DiffHost.Overlaid);
+
+        var showing = MessageBoxes.Showing;
+        string? asked = null;
+        MessageBoxes.Showing = (_, text, caption, _, _, _) =>
+        {
+            asked = $"{caption}: {text}";
+            return DialogResult.Cancel;
+        };
+        try
+        {
+            var push = form.ActionsBar.Item("Git push");
+            await Assert.That(push.Available).IsTrue();
+            await Assert.That(push.Enabled).IsTrue();
+            push.PerformClick();
+            await Pump.Until(() => asked != null);
+        }
+        finally
+        {
+            MessageBoxes.Showing = showing;
+        }
+
+        await Assert.That(asked).StartsWith("Git push: Push Projects to origin?");
+    }
+
+    // What acts on a folder or what is selected in it has neither in the Diff tab, so its button
+    // is greyed there, rather than left as the folder's tab had it, doing nothing. Back on the
+    // folder's tab, it is as it was.
+    [Test]
+    public async Task ActionsBarInTheTabHasOnlyTheRepositorysActions()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.Root, settings);
+        var bar = form.ActionsBar;
+        var paste = bar.Item("Paste");
+        var git = bar.Item("Git");
+        await Assert.That(paste.Enabled).IsTrue();
+
+        await Pick(form, 0);
+        await Pump.Until(() => form.DiffHost.TabShowing);
+        await Assert.That(paste.Enabled).IsFalse();
+        await Assert.That(git.Enabled).IsTrue();
+        await Assert.That(bar.ParentEntries("Git").Single(_ => _!.Id == "gitPush")!.Enabled).IsTrue();
+
+        // A preview of a replace, in the same tab, is of no repository.
+        form.Tabs.SelectedIndex = 0;
+        form.DiffHost.Preview(new(fixture.Root, PaneStubs.Files[0]));
+        await Assert.That(form.DiffHost.TabShowing).IsTrue();
+        await Assert.That(paste.Enabled).IsFalse();
+        await Assert.That(git.Enabled).IsFalse();
+
+        form.Tabs.SelectedIndex = 0;
+        await Assert.That(paste.Enabled).IsTrue();
+        await Assert.That(git.Enabled).IsTrue();
+    }
+
+    // With nothing to push as the Diff tab shows, Push is greyed, as on the folder's tab, until
+    // there is something, committed in a terminal say.
+    [Test]
+    public async Task ActionsBarFollowsTheRepositoryWhileTheTabShows()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var ahead = 0;
+        FolderView.ReadGit = (_, _) => State(Volatile.Read(ref ahead));
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        settings.SetButtonPlacement("gitPush", true, false);
+        using var form = await Show(fixture.Root, settings);
+        await Pump.Until(() => CodeCommands.KnownNothingToPush(fixture.Root));
+        var push = form.ActionsBar.Item("Git push");
+        await Pump.Until(() => !push.Enabled);
+
+        await Pick(form, 0);
+        await Pump.Until(() => form.DiffHost.TabShowing);
+        await Assert.That(push.Enabled).IsFalse();
+
+        Volatile.Write(ref ahead, 1);
+        GitCache.ChangedAt(fixture.At(".git", "refs", "heads", "main"));
+        await Pump.Until(() => push.Enabled);
+        await Assert.That(form.DiffHost.TabShowing).IsTrue();
+    }
+
+    // Pushed while the Diff tab shows, with no folder's tab showing to read that it was: the
+    // panes, the status bar and the actions bar follow, rather than offering to push it again
+    // until the folder's tab shows.
+    [Test]
+    public async Task PushedWhileTheTabShows()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var ahead = 1;
+        FolderView.ReadGit = (_, _) => State(Volatile.Read(ref ahead));
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        settings.SetButtonPlacement("gitPush", true, false);
+        using var form = await Show(fixture.Root, settings);
+        await Pick(form, 0);
+        await Pump.Until(() => form.DiffHost.TabShowing);
+        var push = form.ActionsBar.Item("Git push");
+        var aheadPart = form.StatusBar.Strip.Items["gitAhead"]!;
+        var noChanges = form.GitPanes.ChangesPane.NoChanges;
+        await Assert.That(noChanges.Suggested?.Text).IsEqualTo("1 commit not pushed yet.");
+        await Assert.That(aheadPart.Available).IsTrue();
+        await Assert.That(push.Enabled).IsTrue();
+
+        Volatile.Write(ref ahead, 0);
+        GitCache.ChangedAt(fixture.At(".git", "refs", "remotes", "origin", "main"));
+        await Pump.Until(() => form.GitPanes.State?.Ahead == 0);
+
+        await Assert.That(form.DiffHost.TabShowing).IsTrue();
+        await Assert.That(noChanges.Suggested).IsNull();
+        await Assert.That(aheadPart.Available).IsFalse();
+        await Assert.That(push.Enabled).IsFalse();
+    }
+
+    // Refresh reads it again too, whatever the watch has heard.
+    [Test]
+    public async Task RefreshReadsTheTabsRepository()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var ahead = 1;
+        FolderView.ReadGit = (_, _) => State(Volatile.Read(ref ahead));
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.Root, settings);
+        await Pick(form, 0);
+        await Pump.Until(() => form.DiffHost.TabShowing);
+        await Pump.Until(() => form.DiffTabRepo.Reading.IsCompleted);
+
+        Volatile.Write(ref ahead, 2);
+        form.Reload();
+        await Pump.Until(() => form.GitPanes.State?.Ahead == 2);
+
+        await Assert.That(form.StatusBar.Strip.Items["gitAhead"]!.Text).IsEqualTo("2 ahead");
+    }
+
+    // A change while nobody can see the window is read once they can, as a folder's is.
+    [Test]
+    public async Task HiddenTheTabsRepositoryIsReadOnceShown()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var ahead = 1;
+        FolderView.ReadGit = (_, _) => State(Volatile.Read(ref ahead));
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.Root, settings);
+        await Pick(form, 0);
+        await Pump.Until(() => form.DiffHost.TabShowing);
+        await Pump.Until(() => form.DiffTabRepo.Reading.IsCompleted);
+
+        form.Hide();
+        Volatile.Write(ref ahead, 2);
+        GitCache.ChangedAt(fixture.At("notes.aleph"));
+        // Longer than a change takes to be told of.
+        await Pump.For(TimeSpan.FromSeconds(4));
+        var whileHidden = form.GitPanes.State?.Ahead;
+
+        form.Show();
+        await Pump.Until(() => form.GitPanes.State?.Ahead == 2);
+
+        await Assert.That(whileHidden).IsEqualTo(1);
+    }
+
+    // Back on the Diff tab from a folder in another repository: the status bar is on the diff's
+    // again, as the panes are, rather than left on the other's, whose commits it would push.
+    [Test]
+    public async Task TheStatusBarIsOnTheTabsRepositoryAgain()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        foreach (var name in (string[]) ["Docs", "Source"])
+        {
+            Directory.CreateDirectory(fixture.At(name, ".git"));
+        }
+
+        var docs = fixture.At("Docs");
+        FolderView.ReadGit = (repo, _) =>
+        {
+            if (Locations.Same(repo, docs))
+            {
+                return State(1);
+            }
+
+            return State(5);
+        };
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root,
+            DiffPlacement = DiffPlacement.Tab
+        };
+        using var form = await Show(docs, settings);
+        await Pick(form, 0);
+        await Pump.Until(() => form.DiffHost.TabShowing);
+        var ahead = form.StatusBar.Strip.Items["gitAhead"]!;
+
+        form.AddTab(fixture.At("Source"), true);
+        await PaneStubs.Settled(form);
+        await Pump.Until(() => ahead.Text == "5 ahead");
+
+        form.Tabs.SelectedTab = form.DiffHost.Page;
+        await Assert.That(form.GitPanes.Repo).IsEqualTo(docs);
+        await Assert.That(form.GitPanes.State?.Ahead).IsEqualTo(1);
+        await Assert.That(ahead.Text).IsEqualTo("1 ahead");
+    }
+
+    // Left for a folder in another repository while the diff's is read: what that finds isn't
+    // shown over the other's. And what changes while it is read is read once it is done.
+    [Test]
+    public async Task TheTabLeftWhileItsRepositoryIsRead()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        Directory.CreateDirectory(fixture.At("Docs", ".git"));
+        Directory.CreateDirectory(fixture.At("Source", ".git"));
+        var docs = fixture.At("Docs");
+        using var held = new ManualResetEventSlim(true);
+        var started = 0;
+        var ahead = 1;
+        FolderView.ReadGit = (repo, _) =>
+        {
+            if (!Locations.Same(repo, docs))
+            {
+                return State(5);
+            }
+
+            var read = State(Volatile.Read(ref ahead));
+            Interlocked.Increment(ref started);
+            held.Wait(TimeSpan.FromSeconds(30));
+            return read;
+        };
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root,
+            DiffPlacement = DiffPlacement.Tab
+        };
+        try
+        {
+            using var form = await Show(docs, settings);
+            await Pick(form, 0);
+            await Pump.Until(() => form.DiffHost.TabShowing);
+            var source = form.AddTab(fixture.At("Source"), true);
+            await PaneStubs.Settled(form);
+            form.Tabs.SelectedTab = form.DiffHost.Page;
+            await Pump.Until(() => form.DiffTabRepo.Reading.IsCompleted);
+            var part = form.StatusBar.Strip.Items["gitAhead"]!;
+
+            held.Reset();
+            await ChangeAndAwaitRead(2);
+            form.Tabs.SelectedTab = (TabPage) source.Parent!;
+            held.Set();
+            await Pump.Until(() => form.DiffTabRepo.Reading.IsCompleted);
+            await Assert.That(part.Text).IsEqualTo("5 ahead");
+            await Assert.That(form.GitPanes.Repo).IsEqualTo(fixture.At("Source"));
+
+            form.Tabs.SelectedTab = form.DiffHost.Page;
+            await Pump.Until(() => part.Text == "2 ahead");
+            held.Reset();
+            await ChangeAndAwaitRead(3);
+            Volatile.Write(ref ahead, 4);
+            GitCache.ChangedAt(fixture.At("Docs", "guide.aleph"));
+            // Longer than a change takes to be told of.
+            await Pump.For(TimeSpan.FromSeconds(4));
+            held.Set();
+            await Pump.Until(() => part.Text == "4 ahead");
+        }
+        finally
+        {
+            held.Set();
+        }
+
+        Task ChangeAndAwaitRead(int to)
+        {
+            var before = Volatile.Read(ref started);
+            Volatile.Write(ref ahead, to);
+            GitCache.ChangedAt(fixture.At("Docs", "guide.aleph"));
+            return Pump.Until(() => Volatile.Read(ref started) > before);
+        }
+    }
+
+    // Nothing uncommitted, and as many commits ahead of origin.
+    static GitState State(int ahead) =>
+        new("main", PaneStubs.History[0].Sha, ahead, 0, [])
+        {
+            UpstreamName = "origin/main"
+        };
+
     // Several picked: said so, in the tab already showing a diff.
     [Test]
     public async Task SeveralPicked()

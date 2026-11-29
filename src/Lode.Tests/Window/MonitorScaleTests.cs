@@ -21,7 +21,7 @@ public class MonitorScaleTests
     public async Task ActionsBarFollowsTheMonitorsScale()
     {
         using var window = new Form();
-        var bar = new ActionsBar(window, new(), () => null, _ => { }, _ => { });
+        var bar = new ActionsBar(window, new(), () => null, () => null, _ => { }, _ => { });
         window.Controls.Add(bar.Strip);
         _ = bar.Strip.Handle;
         var dpi = bar.Strip.DeviceDpi;

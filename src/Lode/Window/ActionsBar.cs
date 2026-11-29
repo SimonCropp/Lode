@@ -2,12 +2,15 @@
 /// A window's actions bar, Explorer's command bar under the address bar: buttons for what is
 /// most often done to the selection, in LodeActions' order with a separator between groups,
 /// those Options nests under a parent in that parent's drop-down, then See more for the actions
-/// that are not buttons and those whose buttons don't fit. Each acts on the window's active view.
+/// that are not buttons and those whose buttons don't fit. Each acts on the window's active view,
+/// or, while the Diff tab shows, which has none, the git and NuGet ones on its diff's repository.
 /// </summary>
 sealed class ActionsBar
 {
+    Form window;
     Settings settings;
     Func<FolderView?> activeView;
+    Func<string?> diffRepo;
     Action<string> showOptions;
     Action<SettingsChange> applyToAllWindows;
     ActionsStrip strip = new();
@@ -41,12 +44,22 @@ sealed class ActionsBar
     /// <param name="window">The window the bar is in, whose scale its sizes are at until it is
     /// on a monitor.</param>
     /// <param name="activeView">The view the actions act on, null while there is none.</param>
+    /// <param name="diffRepo">The repository of the diff in the Diff tab, which the git and NuGet
+    /// actions act on while that tab shows, null while it doesn't.</param>
     /// <param name="showOptions">Opens Options at the page named.</param>
     /// <param name="applyToAllWindows">Shows a change to the settings in every window.</param>
-    public ActionsBar(Form window, Settings settings, Func<FolderView?> activeView, Action<string> showOptions, Action<SettingsChange> applyToAllWindows)
+    public ActionsBar(
+        Form window,
+        Settings settings,
+        Func<FolderView?> activeView,
+        Func<string?> diffRepo,
+        Action<string> showOptions,
+        Action<SettingsChange> applyToAllWindows)
     {
+        this.window = window;
         this.settings = settings;
         this.activeView = activeView;
+        this.diffRepo = diffRepo;
         this.showOptions = showOptions;
         this.applyToAllWindows = applyToAllWindows;
         dpi = window.DeviceDpi;
@@ -612,15 +625,10 @@ sealed class ActionsBar
 
     /// <summary>
     /// Runs an action from its button: what the right-click menu would do for the selection, or
-    /// for the folder when nothing is selected.
+    /// for the folder when nothing is selected, or for the diff's repository in the Diff tab.
     /// </summary>
     internal void Run(string id, ToolStripItem? button = null)
     {
-        if (activeView() is not { } view)
-        {
-            return;
-        }
-
         if (id == LodeActions.More)
         {
             var below = Point.Empty;
@@ -629,7 +637,7 @@ sealed class ActionsBar
                 below = strip.PointToScreen(new(button.Bounds.Left, button.Bounds.Bottom));
             }
 
-            view.ShowShellMenu(below);
+            activeView()?.ShowShellMenu(below);
             return;
         }
 
@@ -647,9 +655,22 @@ sealed class ActionsBar
     Dictionary<string, QuickMenu.Command> ContextCommands(List<FileEntry>? selection = null)
     {
         var result = new Dictionary<string, QuickMenu.Command>();
+        foreach (var command in ApplicableCommands(selection))
+        {
+            if (command is { Id: { } id })
+            {
+                result.TryAdd(id, command);
+            }
+        }
+
+        return result;
+    }
+
+    List<QuickMenu.Command?> ApplicableCommands(List<FileEntry>? selection)
+    {
         if (activeView() is not { } view)
         {
-            return result;
+            return DiffCommands();
         }
 
         var commands = new List<QuickMenu.Command?>();
@@ -668,16 +689,31 @@ sealed class ActionsBar
 
         // Undo and Redo work anywhere, This PC included.
         commands.AddRange(view.UndoCommands());
+        return commands;
+    }
 
-        foreach (var command in commands)
+    // The Diff tab has no folder, but the panes and the status bar stay on its diff's repository,
+    // and so does what acts on one. Nothing for Find Results, nor for a preview of a replace.
+    List<QuickMenu.Command?> DiffCommands()
+    {
+        if (diffRepo() is not { } repo)
         {
-            if (command is { Id: { } id })
-            {
-                result.TryAdd(id, command);
-            }
+            return [];
         }
 
-        return result;
+        return CodeMenu.Commands(window, settings, [repo], LastRead);
+    }
+
+    // As last read, which the panes and the status bar say: DiffTabRepo reads it again as it
+    // changes, and updates the bar once it has.
+    static GitState? LastRead(string repo)
+    {
+        if (GitCache.TryGet(repo, out var state, out _, out _))
+        {
+            return state;
+        }
+
+        return null;
     }
 
     /// <summary>

@@ -261,8 +261,18 @@ sealed class StatusBar : IDisposable
             searchInsideLabel.ToolTipText = $"Search for \"{view.Filter}\" in what the files hold, with Find in Files (Ctrl+Enter)";
         }
 
-        ShowGitParts(view.GitRepo, view.GitRepoState);
-        var site = view.GitSite;
+        ShowRepo(view.GitRepo, view.GitRepoState, view.GitSite);
+        spaceLabel.Text = view.FreeSpaceText;
+    }
+
+    /// <summary>
+    /// Shows the state of a repository, and the site its origin is on, the rest of the bar left
+    /// as it is: the folder's in the tab showing, or, while the Diff tab shows, its diff's, the
+    /// tab before it having been on another, or its state having changed since.
+    /// </summary>
+    public void ShowRepo(string? repo, GitState? state, RemoteSite? site)
+    {
+        ShowGitParts(repo, state);
         siteLabel.Tag = site;
         siteLabel.Visible = site != null;
         if (site != null)
@@ -270,8 +280,6 @@ sealed class StatusBar : IDisposable
             siteLabel.Text = site.Name;
             siteLabel.ToolTipText = $"Open {site.Url}";
         }
-
-        spaceLabel.Text = view.FreeSpaceText;
     }
 
     /// <summary>

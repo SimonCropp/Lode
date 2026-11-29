@@ -87,6 +87,12 @@ sealed class GitPanes : IDisposable
     public event Action<string>? ChangesRead;
 
     /// <summary>
+    /// The repository the panes are about changed, so what was last read of it may be so no
+    /// longer.
+    /// </summary>
+    public event Action? RepoStale;
+
+    /// <summary>
     /// How the strip's tabs are labelled was changed, for every window to follow.
     /// </summary>
     public event Action? StripLabelsChanged;
@@ -354,7 +360,13 @@ sealed class GitPanes : IDisposable
     // checkout say: a file saved changes none of them, and History reads every commit listed,
     // every tag and the commits not pushed.
     void OnStale(IReadOnlyCollection<string> stale) =>
-        OnStale(stale, changes.Reload);
+        OnStale(
+            stale,
+            () =>
+            {
+                changes.Reload();
+                RepoStale?.Invoke();
+            });
 
     void OnHistoryStale(IReadOnlyCollection<string> stale) =>
         OnStale(stale, history.Reload);

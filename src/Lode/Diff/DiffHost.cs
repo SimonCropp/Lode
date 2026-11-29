@@ -46,6 +46,22 @@ sealed class DiffHost : IDisposable
     public string? TabRepo { get; private set; }
 
     /// <summary>
+    /// <see cref="TabRepo"/> while the Diff tab is the tab showing, and null while it isn't.
+    /// </summary>
+    public string? ShowingRepo
+    {
+        get
+        {
+            if (TabShowing)
+            {
+                return TabRepo;
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>
     /// The Diff tab shows a file, and says which, for the address bar to say too: the tab is
     /// already showing when another file is picked, so its showing isn't news.
     /// </summary>

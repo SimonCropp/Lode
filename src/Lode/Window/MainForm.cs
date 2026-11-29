@@ -42,6 +42,11 @@ class MainForm : Form
     internal DiffHost DiffHost { get; }
 
     /// <summary>
+    /// The state of the repository the Diff tab's diff is of, read while that tab shows.
+    /// </summary>
+    internal DiffTabRepo DiffTabRepo { get; }
+
+    /// <summary>
     /// Along the bottom: what the tab showing has, or has selected, its repository and the free
     /// space.
     /// </summary>
@@ -206,8 +211,10 @@ class MainForm : Form
 
         // Another file picked while the Diff tab shows: the address says which.
         DiffHost.TabRetitled += () => AddressBar.Update(ActiveView, TabCaption());
-        ActionsBar = new(this, settings, () => ActiveView, ShowOptions, ApplySettingsToAllWindows);
+        ActionsBar = new(this, settings, () => ActiveView, () => DiffHost.ShowingRepo, ShowOptions, ApplySettingsToAllWindows);
         StatusBar = new(this, settings, updates, () => ActiveView, ShowOptions, url => OpenSite(url), folder => AddTab(folder, true));
+        DiffTabRepo = new(ShowDiffRepo);
+        GitPanes.RepoStale += DiffTabRepo.Read;
         FindHost.ProgressChanged += () => StatusBar.ShowProgress(FindHost.Progress);
         places.Changed += RebuildPlaces;
         UndoHistory.Instance.Changed += OnUndoChanged;
@@ -1199,7 +1206,7 @@ class MainForm : Form
         {
             // The Diff tab keeps the panes on the repository its diff is of, so the files listed
             // stay beside it, as in GitHub Desktop.
-            if (DiffHost is { TabShowing: true, TabRepo: { } diffRepo })
+            if (DiffHost.ShowingRepo is { } diffRepo)
             {
                 GitState? state = null;
                 if (ChangesPane.SameRepo(GitPanes.Repo, diffRepo))
@@ -1209,6 +1216,7 @@ class MainForm : Form
 
                 GitPanes.ShowRepo(diffRepo, state);
                 Text = "Diff" + TitleSuffix;
+                ActionsBar.Update();
                 return;
             }
 
@@ -1222,6 +1230,7 @@ class MainForm : Form
             {
                 // A preview of a replace, which is of no repository.
                 Text = "Diff" + TitleSuffix;
+                ActionsBar.Update();
             }
 
             return;
@@ -1247,6 +1256,15 @@ class MainForm : Form
         }
 
         return null;
+    }
+
+    // The Diff tab's repository as it was read, for all that says something of it, as
+    // UpdateStatus has them say what a folder's tab read of its own.
+    void ShowDiffRepo(string repo, GitState? state, RemoteSite? site)
+    {
+        ActionsBar.Update();
+        StatusBar.ShowRepo(repo, state, site);
+        GitPanes.ShowRepo(repo, state);
     }
 
     // Only ever the active view. Its selection is read from the list once, for the buttons and
@@ -1301,6 +1319,8 @@ class MainForm : Form
         {
             view.ReadGitState();
         }
+
+        DiffTabRepo.Read();
     }
 
     /// <summary>
@@ -1345,6 +1365,7 @@ class MainForm : Form
             view.ReadGitStateUnlessFresh();
         }
 
+        DiffTabRepo.Read();
         places.ReadAgainIfStale();
     }
 
@@ -1378,6 +1399,13 @@ class MainForm : Form
             view.Showing = showing;
         }
 
+        string? diffRepo = null;
+        if (windowShowing)
+        {
+            diffRepo = DiffHost.ShowingRepo;
+        }
+
+        DiffTabRepo.Follow(diffRepo);
         Tree.Showing = windowShowing;
     }
 
@@ -1521,6 +1549,14 @@ class MainForm : Form
         if (FindHost.ResultsShowing)
         {
             FindHost.ResultsView?.SearchAgain();
+            return;
+        }
+
+        // As the rows' reload has a folder's read again, whatever the watch has heard.
+        if (DiffHost.ShowingRepo is { } diffRepo)
+        {
+            GitCache.MarkStale([diffRepo]);
+            DiffTabRepo.Read();
             return;
         }
 
@@ -1934,6 +1970,7 @@ class MainForm : Form
             DriveCommands.Renamed -= OnDriveRenamed;
             GitPanes.Dispose();
             DiffHost.Dispose();
+            DiffTabRepo.Dispose();
             StatusBar.Dispose();
             AddressBar.Dispose();
             trayTimer.Dispose();
