@@ -202,7 +202,9 @@ static class GitFileDiff
         var read = CodeCommands.GitOutput(source.Repo, cancel, arguments, encoding: encoding);
         error = read.Error;
         if (read.Succeeded ||
-            (noIndex && read.ExitCode == 1 && !cancel.IsCancellationRequested))
+            (noIndex &&
+             read.ExitCode == 1 &&
+             !cancel.IsCancellationRequested))
         {
             return read.Output;
         }

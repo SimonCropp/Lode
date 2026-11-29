@@ -80,7 +80,7 @@ sealed class DiffTabRepo : IDisposable
         var reader = FolderView.ReadGit;
         try
         {
-            var found = await Task.Run(
+            var (state, site, changes) = await Task.Run(
                 () => GitCache.Read(asked, token, () => (reader(asked, token), RemoteSite.OfRepo(asked))),
                 token);
 
@@ -90,10 +90,10 @@ sealed class DiffTabRepo : IDisposable
                 return;
             }
 
-            GitCache.Store(asked, found.State, found.Site, found.Changes);
+            GitCache.Store(asked, state, site, changes);
             if (ChangesPane.SameRepo(repo, asked))
             {
-                show(asked, found.State, found.Site);
+                show(asked, state, site);
             }
         }
         catch (OperationCanceledException)
