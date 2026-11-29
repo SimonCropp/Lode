@@ -2912,7 +2912,11 @@ sealed class FolderView : UserControl
         try
         {
             await Task.Delay(searchDelay, cancel);
-            capped = await Task.Run(() => SearchSubfolders(root, pattern, showHidden, includeIgnored, hiddenSystem, sort, cells, most, progress, pace, cancel), cancel);
+            var searched = Task.Run(() => SearchSubfolders(root, pattern, showHidden, includeIgnored, hiddenSystem, sort, cells, most, progress, pace, cancel), cancel);
+
+            // After what it reported, which waits its turn on the UI thread, even if it is done by
+            // now, which an await alone goes straight on from, ahead of all of it.
+            capped = await searched.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
         }
         catch (OperationCanceledException)
         {

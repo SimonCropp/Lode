@@ -1180,7 +1180,7 @@ sealed class FolderTree : TreeView
     {
         var showHidden = settings.ShowHidden;
         var hiddenSystem = settings.HiddenSystemItems();
-        var read = await Task.Run(() =>
+        var reading = Task.Run(() =>
         {
             foreach (var watcher in reviving ?? [])
             {
@@ -1191,6 +1191,12 @@ sealed class FolderTree : TreeView
                 .Select(_ => ReadSubfolders(_, showHidden, hiddenSystem))
                 .ToList();
         });
+
+        // Never before this returns, even if they are read by now, which an await alone goes
+        // straight on from: whoever asked would be told what was read while still in the middle of
+        // asking, and a folder being selected, found to be there by then, be taken to be on its way
+        // to it still, and left unselected.
+        var read = await reading.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
 
         for (var index = 0; index < paths.Count; index++)
         {
