@@ -6258,7 +6258,9 @@ sealed class FolderView : UserControl
                     QueueStatusChanged();
                 }
 
-                await Task.WhenAny(extracting, Task.Delay(30));
+                // A pause between looks, not work to stop: cancelled, it would end at once, and
+                // the loop spin till the extracting did.
+                await Task.WhenAny(extracting, Task.Delay(30, Cancel.None));
             }
 
             try

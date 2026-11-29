@@ -93,6 +93,8 @@ sealed class ToolUpdate(string shim, string outcome)
     /// <summary>
     /// The update's signal, while this Lode exits: kept, unset, till the process ends.
     /// </summary>
+    // Never read: held so the signal isn't collected, and closed with the last handle on it.
+    // ReSharper disable once NotAccessedField.Local
     static EventWaitHandle? exiting;
 
     /// <summary>

@@ -1214,7 +1214,8 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
                     {
                         Output = output
                     };
-                });
+                },
+                Cancel.None);
         }
         finally
         {

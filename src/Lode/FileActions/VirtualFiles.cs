@@ -712,7 +712,7 @@ static partial class VirtualFiles
 
     // A block of memory may be bigger than what it holds, so no more of it than the descriptor
     // says the file is.
-    static unsafe void WriteMemory(IntPtr memory, long? size, string path)
+    static void WriteMemory(IntPtr memory, long? size, string path)
     {
         var pointer = GlobalLock(memory);
         if (pointer == IntPtr.Zero)

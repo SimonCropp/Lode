@@ -511,9 +511,11 @@ sealed partial class Thumbnails : IDisposable
         return false;
     }
 
-    // SIZE.
+    // SIZE, read by the shell.
     [StructLayout(LayoutKind.Sequential)]
+    // ReSharper disable NotAccessedPositionalProperty.Local
     readonly record struct PixelSize(int Width, int Height);
+    // ReSharper restore NotAccessedPositionalProperty.Local
 
     // BITMAP, as GetObject describes a bitmap.
     [StructLayout(LayoutKind.Sequential)]

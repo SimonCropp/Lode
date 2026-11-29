@@ -420,6 +420,9 @@ public class PlacesTests
             FileOperations.OnStaThread(() => ShellFileOperation.Run(IntPtr.Zero, kind, [source], destination, ShellFileOperation.NoConfirmation));
     }
 
-    // A shell item as Quick access gives one, by default for a folder in the file system.
+    // A shell item as Quick access gives one, by default for a folder in the file system. Its
+    // properties are read by name, late bound, as a shell item's are.
+    // ReSharper disable NotAccessedPositionalProperty.Local
     sealed record ShellItem(string Path, bool IsFolder = true, bool IsFileSystem = true, bool IsBrowsable = false);
+    // ReSharper restore NotAccessedPositionalProperty.Local
 }
