@@ -808,6 +808,15 @@ sealed class RowList : ListView
     // The row pressed while it was the one picked, to pick none once the button comes up on it.
     int pressedPicked = -1;
 
+    // The press under way became a drag rather than a click.
+    bool dragging;
+
+    protected override void OnItemDrag(ItemDragEventArgs args)
+    {
+        dragging = true;
+        base.OnItemDrag(args);
+    }
+
     // A click picked none, and the list's timer is yet to pick the row again.
     bool unpicked;
 
@@ -883,9 +892,12 @@ sealed class RowList : ListView
             pressedPicked = item.Index;
         }
 
-        // The list doesn't come back from a press until the button is up, or a drag starts.
+        // The list doesn't come back from a press until the button is up, or a drag starts. Which
+        // it was is whether it said a drag started: read from the mouse instead, the button could
+        // be one held in another window, and the click left the commit picked.
+        dragging = false;
         base.WndProc(ref message);
-        if ((MouseButtons & MouseButtons.Left) == 0)
+        if (!dragging)
         {
             ReleasedOn(point);
         }

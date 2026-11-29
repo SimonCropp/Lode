@@ -969,6 +969,64 @@ public class GitPanesTests
         await Assert.That(pane.FileList.VirtualListSize).IsEqualTo(PaneStubs.CommitFiles.Count);
     }
 
+    // A click on the picked commit picks none though the left button reads as held by the time the
+    // list comes back from the press: the window's thread can read the real mouse's, pressed in
+    // another window.
+    [Test]
+    public async Task ClickOnPickedCommitWithButtonHeldElsewhere()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        settings.SetPaneTab(fixture.At("Docs"), GitPane.History);
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.HistoryPane;
+        var list = pane.CommitList;
+        await Assert.That(list.SelectedIndices.Cast<int>().ToList()).IsEquivalentTo([0]);
+
+        Keystroke.Holding(Keys.LButton, () => Click(list, 0));
+        PumpFor(TimeSpan.FromMilliseconds(SystemInformation.DoubleClickTime * 2 + 200));
+
+        await Assert.That(list.SelectedIndices.Count).IsEqualTo(0);
+        await Assert.That(pane.FileList.VirtualListSize).IsEqualTo(0);
+    }
+
+    // A drag started on the picked commit isn't a click on it: it stays picked, with its files.
+    [Test]
+    public async Task DragFromPickedCommitKeepsIt()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        settings.SetPaneTab(fixture.At("Docs"), GitPane.History);
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.HistoryPane;
+        var list = pane.CommitList;
+        var row = list.GetItemRect(0);
+        var x = row.Left + list.LogicalToDeviceUnits(40);
+        var y = row.Top + row.Height / 2;
+        var dragged = 0;
+        list.ItemDrag += (_, _) => dragged++;
+
+        Keystroke.Holding(Keys.LButton, () =>
+        {
+            PostMessage(list.Handle, mouseMove, 1, (IntPtr) (y << 16 | (x + 60)));
+            NativeMethods.SendMessage(list.Handle, leftButtonDown, 1, (IntPtr) (y << 16 | x));
+        });
+
+        await Assert.That(dragged).IsEqualTo(1);
+        await Assert.That(list.SelectedIndices.Cast<int>().ToList()).IsEquivalentTo([0]);
+        await Assert.That(pane.FileList.VirtualListSize).IsEqualTo(PaneStubs.CommitFiles.Count);
+    }
+
     // The newest commit is picked as the commits show, with its files under it; once the picked
     // commit is clicked again to pick none, reading the commits again leaves none picked.
     [Test]

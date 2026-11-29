@@ -246,6 +246,26 @@ static class Keystroke
         }
     }
 
+    /// <summary>
+    /// Does something with a key, or the mouse's button, read by this thread as held.
+    /// </summary>
+    public static void Holding(Keys key, Action action)
+    {
+        var before = new byte[256];
+        GetKeyboardState(before);
+        var held = (byte[]) before.Clone();
+        held[(int) key] = Down(true);
+        SetKeyboardState(held);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            SetKeyboardState(before);
+        }
+    }
+
     static byte Down(bool down) =>
         down ? (byte) 0x80 : (byte) 0;
 }
