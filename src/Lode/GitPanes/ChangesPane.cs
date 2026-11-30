@@ -275,6 +275,8 @@ sealed class ChangesPane : UserControl
             Visible = false
         };
         filterRow.Controls.Add(filterFrame);
+        filterRow.MouseUp += OnHeaderMouseUp;
+        tickRow.MouseUp += OnHeaderMouseUp;
         tickRow.FilterButton.Click += (_, _) => ShowFilter(!filtering);
         ShowFilterTip();
 
@@ -2358,6 +2360,50 @@ sealed class ChangesPane : UserControl
         }
 
         PaneMenu.Show(list, args.Location, MenuFor(menuRepo, selected), open => MenuOpen = open);
+    }
+
+    // The row over the files, and the filter's above it, right-clicked.
+    void OnHeaderMouseUp(object? sender, MouseEventArgs args)
+    {
+        if (args.Button != MouseButtons.Right ||
+            sender is not Control header)
+        {
+            return;
+        }
+
+        var commands = HeaderCommands();
+        if (commands.Count > 0)
+        {
+            PaneMenu.Show(header, args.Location, commands, open => MenuOpen = open);
+        }
+    }
+
+    /// <summary>
+    /// What the right-click menu of the row over the files offers, as GitHub Desktop's: every
+    /// change discarded or stashed, those the filter hides too. As there, nothing part way
+    /// through a rebase, or while a commit is under way.
+    /// </summary>
+    internal List<QuickMenu.Command?> HeaderCommands()
+    {
+        if (repo == null ||
+            changes.Rebasing != null ||
+            committing.Any(_ => SameRepo(_, repo)))
+        {
+            return [];
+        }
+
+        var files = changes.Files;
+        return
+        [
+            new("Discard all changes…", () => Discard(files), failure == null && files.Count > 0)
+            {
+                Glyph = Icons.Discard
+            },
+            new("Stash all changes…", StashAll, CanStash && files.Count > 0)
+            {
+                Glyph = Icons.Stash
+            }
+        ];
     }
 
     /// <summary>

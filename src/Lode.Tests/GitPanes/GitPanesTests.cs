@@ -2231,6 +2231,65 @@ public class GitPanesTests
         await Assert.That(list.Visible).IsFalse();
     }
 
+    // The row over the files' menu, as GitHub Desktop's: every change discarded, those the filter
+    // hides too, or stashed. Part way through a merge there is no stashing, and through a rebase
+    // no menu; with nothing uncommitted, both are greyed.
+    [Test]
+    public async Task HeaderMenuDiscardsOrStashesAll()
+    {
+        using var stubs = new PaneStubs();
+        var read = new GitChanges("main", true, false, PaneStubs.Files);
+        ChangesPane.Read = (_, _) => read;
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.ChangesPane;
+
+        await Assert.That(MenuText(pane.HeaderCommands())).IsEqualTo("Discard all changes…, Stash all changes…");
+
+        pane.ShowFilter(true);
+        pane.FilterBox.Text = "leaf";
+        var askDiscard = ChangesPane.AskDiscard;
+        string? asked = null;
+        ChangesPane.AskDiscard = (_, question) =>
+        {
+            asked = question;
+            return DialogResult.Cancel;
+        };
+        try
+        {
+            pane.HeaderCommands()[0]!.Action();
+        }
+        finally
+        {
+            ChangesPane.AskDiscard = askDiscard;
+        }
+
+        await Assert.That(asked).StartsWith($"Discard the changes to {PaneStubs.Files.Count} files?");
+
+        read = PaneStubs.Conflicted;
+        pane.Reload();
+        await PaneStubs.Settled(form);
+        await Assert.That(MenuText(pane.HeaderCommands())).IsEqualTo("Discard all changes…, Stash all changes… (disabled)");
+
+        read = PaneStubs.Conflicted with
+        {
+            Rebasing = new("feature", "main")
+        };
+        pane.Reload();
+        await PaneStubs.Settled(form);
+        await Assert.That(pane.HeaderCommands()).IsEmpty();
+
+        read = new("main", true, false, []);
+        pane.Reload();
+        await PaneStubs.Settled(form);
+        await Assert.That(MenuText(pane.HeaderCommands())).IsEqualTo("Discard all changes… (disabled), Stash all changes… (disabled)");
+    }
+
     // Stash all changes from the files' menu, with the message asked for, and the stash restored
     // from Stashed changes, then another discarded, having asked, for real: the pane reads the
     // files and the stashes again as each ends.
