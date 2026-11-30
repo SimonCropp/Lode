@@ -172,10 +172,34 @@ sealed class PaneStubs : IDisposable
     {
         // Pumped, not awaited: what they read is taken up on the window's thread, by its
         // messages.
-        await Pump.Loaded(form.ActiveView!);
-        await Pump.Until(() => form.ActiveView!.GitReading.IsCompleted);
+        var view = Folder(form, "before waiting");
+        await Pump.Loaded(view);
+        // The folder's own reading, whichever tab shows by now, but a folder's must still.
+        await Pump.Until(() => view.GitReading.IsCompleted);
+        Folder(form, "while the folder was read");
         await Pump.Until(() => form.GitPanes.Repo != null);
         var panes = form.GitPanes;
         await Pump.Until(() => panes.ChangesPane.Reading.IsCompleted && panes.HistoryPane.Reading.IsCompleted && panes.HistoryPane.ReadingFiles.IsCompleted);
+    }
+
+    // The folder of the tab showing. Where the tab has none, as the Diff tab, says which shows and
+    // what the panes are, for a test that now and then finds another tab showing to say why.
+    static FolderView Folder(MainForm form, string when)
+    {
+        if (form.ActiveView is { } view)
+        {
+            return view;
+        }
+
+        var tabs = form.Tabs.TabPages.Cast<TabPage>().Select(_ => $"'{_.Text}'");
+        throw new InvalidOperationException(
+            $"""
+             No folder's tab showing, {when}.
+             Tab: '{form.Tabs.SelectedTab?.Text}', of {string.Join(", ", tabs)}
+             Diff: tab showing {form.DiffHost.TabShowing}, of {form.DiffHost.ShowingRepo}
+             Panes: {form.GitPanes.Describe()}
+             Changes: {form.GitPanes.ChangesPane.Changes.Files.Count} files, reading {!form.GitPanes.ChangesPane.Reading.IsCompleted}, focused {form.GitPanes.ChangesPane.ContainsFocus}
+             History: {form.GitPanes.HistoryPane.Commits.Count} commits, reading {!form.GitPanes.HistoryPane.Reading.IsCompleted}, reading files {!form.GitPanes.HistoryPane.ReadingFiles.IsCompleted}, focused {form.GitPanes.HistoryPane.ContainsFocus}
+             """);
     }
 }
