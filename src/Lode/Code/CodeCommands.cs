@@ -5,7 +5,14 @@
 /// </summary>
 static class CodeCommands
 {
-    public sealed record RepoResult(string Repo, bool Succeeded, string Output);
+    public sealed record RepoResult(string Repo, bool Succeeded, string Output)
+    {
+        /// <summary>
+        /// The branch whose push was refused, where that was as the one it tracks has commits it
+        /// hasn't, which pulling, then pushing again, settles. Null for anything else.
+        /// </summary>
+        public string? Refused { get; init; }
+    }
 
     /// <summary>
     /// The repositories a command acts on: the one the folder is in, at its top or anywhere
@@ -494,7 +501,7 @@ static class CodeCommands
     /// Pushes the commits the branch has that the one it tracks hasn't, committing nothing.
     /// </summary>
     public static Task<List<RepoResult>> PushCommits(IReadOnlyList<string> repos, IProgress<string>? progress = null, Cancel cancel = default) =>
-        ForEach(repos, progress, cancel, repo => Git(repo, cancel, network: true, "push"));
+        ForEach(repos, progress, cancel, repo => GitPush.Run(repo, cancel));
 
     /// <summary>
     /// Pulls, then pushes: a branch that has diverged from the one it tracks, which origin would
@@ -502,24 +509,54 @@ static class CodeCommands
     /// one that would conflict is undone, as Pull's is.
     /// </summary>
     public static Task<List<RepoResult>> PullThenPush(IReadOnlyList<string> repos, IProgress<string>? progress = null, Cancel cancel = default) =>
-        ForEach(
-            repos,
+        ForEach(repos, progress, cancel, repo => PullThenPush(repo, cancel));
+
+    static RepoResult PullThenPush(string repo, Cancel cancel)
+    {
+        var pull = Pull(repo, cancel, "nothing was pulled or pushed");
+        if (!pull.Succeeded)
+        {
+            return pull;
+        }
+
+        var push = GitPush.Run(repo, cancel);
+        return push with
+        {
+            Output = $"{pull.Output}\n{push.Output}".Trim()
+        };
+    }
+
+    /// <summary>
+    /// Pulls, then pushes, those <paramref name="refused"/>, a while after they were perhaps, the
+    /// offer staying in the Actions panel: one with another branch checked out since is left, as
+    /// that one is not what was to be pushed.
+    /// </summary>
+    internal static Task<List<RepoResult>> PullThenPush(IReadOnlyList<RepoResult> refused, IProgress<string>? progress = null, Cancel cancel = default)
+    {
+        var branches = refused.ToDictionary(_ => _.Repo, _ => _.Refused);
+        return ForEach(
+            [.. branches.Keys],
             progress,
             cancel,
             repo =>
             {
-                var pull = Pull(repo, cancel, "nothing was pulled or pushed");
-                if (!pull.Succeeded)
+                var branch = branches[repo];
+                var symbolic = Git(repo, "symbolic-ref", "--quiet", "--short", "HEAD");
+                if (symbolic.Succeeded &&
+                    symbolic.Output == branch)
                 {
-                    return pull;
+                    return PullThenPush(repo, cancel);
                 }
 
-                var push = Git(repo, cancel, network: true, "push");
-                return push with
+                // Part way through a rebase, no branch is checked out, which a pull says.
+                if (Unfinished(repo) is { } unfinished)
                 {
-                    Output = $"{pull.Output}\n{push.Output}".Trim()
-                };
+                    return new(repo, false, PartWay(unfinished, "nothing was pulled or pushed"));
+                }
+
+                return new(repo, false, $"{branch}, whose push was refused, isn't checked out any more, so nothing was pulled or pushed.");
             });
+    }
 
     /// <summary>
     /// Switches to origin's default branch, main say. A repository with anything uncommitted,
@@ -1016,7 +1053,7 @@ static class CodeCommands
         var branch = symbolic.Output.Trim();
         if (Git(repo, "config", "--get", $"branch.{branch}.remote").Succeeded)
         {
-            return Git(repo, cancel, network: true, "push", "origin");
+            return GitPush.Run(repo, cancel, "origin");
         }
 
         var push = Git(repo, cancel, network: true, "push", "--set-upstream", "origin", $"HEAD:refs/heads/{branch}");
@@ -2073,6 +2110,8 @@ static class CodeCommands
     /// <summary>
     /// What happened: a line saying how many repositories it worked for, then what git said in
     /// each, failures first. With none, <paramref name="none"/>: no forks, say, for Sync fork.
+    /// Where pushes were refused for commits to be pulled first, it says so, and offers to pull
+    /// those, then push them.
     /// </summary>
     public static ActionLog.Outcome GitOutcome(IReadOnlyList<RepoResult> results, string none = "No git repositories")
     {
@@ -2092,6 +2131,16 @@ static class CodeCommands
             summary = $"{failed} of {results.Count} failed";
         }
 
+        ActionLog.Next? next = null;
+        var refused = results
+            .Where(_ => _.Refused != null)
+            .ToList();
+        if (refused.Count > 0)
+        {
+            summary = RefusedSummary(results.Count, failed, refused.Count);
+            next = new("Pull, then push", () => PullThenPushRefused(refused));
+        }
+
         var details = new StringBuilder();
         foreach (var result in results.OrderBy(_ => _.Succeeded))
         {
@@ -2108,7 +2157,44 @@ static class CodeCommands
             }
         }
 
-        return new(failed == 0, summary, details.ToString().TrimEnd());
+        return new(failed == 0, summary, details.ToString().TrimEnd())
+        {
+            Next = next
+        };
+    }
+
+    // That there are commits to pull first, rather than only that it failed, which of several is
+    // some of them, or all that failed.
+    static string RefusedSummary(int repos, int failed, int refused)
+    {
+        if (repos == 1)
+        {
+            return "Refused: pull first";
+        }
+
+        if (failed == refused)
+        {
+            return $"{refused} of {repos} refused: pull first";
+        }
+
+        return $"{failed} of {repos} failed, {refused} to pull first";
+    }
+
+    static void PullThenPushRefused(IReadOnlyList<RepoResult> refused)
+    {
+        var repos = refused
+            .Select(_ => _.Repo)
+            .ToList();
+        _ = ActionLog.Run(
+            "Git pull and push",
+            repos,
+            async (progress, cancel) =>
+            {
+                var results = await PullThenPush(refused, progress, cancel);
+                // Before the entry ends, as GitStatusActions marks them.
+                GitCache.MarkStale(repos);
+                return GitOutcome(results);
+            });
     }
 
     // Only one update at a time. Two over the same files, as a folder and a repository in it

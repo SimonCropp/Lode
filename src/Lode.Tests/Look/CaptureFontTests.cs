@@ -31,7 +31,7 @@ public class CaptureFontTests
         {
             var name = new char[64];
             var length = GetTextFace(context, name.Length, name);
-            return new string(name, 0, Math.Max(0, length - 1));
+            return new(name, 0, Math.Max(0, length - 1));
         }
         finally
         {

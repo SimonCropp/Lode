@@ -414,6 +414,94 @@ public class ActionsPanelTests
                 """);
     }
 
+    static Task<ActionLog.Entry> RunRefused(Action start) =>
+        ActionLog.Run(
+            "Git push",
+            @"C:\Code\Polyfill",
+            () => Task.FromResult(
+                new ActionLog.Outcome(
+                    false,
+                    "Refused: pull first",
+                    """
+                    Polyfill: FAILED
+                      origin/main has 1 commit main hasn't, so it refused the push.
+                      Pull, then push again.
+                      To https://github.com/SimonCropp/Polyfill.git
+                      ! [rejected]          main -> main (fetch first)
+                    """)
+                {
+                    Next = new("Pull, then push", start)
+                }));
+
+    static ActionsPanel.ActionDetailsForm ShowDetails(ActionLog.Entry entry)
+    {
+        var form = new ActionsPanel.ActionDetailsForm(entry)
+        {
+            StartPosition = FormStartPosition.Manual,
+            Location = new(-20000, -20000)
+        };
+        form.Show();
+        Application.DoEvents();
+        return form;
+    }
+
+    // What can be done about it is under what it reported. Started, the details close, and the
+    // entry goes, what was started having one of its own.
+    [Test]
+    public async Task DetailsOfferWhatCanBeDone()
+    {
+        var started = 0;
+        var entry = await RunRefused(() => started++);
+        using var form = ShowDetails(entry);
+        var button = form.Controls.Find("next", true).Single();
+
+        await Assert.That(button.Text).IsEqualTo("Pull, then push");
+        await Assert.That(form.AcceptButton).IsNull();
+
+        ((Button) button).PerformClick();
+
+        await Assert.That(started).IsEqualTo(1);
+        await Assert.That(form.IsDisposed).IsTrue();
+        await Assert.That(ActionLog.Entries).IsEmpty();
+    }
+
+    // Cleared from the list, details still open can start it, though only the once.
+    [Test]
+    public async Task WhatCanBeDoneStartsOnce()
+    {
+        var started = 0;
+        var entry = await RunRefused(() => started++);
+        ActionLog.ClearFinished();
+
+        entry.StartNext();
+        entry.StartNext();
+
+        await Assert.That(started).IsEqualTo(1);
+        await Assert.That(entry.Next).IsNull();
+    }
+
+    // With nothing to be done about it, only what it reported.
+    [Test]
+    public async Task DetailsWithNothingToBeDone()
+    {
+        var entry = await ActionLog.Run("Git push", @"C:\Code\Lode", () => Task.FromResult(new ActionLog.Outcome(false, "1 of 1 failed", "")));
+        using var form = ShowDetails(entry);
+
+        await Assert.That(form.Controls.Find("next", true)).IsEmpty();
+    }
+
+#if DEBUG
+    [Test]
+    public async Task Details()
+    {
+        var entry = await RunRefused(() => { });
+        using var form = ShowDetails(entry);
+        form.ActiveControl = null;
+        form.Refresh();
+        await Verify(form);
+    }
+#endif
+
     // Visible means "would be shown", so the panel sits on a form that is shown, off screen.
     static ActionsPanel CreatePanel()
     {

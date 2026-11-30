@@ -1282,14 +1282,16 @@ static class CodeMenu
     // Looking for the repositories reads two levels of folders, so that is off the UI thread, as
     // Pull's is, and Discard's, and so is looking in them, each at once. Then it asks for the
     // commit message, where there is anything to commit, or only whether to push, where there
-    // isn't.
+    // isn't. One known to have diverged from origin is asked about before git looks in it, as
+    // git status writes the index as it does, and the state known is then no longer fresh.
     internal static async void Push(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
-        var (repos, (changed, untracked)) = await Task.Run(
+        var (repos, diverged, (changed, untracked)) = await Task.Run(
             () =>
             {
                 var found = CodeCommands.FindRepos(folders, codeFolder);
-                return (found, CodeCommands.FindToCommit(found));
+                var known = KnownToBeRefused(found);
+                return (found, known, CodeCommands.FindToCommit(found));
             });
         if (repos.Count == 0)
         {
@@ -1299,6 +1301,14 @@ static class CodeMenu
 
         if (owner.IsDisposed)
         {
+            return;
+        }
+
+        // Refused, so asked as the status bar's commits ahead ask: to pull, then push.
+        if (!changed &&
+            diverged != null)
+        {
+            GitStatusActions.Act(owner, GitState.PartKind.Ahead, repos[0], diverged, codeFolder);
             return;
         }
 
@@ -1319,7 +1329,30 @@ static class CodeMenu
         _ = ActionLog.Run(
             "Git push",
             folders,
-            async (progress, cancel) => CodeCommands.GitOutcome(await CodeCommands.Push(repos, message, progress, cancel)));
+            async (progress, cancel) =>
+            {
+                var results = await CodeCommands.Push(repos, message, progress, cancel);
+                // Before the entry ends, as the status bar's own Push does.
+                GitCache.MarkStale(repos);
+                return CodeCommands.GitOutcome(results);
+            });
+    }
+
+    // The state of the one repository, where GitCache knows it, fresh, to have diverged from the
+    // branch on origin it tracks, as of the last fetch, so that origin would refuse a push. Null
+    // where it isn't known to have, or of several, which Push says afterwards.
+    static GitState? KnownToBeRefused(IReadOnlyList<string> repos)
+    {
+        if (repos is [var repo] &&
+            GitCache.TryGet(repo, out var state, out _, out var fresh) &&
+            fresh &&
+            state is { Ahead: > 0, Behind: > 0 } &&
+            state.UpstreamName?.StartsWith("origin/", StringComparison.Ordinal) == true)
+        {
+            return state;
+        }
+
+        return null;
     }
 
     /// <summary>

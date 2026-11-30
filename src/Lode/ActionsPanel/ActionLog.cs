@@ -12,6 +12,13 @@ static class ActionLog
     }
 
     /// <summary>
+    /// What can be done about how a command ended, picked from its details or its menu: to pull,
+    /// then push, where a push was refused say. Started on the UI thread, adding an entry of its
+    /// own.
+    /// </summary>
+    public sealed record Next(string Text, Action Start);
+
+    /// <summary>
     /// How a command ended: a short summary for the panel, and everything it reported.
     /// </summary>
     public sealed record Outcome(bool Succeeded, string Summary, string Details)
@@ -21,6 +28,11 @@ static class ActionLog
         /// something to come back for, the commit a deleted branch was at say.
         /// </summary>
         internal bool Stays { get; init; }
+
+        /// <summary>
+        /// What can be done about how it ended. Null for nothing, as of one that went well.
+        /// </summary>
+        internal Next? Next { get; init; }
     }
 
     /// <param name="folders">What it acts on: one folder, or several selected together.</param>
@@ -43,6 +55,29 @@ static class ActionLog
         /// outcome says it <see cref="Outcome.Stays"/>.
         /// </summary>
         public bool AgesOut { get; internal set; }
+
+        /// <summary>
+        /// What can be done about how it ended, till it is started. Null for nothing, and while
+        /// it is running.
+        /// </summary>
+        public Next? Next { get; internal set; }
+
+        /// <summary>
+        /// Starts what can be done about how it ended, whose own entry takes this one's place:
+        /// what went wrong is being put right, or what is wrong then is that entry's to say.
+        /// Nothing the second time, from a window of its details still open say.
+        /// </summary>
+        public void StartNext()
+        {
+            if (Next is not { } next)
+            {
+                return;
+            }
+
+            Next = null;
+            Remove(this);
+            next.Start();
+        }
 
         // Set for work that can be stopped.
         internal CancelSource? Cancellation { get; init; }
@@ -230,6 +265,7 @@ static class ActionLog
         entry.State = outcome.Succeeded ? State.Succeeded : State.Failed;
         entry.Summary = outcome.Summary;
         entry.Details = outcome.Details;
+        entry.Next = outcome.Next;
         entry.Finished = Time.GetUtcNow();
         entry.AgesOut = (outcome.Succeeded || cancelled) &&
                         !outcome.Stays;

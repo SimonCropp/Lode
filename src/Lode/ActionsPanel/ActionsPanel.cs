@@ -1,7 +1,8 @@
 /// <summary>
 /// Under the folder tree: the commands running or finished (git, NuGet updates), one line each,
 /// from <see cref="ActionLog"/>. Hidden while there are none. Nothing pops up when a command
-/// finishes: click its line for everything it reported; right-click to remove lines.
+/// finishes: click its line for everything it reported, and what can be done about it, which
+/// right-clicking it offers too; right-click to remove lines.
 /// </summary>
 sealed class ActionsPanel : Panel
 {
@@ -347,6 +348,11 @@ sealed class ActionsPanel : Panel
         list.SelectedIndex = index;
         var menu = new ExplorerMenu();
         menu.Items.Add("Show details", null, (_, _) => ShowDetails(entry));
+        if (entry.Next is { } next)
+        {
+            menu.Items.Add(next.Text, null, (_, _) => StartNext(entry));
+        }
+
         if (entry.Cancellation != null)
         {
             menu.Items.Add("Cancel", null, (_, _) => entry.Cancel()).Enabled = entry.CanCancel;
@@ -367,16 +373,25 @@ sealed class ActionsPanel : Panel
             return;
         }
 
-        var open = Application.OpenForms
-            .OfType<ActionDetailsForm>()
-            .FirstOrDefault(_ => _.Entry == entry);
-        if (open != null)
+        if (OpenDetails(entry) is { } open)
         {
             open.Activate();
             return;
         }
 
         new ActionDetailsForm(entry).Show(FindForm());
+    }
+
+    static ActionDetailsForm? OpenDetails(ActionLog.Entry entry) =>
+        Application.OpenForms
+            .OfType<ActionDetailsForm>()
+            .FirstOrDefault(_ => _.Entry == entry);
+
+    // Its details go with it, as they do when it is started from them.
+    static void StartNext(ActionLog.Entry entry)
+    {
+        OpenDetails(entry)?.Close();
+        entry.StartNext();
     }
 
     protected override void Dispose(bool disposing)
@@ -428,6 +443,11 @@ sealed class ActionsPanel : Panel
                 Text = details.ReplaceLineEndings(Environment.NewLine)
             };
             Controls.Add(text);
+            if (entry.Next is { } next)
+            {
+                Controls.Add(NextRow(next));
+            }
+
             KeyPreview = true;
             KeyDown += (_, args) =>
             {
@@ -436,6 +456,34 @@ sealed class ActionsPanel : Panel
                     Close();
                 }
             };
+        }
+
+        // What can be done about it, under what it reported. Not the default button: Enter, which
+        // shows the details, pressed twice would start it unread.
+        FlowLayoutPanel NextRow(ActionLog.Next next)
+        {
+            var button = new AccentButton
+            {
+                Name = "next",
+                Text = next.Text,
+                AutoSize = true,
+                Padding = new(8, 2, 8, 2),
+                Margin = Padding.Empty
+            };
+            button.Click += (_, _) =>
+            {
+                Close();
+                Entry.StartNext();
+            };
+            var row = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Bottom,
+                AutoSize = true,
+                FlowDirection = FlowDirection.RightToLeft,
+                Padding = new(8)
+            };
+            row.Controls.Add(button);
+            return row;
         }
     }
 }

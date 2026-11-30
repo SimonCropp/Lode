@@ -615,7 +615,7 @@ public class CodeCommandsTests
     // Stores what read gives as GitCache's, as a view reading the repository does, till it is
     // fresh: just made, Windows brings a folder's entry up to date once the folder is next
     // opened, which the watch can hear as a change.
-    static async Task KnownAs(string repo, Func<GitState> read)
+    internal static async Task KnownAs(string repo, Func<GitState> read)
     {
         for (var attempt = 0; attempt < 20; attempt++)
         {
