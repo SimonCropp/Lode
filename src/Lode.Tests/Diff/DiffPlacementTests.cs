@@ -822,10 +822,10 @@ public class DiffPlacementTests
 
     // Pressed, which is when the list picks the row. No menu shows, as WinForms tells of the button
     // coming up only where the pointer really is.
-    static async Task RightClick(RowList list, int row)
+    static Task RightClick(RowList list, int row)
     {
         Click(list, row, 0x0204, 0x0205);
-        await Pump.For(TimeSpan.FromMilliseconds(100));
+        return Pump.For(TimeSpan.FromMilliseconds(100));
     }
 
     // The button up waiting in the queue, as the list doesn't come back from the press until

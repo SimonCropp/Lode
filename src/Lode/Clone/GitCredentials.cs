@@ -38,7 +38,12 @@ static class GitCredentials
         Tell("reject", host, path, credential, cancel);
 
     static void Tell(string verb, string host, string? path, GitCredential credential, Cancel cancel) =>
-        CodeCommands.GitOutput(Path.GetTempPath(), cancel, ["credential", verb], Description(host, path, credential), environment: GitEnvironment);
+        CodeCommands.GitOutput(
+            Path.GetTempPath(),
+            cancel,
+            ["credential", verb],
+            Description(host, path, credential),
+            environment: GitEnvironment);
 
     // What git credential reads: a key=value line for each part, ended by a blank one. Without a
     // user name, none, as git keeps no credential that has none.

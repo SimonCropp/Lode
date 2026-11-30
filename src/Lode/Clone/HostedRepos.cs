@@ -307,7 +307,7 @@ static class HostedRepos
         {
             var pieces = part.Split(';');
             if (pieces.Length < 2 ||
-                !pieces.Skip(1).Any(_ => _.Trim() == "rel=\"next\""))
+                pieces.Skip(1).All(_ => _.Trim() != "rel=\"next\""))
             {
                 continue;
             }
