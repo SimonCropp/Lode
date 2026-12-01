@@ -1,8 +1,8 @@
 /// <summary>
 /// Reading a repository's history for the History pane by running git, as Lode does, against
 /// reading it in process from the files git keeps.
-/// Page is the first 200 commits, newest first, as History lists them when it opens. LaterPage is
-/// 200 after the first 2,000, as the list scrolled far down reads. Unpushed is the commits not
+/// Page is the first 100 commits, newest first, as History lists them when it opens. LaterPage is
+/// 100 after the first 2,000, as the list scrolled far down reads. Unpushed is the commits not
 /// pushed yet, which get an arrow. Start is all History waits on as it opens: the first page,
 /// those not pushed, and the files the newest commit changed, read one after another as History
 /// reads them, git run for each, or the repository opened for each.

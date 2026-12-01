@@ -10,6 +10,9 @@ sealed class HistoryPane : UserControl
     // Pixels at 100% scale.
     const int inset = DesktopStyle.Inset;
 
+    // How many rows from the end of those read has the next page read.
+    const int nearEnd = 20;
+
     const string notPushed = "Not pushed yet. Click to push";
 
     PaneHeader header = new(GitPane.History);
@@ -438,8 +441,8 @@ sealed class HistoryPane : UserControl
     }
 
     /// <summary>
-    /// Reads the commits again, as many as were listed, once the pane shows: a commit was made,
-    /// or the branch switched.
+    /// Reads the commits again, as far down as <see cref="RowsNeeded"/> says, once the pane shows:
+    /// a commit was made, or the branch switched.
     /// </summary>
     public void Reload()
     {
@@ -463,7 +466,7 @@ sealed class HistoryPane : UserControl
     {
         var reading = repo!;
         var asked = ++version;
-        var count = Math.Max(GitHistory.Page, loaded.Count);
+        var count = RowsNeeded();
         var comparing = compareTo;
         var ahead = showAhead;
 
@@ -482,6 +485,15 @@ sealed class HistoryPane : UserControl
             if (asked != version ||
                 IsDisposed)
             {
+                return;
+            }
+
+            // Scrolled, or another picked, while this was read, past all it read: read again,
+            // further down, rather than the list cut short of what is in view.
+            if (read?.Count >= count &&
+                RowsNeeded() > count)
+            {
+                readAgain = true;
                 return;
             }
 
@@ -515,6 +527,32 @@ sealed class HistoryPane : UserControl
         }
     }
 
+    // How many commits reading again needs: whole pages, to the last row in view, or the commit
+    // picked where that is further down, and the few after it that have the next page read. Those
+    // scrolled past and no longer in view are read again only once scrolled to.
+    int RowsNeeded()
+    {
+        var last = 0;
+        if (commits is
+            {
+                VirtualListSize: > 0,
+                TopItem: { } topItem
+            })
+        {
+            last = topItem.Index + commits.ClientSize.Height / commits.RowHeight();
+        }
+
+        if (selected is { } picked)
+        {
+            last = Math.Max(last, loaded.FindIndex(_ => _.Sha == picked.Sha));
+        }
+
+        // Past the end of a list shorter than the pane is tall there is nothing to keep in view.
+        last = Math.Clamp(last, 0, Math.Max(0, loaded.Count - 1));
+        var pages = (last + nearEnd) / GitHistory.Page + 1;
+        return pages * GitHistory.Page;
+    }
+
     // The next page, once the list is drawing a row near the end of those read.
     void NearEnd(int index)
     {
@@ -522,7 +560,7 @@ sealed class HistoryPane : UserControl
             readingMore ||
             reading ||
             repo == null ||
-            index < loaded.Count - 20)
+            index < loaded.Count - nearEnd)
         {
             return;
         }

@@ -24,7 +24,7 @@ static class GitHistory
     /// <summary>
     /// How many commits are read at a time: the next page is read as the list nears its end.
     /// </summary>
-    public const int Page = 200;
+    public const int Page = 100;
 
     /// <summary>
     /// The commits from HEAD back, after the first <paramref name="skip"/>. Empty before the first

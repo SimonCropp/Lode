@@ -357,7 +357,7 @@ sealed class GitPanes : IDisposable
 
     // A repository changed, heard on a background thread: what is uncommitted is read again.
     // Its commits are read again only once told its history may have changed, a commit or a
-    // checkout say: a file saved changes none of them, and History reads every commit listed,
+    // checkout say: a file saved changes none of them, and History reads the commits in view,
     // every tag and the commits not pushed.
     void OnStale(IReadOnlyCollection<string> stale) =>
         OnStale(

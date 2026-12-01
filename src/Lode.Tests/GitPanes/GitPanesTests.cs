@@ -1355,6 +1355,137 @@ public class GitPanesTests
         await Assert.That(pane.Commits.Select(_ => _.Subject)).IsEquivalentTo(history.Take(GitHistory.Page * 2).Select(_ => _.Subject), CollectionOrdering.Matching);
     }
 
+    // Read again, the commits are read to the last in view, or the one picked where that is
+    // further down, rather than all that were ever scrolled to. Each is still picked, and in view,
+    // where it was.
+    [Test]
+    public async Task ReadAgainOnlyAsFarAsNeeded()
+    {
+        using var stubs = new PaneStubs();
+        var history = Enumerable.Range(0, 1000)
+            .Select(_ => new GitCommit($"{_:x40}", ["0000000000000000000000000000000000000000"], "Ada Lovelace", PaneStubs.Now, [], $"Commit {_}"))
+            .ToList();
+        var asked = 0;
+        HistoryPane.ReadCommits = (_, skip, count, _, _) =>
+        {
+            Volatile.Write(ref asked, count);
+            return history.Skip(skip).Take(count).ToList();
+        };
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        settings.SetPaneTab(fixture.At("Docs"), GitPane.History);
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.HistoryPane;
+        var list = pane.CommitList;
+        for (var pages = 1; pages < 5; pages++)
+        {
+            list.TopItem = list.Items[GitHistory.Page * pages - 10];
+            await Pump.Until(() => pane.Commits.Count == GitHistory.Page * (pages + 1));
+        }
+
+        // Scrolled back up, to the second page, the newest still picked.
+        list.TopItem = list.Items[GitHistory.Page + 10];
+        pane.Reload();
+        await PaneStubs.Settled(form);
+        var scrolledBack = (Volatile.Read(ref asked), pane.Commits.Count, list.TopItem?.Index);
+
+        // Picked further down than is in view.
+        list.SelectedIndices.Clear();
+        list.SelectedIndices.Add(GitHistory.Page + 50);
+        await PaneStubs.Settled(form);
+        list.TopItem = list.Items[0];
+        pane.Reload();
+        await PaneStubs.Settled(form);
+        var picked = (Volatile.Read(ref asked), list.SelectedIndices[0], list.TopItem?.Index);
+
+        // At the top with the newest picked, only the first page. Focused as a click would: the
+        // list scrolls back to the focused row otherwise.
+        list.SelectedIndices.Clear();
+        list.SelectedIndices.Add(0);
+        list.FocusedItem = list.Items[0];
+        await PaneStubs.Settled(form);
+        pane.Reload();
+        await PaneStubs.Settled(form);
+        var top = (Volatile.Read(ref asked), pane.Commits.Count);
+
+        // What was let go is read on to again.
+        list.TopItem = list.Items[GitHistory.Page - 10];
+        await Pump.Until(() => pane.Commits.Count == GitHistory.Page * 2);
+
+        await Assert.That(scrolledBack).IsEqualTo((GitHistory.Page * 2, GitHistory.Page * 2, GitHistory.Page + 10));
+        await Assert.That(picked).IsEqualTo((GitHistory.Page * 2, GitHistory.Page + 50, 0));
+        await Assert.That(top).IsEqualTo((GitHistory.Page, GitHistory.Page));
+        await Assert.That(pane.Commits.Select(_ => _.Subject)).IsEquivalentTo(history.Take(GitHistory.Page * 2).Select(_ => _.Subject), CollectionOrdering.Matching);
+    }
+
+    // Scrolled down while the commits are read again, to ones past those being read, they are
+    // read again as far as that, so the list isn't cut short of what is in view.
+    [Test]
+    public async Task ScrolledWhileReadAgainKeepsItsPlace()
+    {
+        using var stubs = new PaneStubs();
+        var history = Enumerable.Range(0, 500)
+            .Select(_ => new GitCommit($"{_:x40}", ["0000000000000000000000000000000000000000"], "Ada Lovelace", PaneStubs.Now, [], $"Commit {_}"))
+            .ToList();
+        using var held = new ManualResetEventSlim(true);
+        var reads = new List<int>();
+        HistoryPane.ReadCommits = (_, skip, count, _, _) =>
+        {
+            lock (reads)
+            {
+                reads.Add(count);
+            }
+
+            held.Wait(TimeSpan.FromSeconds(30));
+            return history.Skip(skip).Take(count).ToList();
+        };
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        settings.SetPaneTab(fixture.At("Docs"), GitPane.History);
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.HistoryPane;
+        var list = pane.CommitList;
+        list.TopItem = list.Items[GitHistory.Page - 10];
+        await Pump.Until(() => pane.Commits.Count == GitHistory.Page * 2);
+        list.TopItem = list.Items[0];
+        lock (reads)
+        {
+            reads.Clear();
+        }
+
+        try
+        {
+            held.Reset();
+            pane.Reload();
+            list.TopItem = list.Items[GitHistory.Page + 10];
+        }
+        finally
+        {
+            held.Set();
+        }
+
+        await Pump.Until(() =>
+        {
+            lock (reads)
+            {
+                return reads.Count == 2;
+            }
+        });
+        await PaneStubs.Settled(form);
+
+        await Assert.That(reads).IsEquivalentTo([GitHistory.Page, GitHistory.Page * 2], CollectionOrdering.Matching);
+        await Assert.That(pane.Commits.Count).IsEqualTo(GitHistory.Page * 2);
+        await Assert.That(list.TopItem?.Index).IsEqualTo(GitHistory.Page + 10);
+    }
+
     // The files of a commit of the repository before, still being read once another is gone to,
     // aren't shown under it: here one with no commits, so none is picked whose files would be
     // read in their place.
