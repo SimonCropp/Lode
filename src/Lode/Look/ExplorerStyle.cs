@@ -142,7 +142,7 @@ static class ExplorerStyle
     /// What a scrollbar whose arrows always show is drawn in, on <paramref name="background"/>,
     /// what it scrolls'.
     /// </summary>
-    public static PlatformHeads.ScrollBarPalette ScrollBar(Color background) =>
+    public static ScrollBarPalette ScrollBar(Color background) =>
         new(
             Track: Pick(background, background, SystemColors.Window),
             Part: Pick(Color.FromArgb(0x8A, 0x8A, 0x8A), Color.FromArgb(0x9F, 0x9F, 0x9F), SystemColors.WindowText),

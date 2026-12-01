@@ -1,5 +1,3 @@
-using PlatformHeads;
-
 /// <summary>
 /// A scrollbar whose arrows always show, of a control that draws what it scrolls itself, rather
 /// than one lying over Windows' own.

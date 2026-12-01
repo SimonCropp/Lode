@@ -258,7 +258,7 @@ public class ScrollCoversTests
 
     static void Recreate(Control control) =>
         typeof(Control)
-            .GetMethod("RecreateHandle", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetMethod("RecreateHandle", BindingFlags.Instance | BindingFlags.NonPublic)!
             .Invoke(control, null);
 
     // Text with nothing to scroll has a scrollbar, greyed, which is left as it is.

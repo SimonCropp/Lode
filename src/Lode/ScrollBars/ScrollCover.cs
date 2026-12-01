@@ -1,5 +1,3 @@
-using PlatformHeads;
-
 /// <summary>
 /// A scrollbar whose arrows always show, lying over one Windows draws in a control. Windows 11
 /// draws its own with none till the mouse is over it. This shows when that one does, with its

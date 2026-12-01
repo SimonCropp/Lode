@@ -9,7 +9,7 @@
 /// process cannot be stopped this way, and is not refused for being slow: there is no call of
 /// its to cancel.
 /// </summary>
-sealed class ShellExtensionGuard : IDisposable
+sealed partial class ShellExtensionGuard : IDisposable
 {
     public static TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(3);
 
@@ -251,18 +251,18 @@ sealed class ShellExtensionGuard : IDisposable
     [DllImport("ole32.dll")]
     static extern int CoRegisterActivationFilter([MarshalAs(UnmanagedType.Interface)] IActivationFilter filter);
 
-    [DllImport("ole32.dll")]
-    static extern int CoEnableCallCancellation(IntPtr reserved);
+    [LibraryImport("ole32.dll")]
+    private static partial int CoEnableCallCancellation(IntPtr reserved);
 
-    [DllImport("ole32.dll")]
-    static extern int CoDisableCallCancellation(IntPtr reserved);
+    [LibraryImport("ole32.dll")]
+    private static partial int CoDisableCallCancellation(IntPtr reserved);
 
-    [DllImport("ole32.dll")]
-    static extern int CoCancelCall(uint threadId, uint timeout);
+    [LibraryImport("ole32.dll")]
+    private static partial int CoCancelCall(uint threadId, uint timeout);
 
-    [DllImport("ole32.dll")]
-    static extern int CoGetCancelObject(uint threadId, ref Guid interfaceId, out IntPtr cancel);
+    [LibraryImport("ole32.dll")]
+    private static partial int CoGetCancelObject(uint threadId, ref Guid interfaceId, out IntPtr cancel);
 
-    [DllImport("kernel32.dll")]
-    static extern uint GetCurrentThreadId();
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetCurrentThreadId();
 }

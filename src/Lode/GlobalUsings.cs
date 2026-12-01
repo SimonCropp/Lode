@@ -30,5 +30,6 @@ global using System.Text.Unicode;
 global using Microsoft.Win32;
 global using Microsoft.Win32.SafeHandles;
 global using NuGet.Versioning;
+global using PlatformHeads;
 global using static NativeMethods;
 global using Timer = System.Windows.Forms.Timer;

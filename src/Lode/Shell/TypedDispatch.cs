@@ -10,7 +10,7 @@
 /// .NET as Lode declares it, every method in its place. It is aggregated by the object, so asked
 /// for anything else, or counted, it hands that to the object.
 /// </summary>
-sealed class TypedDispatch
+sealed partial class TypedDispatch
 {
     static Guid dispatchId = new("00020400-0000-0000-C000-000000000046");
 
@@ -155,9 +155,9 @@ sealed class TypedDispatch
         }
     }
 
-    [DllImport("oleaut32.dll")]
-    static extern int LoadRegTypeLib(ref Guid library, ushort major, ushort minor, int locale, out IntPtr typeLibrary);
+    [LibraryImport("oleaut32.dll")]
+    private static partial int LoadRegTypeLib(ref Guid library, ushort major, ushort minor, int locale, out IntPtr typeLibrary);
 
-    [DllImport("oleaut32.dll")]
-    static extern int CreateStdDispatch(IntPtr outer, IntPtr implementation, IntPtr typeInfo, out IntPtr standard);
+    [LibraryImport("oleaut32.dll")]
+    private static partial int CreateStdDispatch(IntPtr outer, IntPtr implementation, IntPtr typeInfo, out IntPtr standard);
 }
