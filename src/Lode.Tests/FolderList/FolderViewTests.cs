@@ -4197,7 +4197,8 @@ public class FolderViewTests
         ScrollBarMouse.Click(bar, bar.Width - 2);
         var clicked = list.HorizontalScrollBar!.Value.Position;
 
-        await Assert.That(clicked).IsGreaterThan(0);
+        await Assert.That(line).IsGreaterThan(0);
+        await Assert.That(clicked).IsEqualTo(line);
         await Assert.That(bar.Value).IsEqualTo(clicked);
 
         // The list scrolled as the keyboard would.
