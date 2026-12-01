@@ -1885,18 +1885,17 @@ public class FolderTreeTests
         var tree = Create(fixture, new() { ShowHidden = false });
         tree.Dock = DockStyle.Fill;
         form.Controls.Add(tree);
-        tree.CoverScrollBars();
         form.Show();
         var projects = await Projects(tree);
         await Expand(tree, projects);
 
-        var bar = tree.VerticalBar!;
+        var bar = tree.VerticalBar;
         var message = 0x0115;
         var length = bar.Height;
         var thickness = bar.Width;
         if (orientation == Orientation.Horizontal)
         {
-            bar = tree.HorizontalBar!;
+            bar = tree.HorizontalBar;
             message = 0x0114;
             length = bar.Width;
             thickness = bar.Height;
@@ -1908,9 +1907,9 @@ public class FolderTreeTests
             NativeMethods.SendMessage(tree.Handle, message, code, IntPtr.Zero);
 
         await Assert.That(bar.Visible).IsTrue();
-        await Assert.That(tree.VerticalBar!.Bounds).IsEqualTo(
+        await Assert.That(tree.VerticalBar.Bounds).IsEqualTo(
             Rectangle.FromLTRB(tree.ClientSize.Width, 0, tree.Right, tree.ClientSize.Height));
-        await Assert.That(tree.HorizontalBar!.Bounds).IsEqualTo(
+        await Assert.That(tree.HorizontalBar.Bounds).IsEqualTo(
             Rectangle.FromLTRB(0, tree.ClientSize.Height, tree.ClientSize.Width, tree.Bottom));
 
         // The tree scrolled as the keyboard would, to its end too.

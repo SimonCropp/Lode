@@ -1,7 +1,7 @@
 /// <summary>
-/// One of the folder tree's scrollbars. Down it scrolls by rows, and across by pixels.
+/// One of a tree's scrollbars. Down it scrolls by rows, and across by pixels.
 /// </summary>
-sealed class TreeScrollBar(FolderTree tree, Orientation orientation) :
+sealed class TreeScrollBar(TreeView tree, Orientation orientation) :
     ScrollCover(tree, orientation)
 {
     // SB_THUMBTRACK, with the position in its high word.

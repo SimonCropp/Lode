@@ -139,11 +139,12 @@ static class ExplorerStyle
     public static Color DisabledIcon => Pick(Color.FromArgb(0xC2, 0xC2, 0xC2), Color.FromArgb(0x5A, 0x5A, 0x5A), SystemColors.GrayText);
 
     /// <summary>
-    /// What a scrollbar whose arrows always show is drawn in.
+    /// What a scrollbar whose arrows always show is drawn in, on <paramref name="background"/>,
+    /// what it scrolls'.
     /// </summary>
-    public static PlatformHeads.ScrollBarPalette ScrollBar() =>
+    public static PlatformHeads.ScrollBarPalette ScrollBar(Color background) =>
         new(
-            Track: Window,
+            Track: Pick(background, background, SystemColors.Window),
             Part: Pick(Color.FromArgb(0x8A, 0x8A, 0x8A), Color.FromArgb(0x9F, 0x9F, 0x9F), SystemColors.WindowText),
             Hot: Pick(Color.FromArgb(0x5C, 0x5C, 0x5C), Color.FromArgb(0xD0, 0xD0, 0xD0), SystemColors.Highlight));
 

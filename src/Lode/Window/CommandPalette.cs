@@ -52,9 +52,9 @@ sealed class CommandPalette : Form
         list.DrawMode = DrawMode.OwnerDrawFixed;
         list.DrawItem += DrawCommand;
 
-        // Its scrollbar drawn as the folder's and tree's are: a thin thumb, which widens and
-        // shows its arrows under the mouse.
+        // Its scrollbar drawn as the folder's and tree's are, with arrows that always show.
         list.HandleCreated += (_, _) => SetWindowTheme(list.Handle, ExplorerStyle.ControlTheme, null);
+        ScrollCovers.Over(list);
         list.MouseClick += (_, args) =>
         {
             var index = list.IndexFromPoint(args.Location);

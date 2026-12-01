@@ -274,6 +274,32 @@ static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetScrollInfo(IntPtr window, int bar, ref ScrollInfo info);
 
+    // OBJID_HSCROLL and OBJID_VSCROLL.
+    public const int ObjectHorizontalScroll = -6;
+    public const int ObjectVerticalScroll = -5;
+
+    // SCROLLBARINFO, whose last, the state of each part, is an array of six.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ScrollBarInfo
+    {
+        public int Size;
+        public NativeRect Bar;
+        public int LineButton;
+        public int ThumbTop;
+        public int ThumbBottom;
+        public int Reserved;
+        public int State0;
+        public int State1;
+        public int State2;
+        public int State3;
+        public int State4;
+        public int State5;
+    }
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetScrollBarInfo(IntPtr window, int bar, ref ScrollBarInfo info);
+
     // The 32 bit form, which every user32 has, and which holds a window's style whole.
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
     public static partial int GetWindowLong(IntPtr window, int index);

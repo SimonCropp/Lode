@@ -209,6 +209,7 @@ sealed class CloneDialog : Form
         list.AccessibleName = "Repositories";
         list.DrawItem += DrawRow;
         list.HandleCreated += (_, _) => SetWindowTheme(list.Handle, ExplorerStyle.ControlTheme, null);
+        ScrollCovers.Over(list);
         list.SelectedIndexChanged += (_, _) => OnPicked();
         list.DoubleClick += (_, _) =>
         {

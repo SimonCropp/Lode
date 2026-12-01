@@ -134,9 +134,9 @@ sealed class BranchPicker : Form
         list.AccessibleName = "Branches";
         list.DrawItem += DrawRow;
 
-        // Its scrollbar drawn as the folder's and tree's are: a thin thumb, which widens and
-        // shows its arrows under the mouse.
+        // Its scrollbar drawn as the folder's and tree's are, with arrows that always show.
         list.HandleCreated += (_, _) => SetWindowTheme(list.Handle, ExplorerStyle.ControlTheme, null);
+        ScrollCovers.Over(list);
 
         // A heading clicked on is no branch to highlight: the branch under it is.
         list.SelectedIndexChanged += (_, _) =>

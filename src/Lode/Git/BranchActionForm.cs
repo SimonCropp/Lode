@@ -175,8 +175,10 @@ class BranchActionForm : Form
             Location = new(Padding.Left, Padding.Top)
         };
         layout.Controls.Add(filterFrame);
-        layout.Controls.Add(list);
-        layout.Controls.Add(preview);
+        ScrollCovers.Over(list);
+        ScrollCovers.Over(preview);
+        layout.Controls.Add(ScrollCovers.Wrap(list));
+        layout.Controls.Add(ScrollCovers.Wrap(preview));
         layout.Controls.Add(forcePush);
         layout.Controls.Add(buttons);
         Controls.Add(layout);

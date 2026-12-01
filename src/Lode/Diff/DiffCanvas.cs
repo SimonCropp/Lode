@@ -39,8 +39,8 @@ sealed class DiffCanvas : Control
 
     const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping;
 
-    VScrollBar vertical = new();
-    HScrollBar horizontal = new();
+    OwnScrollBar vertical = new(Orientation.Vertical, () => DiffStyle.Background);
+    OwnScrollBar horizontal = new(Orientation.Horizontal, () => DiffStyle.Background);
     ToolTip tip = new();
     Font codeFont;
     int rowHeight;
@@ -189,17 +189,11 @@ sealed class DiffCanvas : Control
         Measure();
         vertical.Visible = false;
         horizontal.Visible = false;
-        vertical.Scroll += (_, _) => Invalidate();
-        horizontal.Scroll += (_, _) => Invalidate();
-        vertical.ValueChanged += (_, _) => Invalidate();
-        horizontal.ValueChanged += (_, _) => Invalidate();
+        vertical.Moved += Invalidate;
+        horizontal.Moved += Invalidate;
         scrollTimer.Tick += (_, _) => ScrollWhileSelecting();
-        foreach (var bar in (ScrollBar[]) [vertical, horizontal])
-        {
-            bar.TabStop = false;
-            bar.HandleCreated += (_, _) => _ = SetWindowTheme(bar.Handle, ExplorerStyle.ControlTheme, null);
-            Controls.Add(bar);
-        }
+        Controls.Add(vertical);
+        Controls.Add(horizontal);
     }
 
     void Measure()
@@ -270,7 +264,7 @@ sealed class DiffCanvas : Control
     internal int TopRow
     {
         get => vertical.Value;
-        set => vertical.Value = Math.Clamp(value, 0, MaxTop);
+        set => vertical.Go(value);
     }
 
     int MaxTop => Math.Max(0, rows.Count - VisibleRows);
@@ -390,12 +384,12 @@ sealed class DiffCanvas : Control
         if (keepPlace)
         {
             TopRow = TopFor(topLine) ?? top;
-            horizontal.Value = Math.Clamp(left, horizontal.Minimum, Math.Max(horizontal.Minimum, horizontal.Maximum - horizontal.LargeChange + 1));
+            horizontal.Go(left);
             return;
         }
 
-        vertical.Value = 0;
-        horizontal.Value = 0;
+        vertical.Go(0);
+        horizontal.Go(0);
     }
 
     static bool SameLines(IReadOnlyList<string>? first, IReadOnlyList<string>? second)
@@ -926,8 +920,8 @@ sealed class DiffCanvas : Control
             return;
         }
 
-        var barWidth = SystemInformation.VerticalScrollBarWidth;
-        var barHeight = SystemInformation.HorizontalScrollBarHeight;
+        var barWidth = vertical.Width;
+        var barHeight = horizontal.Height;
         var needsVertical = rows.Count * rowHeight > ClientSize.Height;
         var room = TextRoom(ClientSize.Width - (needsVertical ? barWidth : 0));
         var content = ContentWidth();
@@ -949,27 +943,12 @@ sealed class DiffCanvas : Control
         horizontal.SetBounds(0, ClientSize.Height - barHeight, width, barHeight);
 
         var visibleRows = Math.Max(1, height / Math.Max(1, rowHeight));
-        vertical.Minimum = 0;
-        vertical.Maximum = Math.Max(0, rows.Count - 1);
-        vertical.LargeChange = Math.Max(1, visibleRows);
-        vertical.SmallChange = 1;
-        if (vertical.Value > MaxTop)
-        {
-            vertical.Value = MaxTop;
-        }
-
-        horizontal.Minimum = 0;
-        horizontal.Maximum = Math.Max(0, content);
-        horizontal.LargeChange = Math.Max(1, room);
+        vertical.Fit(rows.Count, visibleRows);
         horizontal.SmallChange = Math.Max(1, charWidth * sidewaysStep);
-        var maxLeft = Math.Max(0, content - room + 1);
+        horizontal.Fit(content + 1, Math.Max(1, room));
         if (!needsHorizontal)
         {
-            horizontal.Value = 0;
-        }
-        else if (horizontal.Value > maxLeft)
-        {
-            horizontal.Value = maxLeft;
+            horizontal.Go(0);
         }
     }
 
@@ -1055,7 +1034,7 @@ sealed class DiffCanvas : Control
         if (vertical.Visible &&
             horizontal.Visible)
         {
-            using var corner = new SolidBrush(SystemColors.Control);
+            using var corner = new SolidBrush(ExplorerStyle.ScrollBar(DiffStyle.Background).Track);
             graphics.FillRectangle(corner, vertical.Left, horizontal.Top, vertical.Width, horizontal.Height);
         }
     }
@@ -2752,8 +2731,7 @@ sealed class DiffCanvas : Control
             return;
         }
 
-        var maxLeft = Math.Max(0, horizontal.Maximum - horizontal.LargeChange + 1);
-        horizontal.Value = Math.Clamp(horizontal.Value + by, 0, maxLeft);
+        horizontal.Go(horizontal.Value + by);
     }
 
     protected override void OnMouseWheel(MouseEventArgs args)

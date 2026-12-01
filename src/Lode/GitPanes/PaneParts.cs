@@ -570,6 +570,7 @@ sealed class RowList : ListView
             _ = SetWindowTheme(Handle, ExplorerStyle.ControlTheme, null);
             FitColumn();
         };
+        ScrollCovers.Over(this);
     }
 
     /// <summary>

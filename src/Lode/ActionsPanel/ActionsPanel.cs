@@ -64,9 +64,9 @@ sealed class ActionsPanel : Panel
         Padding = new(0, 1, 0, 0);
         spinner.Tick += (_, _) => Spin();
 
-        // Its scrollbar drawn as the folder's and tree's are: a thin thumb, which widens and
-        // shows its arrows under the mouse.
+        // Its scrollbar drawn as the folder's and tree's are, with arrows that always show.
         list.HandleCreated += (_, _) => SetWindowTheme(list.Handle, ExplorerStyle.ControlTheme, null);
+        ScrollCovers.Over(list);
 
         // Clear ends where the rows below it do, which is short of the panel's edge once the
         // list has more entries than fit and shows its scrollbar. Docked to the edge regardless,
@@ -443,6 +443,7 @@ sealed class ActionsPanel : Panel
                 Text = details.ReplaceLineEndings(Environment.NewLine)
             };
             Controls.Add(text);
+            ScrollCovers.Over(text);
             if (entry.Next is { } next)
             {
                 Controls.Add(NextRow(next));

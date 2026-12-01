@@ -312,12 +312,12 @@ sealed class FolderView : UserControl
     internal GutterScrollBar ScrollBar => scrollBar;
 
     // The list's vertical scrollbar, its arrows always showing.
-    RowScrollBar rowScrollBar;
+    ListScrollBar rowScrollBar;
 
     /// <summary>
     /// The vertical scrollbar. For tests.
     /// </summary>
-    internal RowScrollBar RowScrollBar => rowScrollBar;
+    internal ListScrollBar RowScrollBar => rowScrollBar;
 
     /// <summary>
     /// Where a row is, in the list's coordinates. For tests.
@@ -508,8 +508,8 @@ sealed class FolderView : UserControl
         Controls.Add(list);
 
         scrollBar = new(list);
-        rowScrollBar = new(list);
-        list.Covers = new(list, rowScrollBar, scrollBar);
+        rowScrollBar = new(list, Orientation.Vertical);
+        ScrollCovers.Over(list, rowScrollBar, scrollBar);
 
         // In the list, over where its rows would be.
         italic = new(Font, FontStyle.Italic);

@@ -30,4 +30,23 @@ readonly record struct ScrollState(int Minimum, int Maximum, int Page, int Posit
         GetScrollInfo(control.Handle, bar, ref info);
         return new(info.Minimum, info.Maximum, (int)info.Page, info.Position);
     }
+
+    /// <summary>
+    /// Where Windows draws a control's scrollbar, on the screen.
+    /// </summary>
+    public static Rectangle ScreenBounds(Control control, Orientation orientation)
+    {
+        var bar = ObjectVerticalScroll;
+        if (orientation == Orientation.Horizontal)
+        {
+            bar = ObjectHorizontalScroll;
+        }
+
+        var info = new ScrollBarInfo
+        {
+            Size = Marshal.SizeOf<ScrollBarInfo>()
+        };
+        GetScrollBarInfo(control.Handle, bar, ref info);
+        return Rectangle.FromLTRB(info.Bar.Left, info.Bar.Top, info.Bar.Right, info.Bar.Bottom);
+    }
 }

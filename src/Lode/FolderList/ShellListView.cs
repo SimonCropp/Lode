@@ -378,12 +378,6 @@ sealed class ShellListView : ListView
     public event Action<int>? ZoomRequested;
 
     /// <summary>
-    /// The scrollbars lying over the list's own.
-    /// </summary>
-    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal ScrollCovers? Covers { get; set; }
-
-    /// <summary>
     /// The horizontal scrollbar, or null while it does not show.
     /// </summary>
     internal ScrollState? HorizontalScrollBar => ScrollState.Of(this, Orientation.Horizontal);
@@ -913,13 +907,6 @@ sealed class ShellListView : ListView
             return;
         }
 
-        if (ScrollCovers.IsPrint(message))
-        {
-            base.WndProc(ref message);
-            Covers?.Print(message.WParam);
-            return;
-        }
-
         try
         {
             base.WndProc(ref message);
@@ -931,8 +918,6 @@ sealed class ShellListView : ListView
             // with BeginInvoke, which throws once WinForms counts the handle as gone. There is
             // nothing left to update, so the notification is dropped.
         }
-
-        Covers?.Look();
     }
 
     // The row at the point a mouse message gives, -1 for none.

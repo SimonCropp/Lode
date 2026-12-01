@@ -568,6 +568,7 @@ class OptionsForm : Form
         promotedFiles.Leave += (_, _) => ApplyPromotedFiles();
         // Its scroll bar dark in the dark theme, as the rest of Lode's are.
         promotedFiles.HandleCreated += (_, _) => SetWindowTheme(promotedFiles.Handle, ExplorerStyle.ControlTheme, null);
+        ScrollCovers.Over(promotedFiles);
         theme.SelectedIndex = (int) settings.Theme;
         theme.SelectedIndexChanged += (_, _) =>
         {
@@ -747,6 +748,7 @@ class OptionsForm : Form
 
         pages.Add(page);
         host.Controls.Add(page);
+        ScrollCovers.Over(page);
         pageList.Add(title, glyph);
     }
 
@@ -983,7 +985,7 @@ class OptionsForm : Form
             "One a line: a whole name, or one with a *, before which is how the name starts, and " +
             "after which how it ends, as in *.slnx or Directory.*.props. Case doesn't matter.",
             new(3, 0, 3, 9)),
-        Row(promotedFiles)
+        Row(ScrollCovers.Wrap(promotedFiles))
     ];
 
     // The patterns typed, one a line, without the blank lines.
@@ -1955,11 +1957,13 @@ class OptionsForm : Form
             RowStyles.Add(new(SizeType.AutoSize));
             RowStyles.Add(new(SizeType.Percent, 100));
             Controls.Add(header, 0, 0);
+            var rows = new Rows(table)
+            {
+                Dock = DockStyle.Fill
+            };
+            ScrollCovers.Over(rows);
             Controls.Add(
-                new Rows(table)
-                {
-                    Dock = DockStyle.Fill
-                },
+                ScrollCovers.Wrap(rows),
                 0,
                 1);
         }

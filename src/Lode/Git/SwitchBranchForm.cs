@@ -104,7 +104,8 @@ class SwitchBranchForm : Form
             Location = new(Padding.Left, Padding.Top)
         };
         layout.Controls.Add(label);
-        layout.Controls.Add(panel);
+        ScrollCovers.Over(panel);
+        layout.Controls.Add(ScrollCovers.Wrap(panel));
         layout.Controls.Add(cancel);
         Controls.Add(layout);
     }

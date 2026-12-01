@@ -23,7 +23,7 @@ abstract class ScrollCover : PaletteScrollBar
     Control covered;
 
     protected ScrollCover(Control covered, Orientation orientation) :
-        base(ExplorerStyle.ScrollBar, orientation)
+        base(() => ExplorerStyle.ScrollBar(covered.BackColor), orientation)
     {
         this.covered = covered;
         Direction = orientation;
@@ -69,31 +69,35 @@ abstract class ScrollCover : PaletteScrollBar
     protected abstract void ScrollTo(int position, int distance);
 
     /// <summary>
-    /// Where it lies, in the control's parent. The control has no border, so past its rows is
-    /// only its scrollbars, each ending short of the other.
+    /// Where it lies, in the control's parent: where Windows draws the one it covers.
     /// </summary>
-    protected virtual Rectangle Area
-    {
-        get
-        {
-            var client = covered.ClientSize;
-            if (Direction == Orientation.Horizontal)
-            {
-                return new(covered.Left, covered.Top + client.Height, client.Width, covered.Height - client.Height);
-            }
+    protected virtual Rectangle Area =>
+        covered.Parent!.RectangleToClient(ScrollState.ScreenBounds(covered, Direction));
 
-            return new(covered.Left + client.Width, covered.Top, covered.Width - client.Width, client.Height);
-        }
-    }
+    /// <summary>
+    /// Whether it lies over a scrollbar that shows, with somewhere to scroll to. Text scrolled
+    /// down its side always has a scrollbar, which Windows greys while all of it fits.
+    /// </summary>
+    internal bool Covers =>
+        State is { } state &&
+        state.Maximum - state.Minimum + 1 > state.Page;
 
-    public void Follow()
+    /// <summary>
+    /// Goes where the scrollbar it covers is, and shows where that does, if the control
+    /// <paramref name="shows"/>.
+    /// </summary>
+    public void Follow(bool shows)
     {
-        if (IsDisposed)
+        if (IsDisposed ||
+            covered.Disposing ||
+            covered.IsDisposed)
         {
             return;
         }
 
-        if (State is not { } state)
+        if (!Covers ||
+            !shows ||
+            State is not { } state)
         {
             Visible = false;
             return;
@@ -105,74 +109,50 @@ abstract class ScrollCover : PaletteScrollBar
         Visible = true;
     }
 
-    void OnScrolled(int value)
+    /// <summary>
+    /// It scrolled the control, which may not have gone as far, and may not have been sent a
+    /// message to be followed by: a panel that scrolls isn't.
+    /// </summary>
+    public event Action? Moved;
+
+    // A line or a page is the control's to scroll, which may go less far than a whole page, to
+    // keep a row of it in sight.
+    void OnScrolled(ScrollMove move)
     {
         if (State is not { } state)
         {
             return;
         }
 
-        var position = value + state.Minimum;
-        var distance = position - state.Position;
-        if (!dragging &&
-            Code(distance, state.Page) is { } code)
+        switch (move.Kind)
         {
-            SendMessage(covered.Handle, ScrollMessage, code, IntPtr.Zero);
-        }
-        else if (distance != 0)
-        {
-            ScrollTo(position, distance);
+            case ScrollKind.LineBack:
+                Send(lineBack);
+                break;
+            case ScrollKind.LineOn:
+                Send(lineOn);
+                break;
+            case ScrollKind.PageBack:
+                Send(pageBack);
+                break;
+            case ScrollKind.PageOn:
+                Send(pageOn);
+                break;
+            default:
+                var position = move.Value + state.Minimum;
+                if (position != state.Position)
+                {
+                    ScrollTo(position, position - state.Position);
+                }
+
+                break;
         }
 
-        // Where the control got to.
-        Follow();
+        Moved?.Invoke();
     }
 
-    // The thumb moves only as the mouse does, or to it as Shift is held, and an arrow or the track
-    // only otherwise.
-    bool dragging;
-
-    protected override void OnMouseDown(MouseEventArgs args)
-    {
-        dragging = ModifierKeys.HasFlag(Keys.Shift) &&
-                   Hit(args.Location) is (ScrollBarPart.BeforeThumb or ScrollBarPart.AfterThumb);
-        base.OnMouseDown(args);
-        dragging = false;
-    }
-
-    protected override void OnMouseMove(MouseEventArgs args)
-    {
-        dragging = true;
-        base.OnMouseMove(args);
-        dragging = false;
-    }
-
-    // A line or a page is the control's to scroll, which may go less far than a whole page, to
-    // keep a row of it in sight.
-    int? Code(int distance, int page)
-    {
-        if (distance == SmallChange)
-        {
-            return lineOn;
-        }
-
-        if (distance == -SmallChange)
-        {
-            return lineBack;
-        }
-
-        if (distance == page)
-        {
-            return pageOn;
-        }
-
-        if (distance == -page)
-        {
-            return pageBack;
-        }
-
-        return null;
-    }
+    void Send(int code) =>
+        SendMessage(covered.Handle, ScrollMessage, code, IntPtr.Zero);
 
     // The wheel over it is the control's, as it is over the control's own scrollbar: by as many
     // rows as Windows is set to, sideways, or zooming the folder's with Ctrl held.

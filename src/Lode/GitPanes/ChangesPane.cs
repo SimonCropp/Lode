@@ -401,6 +401,7 @@ sealed class ChangesPane : UserControl
         // stashes under it, over the commit. The co-authors' suggestions, docked nowhere, go in
         // front of them all.
         Controls.Add(suggestionList);
+        ScrollCovers.Over(suggestionList);
         Controls.Add(noChanges);
         Controls.Add(list);
         Controls.Add(stashList);

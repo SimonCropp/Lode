@@ -105,6 +105,7 @@ sealed class FindResultsView : UserControl
             FitColumn();
         };
         Controls.Add(list);
+        ScrollCovers.Over(list);
 
         taking.Tick += (_, _) => Take();
         ShowRows();
