@@ -3,6 +3,8 @@
 /// <param name="Promoted">A file a folder down from a repository's root, listed at the root too
 /// as a shortcut to it, because Options names it. See PromotedFiles. Opened, copied and dragged
 /// as the file it is, but never renamed, cut or deleted from the root.</param>
+/// <param name="Ambiguous">A file promoted to a root that lists another of the same name, one of
+/// its own or another promoted, so its folder shows after its name.</param>
 record FileEntry(
     string Name,
     string FullPath,
@@ -14,7 +16,8 @@ record FileEntry(
     long FreeSpace = 0,
     bool IsShare = false,
     bool InArchive = false,
-    bool Promoted = false)
+    bool Promoted = false,
+    bool Ambiguous = false)
 {
     // An entry made from another with a new path, by with, is in that path's folder.
     public string FullPath

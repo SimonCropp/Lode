@@ -93,7 +93,8 @@ sealed class PromotedFiles
     /// The files the patterns name in the folders listed at a root, which are what the root's own
     /// listing leaves in: hidden ones only when they are shown, and not what Show system files
     /// leaves out. Not .git, nor what other version control keeps for itself. A folder that can't
-    /// be read adds nothing.
+    /// be read adds nothing. One with the name of another, or of something of the root's own, is
+    /// marked as ambiguous.
     /// </summary>
     public List<FileEntry> Find(List<FileEntry> listed, bool showHidden, SystemItems? hiddenSystem)
     {
@@ -133,7 +134,29 @@ sealed class PromotedFiles
             }
         }
 
-        return found;
+        return MarkAmbiguous(listed, found);
+    }
+
+    static List<FileEntry> MarkAmbiguous(List<FileEntry> listed, List<FileEntry> found)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in found)
+        {
+            counts[entry.Name] = counts.GetValueOrDefault(entry.Name) + 1;
+        }
+
+        // Only the names promoted are counted, of however many the root lists.
+        foreach (var entry in listed)
+        {
+            if (counts.TryGetValue(entry.Name, out var count))
+            {
+                counts[entry.Name] = count + 1;
+            }
+        }
+
+        return found
+            .Select(_ => _ with {Ambiguous = counts[_.Name] > 1})
+            .ToList();
     }
 
     static FileEntry ToEntry(ref FileSystemEntry entry) =>

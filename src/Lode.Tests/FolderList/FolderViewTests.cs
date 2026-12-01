@@ -196,6 +196,52 @@ public class FolderViewTests
                 """);
     }
 
+    // Two of one name, or one with the name of a file of the root's own, have their folders after
+    // their names, and are in order of them, whatever the list is sorted by. A name with no other
+    // like it has nothing after it, nor has the root's own file.
+    [Test]
+    public async Task AmbiguousPromotedFilesShowTheirFolders()
+    {
+        using var fixture = CreateRepository();
+        foreach (var folder in (string[]) ["Source", "Docs"])
+        {
+            await File.WriteAllBytesAsync(fixture.At(folder, "Twice.aleph"), new byte[5]);
+        }
+
+        await File.WriteAllBytesAsync(fixture.At("Docs", "NOTES.aleph"), new byte[5]);
+        using var view = await Open(fixture.Root, Promoting("*.aleph"));
+        List<string> Shown() =>
+            view.Entries
+                .Select(FolderView.DisplayName)
+                .Where(_ => _.Contains(".aleph"))
+                .ToList();
+
+        await Assert.That(Shown()).IsEquivalentTo(
+            [
+                "guide.aleph",
+                "main.aleph",
+                "notes.aleph",
+                "NOTES.aleph (Docs)",
+                "Twice.aleph (Docs)",
+                "Twice.aleph (Source)"
+            ]);
+
+        var row = view.FindRow("Twice", 0);
+        await Assert.That(view.List.Items[row].Text).IsEqualTo("Twice.aleph (Docs)");
+        foreach (var column in (int[]) [0, 1])
+        {
+            view.SortBy(column);
+            var twice = Shown().Where(_ => _.StartsWith("Twice")).ToList();
+            view.SortBy(column);
+            var other = Shown().Where(_ => _.StartsWith("Twice")).ToList();
+            await Assert.That(other).IsEquivalentTo(Enumerable.Reverse(twice), CollectionOrdering.Matching);
+        }
+
+        // With one of them gone the other is as any other.
+        File.Delete(fixture.At("Source", "Twice.aleph"));
+        await Pump.Until(() => Shown().Contains("Twice.aleph"));
+    }
+
     [Test]
     public async Task NothingIsPromotedOutsideARepository()
     {

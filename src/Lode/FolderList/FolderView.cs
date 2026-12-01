@@ -4456,8 +4456,9 @@ sealed class FolderView : UserControl
             result = StrCmpLogicalW(first.Name, second.Name);
         }
 
+        // Those promoted under one name by the folder shown after it.
         if (result == 0 &&
-            column == folderColumn)
+            (column == folderColumn || (first.Ambiguous && second.Ambiguous)))
         {
             result = StrCmpLogicalW(first.Folder, second.Folder);
         }
@@ -4490,6 +4491,13 @@ sealed class FolderView : UserControl
         if (result == 0)
         {
             result = StrCmpLogicalW(first.Name, second.Name);
+        }
+
+        if (result == 0 &&
+            first.Ambiguous &&
+            second.Ambiguous)
+        {
+            result = StrCmpLogicalW(first.Folder, second.Folder);
         }
 
         if (ascending)
@@ -5434,15 +5442,22 @@ sealed class FolderView : UserControl
         return null;
     }
 
+    // With its folder after it, for one promoted to a repository's root that its name alone
+    // doesn't tell from another there.
     internal static string DisplayName(FileEntry entry)
     {
-        var extension = HiddenExtension(entry);
-        if (extension == null)
+        var name = entry.Name;
+        if (HiddenExtension(entry) is { } extension)
         {
-            return entry.Name;
+            name = name[..^extension.Length];
         }
 
-        return entry.Name[..^extension.Length];
+        if (entry.Ambiguous)
+        {
+            return $"{name} ({Path.GetFileName(entry.Folder)})";
+        }
+
+        return name;
     }
 
     internal void OnAfterLabelEdit(object? sender, LabelEditEventArgs args)
