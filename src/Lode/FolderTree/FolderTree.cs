@@ -2530,7 +2530,7 @@ sealed class FolderTree : TreeView
     internal Action<string, string> Tell;
 
     /// <summary>
-    /// Show more options: the shell's own menu for the folder, at <paramref name="location"/>,
+    /// Windows Explorer menu: the shell's own menu for the folder, at <paramref name="location"/>,
     /// once the machine it is on has answered, for one on the network: see
     /// <see cref="MachineAnswers"/>. Completes once the menu has closed, or the tree has said
     /// the machine can't be reached.

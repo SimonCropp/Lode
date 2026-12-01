@@ -15,6 +15,12 @@ public class MainFormTests
     public Task Default() =>
         Capture();
 
+    // Every button on the actions bar with its name beside its icon, those with no room for it
+    // under See more.
+    [Test]
+    public Task ButtonText() =>
+        Capture(buttonText: true);
+
     // Two levels down: the tree expanded to the folder, and back and up available.
     [Test]
     public Task Subfolder() =>
@@ -196,10 +202,10 @@ public class MainFormTests
         }
     }
 
-    static async Task Capture(Action<MainForm, Fixture>? arrange = null, bool showHidden = false, int width = 1200, bool keepFocus = false)
+    static async Task Capture(Action<MainForm, Fixture>? arrange = null, bool showHidden = false, int width = 1200, bool keepFocus = false, bool buttonText = false)
     {
         using var fixture = Fixture.CreateAtFixedPath();
-        var settings = new Settings {ShowHidden = showHidden};
+        var settings = new Settings {ShowHidden = showHidden, ShowButtonText = buttonText};
         var places = new Places([fixture.Root], [], ShowComputer: false, _ => "120 GB free of 500 GB");
         using var form = new QuietForm([fixture.Root], settings, places);
 

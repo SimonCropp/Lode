@@ -66,7 +66,7 @@ public class QuickMenuTests
                   Copy as path,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -107,7 +107,7 @@ public class QuickMenuTests
                     Copy as path,
                     Properties,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ],
                   withAnother: [
                     Open,
@@ -124,7 +124,7 @@ public class QuickMenuTests
                     Copy as path,
                     Properties,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ]
                 }
                 """);
@@ -157,7 +157,7 @@ public class QuickMenuTests
                   Copy as path,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -202,7 +202,7 @@ public class QuickMenuTests
                     Copy as path,
                     Properties,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ],
                   scripts: [
                     Open,
@@ -221,7 +221,7 @@ public class QuickMenuTests
                     Copy as path,
                     Properties,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ],
                   scriptAndFile: [
                     Open,
@@ -236,7 +236,7 @@ public class QuickMenuTests
                     Copy as path,
                     Properties,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ]
                 }
                 """);
@@ -381,7 +381,7 @@ public class QuickMenuTests
                   Copy as path,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -440,7 +440,7 @@ public class QuickMenuTests
                     Update NuGets,
                     Update NuGets and build,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ],
                   folders: [
                     Open,
@@ -476,7 +476,7 @@ public class QuickMenuTests
                     Update NuGets,
                     Update NuGets and build,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ],
                   file: [
                     Open,
@@ -493,7 +493,7 @@ public class QuickMenuTests
                     Copy as path,
                     Properties,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ],
                   folderAndFile: [
                     Open,
@@ -508,7 +508,7 @@ public class QuickMenuTests
                     Copy as path,
                     Properties,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ],
                   background: [
                     Sort by,
@@ -552,7 +552,7 @@ public class QuickMenuTests
                     Update NuGets,
                     Update NuGets and build,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ]
                 }
                 """);
@@ -589,7 +589,7 @@ public class QuickMenuTests
                   Copy as path,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -617,7 +617,7 @@ public class QuickMenuTests
                   Copy as path,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -660,7 +660,7 @@ public class QuickMenuTests
                   Copy as path,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -703,13 +703,13 @@ public class QuickMenuTests
                   Copy as path,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
 
     // What Options keeps off the menu is left out, with the separators that would leave
-    // doubled or at the end; Show more options too.
+    // doubled or at the end; Windows Explorer menu too.
     [Test]
     public async Task MenuLeavesOutWhatOptionsHides()
     {
@@ -730,7 +730,7 @@ public class QuickMenuTests
                   Open with,
                     Choose another app,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -791,7 +791,7 @@ public class QuickMenuTests
                       Update NuGets,
                       Update NuGets and build,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ],
                   background: [
                     Sort by,
@@ -839,7 +839,7 @@ public class QuickMenuTests
                       Update NuGets,
                       Update NuGets and build,
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ]
                 }
                 """);
@@ -892,7 +892,7 @@ public class QuickMenuTests
                   Compress to ZIP file,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -951,7 +951,7 @@ public class QuickMenuTests
                     Update NuGets,
                     Update NuGets and build,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -993,7 +993,7 @@ public class QuickMenuTests
                   Copy as path,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }
@@ -1069,7 +1069,7 @@ public class QuickMenuTests
                   Copy as path,
                   Properties,
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
     }

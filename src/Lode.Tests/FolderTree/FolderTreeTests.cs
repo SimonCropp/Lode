@@ -1190,7 +1190,7 @@ public class FolderTreeTests
         await Assert.That(NativeMethods.SendMessage(tree.Handle, getItemHeight, IntPtr.Zero, IntPtr.Zero)).IsEqualTo(height);
     }
 
-    // Show more options and Properties ask the shell about the folder, on the UI thread, and for
+    // Windows Explorer menu and Properties ask the shell about the folder, on the UI thread, and for
     // one on the network the shell waits on the machine it is on, every window waiting with it
     // when that machine is off. So the machine is asked first, off the UI thread, and the shell
     // once it has answered. One not on the network is the shell's straight away. Here folders
@@ -1227,7 +1227,7 @@ public class FolderTreeTests
 
     // A machine that doesn't answer in time, one that is off, or off the VPN, has the tree say it
     // can't be reached, on the UI thread, rather than show the menu or Properties. Meanwhile
-    // every window is free: Properties and Show more options return at once, before the tree
+    // every window is free: Properties and Windows Explorer menu return at once, before the tree
     // has said anything, and it goes on handling messages while it waits.
     [Test]
     public async Task AMachineThatDoesntAnswerCantBeReached()
@@ -1348,7 +1348,7 @@ public class FolderTreeTests
         await Assert.That(deleted).IsEquivalentTo(new List<(string Path, bool Permanent)> { (fixture.At("Archive"), false) });
     }
 
-    // Delete and Create shortcut chosen from Show more options are done by the tree, as from its
+    // Delete and Create shortcut chosen from Windows Explorer menu are done by the tree, as from its
     // own menu, so Ctrl+Z hears of them, rather than by the shell alone. Not for a drive, nor
     // This PC.
     [Test]

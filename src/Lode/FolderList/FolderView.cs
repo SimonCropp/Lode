@@ -5841,7 +5841,7 @@ sealed class FolderView : UserControl
             settings.ShowsInMenu(LodeActions.More) && !InArchive);
 
     /// <summary>
-    /// The full Windows menu, as Show more options opens it, for the selection, or for the
+    /// The full Windows menu, as Windows Explorer menu opens it, for the selection, or for the
     /// folder when nothing is selected, at a point on the screen.
     /// </summary>
     public void ShowShellMenu(Point location)

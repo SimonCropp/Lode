@@ -1631,7 +1631,7 @@ public class FolderViewTests
         await Assert.That((sized.Size, sized.FreeSpace)).IsEqualTo((1_000L, 400L));
     }
 
-    // Delete and Create shortcut chosen from Show more options are done by Lode, as from its own
+    // Delete and Create shortcut chosen from Windows Explorer menu are done by Lode, as from its own
     // menu, so Ctrl+Z hears of them, rather than by the shell alone.
     [Test]
     public async Task DeleteAndCreateShortcutFromTheClassicMenuAreLodes()
@@ -1879,7 +1879,7 @@ public class FolderViewTests
         await Assert.That(selectedFiltered).IsEmpty();
     }
 
-    // New's entries chosen from Show more options are done by Lode, as from its own New, so
+    // New's entries chosen from Windows Explorer menu are done by Lode, as from its own New, so
     // Ctrl+Z hears of them: by the shell's verbs, NewFolder and a type's extension. A type Lode
     // doesn't know, and Shortcut, a wizard, are left to the shell.
     [Test]

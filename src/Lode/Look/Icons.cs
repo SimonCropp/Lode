@@ -96,7 +96,7 @@ static class Icons
     public const char Options = '\uE713';
     public const char About = '\uE946';
     public const char Exit = '\uE7E8';
-    // A list, for Show more options: the full Windows menu.
+    // A list, for Windows Explorer menu: the full Windows menu.
     public const char MoreOptions = '\uE8FD';
     // The pages of Options.
     public const char View = '\uE890';

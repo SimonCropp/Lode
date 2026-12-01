@@ -1346,6 +1346,95 @@ public class WindowsTests
                 """);
     }
 
+    // With text shown beside the buttons' icons, only those with keys have a tooltip, for the
+    // keys. It shows as soon as the bar is told of the change, and goes again with it.
+    [Test]
+    public async Task ButtonsShowTheirNamesWhenOptionsAsks()
+    {
+        using var fixture = Fixture.Create();
+        var settings = new Settings();
+        using var form = await Show(fixture, settings, fixture.Root);
+        List<string> Buttons() =>
+        [
+            .. new[] { "New", "Copy", "Terminal", "Properties", "See more" }
+                .Select(_ => form.ActionsBar.Item(_))
+                .Select(_ => $"{_.Text}: {_.DisplayStyle}, tooltip {_.ToolTipText ?? "none"}")
+        ];
+        var before = Buttons();
+        var width = form.ActionsBar.Item("Copy").Width;
+
+        settings.ShowButtonText = true;
+        form.ApplySettings(SettingsChange.Actions);
+        var shown = Buttons();
+        var wider = form.ActionsBar.Item("Copy").Width;
+        // Wider buttons that no longer fit are under See more, as in a narrower window.
+        var fit = form.ActionsBar.Describe().ToList();
+        var seeMore = form.ActionsBar.OverflowCommands(Point.Empty).Select(_ => _?.Text).ToList();
+        settings.ShowButtonText = false;
+        form.ApplySettings(SettingsChange.Actions);
+
+        await Assert.That(wider).IsGreaterThan(width);
+        await Assert.That(fit).DoesNotContain("Properties");
+        await Assert.That(seeMore).Contains("Properties");
+        await Assert.That(Buttons()).IsEquivalentTo(before);
+        await Verify(shown)
+            .Snapshot(
+                """
+                [
+                  New: ImageAndText, tooltip none,
+                  Copy: ImageAndText, tooltip Copy (Ctrl+C),
+                  Terminal: ImageAndText, tooltip none,
+                  Properties: ImageAndText, tooltip Properties (Alt+Enter),
+                  See more: Image, tooltip See more
+                ]
+                """);
+    }
+
+    // A git button's text is what it is called under Git, without the prefix, or the ellipsis a
+    // menu has. Its whole name is its tooltip and its accessible name, as it is with only its icon.
+    [Test]
+    public async Task GitButtonsTextLeavesOutGit()
+    {
+        using var window = new Form();
+        var settings = new Settings();
+        foreach (var id in LodeActions.GitIds)
+        {
+            settings.SetButtonPlacement(id, button: true, nested: false);
+        }
+
+        var bar = new ActionsBar(window, settings, () => null, () => null, _ => { }, _ => { });
+        window.Controls.Add(bar.Strip);
+        var whole = bar.Item("Git push").ToolTipText;
+        settings.ShowButtonText = true;
+        bar.Rebuild();
+
+        await Assert.That(whole).IsEqualTo("Git push");
+        await Verify(
+                bar.Strip.Items
+                    .OfType<ToolStripButton>()
+                    .Where(_ => _.AccessibleName != null)
+                    .Select(_ => $"{_.Text}: tooltip {_.ToolTipText}, accessible name {_.AccessibleName}"))
+            .Snapshot(
+                """
+                [
+                  Fetch: tooltip Git fetch, accessible name Git fetch,
+                  Pull: tooltip Git pull, accessible name Git pull,
+                  Sync fork: tooltip Git sync fork, accessible name Git sync fork,
+                  Switch branch: tooltip Git switch branch, accessible name Git switch branch,
+                  Switch to default branch: tooltip Git switch to default branch, accessible name Git switch to default branch,
+                  Update from default branch: tooltip Git update from default branch, accessible name Git update from default branch,
+                  Merge into current branch: tooltip Git merge into current branch, accessible name Git merge into current branch,
+                  Merge current branch into: tooltip Git merge current branch into, accessible name Git merge current branch into,
+                  Squash and merge into current branch: tooltip Git squash and merge into current branch, accessible name Git squash and merge into current branch,
+                  Rebase current branch: tooltip Git rebase current branch, accessible name Git rebase current branch,
+                  Push: tooltip Git push, accessible name Git push,
+                  Tag: tooltip Git tag, accessible name Git tag,
+                  Discard: tooltip Git discard, accessible name Git discard,
+                  Purge: tooltip Git purge, accessible name Git purge
+                ]
+                """);
+    }
+
     // On a display above 100% the form scales its controls after building them. The boxes in
     // the address bar and filter frames must still sit centred inside them, not pushed down and
     // over the right border.
@@ -1445,7 +1534,7 @@ public class WindowsTests
                     ----,
                     Git (disabled),
                     ----,
-                    Show more options,
+                    Windows Explorer menu,
                     ----,
                     See more
                   ],
@@ -2045,6 +2134,8 @@ public class WindowsTests
             .Snapshot(
                 """
                 [
+                  Customize buttons…,
+                  ----,
                   Sort by,
                   ----,
                   Open,
@@ -2061,9 +2152,42 @@ public class WindowsTests
                   Update NuGets (disabled),
                   Update NuGets and build (disabled),
                   ----,
-                  Show more options
+                  Windows Explorer menu
                 ]
                 """);
+    }
+
+    // Customize buttons…, first under See more, opens the Button actions page of Options, once the
+    // click is over: the bar made again by a change there disposes of See more.
+    [Test]
+    public async Task CustomizeButtonsOpensOptions()
+    {
+        using var window = new Form();
+        var pages = new List<string>();
+        ActionsBar? bar = null;
+        bar = new(
+            window,
+            new(),
+            () => null,
+            () => null,
+            page =>
+            {
+                pages.Add(page);
+                bar!.Rebuild();
+            },
+            _ => { });
+        window.Controls.Add(bar.Strip);
+        _ = window.Handle;
+        _ = bar.Strip.Handle;
+        var seeMore = (ToolStripDropDownButton) bar.Item("See more");
+        seeMore.ShowDropDown();
+
+        seeMore.DropDownItems[0].PerformClick();
+        var duringClick = pages.Count;
+        await Pump.Until(() => pages.Count > 0);
+
+        await Assert.That(duringClick).IsEqualTo(0);
+        await Assert.That(pages).IsEquivalentTo(["Button actions"]);
     }
 
     // In a window too narrow for every button, those that don't fit go under See more, from the
@@ -2111,6 +2235,8 @@ public class WindowsTests
                     See more
                   ],
                   seeMore: [
+                    Customize buttons…,
+                    ----,
                     Sort by,
                     ----,
                     Open,
@@ -2149,7 +2275,7 @@ public class WindowsTests
                     Update NuGets (disabled),
                     Update NuGets and build (disabled),
                     ----,
-                    Show more options
+                    Windows Explorer menu
                   ]
                 }
                 """);

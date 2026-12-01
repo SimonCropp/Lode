@@ -58,6 +58,10 @@ sealed class Settings
     // left as it is, and the folder is selected only where it already shows. See FolderTree.
     public bool ExpandToOpenFolder { get; set; } = true;
 
+    // Each button on the actions bar has its name beside its icon, as its drop-downs do either
+    // way. Off, as in Explorer, the rest are only their icon. See ActionsBar.
+    public bool ShowButtonText { get; set; }
+
     // Where each action shows, for those changed in Options: as a button on the actions bar, in
     // the right-click menu, both or neither. Those missing show where LodeActions says.
     public Dictionary<string, ActionPlacement> Actions { get; set; } = [];

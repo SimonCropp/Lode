@@ -465,15 +465,25 @@ sealed class ActionsBar
     }
 
     /// <summary>
-    /// What See more lists: each action not shown as a button, or whose button doesn't fit on the
+    /// What See more lists: Customize buttons…, which opens the Button actions page of Options, then
+    /// each action not shown as a button, or whose button doesn't fit on the
     /// bar, in LodeActions' order with a separator between groups, as the right-click menu would
-    /// offer it now, or greyed out where it does not apply. Show more options opens the full
+    /// offer it now, or greyed out where it does not apply. Windows Explorer menu opens the full
     /// Windows menu at <paramref name="location"/>, on the screen.
     /// </summary>
     internal List<QuickMenu.Command?> OverflowCommands(Point location)
     {
         var commands = ContextCommands();
-        var result = new List<QuickMenu.Command?>();
+        // Once the list has closed: a change in Options makes the bar again, and See more with
+        // it, which can't be disposed while its click is still being handled.
+        var result = new List<QuickMenu.Command?>
+        {
+            new("Customize buttons…", () => strip.BeginInvoke(() => showOptions("Button actions")))
+            {
+                Glyph = Icons.ButtonActions
+            },
+            null
+        };
         int? group = null;
         foreach (var action in LodeActions.Offered().Where(_ => !settings.ShowsAsButton(_.Id) || collapsedActions.Contains(_.Id)))
         {
@@ -528,8 +538,9 @@ sealed class ActionsBar
         ParentEntries(parentButtons.Single(_ => _.Key.Text == text).Value.Members);
 
     // As in Explorer's command bar, drop-downs (New, Open with) keep their name beside their
-    // icon; the rest show theirs as a tooltip, with their keys. A drop-down has a tooltip only
-    // where it has keys, as its name shows already. Disabled buttons grey their icon themselves.
+    // icon; the rest show theirs as a tooltip, with their keys, unless Options has theirs beside
+    // their icon too. One whose name shows has a tooltip only where it has keys, or is called
+    // less than its name. Disabled buttons grey their icon themselves.
     ToolStripItem CreateButton(LodeActions.Definition action, int iconSize)
     {
         string? withKeys = null;
@@ -549,9 +560,33 @@ sealed class ActionsBar
             DisplayStyle = ToolStripItemDisplayStyle.Image,
             ToolTipText = withKeys ?? action.Text
         };
+        if (settings.ShowButtonText)
+        {
+            ShowText(item, action.Glyph, iconSize);
+            item.AutoToolTip = false;
+            item.ToolTipText = withKeys;
+            if (action.NestedText is { } shortText)
+            {
+                // What it is called under its parent, as the icons beside it say the rest: Pull,
+                // not Git pull. Its whole name is its tooltip, and what a screen reader says.
+                // Without the ellipsis, which is for menus.
+                item.Text = shortText.TrimEnd('…');
+                item.AccessibleName = action.Text;
+                item.ToolTipText = withKeys ?? action.Text;
+            }
+        }
+
         item.Click += (_, _) => Run(action.Id, item);
         SpaceButton(item);
         return item;
+    }
+
+    // Its name as far from its icon as Explorer's New is.
+    void ShowText(ToolStripItem item, char glyph, int iconSize)
+    {
+        item.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+        item.TextImageRelation = TextImageRelation.ImageBeforeText;
+        item.Image = Icons.Bitmap(glyph, iconSize, SystemColors.ControlText, Scaled(6));
     }
 
     // Spaced as Explorer's are, about 48 pixels apart at 100%, and as tall as the bar needs.
@@ -571,13 +606,10 @@ sealed class ActionsBar
     {
         var dropDown = new ChevronDropDownButton(text)
         {
-            DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
-            TextImageRelation = TextImageRelation.ImageBeforeText,
             ToolTipText = toolTip,
-            AutoToolTip = false,
-            // Its name as far from its icon as Explorer's New is.
-            Image = Icons.Bitmap(glyph, iconSize, SystemColors.ControlText, Scaled(6))
+            AutoToolTip = false
         };
+        ShowText(dropDown, glyph, iconSize);
         if (nested != null)
         {
             var list = new ActionsDropDown();

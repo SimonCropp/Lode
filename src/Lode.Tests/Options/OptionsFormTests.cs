@@ -750,6 +750,38 @@ public class OptionsFormTests
                 """);
     }
 
+    // Off by default, as in Explorer.
+    [Test]
+    public async Task TickingShowButtonTextChangesTheSetting()
+    {
+        using var scratch = new RegistryScratch();
+        var settings = new Settings();
+        using var form = Show(scratch.Replacement(), settings);
+        var changes = new List<SettingsChange>();
+        form.SettingsChanged += changes.Add;
+        var before = settings.ShowButtonText;
+
+        ((CheckBox) form.Controls.Find("showButtonText", true)[0]).Checked = true;
+
+        await Verify(
+            new
+            {
+                before,
+                after = settings.ShowButtonText,
+                changes
+            })
+            .Snapshot(
+                """
+                {
+                  before: false,
+                  after: true,
+                  changes: [
+                    Actions
+                  ]
+                }
+                """);
+    }
+
     // On by default, unlike Explorer's Expand to open folder.
     [Test]
     public async Task UntickingExpandToOpenFolderChangesTheSetting()

@@ -29,7 +29,7 @@ static class ExplorerStyle
     internal const int DarkMenus = 2;
 
     /// <summary>
-    /// Has Windows draw its own popup menus, Show more options and the shell's submenus in it, in
+    /// Has Windows draw its own popup menus, Windows Explorer menu and the shell's submenus in it, in
     /// dark, as Explorer's are, or as it would. Windows Forms draws its own menus, so leaves
     /// these light: they go dark only for a process that asks. Dark is as <see cref="IsDark"/>
     /// has it, so they stay as the rest of Lode is when Windows changes. Gives what they were.

@@ -59,6 +59,14 @@ class OptionsForm : Form
         Margin = new(3, 0, 3, 0)
     };
 
+    CheckBox showButtonText = new()
+    {
+        Name = "showButtonText",
+        Text = "Show text beside the buttons' icons",
+        AutoSize = true,
+        Margin = new(3, 0, 3, 0)
+    };
+
     CheckBox showRecent = new()
     {
         Name = "showRecent",
@@ -582,6 +590,12 @@ class OptionsForm : Form
             settings.ExpandToOpenFolder = expandToOpenFolder.Checked;
             SettingsChanged?.Invoke(SettingsChange.TreeSelection);
         };
+        showButtonText.Checked = settings.ShowButtonText;
+        showButtonText.CheckedChanged += (_, _) =>
+        {
+            settings.ShowButtonText = showButtonText.Checked;
+            SettingsChanged?.Invoke(SettingsChange.Actions);
+        };
         showRecent.Checked = settings.ShowRecent;
         showRecent.CheckedChanged += (_, _) =>
         {
@@ -924,7 +938,8 @@ class OptionsForm : Form
             nests: settings.NestsButton,
             place: settings.SetButtonPlacement,
             changed: settings.ButtonPlacementsChanged,
-            reset: settings.ResetButtonPlacements);
+            reset: settings.ResetButtonPlacements,
+            option: showButtonText);
 
     Control[] BuildMenuActionsPage() =>
         BuildActionsPage(
@@ -1424,7 +1439,8 @@ class OptionsForm : Form
     /// <param name="place">Sets whether the action shows there, and is nested there.</param>
     /// <param name="changed">Whether any action shows there other than as it does at first.</param>
     /// <param name="reset">Puts every action there back as it was at first.</param>
-    Control[] BuildActionsPage(string description, string boxName, string where, Func<string, bool> shows, Func<string, bool> nests, Action<string, bool, bool> place, Func<bool> changed, Action reset)
+    /// <param name="option">A tick for all of them, above the table, which Reset leaves as it is.</param>
+    Control[] BuildActionsPage(string description, string boxName, string where, Func<string, bool> shows, Func<string, bool> nests, Action<string, bool, bool> place, Func<bool> changed, Action reset, CheckBox? option = null)
     {
         var resetButton = new Button
         {
@@ -1584,12 +1600,20 @@ class OptionsForm : Form
         var resetRow = Row(resetButton);
         resetRow.Dock = DockStyle.Bottom;
         resetRow.Padding = new(0, 9, 0, 0);
-        return
-        [
-            Description(description, new(3, 0, 3, 9)),
-            headedTable,
-            resetRow
-        ];
+        var parts = new List<Control>
+        {
+            Description(description, new(3, 0, 3, 9))
+        };
+        if (option != null)
+        {
+            var optionRow = Row(option);
+            optionRow.Padding = new(0, 0, 0, 9);
+            parts.Add(optionRow);
+        }
+
+        parts.Add(headedTable);
+        parts.Add(resetRow);
+        return [.. parts];
     }
 
     static CheckBox NestedCheckBox(string name, string accessibleName, bool nested, bool shown) =>

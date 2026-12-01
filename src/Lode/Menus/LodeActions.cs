@@ -53,7 +53,7 @@ static class LodeActions
     public static IReadOnlyList<string> GitIds { get; } = ["gitFetch", "gitPull", "gitSyncFork", "gitSwitchBranch", "gitSwitchToDefault", "gitUpdateFromDefault", "gitMerge", "gitMergeInto", "gitSquashMerge", "gitRebase", "gitPush", "gitTag", "gitDiscard", "gitPurge"];
 
     /// <summary>
-    /// Show more options: the full Windows menu. Not a command of its own in the menus, which
+    /// Windows Explorer menu: the full Windows menu. Not a command of its own in the menus, which
     /// always end with it.
     /// </summary>
     public const string More = "more";
@@ -106,7 +106,7 @@ static class LodeActions
         new("gitPurge", "Git purge", Icons.Purge, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Purge…"),
         new("updateNugets", "Update NuGets", Icons.Package, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new("updateNugetsAndBuild", "Update NuGets and build", Icons.Build, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
-        new(More, "Show more options", Icons.MoreOptions, 5, Button: false, Menu: true)
+        new(More, "Windows Explorer menu", Icons.MoreOptions, 5, Button: false, Menu: true)
     ];
 
     /// <summary>

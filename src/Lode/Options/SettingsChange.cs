@@ -4,7 +4,7 @@
 enum SettingsChange
 {
     /// <summary>
-    /// Where the actions show: the bar is made again.
+    /// Where the actions show, or whether buttons have text: the bar is made again.
     /// </summary>
     Actions,
 

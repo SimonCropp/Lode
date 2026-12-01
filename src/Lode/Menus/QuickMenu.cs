@@ -1,6 +1,6 @@
 /// <summary>
 /// A fixed right-click menu of Lode's own common commands. Building it touches no shell
-/// extensions, so it opens at once; "Show more options" opens the full shell menu, with every
+/// extensions, so it opens at once; "Windows Explorer menu" opens the full shell menu, with every
 /// installed extension, as Windows 11 Explorer does. Shift+right-click goes straight there.
 /// </summary>
 static class QuickMenu
@@ -121,7 +121,7 @@ static class QuickMenu
     }
 
     /// <summary>
-    /// The strip for the commands, with "Show more options" last unless
+    /// The strip for the commands, with "Windows Explorer menu" last unless
     /// <paramref name="showMore"/> is null. Clicking an item hands its action to
     /// <paramref name="choose"/> rather than running it.
     /// </summary>
@@ -140,7 +140,7 @@ static class QuickMenu
                 strip.Items.Add(new ToolStripSeparator());
             }
 
-            var more = new ToolStripMenuItem("Show more options")
+            var more = new ToolStripMenuItem("Windows Explorer menu")
             {
                 Image = Icons.Bitmap(Icons.MoreOptions, iconSize, SystemColors.MenuText)
             };

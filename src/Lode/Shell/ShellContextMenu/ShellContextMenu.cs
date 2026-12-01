@@ -1097,7 +1097,7 @@ sealed partial class ShellContextMenu : NativeWindow, IDisposable
 
     /// <summary>
     /// One of Lode's own menus has opened, which is the first sign the shell's might be wanted:
-    /// Show more options is a click away. The first time, <see cref="WarmUp"/> runs behind it.
+    /// Windows Explorer menu is a click away. The first time, <see cref="WarmUp"/> runs behind it.
     /// Until then nothing of the shell's is loaded, and someone who never opens a menu never
     /// pays for it. The extensions are loaded into the process whichever thread asks, so this
     /// one is its own: set up for the shell's COM objects as the UI thread is, so the menu

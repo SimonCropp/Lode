@@ -1,6 +1,6 @@
 public class ExplorerStyleTests
 {
-    // Windows' own popup menus, Show more options among them, are drawn dark when Lode is, as
+    // Windows' own popup menus, Windows Explorer menu among them, are drawn dark when Lode is, as
     // Explorer's are, and as Windows has them otherwise. Windows Forms leaves them light: they
     // go dark only for a process that asks.
     [Test]

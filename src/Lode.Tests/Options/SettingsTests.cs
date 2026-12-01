@@ -118,6 +118,7 @@ public class SettingsTests
                   "Theme": "System",
                   "ShowRecent": true,
                   "ExpandToOpenFolder": true,
+                  "ShowButtonText": false,
                   "Actions": {},
                   "HiddenColumns": [],
                   "GitColumnInRepository": false,
@@ -246,6 +247,7 @@ public class SettingsTests
                   ShowSystem: false,
                   ShowRecent: true,
                   ExpandToOpenFolder: true,
+                  ShowButtonText: false,
                   GitColumnInRepository: false,
                   ColumnWidths: {
                     Type: 140
@@ -538,6 +540,7 @@ public class SettingsTests
                   ShowSystem: false,
                   ShowRecent: true,
                   ExpandToOpenFolder: true,
+                  ShowButtonText: false,
                   GitColumnInRepository: false,
                   DiffSplit: false,
                   DiffHideWhitespace: false,
