@@ -26,7 +26,7 @@ public class ScrollCoversTests
 
     static Control Make(Kind kind)
     {
-        var lines = Enumerable.Range(0, 200).Select(_ => $"Line {_} {new string('x', 200)}").ToArray();
+        var lines = Enumerable.Range(0, 200).Select(_ => $"Line {_} {new('x', 200)}").ToArray();
         switch (kind)
         {
             case Kind.ListBox:
