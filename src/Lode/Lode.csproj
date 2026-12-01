@@ -27,5 +27,6 @@
     <InternalsVisibleTo Include="Lode.Benchmarks" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
     <PackageReference Include="PackageUpdateLib" />
+    <PackageReference Include="PlatformHeads.WindowsForms" />
   </ItemGroup>
 </Project>

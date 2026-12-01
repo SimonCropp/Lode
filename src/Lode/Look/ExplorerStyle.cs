@@ -139,6 +139,15 @@ static class ExplorerStyle
     public static Color DisabledIcon => Pick(Color.FromArgb(0xC2, 0xC2, 0xC2), Color.FromArgb(0x5A, 0x5A, 0x5A), SystemColors.GrayText);
 
     /// <summary>
+    /// What a scrollbar whose arrows always show is drawn in.
+    /// </summary>
+    public static PlatformHeads.ScrollBarPalette ScrollBar() =>
+        new(
+            Track: Window,
+            Part: Pick(Color.FromArgb(0x8A, 0x8A, 0x8A), Color.FromArgb(0x9F, 0x9F, 0x9F), SystemColors.WindowText),
+            Hot: Pick(Color.FromArgb(0x5C, 0x5C, 0x5C), Color.FromArgb(0xD0, 0xD0, 0xD0), SystemColors.Highlight));
+
+    /// <summary>
     /// Behind a menu's entries: off white, as Windows 11's menus are.
     /// </summary>
     public static Color MenuBackground => Pick(Color.FromArgb(0xF9, 0xF9, 0xF9), Color.FromArgb(0x2C, 0x2C, 0x2C), SystemColors.Menu);

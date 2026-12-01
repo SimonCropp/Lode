@@ -2105,7 +2105,37 @@ sealed class FolderTree : TreeView
     /// is. Its expander still only opens and closes it. Each click opens a tab, a second soon
     /// after the first too, which comes as a double click.
     /// </summary>
+    ScrollCovers? covers;
+
+    /// <summary>
+    /// Lies scrollbars whose arrows always show over the tree's own, once it is in its parent.
+    /// </summary>
+    public void CoverScrollBars()
+    {
+        VerticalBar = new(this, Orientation.Vertical);
+        HorizontalBar = new(this, Orientation.Horizontal);
+        covers = new(this, VerticalBar, HorizontalBar);
+    }
+
+    /// <summary>
+    /// The scrollbars over the tree's own. For tests.
+    /// </summary>
+    internal TreeScrollBar? VerticalBar { get; private set; }
+    internal TreeScrollBar? HorizontalBar { get; private set; }
+
     protected override void WndProc(ref Message message)
+    {
+        Answer(ref message);
+        if (ScrollCovers.IsPrint(message))
+        {
+            covers?.Print(message.WParam);
+            return;
+        }
+
+        covers?.Look();
+    }
+
+    void Answer(ref Message message)
     {
         switch (message.Msg)
         {

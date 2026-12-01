@@ -372,6 +372,7 @@ class MainForm : Form
         // Added after the tree so it is docked first, and the tree fills what is left above it.
         split.Panel1.Controls.Add(Tree);
         split.Panel1.Controls.Add(actionsPanel);
+        Tree.CoverScrollBars();
         GitPanes.Attach(split.Panel2, Tabs);
         return split;
     }

@@ -4126,6 +4126,7 @@ public class FolderViewTests
     public async Task HorizontalScrollBarRunsAcrossTheMargin()
     {
         const int horizontalScrollMessage = 0x0114;
+        const int lineLeft = 0;
         const int lineRight = 1;
         const int listViewScroll = 0x1014;
         using var fixture = Fixture.Create();
@@ -4139,11 +4140,15 @@ public class FolderViewTests
         await Assert.That(bar.Visible).IsTrue();
         await Assert.That(bar.Bounds).IsEqualTo(
             Rectangle.FromLTRB(0, list.Top + list.ClientSize.Height, list.Left + list.ClientSize.Width, list.Bottom));
-        await Assert.That(bar.Maximum).IsEqualTo(list.HorizontalScrollBar!.Value.Maximum);
-        await Assert.That(bar.LargeChange).IsEqualTo(list.HorizontalScrollBar!.Value.Page);
+        var own = list.HorizontalScrollBar!.Value;
+        await Assert.That(bar.MaxValue).IsEqualTo(own.Maximum - own.Page + 1);
 
-        // A click on its right arrow, which it tells the view about.
-        NativeMethods.SendMessage(view.Handle, horizontalScrollMessage, lineRight, bar.Handle);
+        // A click on its right arrow, as far as one on the list's own.
+        NativeMethods.SendMessage(list.Handle, horizontalScrollMessage, lineRight, IntPtr.Zero);
+        var line = list.HorizontalScrollBar!.Value.Position;
+        NativeMethods.SendMessage(list.Handle, horizontalScrollMessage, lineLeft, IntPtr.Zero);
+        await Assert.That(bar.Value).IsEqualTo(0);
+        ScrollBarMouse.Click(bar, bar.Width - 2);
         var clicked = list.HorizontalScrollBar!.Value.Position;
 
         await Assert.That(clicked).IsGreaterThan(0);
@@ -4160,6 +4165,97 @@ public class FolderViewTests
         form.ClientSize = new(1500, 400);
 
         await Assert.That(list.HorizontalScrollBar).IsNull();
+        await Assert.That(bar.Visible).IsFalse();
+    }
+
+    // The vertical scrollbar lies over the list's own, and goes with it: moved, it scrolls the
+    // list as far as the list's own would, and the list scrolled another way, it follows. In
+    // Details it counts rows, and in Large icons pixels.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task VerticalScrollBarGoesWithTheLists(bool large)
+    {
+        const int scrollMessage = 0x0115;
+        const int lineDown = 1;
+        const int pageDown = 3;
+        const int toTop = 6;
+        const int toBottom = 7;
+        const int mouseWheel = 0x020A;
+        using var fixture = Fixture.Create();
+        for (var index = 0; index < 60; index++)
+        {
+            await File.WriteAllTextAsync(Path.Combine(fixture.Root, $"Many{index:00}.txt"), "");
+        }
+
+        using var form = Host();
+        form.ClientSize = new(900, 300);
+        var view = await OpenIn(form, fixture.Root, new() {ShowHidden = false});
+        view.ShowLargeIcons(large);
+        var list = view.Controls.OfType<ShellListView>().Single();
+        var bar = view.RowScrollBar;
+        int Position() => list.VerticalScrollBar!.Value.Position;
+
+        void Scroll(int code) =>
+            NativeMethods.SendMessage(list.Handle, scrollMessage, code, IntPtr.Zero);
+
+        void Click(int y) =>
+            ScrollBarMouse.Click(bar, y);
+
+        await Assert.That(list.View == View.LargeIcon).IsEqualTo(large);
+        await Assert.That(bar.Visible).IsTrue();
+        await Assert.That(bar.Bounds).IsEqualTo(
+            Rectangle.FromLTRB(list.Left + list.ClientSize.Width, list.Top, list.Right, list.Top + list.ClientSize.Height));
+
+        // The list scrolled as the keyboard would, to its end too.
+        Scroll(lineDown);
+        var line = Position();
+        await Assert.That(line).IsGreaterThan(0);
+        await Assert.That(bar.Value).IsEqualTo(line);
+        Scroll(toBottom);
+        await Assert.That(bar.Value).IsEqualTo(Position());
+        await Assert.That(bar.Value).IsEqualTo(bar.MaxValue);
+
+        // Its arrows.
+        Scroll(toTop);
+        await Assert.That(bar.Value).IsEqualTo(0);
+        Click(bar.Height - 2);
+        await Assert.That(Position()).IsEqualTo(line);
+        await Assert.That(bar.Value).IsEqualTo(line);
+        Click(2);
+        await Assert.That(Position()).IsEqualTo(0);
+
+        // Its track.
+        Scroll(pageDown);
+        var page = Position();
+        Scroll(toTop);
+        Click(bar.Height - bar.Width - 2);
+        await Assert.That(Position()).IsEqualTo(page);
+
+        // Its thumb, dragged to the end.
+        Scroll(toTop);
+        ScrollBarMouse.Drag(bar, bar.Width + 2, bar.Height);
+        await Assert.That(Position()).IsEqualTo(bar.MaxValue);
+
+        // Its track with Shift held, which goes there, half way.
+        Scroll(toTop);
+        ScrollBarMouse.ShiftClick(bar, bar.Height / 2);
+        await Assert.That(Position()).IsBetween(bar.MaxValue * 4 / 10, bar.MaxValue * 6 / 10);
+        await Assert.That(bar.Value).IsEqualTo(Position());
+
+        // The wheel over it.
+        Scroll(toTop);
+        NativeMethods.SendMessage(list.Handle, mouseWheel, -120 << 16, IntPtr.Zero);
+        var wheeled = Position();
+        Scroll(toTop);
+        NativeMethods.SendMessage(bar.Handle, mouseWheel, -120 << 16, IntPtr.Zero);
+        await Assert.That(wheeled).IsGreaterThan(0);
+        await Assert.That(Position()).IsEqualTo(wheeled);
+
+        // Filtered to what fits, the list has no scrollbar, and so neither has the view.
+        view.Filter = "Many00";
+        await Pump.Until(() => list.VirtualListSize == 1);
+        await Assert.That(list.VerticalScrollBar).IsNull();
         await Assert.That(bar.Visible).IsFalse();
     }
 

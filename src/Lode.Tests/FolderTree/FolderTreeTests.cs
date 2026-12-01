@@ -1857,6 +1857,128 @@ public class FolderTreeTests
         return [];
     }
 
+    // The scrollbars lie over the tree's own, and go with them: moved, each scrolls the tree as
+    // far as the tree's own would, and the tree scrolled another way, they follow.
+    [Test]
+    [Arguments(Orientation.Vertical)]
+    [Arguments(Orientation.Horizontal)]
+    public async Task ScrollBarsGoWithTheTrees(Orientation orientation)
+    {
+        const int mouseWheel = 0x020A;
+        const int lineOn = 1;
+        const int pageOn = 3;
+        const int toStart = 6;
+        const int toEnd = 7;
+        using var fixture = Fixture.Create();
+        for (var index = 0; index < 60; index++)
+        {
+            Directory.CreateDirectory(fixture.At($"A folder with a name too long to fit across {index:00}"));
+        }
+
+        using var form = new QuietForm
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new(-20000, -20000),
+            ClientSize = new(200, 300)
+        };
+        var tree = Create(fixture, new() { ShowHidden = false });
+        tree.Dock = DockStyle.Fill;
+        form.Controls.Add(tree);
+        tree.CoverScrollBars();
+        form.Show();
+        var projects = await Projects(tree);
+        await Expand(tree, projects);
+
+        var bar = tree.VerticalBar!;
+        var message = 0x0115;
+        var length = bar.Height;
+        var thickness = bar.Width;
+        if (orientation == Orientation.Horizontal)
+        {
+            bar = tree.HorizontalBar!;
+            message = 0x0114;
+            length = bar.Width;
+            thickness = bar.Height;
+        }
+
+        int Position() => bar.State!.Value.Position;
+
+        void Scroll(int code) =>
+            NativeMethods.SendMessage(tree.Handle, message, code, IntPtr.Zero);
+
+        await Assert.That(bar.Visible).IsTrue();
+        await Assert.That(tree.VerticalBar!.Bounds).IsEqualTo(
+            Rectangle.FromLTRB(tree.ClientSize.Width, 0, tree.Right, tree.ClientSize.Height));
+        await Assert.That(tree.HorizontalBar!.Bounds).IsEqualTo(
+            Rectangle.FromLTRB(0, tree.ClientSize.Height, tree.ClientSize.Width, tree.Bottom));
+
+        // The tree scrolled as the keyboard would, to its end too.
+        Scroll(toStart);
+        await Assert.That(bar.Value).IsEqualTo(0);
+        Scroll(lineOn);
+        var line = Position();
+        await Assert.That(line).IsGreaterThan(0);
+        await Assert.That(bar.Value).IsEqualTo(line);
+        Scroll(toEnd);
+        await Assert.That(bar.Value).IsEqualTo(Position());
+        await Assert.That(bar.Value).IsEqualTo(bar.MaxValue);
+
+        // Its arrows.
+        Scroll(toStart);
+        ScrollBarMouse.Click(bar, length - 2);
+        await Assert.That(Position()).IsEqualTo(line);
+        await Assert.That(bar.Value).IsEqualTo(line);
+        ScrollBarMouse.Click(bar, 2);
+        await Assert.That(Position()).IsEqualTo(0);
+
+        // Its track.
+        Scroll(pageOn);
+        var page = Position();
+        Scroll(toStart);
+        ScrollBarMouse.Click(bar, length - thickness - 2);
+        await Assert.That(Position()).IsEqualTo(page);
+        await Assert.That(bar.Value).IsEqualTo(page);
+
+        // Its thumb, dragged to the end and part way.
+        Scroll(toStart);
+        ScrollBarMouse.Drag(bar, thickness + 2, length);
+        await Assert.That(Position()).IsEqualTo(bar.MaxValue);
+        Scroll(toStart);
+        ScrollBarMouse.Drag(bar, thickness + 2, thickness + 22);
+        await Assert.That(Position()).IsGreaterThan(line);
+        await Assert.That(Position()).IsLessThan(bar.MaxValue);
+        await Assert.That(bar.Value).IsEqualTo(Position());
+
+        // Its track with Shift held, which goes there. Half way along is under the thumb across
+        // the tree, so the end.
+        Scroll(toStart);
+        ScrollBarMouse.ShiftClick(bar, length - thickness - 2);
+        await Assert.That(Position()).IsEqualTo(bar.MaxValue);
+        await Assert.That(bar.Value).IsEqualTo(Position());
+
+        // The wheel over either scrolls the tree down.
+        NativeMethods.SendMessage(tree.Handle, 0x0115, toStart, IntPtr.Zero);
+        NativeMethods.SendMessage(tree.Handle, mouseWheel, -120 << 16, IntPtr.Zero);
+        var wheeled = tree.VerticalBar.Value;
+        NativeMethods.SendMessage(tree.Handle, 0x0115, toStart, IntPtr.Zero);
+        NativeMethods.SendMessage(bar.Handle, mouseWheel, -120 << 16, IntPtr.Zero);
+        await Assert.That(wheeled).IsGreaterThan(0);
+        await Assert.That(tree.VerticalBar.Value).IsEqualTo(wheeled);
+
+        // Closed, its folders fit, and both go.
+        projects.Collapse();
+        form.ClientSize = new(900, 600);
+        await Assert.That(bar.State).IsNull();
+        await Assert.That(bar.Visible).IsFalse();
+    }
+
+    // Showing a window normally takes the focus from whatever the developer is doing.
+    sealed class QuietForm : Form
+    {
+        protected override bool ShowWithoutActivation => true;
+    }
+
     static FolderTree Create(Fixture fixture, Settings settings, params string[] pinned) =>
         CreateWithRecent(fixture, settings, pinned, []);
 

@@ -250,7 +250,9 @@ static partial class NativeMethods
     public const int WindowStyle = -16;
     public const int WindowStyleVisible = 0x10000000;
     public const int WindowStyleHorizontalScroll = 0x00100000;
+    public const int WindowStyleVerticalScroll = 0x00200000;
     public const int ScrollBarHorizontal = 0;
+    public const int ScrollBarVertical = 1;
     public const uint ScrollInfoRange = 0x0001;
     public const uint ScrollInfoPage = 0x0002;
     public const uint ScrollInfoPosition = 0x0004;

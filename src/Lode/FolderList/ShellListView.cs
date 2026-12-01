@@ -9,10 +9,6 @@ sealed class ShellListView : ListView
     const int paddingBeforeIcon = 10;
     const int paddingAfterIcon = 4;
     const int unscaledIconSize = 16;
-    const int printMessage = 0x0317;
-    const int printNonClient = 0x0002;
-    const int printClient = 0x0004;
-    const int printBackground = 0x0008;
 
     /// <summary>
     /// A list has no setting for row height or left margin: a row is as tall as its icon and
@@ -356,12 +352,6 @@ sealed class ShellListView : ListView
     /// </summary>
     public event Action<int, int>? ColumnResized;
 
-    /// <summary>
-    /// The horizontal scrollbar showed or went, or its range, page or position changed, or the
-    /// list was moved or resized, which moves it.
-    /// </summary>
-    public event Action? HorizontalScrollChanged;
-
     // WM_MOUSEWHEEL, and MK_CONTROL among the keys it says were held.
     const int mouseWheel = 0x020A;
     const int wheelControl = 0x0008;
@@ -388,41 +378,21 @@ sealed class ShellListView : ListView
     public event Action<int>? ZoomRequested;
 
     /// <summary>
-    /// The range, page and position of a scrollbar, as Windows has them.
-    /// </summary>
-    internal readonly record struct ScrollState(int Minimum, int Maximum, int Page, int Position);
-
-    // The horizontal scrollbar, and where the list was, when last looked at.
-    (ScrollState?, Rectangle, Size) horizontalScroll;
-
-    /// <summary>
-    /// A scrollbar lying over the list's own horizontal one, in its place.
+    /// The scrollbars lying over the list's own.
     /// </summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal Control? HorizontalScrollBarCover { get; set; }
+    internal ScrollCovers? Covers { get; set; }
 
     /// <summary>
     /// The horizontal scrollbar, or null while it does not show.
     /// </summary>
-    internal ScrollState? HorizontalScrollBar
-    {
-        get
-        {
-            if (!IsHandleCreated ||
-                (GetWindowLong(Handle, WindowStyle) & WindowStyleHorizontalScroll) == 0)
-            {
-                return null;
-            }
+    internal ScrollState? HorizontalScrollBar => ScrollState.Of(this, Orientation.Horizontal);
 
-            var info = new ScrollInfo
-            {
-                Size = (uint)Marshal.SizeOf<ScrollInfo>(),
-                Mask = ScrollInfoRange | ScrollInfoPage | ScrollInfoPosition
-            };
-            GetScrollInfo(Handle, ScrollBarHorizontal, ref info);
-            return new(info.Minimum, info.Maximum, (int)info.Page, info.Position);
-        }
-    }
+    /// <summary>
+    /// The vertical scrollbar, or null while it does not show. In rows in Details, and in pixels
+    /// in Large icons.
+    /// </summary>
+    internal ScrollState? VerticalScrollBar => ScrollState.Of(this, Orientation.Vertical);
 
     // NMHDR is a window, an id and a code; NMHEADER follows it with the header item's index, the
     // mouse button, and the HDITEM, which starts with its mask and then its width.
@@ -943,19 +913,10 @@ sealed class ShellListView : ListView
             return;
         }
 
-        // DrawToBitmap, which captures a window as an image, prints windows that overlap in the
-        // opposite order to how they are stacked, so the list's own horizontal scrollbar prints
-        // over the one lying on it, which on screen hides it. So that one is printed again, over
-        // the list, where it is.
-        if (message.Msg == printMessage &&
-            HorizontalScrollBarCover is { Visible: true, IsHandleCreated: true } cover)
+        if (ScrollCovers.IsPrint(message))
         {
             base.WndProc(ref message);
-            var dc = message.WParam;
-            var saved = SaveDC(dc);
-            OffsetViewportOrgEx(dc, cover.Left - Left, cover.Top - Top, IntPtr.Zero);
-            SendMessage(cover.Handle, printMessage, dc, printClient | printNonClient | printBackground);
-            RestoreDC(dc, saved);
+            Covers?.Print(message.WParam);
             return;
         }
 
@@ -971,18 +932,7 @@ sealed class ShellListView : ListView
             // nothing left to update, so the notification is dropped.
         }
 
-        // Whatever showed, moved or resized the horizontal scrollbar did it in answer to a
-        // message to the list: a key, the wheel, a column widened, rows put in, the list resized.
-        // So it is looked at after each, which costs two quick questions of Windows.
-        if (HorizontalScrollChanged != null)
-        {
-            var state = (HorizontalScrollBar, Bounds, ClientSize);
-            if (state != horizontalScroll)
-            {
-                horizontalScroll = state;
-                HorizontalScrollChanged();
-            }
-        }
+        Covers?.Look();
     }
 
     // The row at the point a mouse message gives, -1 for none.

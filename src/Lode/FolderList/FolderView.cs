@@ -309,7 +309,15 @@ sealed class FolderView : UserControl
     /// <summary>
     /// The horizontal scrollbar. For tests.
     /// </summary>
-    internal ScrollBar ScrollBar => scrollBar;
+    internal GutterScrollBar ScrollBar => scrollBar;
+
+    // The list's vertical scrollbar, its arrows always showing.
+    RowScrollBar rowScrollBar;
+
+    /// <summary>
+    /// The vertical scrollbar. For tests.
+    /// </summary>
+    internal RowScrollBar RowScrollBar => rowScrollBar;
 
     /// <summary>
     /// Where a row is, in the list's coordinates. For tests.
@@ -499,10 +507,9 @@ sealed class FolderView : UserControl
         list.DragLeave += OnDragLeave;
         Controls.Add(list);
 
-        // Over the list's own scrollbar, so in front of it.
         scrollBar = new(list);
-        Controls.Add(scrollBar);
-        scrollBar.BringToFront();
+        rowScrollBar = new(list);
+        list.Covers = new(list, rowScrollBar, scrollBar);
 
         // In the list, over where its rows would be.
         italic = new(Font, FontStyle.Italic);
