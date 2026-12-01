@@ -471,6 +471,8 @@ public class WorkingTreeTests
     // a build leaves one it writes again unchanged: hashed once, and found unchanged on each read
     // after without being read again, as nothing writes the index.
     [Test]
+    // Counts what another git config would have hashed again: RepositoryCloneTests sets it process wide.
+    [NotInParallel("gitConfigEnvironment")]
     public async Task HashesAFileTouchedButUnchangedOnce()
     {
         using var scratch = new CodeCommandsTests.Scratch();
@@ -490,6 +492,8 @@ public class WorkingTreeTests
     // A file found unchanged, then changed, to the same length: hashed again, as its time isn't
     // what it was, and found changed; changed back, found unchanged, and not hashed again.
     [Test]
+    // Counts what another git config would have hashed again: RepositoryCloneTests sets it process wide.
+    [NotInParallel("gitConfigEnvironment")]
     public async Task SeesAChangeToAFileFoundUnchanged()
     {
         using var scratch = new CodeCommandsTests.Scratch();
@@ -515,6 +519,8 @@ public class WorkingTreeTests
     // Staging another file, which writes the index, forgets what was found of every file, as
     // what the index has of them may have changed with it: the file is hashed again.
     [Test]
+    // Counts what another git config would have hashed again: RepositoryCloneTests sets it process wide.
+    [NotInParallel("gitConfigEnvironment")]
     public async Task ForgetsFilesFoundUnchangedOnceTheIndexChanges()
     {
         using var scratch = new CodeCommandsTests.Scratch();
@@ -538,6 +544,8 @@ public class WorkingTreeTests
     // now: a .gitattributes making its CRLFs LFs has it changed, and a filter for it, once the
     // config gives it one to run, leaves the repository to git.
     [Test]
+    // Counts what another git config would have hashed again: RepositoryCloneTests sets it process wide.
+    [NotInParallel("gitConfigEnvironment")]
     public async Task HashesAFileFoundUnchangedAgainOnceHowItIsHashedChanges()
     {
         using var scratch = new CodeCommandsTests.Scratch();

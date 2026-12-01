@@ -389,7 +389,7 @@ public class RepositoryCloneTests
     // one opened.
     [Test]
     [WindowThread]
-    [NotInParallel("windows")]
+    [NotInParallel(["windows", "gitConfigEnvironment"])]
     public async Task OfferClonesThenOpensTheFile()
     {
         using var code = new CodeCommandsTests.Scratch();
@@ -425,7 +425,7 @@ public class RepositoryCloneTests
     // opens nothing.
     [Test]
     [WindowThread]
-    [NotInParallel("windows")]
+    [NotInParallel(["windows", "gitConfigEnvironment"])]
     public async Task OfferSaysWhyACloneFailed()
     {
         using var code = new CodeCommandsTests.Scratch();
@@ -475,7 +475,7 @@ public class RepositoryCloneTests
     // checked out, and the file the link names is opened.
     [Test]
     [WindowThread]
-    [NotInParallel("windows")]
+    [NotInParallel(["windows", "gitConfigEnvironment"])]
     public async Task OfferAsksBeforeFetchingTheSubmodules()
     {
         using var code = new CodeCommandsTests.Scratch();
@@ -522,7 +522,7 @@ public class RepositoryCloneTests
     // from where they would have come.
     [Test]
     [WindowThread]
-    [NotInParallel("windows")]
+    [NotInParallel(["windows", "gitConfigEnvironment"])]
     public async Task OfferLeavesTheSubmodulesOutWhenDeclined()
     {
         using var code = new CodeCommandsTests.Scratch();
@@ -562,7 +562,7 @@ public class RepositoryCloneTests
     // the same, is opened.
     [Test]
     [WindowThread]
-    [NotInParallel("windows")]
+    [NotInParallel(["windows", "gitConfigEnvironment"])]
     public async Task OfferSaysWhyTheSubmodulesCouldNotBeFetched()
     {
         using var code = new CodeCommandsTests.Scratch();
