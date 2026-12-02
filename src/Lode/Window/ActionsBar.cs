@@ -468,8 +468,10 @@ sealed class ActionsBar
     /// What See more lists: Customize buttons…, which opens the Button actions page of Options, then
     /// each action not shown as a button, or whose button doesn't fit on the
     /// bar, in LodeActions' order with a separator between groups, as the right-click menu would
-    /// offer it now, or greyed out where it does not apply. Windows Explorer menu opens the full
-    /// Windows menu at <paramref name="location"/>, on the screen.
+    /// offer it now, or greyed out where it does not apply. One Options nests under its parent is
+    /// in that parent's submenu, which stands where its first member would have, as on the bar.
+    /// Windows Explorer menu opens the full Windows menu at <paramref name="location"/>, on the
+    /// screen.
     /// </summary>
     internal List<QuickMenu.Command?> OverflowCommands(Point location)
     {
@@ -484,8 +486,41 @@ sealed class ActionsBar
             },
             null
         };
+        // Each parent's submenu is made once all its members are known, so keeps its place here.
+        var submenus = new List<(int Index, LodeActions.Parent Parent)>();
+        var nested = new Dictionary<LodeActions.Parent, List<QuickMenu.Command?>>();
         int? group = null;
         foreach (var action in LodeActions.Offered().Where(_ => !settings.ShowsAsButton(_.Id) || collapsedActions.Contains(_.Id)))
+        {
+            var entry = OverflowEntry(action);
+            if (action.Parent is { } parent &&
+                settings.NestsButton(action.Id))
+            {
+                if (nested.TryGetValue(parent, out var members))
+                {
+                    members.Add(LodeActions.Nested(entry));
+                    continue;
+                }
+
+                AddSeparator(action);
+                nested[parent] = [LodeActions.Nested(entry)];
+                submenus.Add((result.Count, parent));
+                result.Add(null);
+                continue;
+            }
+
+            AddSeparator(action);
+            result.Add(entry);
+        }
+
+        foreach (var (index, parent) in submenus)
+        {
+            result[index] = LodeActions.Submenu(parent, nested[parent]);
+        }
+
+        return result;
+
+        void AddSeparator(LodeActions.Definition action)
         {
             if (group != null &&
                 group != action.Group)
@@ -494,20 +529,20 @@ sealed class ActionsBar
             }
 
             group = action.Group;
-            if (action.Id == LodeActions.More)
-            {
-                result.Add(
-                    LodeActions.Command(
-                        action.Id,
-                        () => activeView()?.ShowShellMenu(location),
-                        activeView()?.CanShowShellMenu == true));
-                continue;
-            }
-
-            result.Add(ActionEntry(action, commands));
         }
 
-        return result;
+        QuickMenu.Command OverflowEntry(LodeActions.Definition action)
+        {
+            if (action.Id == LodeActions.More)
+            {
+                return LodeActions.Command(
+                    action.Id,
+                    () => activeView()?.ShowShellMenu(location),
+                    activeView()?.CanShowShellMenu == true);
+            }
+
+            return ActionEntry(action, commands);
+        }
     }
 
     // An action as the right-click menu would offer it now, out of its commands, or greyed out

@@ -2157,6 +2157,57 @@ public class WindowsTests
                 """);
     }
 
+    // An action Options nests under its parent is in that parent's submenu under See more, by what
+    // it is called there, where its first member would have been, shown as a button or not.
+    [Test]
+    public async Task SeeMoreNestsActionsUnderTheirParent()
+    {
+        using var fixture = Fixture.Create();
+        var settings = new Settings();
+        settings.SetButtonPlacement("openInNewTab", false, true);
+        settings.SetButtonPlacement("run", false, true);
+        settings.SetButtonPlacement("pin", false, true);
+        using var form = await Show(fixture, settings, fixture.Root);
+        form.ActiveView!.Reveal(fixture.At("notes.aleph"));
+        await Pump.Loaded(form.ActiveView);
+
+        await Verify(form.ActionsBar.OverflowCommands(Point.Empty).Select(Describe))
+            .Snapshot(
+                """
+                [
+                  Customize buttons…,
+                  ----,
+                  Sort by: Name, Date modified, Type, Size, ----, Ascending, Descending,
+                  ----,
+                  Open,
+                  Open (disabled): Open in new tab (disabled), Run (disabled),
+                  Open file location (disabled),
+                  ----,
+                  File (disabled): Pin to Quick access (disabled),
+                  Create shortcut,
+                  Extract All (disabled),
+                  Extract here (disabled),
+                  Extract to… (disabled),
+                  ----,
+                  Update NuGets (disabled),
+                  Update NuGets and build (disabled),
+                  ----,
+                  Windows Explorer menu
+                ]
+                """);
+
+        // A submenu with what it holds.
+        static string Describe(QuickMenu.Command? command)
+        {
+            if (command?.Children is { } children)
+            {
+                return $"{DescribeCommand(command)}: {string.Join(", ", children.Select(DescribeCommand))}";
+            }
+
+            return DescribeCommand(command);
+        }
+    }
+
     // Customize buttons…, first under See more, opens the Button actions page of Options, once the
     // click is over: the bar made again by a change there disposes of See more.
     [Test]
@@ -2246,8 +2297,7 @@ public class WindowsTests
                     Run (disabled),
                     Terminal,
                     Terminal (admin),
-                    Open in Claude,
-                    Coding agent,
+                    AI,
                     ----,
                     Pin to Quick access (disabled),
                     Create shortcut,
@@ -2258,20 +2308,7 @@ public class WindowsTests
                     Copy as path,
                     Properties,
                     ----,
-                    Git fetch (disabled),
-                    Git pull (disabled),
-                    Git sync fork (disabled),
-                    Git switch branch (disabled),
-                    Git switch to default branch (disabled),
-                    Git update from default branch (disabled),
-                    Git merge into current branch (disabled),
-                    Git merge current branch into (disabled),
-                    Git squash and merge into current branch (disabled),
-                    Git rebase current branch (disabled),
-                    Git push (disabled),
-                    Git tag (disabled),
-                    Git discard (disabled),
-                    Git purge (disabled),
+                    Git (disabled),
                     Update NuGets (disabled),
                     Update NuGets and build (disabled),
                     ----,
