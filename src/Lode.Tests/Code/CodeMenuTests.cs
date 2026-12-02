@@ -25,6 +25,28 @@ public class CodeMenuTests
         await Assert.That(CodeCommands.OnDefaultBranch(made)).IsFalse();
     }
 
+    // Clone puts a repository in the folder open where that is under the code folder and in no
+    // repository, a folder grouping them say; in a repository, or a folder in one, outside the
+    // code folder, or with nothing open, the code folder.
+    [Test]
+    public async Task CloneGoesInTheCodeFolderOpenThatIsNoRepository()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        var inRepo = Directory.CreateDirectory(Path.Combine(repo, "src")).FullName;
+        var group = Directory.CreateDirectory(code.At("Group")).FullName;
+        var settings = new Settings
+        {
+            CodeDirectory = code.Root
+        };
+        await Assert.That(Commands.CloneParent(settings, group)).IsEqualTo(group);
+        await Assert.That(Commands.CloneParent(settings, code.Root)).IsEqualTo(code.Root);
+        await Assert.That(Commands.CloneParent(settings, repo)).IsEqualTo(code.Root);
+        await Assert.That(Commands.CloneParent(settings, inRepo)).IsEqualTo(code.Root);
+        await Assert.That(Commands.CloneParent(settings, Path.GetTempPath())).IsEqualTo(code.Root);
+        await Assert.That(Commands.CloneParent(settings, null)).IsEqualTo(code.Root);
+    }
+
     // Switch to default branch is left off when every repository is on it, and Push when every
     // one is known to have nothing to push, a new file being something, as Push adds it. Neither
     // is left off for a folder holding repositories, which can't be told without reading them all.

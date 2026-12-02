@@ -3219,13 +3219,54 @@ public class WindowsTests
             await PaneStubs.Settled(form);
             form.OpenSite = _ => done.Add($"opened {_}");
             var ran = new List<string>();
-            foreach (var command in form.StatusBar.CommandsFor(form.StatusBar.Strip.Items[item]!))
+            // Up to the Git menu's entries, which ask in dialogs: see
+            // StatusBarMenusHaveTheGitMenusBranchActions.
+            foreach (var command in form.StatusBar.CommandsFor(form.StatusBar.Strip.Items[item]!).TakeWhile(_ => _ != null))
             {
                 command!.Action();
                 ran.Add($"{command.Text}: {done[^1]}");
             }
 
             return ran;
+        }
+    }
+
+    // After a separator, the branch has the Git menu's entries about it, called as the Git
+    // drop-down calls them; detached, there is no branch to merge, so only switching and Tag.
+    // The fixture records no default branch, so isn't on it.
+    // The tag has none.
+    [Test]
+    public async Task StatusBarMenusHaveTheGitMenusBranchActions()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        var sha = PaneStubs.History[0].Sha;
+        await Assert.That(await Entries("main", "git")).IsEquivalentTo(
+            ["Switch branch…", "Switch to default branch", "Update from default branch", "Merge into current branch…", "Merge current branch into…", "Squash and merge into current branch…", "Rebase current branch…", "Tag…"],
+            CollectionOrdering.Matching);
+        await Assert.That(await Entries(null, "git")).IsEquivalentTo(
+            ["Switch branch…", "Switch to default branch", "Tag…"],
+            CollectionOrdering.Matching);
+        await Assert.That(await Entries("main", "gitTag")).IsEmpty();
+
+        // What follows the item's separator.
+        async Task<List<string>> Entries(string? branch, string item)
+        {
+            GitCache.Reset();
+            FolderView.ReadGit = (_, _) => new(branch, sha, 0, 0, [])
+            {
+                Tag = "0.25.0"
+            };
+            using var form = await Show(fixture, settings, fixture.Root);
+            await PaneStubs.Settled(form);
+            return
+            [
+                .. form.StatusBar.CommandsFor(form.StatusBar.Strip.Items[item]!)
+                    .SkipWhile(_ => _ != null)
+                    .Skip(1)
+                    .Select(_ => _!.Text)
+            ];
         }
     }
 
@@ -3336,7 +3377,7 @@ public class WindowsTests
             form.OpenSite = _ => done.Add($"opened {_}");
             form.StatusBar.Tell = (_, text) => done.Add($"told {text}");
             var ran = new List<string>();
-            foreach (var command in form.StatusBar.CommandsFor(form.StatusBar.Strip.Items["git"]!))
+            foreach (var command in form.StatusBar.CommandsFor(form.StatusBar.Strip.Items["git"]!).TakeWhile(_ => _ != null))
             {
                 command!.Action();
                 ran.Add($"{command.Text}: {done[^1]}");

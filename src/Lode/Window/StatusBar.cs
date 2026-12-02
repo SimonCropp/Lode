@@ -340,7 +340,9 @@ sealed class StatusBar : IDisposable
     /// one tracking a branch of the repository's own, or another remote's, upstream's in a fork
     /// say, isn't there by its name, so none of them is viewed there. A branch has Create pull
     /// request too, where it is viewed there, and, asking to push it first, where it tracks none:
-    /// see <see cref="PullRequest"/>. None for anything else, or with no repository shown.
+    /// see <see cref="PullRequest"/>. Then the branch or the commit has the Git menu's entries
+    /// about the branch, Switch branch… and Merge into current branch… say: see
+    /// <see cref="CodeMenu.BranchActions"/>. None for anything else, or with no repository shown.
     /// </summary>
     internal List<QuickMenu.Command?> CommandsFor(ToolStripItem item)
     {
@@ -375,12 +377,12 @@ sealed class StatusBar : IDisposable
                 commands.Add(pullRequest);
             }
 
-            return commands;
+            return WithBranchActions(commands, detached: false);
         }
 
         if (state.Commit is { } sha)
         {
-            return WithView(Copy("Copy SHA", sha), site?.CommitUrl(sha));
+            return WithBranchActions(WithView(Copy("Copy SHA", sha), site?.CommitUrl(sha)), detached: true);
         }
 
         return [];
@@ -390,6 +392,19 @@ sealed class StatusBar : IDisposable
             {
                 Glyph = Icons.Copy
             };
+
+        // Then, after a separator, what the Git menu has for the branch: see
+        // CodeMenu.BranchActions.
+        List<QuickMenu.Command?> WithBranchActions(List<QuickMenu.Command?> commands, bool detached)
+        {
+            if (gitRepo is { } repo)
+            {
+                commands.Add(null);
+                commands.AddRange(CodeMenu.BranchActions(window, repo, detached));
+            }
+
+            return commands;
+        }
 
         List<QuickMenu.Command?> WithView(QuickMenu.Command copy, string? url)
         {

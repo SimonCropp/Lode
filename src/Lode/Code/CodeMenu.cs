@@ -121,6 +121,46 @@ static class CodeMenu
     }
 
     /// <summary>
+    /// The Git menu's entries about the branch of <paramref name="repo"/>, for the status bar's
+    /// branch to have on its right-click menu, called as the Git drop-down calls them: Switch
+    /// branch…, Switch to and Update from default branch where it isn't on it, then, with a branch
+    /// checked out, Merge into, Merge current branch into, Squash and merge, Rebase, and Tag….
+    /// Detached, there is no branch to merge into, or from, so only switching and Tag.
+    /// </summary>
+    public static List<QuickMenu.Command?> BranchActions(Control owner, string repo, bool detached)
+    {
+        // The repository its own code folder, so each finds it and only it.
+        IReadOnlyList<string> folders = [repo];
+        List<QuickMenu.Command?> commands =
+        [
+            LodeActions.Command("gitSwitchBranch", () => SwitchBranches(owner, folders, repo))
+        ];
+        if (!CodeCommands.OnDefaultBranch(repo))
+        {
+            var defaultName = DefaultNames([CodeCommands.RecordedDefaultName(repo)]);
+            commands.Add(WithSuffix(LodeActions.Command("gitSwitchToDefault", () => SwitchToDefaultBranch(folders, repo)), defaultName));
+            if (!detached)
+            {
+                commands.Add(WithSuffix(LodeActions.Command("gitUpdateFromDefault", () => UpdateFromDefault(folders, repo)), defaultName));
+            }
+        }
+
+        if (!detached)
+        {
+            commands.AddRange(
+            [
+                LodeActions.Command("gitMerge", () => MergeBranch(owner, repo, GitMerging.Kind.Merge)),
+                LodeActions.Command("gitMergeInto", () => MergeInto(owner, repo)),
+                LodeActions.Command("gitSquashMerge", () => MergeBranch(owner, repo, GitMerging.Kind.Squash)),
+                LodeActions.Command("gitRebase", () => MergeBranch(owner, repo, GitMerging.Kind.Rebase))
+            ]);
+        }
+
+        commands.Add(LodeActions.Command("gitTag", () => Tag(owner, folders, repo)));
+        return [.. commands.Select(_ => LodeActions.Nested(_!))];
+    }
+
+    /// <summary>
     /// What follows Switch to and Update from default branch: the default branches' names,
     /// " (main)" say, or " (develop, master)" where the repositories' differ, the most of them
     /// first, as many as three. Those with none recorded say nothing; nothing where none has.

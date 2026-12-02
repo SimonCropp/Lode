@@ -676,15 +676,7 @@ sealed class Commands
     /// </summary>
     public void ShowClone()
     {
-        // Into the code folder, or, without one, the folder open.
-        var parent = settings.CodeDirectory;
-        if (parent == null ||
-            !Directory.Exists(parent))
-        {
-            parent = PinnablePath() ?? Locations.Home;
-        }
-
-        using var dialog = new CloneDialog(settings, parent)
+        using var dialog = new CloneDialog(settings, CloneParent(settings, PinnablePath()))
         {
             Owner = window
         };
@@ -694,6 +686,31 @@ sealed class Commands
         }
 
         Clone(dialog.Remote, dialog.Destination);
+    }
+
+    /// <summary>
+    /// Where Clone puts a repository: the folder open, <paramref name="current"/>, where it is
+    /// under the code folder but in no repository, a folder grouping repositories say; else the
+    /// code folder, or, without one, the folder open, or home.
+    /// </summary>
+    internal static string CloneParent(Settings settings, string? current)
+    {
+        var code = settings.CodeDirectory;
+        if (code == null ||
+            !Directory.Exists(code))
+        {
+            return current ?? Locations.Home;
+        }
+
+        if (current != null &&
+            settings.IsCode(current) &&
+            Directory.Exists(current) &&
+            CodeCommands.RepoContaining(current, code) == null)
+        {
+            return current;
+        }
+
+        return code;
     }
 
     // Its submodules too, without asking, as the repository was picked or typed here, not handed
