@@ -1128,8 +1128,10 @@ static class CodeMenu
     /// <summary>
     /// The right-click entries for a branch in the status bar's branches, as GitHub Desktop's:
     /// Rename… for a local one, Copy branch name, Checkout in new worktree… for any but the one
-    /// checked out here, which git won't check out twice, then Delete…. Once made, the worktree
-    /// is opened with <paramref name="openFolder"/>.
+    /// checked out here, which git won't check out twice, then Delete…. Another branch has Merge,
+    /// Squash and merge, Rebase and Compare with the one checked out; the one checked out has the
+    /// Git menu's entries about it (see <see cref="BranchActions"/>). Once made, the worktree is
+    /// opened with <paramref name="openFolder"/>.
     /// </summary>
     public static List<QuickMenu.Command?> BranchCommands(Control owner, string repo, GitBranches.Listing listing, GitBranches.Branch branch, Action<string> openFolder)
     {
@@ -1170,6 +1172,16 @@ static class CodeMenu
                     Glyph = Icons.History
                 }
             ]);
+        }
+
+        // The branch checked out has the Git menu's entries about it, as the status bar's branch
+        // does, but for Switch branch…, as the branches are the switcher.
+        if (current)
+        {
+            commands.Add(null);
+            commands.AddRange(
+                BranchActions(owner, repo, detached: false)
+                    .Where(_ => _?.Id != "gitSwitchBranch"));
         }
 
         commands.Add(null);

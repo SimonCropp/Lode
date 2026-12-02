@@ -180,7 +180,9 @@ public class CodeMenuTests
         [Branch("origin/elsewhere", remote: true)]);
 
     // As GitHub Desktop's: Rename only for a local branch, as one on a remote is renamed there;
-    // no new worktree for the branch checked out here, which git won't check out twice.
+    // no new worktree for the branch checked out here, which git won't check out twice. That one
+    // has the Git menu's entries about it but Switch branch…; the repository isn't on disk, so
+    // isn't on its default branch.
     [Test]
     public async Task BranchEntries()
     {
@@ -204,7 +206,7 @@ public class CodeMenuTests
                         return $"{_.Text} (disabled)";
                     }));
 
-        await Assert.That(Describe(listing.Recent[0])).IsEqualTo("Rename…, Copy branch name, Checkout in new worktree… (disabled), ----, Delete…");
+        await Assert.That(Describe(listing.Recent[0])).IsEqualTo("Rename…, Copy branch name, Checkout in new worktree… (disabled), ----, Switch to default branch, Update from default branch, Merge into current branch…, Merge current branch into…, Squash and merge into current branch…, Rebase current branch…, Tag…, ----, Delete…");
         await Assert.That(Describe(listing.Recent[1])).IsEqualTo("Rename…, Copy branch name, Checkout in new worktree…, ----, Merge into feature…, Merge feature into this…, Squash and merge into feature…, Rebase feature onto this…, Compare feature to this, ----, Delete…");
         await Assert.That(Describe(listing.Other[0])).IsEqualTo("Rename… (disabled), Copy branch name, Checkout in new worktree…, ----, Merge into feature…, Merge feature into this…, Squash and merge into feature…, Rebase feature onto this…, Compare feature to this, ----, Delete…");
 
