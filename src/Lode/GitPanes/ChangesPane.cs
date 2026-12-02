@@ -2249,23 +2249,6 @@ sealed class ChangesPane : UserControl
         DiffRequested?.Invoke(request);
     }
 
-    void Open(Change change)
-    {
-        if (repo == null)
-        {
-            return;
-        }
-
-        var path = FullPath(repo, change.Path);
-        if (TextEditors.IsText(path))
-        {
-            TextEditors.Open(this, settings, [path]);
-            return;
-        }
-
-        FileOperations.Open(this, path);
-    }
-
     // Each line at the end of the repository's .gitignore, then what is uncommitted read again,
     // for what they match to go from the files.
     void Ignore(IReadOnlyList<string> lines)
@@ -2360,7 +2343,27 @@ sealed class ChangesPane : UserControl
             return;
         }
 
-        PaneMenu.Show(list, args.Location, MenuFor(menuRepo, selected), open => MenuOpen = open);
+        Action<Point>? showMore = null;
+        if (DiskFile(menuRepo, selected) is { } path)
+        {
+            showMore = _ => DiskFileCommands.ShowShellMenu(this, path, _);
+        }
+
+        PaneMenu.Show(list, args.Location, MenuFor(menuRepo, selected), open => MenuOpen = open, showMore);
+    }
+
+    // The file on disk when one change is selected and its file is there: what Windows' own
+    // menu, and the file list's commands, are offered for.
+    static string? DiskFile(string menuRepo, IReadOnlyList<Change> selected)
+    {
+        if (selected is [var one] &&
+            FullPath(menuRepo, one.Path) is var path &&
+            File.Exists(path))
+        {
+            return path;
+        }
+
+        return null;
     }
 
     // The row over the files, and the filter's above it, right-clicked.
@@ -2412,6 +2415,10 @@ sealed class ChangesPane : UserControl
     /// </summary>
     internal List<QuickMenu.Command?> MenuFor(string menuRepo, IReadOnlyList<Change> selected)
     {
+        void copyPath() =>
+            FolderView.SetClipboardText(string.Join(Environment.NewLine, selected.Select(_ => FullPath(menuRepo, _.Path))));
+
+        var diskFile = DiskFile(menuRepo, selected);
         var commands = ConflictCommands(selected);
         commands.Add(
             new("Discard changes…", () => Discard(selected))
@@ -2425,8 +2432,6 @@ sealed class ChangesPane : UserControl
             });
         if (selected is [var one])
         {
-            var path = FullPath(menuRepo, one.Path);
-            var exists = File.Exists(path);
             commands.Add(null);
             var showChanges = new QuickMenu.Command("Show changes", () => ShowChanges(one));
             if (settings.DiffPlacement is DiffPlacement.Window or DiffPlacement.Editor)
@@ -2451,23 +2456,34 @@ sealed class ChangesPane : UserControl
 
                 commands.Add(inEditor);
             }
-            commands.Add(
-                new("Open", () => Open(one), exists)
-                {
-                    Glyph = Icons.Open
-                });
-            commands.Add(
-                new("Show in folder", () => ShowInFolderRequested?.Invoke(path), exists)
-                {
-                    Glyph = Icons.Folder
-                });
+
+            if (diskFile != null)
+            {
+                commands.AddRange(DiskFileCommands.For(this, settings, diskFile, () => ShowInFolderRequested?.Invoke(diskFile), copyPath));
+            }
+            else
+            {
+                commands.Add(
+                    new("Open", () => { }, false)
+                    {
+                        Glyph = Icons.Open
+                    });
+                commands.Add(
+                    new("Show in folder", () => { }, false)
+                    {
+                        Glyph = Icons.Folder
+                    });
+            }
         }
 
-        commands.Add(
-            new("Copy path", () => FolderView.SetClipboardText(string.Join(Environment.NewLine, selected.Select(_ => FullPath(menuRepo, _.Path)))))
-            {
-                Glyph = Icons.CopyAsPath
-            });
+        if (diskFile == null)
+        {
+            commands.Add(
+                new("Copy path", copyPath)
+                {
+                    Glyph = Icons.CopyAsPath
+                });
+        }
         var untracked = selected
             .Where(_ => _.Kind == GitChange.Untracked)
             .ToList();

@@ -1055,17 +1055,31 @@ sealed class HistoryPane : UserControl
             menu.Add(inEditor);
         }
 
-        menu.Add(
-            new("Show in folder", () => ShowInFolderRequested?.Invoke(path), File.Exists(path))
-            {
-                Glyph = Icons.Folder
-            });
-        menu.Add(
-            new("Copy path", () => FolderView.SetClipboardText(path))
-            {
-                Glyph = Icons.CopyAsPath
-            });
-        PaneMenu.Show(files, args.Location, menu, open => MenuOpen = open);
+        void copyPath() =>
+            FolderView.SetClipboardText(path);
+
+        // The file as it is on disk now, where it still is, as the file list offers it.
+        Action<Point>? showMore = null;
+        if (File.Exists(path))
+        {
+            menu.AddRange(DiskFileCommands.For(this, settings, path, () => ShowInFolderRequested?.Invoke(path), copyPath));
+            showMore = _ => DiskFileCommands.ShowShellMenu(this, path, _);
+        }
+        else
+        {
+            menu.Add(
+                new("Show in folder", () => { }, false)
+                {
+                    Glyph = Icons.Folder
+                });
+            menu.Add(
+                new("Copy path", copyPath)
+                {
+                    Glyph = Icons.CopyAsPath
+                });
+        }
+
+        PaneMenu.Show(files, args.Location, menu, open => MenuOpen = open, showMore);
     }
 
     protected override bool ProcessCmdKey(ref Message message, Keys keyData)

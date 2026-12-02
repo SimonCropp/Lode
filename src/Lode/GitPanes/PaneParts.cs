@@ -1068,15 +1068,27 @@ sealed class RowTip : IDisposable
 /// </summary>
 static class PaneMenu
 {
-    public static void Show(Control owner, Point location, IReadOnlyList<QuickMenu.Command?> commands, Action<bool> open)
+    /// <summary>
+    /// Shows the menu at <paramref name="location"/>, in <paramref name="owner"/>'s coordinates.
+    /// "Windows Explorer menu" ends it when <paramref name="showMore"/> is given, which opens
+    /// Windows' own menu at the point on the screen it is handed.
+    /// </summary>
+    public static void Show(Control owner, Point location, IReadOnlyList<QuickMenu.Command?> commands, Action<bool> open, Action<Point>? showMore = null)
     {
         if (commands.Count == 0)
         {
             return;
         }
 
+        Action? more = null;
+        if (showMore != null)
+        {
+            var onScreen = owner.PointToScreen(location);
+            more = () => showMore(onScreen);
+        }
+
         Action? chosen = null;
-        var strip = QuickMenu.Build(commands, null, _ => chosen = _);
+        var strip = QuickMenu.Build(commands, more, _ => chosen = _);
         open(true);
         strip.Closed += (_, _) => strip.BeginInvoke(
             () =>

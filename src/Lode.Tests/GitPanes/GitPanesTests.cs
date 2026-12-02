@@ -2258,6 +2258,38 @@ public class GitPanesTests
         await Pump.Until(() => pane.Reading.IsCompleted);
     }
 
+    // A file still on disk offers what the file list's menu does for it, and copies itself to
+    // the clipboard; one that is gone has only its path to copy. Several have only their paths.
+    [Test]
+    public async Task FileOnDiskHasTheFileListsCommands()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        var repo = fixture.At("Docs");
+        using var form = await Show(repo, settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.ChangesPane;
+        var onDisk = new Change("notes.txt", null, GitChange.Untracked);
+        var gone = new Change("gone.txt", null, GitChange.Deleted);
+        await File.WriteAllTextAsync(Path.Combine(repo, onDisk.Path), "notes");
+
+        string FileCommands(params Change[] selected) =>
+            MenuText(
+                pane.MenuFor(repo, selected)
+                    .SkipWhile(_ => _?.Text.StartsWith("Show changes", StringComparison.Ordinal) != true)
+                    .SkipWhile(_ => _?.Text.StartsWith("Show changes", StringComparison.Ordinal) == true)
+                    .TakeWhile(_ => _?.Text.StartsWith("Ignore", StringComparison.Ordinal) != true));
+
+        await Assert.That(FileCommands(onDisk)).IsEqualTo("Open, Edit, Open with, Show in folder, ----, Copy, Copy path, Properties, ----");
+        await Assert.That(FileCommands(gone)).IsEqualTo("Open (disabled), Show in folder (disabled), Copy path");
+        await Assert.That(MenuText(pane.MenuFor(repo, [onDisk, gone]))).EndsWith("Stash all changes…, Copy path, ----, Ignore file, Ignore all .txt files");
+        await Pump.Until(() => pane.Reading.IsCompleted);
+    }
+
     // The repository, part way through a merge or revert with its conflicts settled, shown in
     // Changes, and committed from there as the summary and description start: what they started
     // as, and the message of the commit made.
