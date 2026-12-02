@@ -308,6 +308,10 @@ static partial class NativeMethods
     public static partial int SetWindowLong(IntPtr window, int index, int value);
 
     [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DeleteObject(IntPtr gdiObject);
+
+    [LibraryImport("gdi32.dll")]
     public static partial int SaveDC(IntPtr dc);
 
     [LibraryImport("gdi32.dll")]

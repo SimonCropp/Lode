@@ -68,7 +68,7 @@ sealed class ClosableTabControl : TabControl
             ControlStyles.ResizeRedraw,
             true);
         ApplyPadding();
-        SizeMode = TabSizeMode.Fixed;
+        SizeMode = TabSizeMode.Normal;
         ShowToolTips = true;
 
         // Files dragged over a tab switch to it, and dropped on one go into its folder. See
@@ -104,7 +104,10 @@ sealed class ClosableTabControl : TabControl
     // isn't painted at all.
     protected override void OnHandleCreated(EventArgs args)
     {
+        // A window made again, as Padding is set, has Padding's room again.
+        sidePadding = -1;
         base.OnHandleCreated(args);
+        SetWindowFont();
         QueueFit();
     }
 
@@ -149,7 +152,33 @@ sealed class ClosableTabControl : TabControl
     {
         base.OnFontChanged(args);
         nameWidths.Clear();
+        SetWindowFont();
         QueueFit();
+    }
+
+    const int setFontMessage = 0x0030;
+
+    // The font Windows has, as made from Font, kept for as long as Windows has it.
+    IntPtr windowFont;
+
+    // Windows Forms gives a window its font only where the control doesn't paint itself, so
+    // Windows measured each name, to lay its tab out, in the system's old bitmap font: some
+    // wider, some narrower, than drawn here in Font. Given Font, it measures them as they are
+    // drawn.
+    void SetWindowFont()
+    {
+        if (!IsHandleCreated)
+        {
+            return;
+        }
+
+        var previous = windowFont;
+        windowFont = Font.ToHfont();
+        SendMessage(Handle, setFontMessage, windowFont, IntPtr.Zero);
+        if (previous != IntPtr.Zero)
+        {
+            DeleteObject(previous);
+        }
     }
 
     protected override void Dispose(bool disposing)
@@ -165,6 +194,11 @@ sealed class ClosableTabControl : TabControl
         }
 
         base.Dispose(disposing);
+        if (windowFont != IntPtr.Zero)
+        {
+            DeleteObject(windowFont);
+            windowFont = IntPtr.Zero;
+        }
     }
 
     Bitmap IconImage(int icon)
@@ -202,9 +236,41 @@ sealed class ClosableTabControl : TabControl
     // the tabs again measures only those renamed since. Forgotten as the font changes.
     Dictionary<TabPage, (string Text, int Width)> nameWidths = [];
 
-    // Windows would size each tab from its text, but it measures text its own way, which at
-    // some display scales comes out narrower than the text as drawn here. So every tab gets the
-    // same width, worked out here from the widest name as it is drawn, as browser tabs do.
+    const int setPaddingMessage = 0x1300 + 43;
+    const int setMinTabWidthMessage = 0x1300 + 49;
+
+    const int sizeMessage = 0x0005;
+
+    // Windows lays the tabs out again, with the room round each name it has been told of, only
+    // later, or as the strip is sized: so it is told it was, as it is, for the tabs to be where
+    // they are going to be when they are next asked after.
+    void Relayout()
+    {
+        SendMessage(Handle, sizeMessage, 0, (ClientSize.Height << 16) | (ClientSize.Width & 0xFFFF));
+        Invalidate();
+    }
+
+    // The room Windows is told to leave either side of each name, past what it measures, as it
+    // was last told: Padding's until the tabs are first fitted.
+    int sidePadding = -1;
+
+    // How wide a tab is to be: its name as drawn here, its icon, and the room round them and
+    // for the cross.
+    int TabWidth(TabPage page) =>
+        NameWidth(page) + IconRoom + LogicalToDeviceUnits(textMargin * 2 + crossBoxSize + crossMargin);
+
+    /// <summary>
+    /// How wide <paramref name="page"/>'s tab is to be. For tests.
+    /// </summary>
+    internal int TabWidthOf(TabPage page) =>
+        TabWidth(page);
+
+    // Each tab is as wide as its own name, as Explorer's are, and Windows lays them out so. But
+    // it knows nothing of the icon or the cross, and may measure a name a pixel or so off how it
+    // is drawn here. So the room it leaves either side of each name is set to what makes the
+    // tab it leaves shortest just wide enough: any other is then a pixel or two wider than it
+    // needs, rather than any too narrow. Windows' widths change by two pixels for each one of
+    // room, so one setting fits.
     // Depends only on the names, the font, the scale and whether there are icons, so setting it
     // never makes it need setting again, and it is done again only when one of them changes,
     // never as the tabs are painted, which the pointer moving along them has them be over and
@@ -216,20 +282,43 @@ sealed class ClosableTabControl : TabControl
             return;
         }
 
-        var widest = 0;
-        for (var index = 0; index < TabCount; index++)
+        var height = Font.Height + LogicalToDeviceUnits(verticalPadding) * 2;
+        if (ItemSize.Height != height)
         {
-            widest = Math.Max(widest, NameWidth(TabPages[index]));
+            ItemSize = new(0, height);
         }
 
-        var size = new Size(
-            widest + IconRoom + LogicalToDeviceUnits(textMargin * 2 + crossBoxSize + crossMargin),
-            Font.Height + LogicalToDeviceUnits(verticalPadding) * 2);
-        if (ItemSize != size)
+        if (sidePadding < 0)
         {
-            ItemSize = size;
-            ScrollToSelected();
+            sidePadding = Padding.X;
+
+            // No tab is held wider than its name, as Windows holds a short one by default.
+            SendMessage(Handle, setMinTabWidthMessage, IntPtr.Zero, IntPtr.Zero);
+            Relayout();
         }
+
+        // Once is enough, but for Windows rounding a measure: then again, a few times at most.
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var shortest = int.MinValue;
+            for (var index = 0; index < TabCount; index++)
+            {
+                shortest = Math.Max(shortest, TabWidth(TabPages[index]) - GetTabRect(index).Width);
+            }
+
+            // Half the shortfall each side, rounded up, so the tab short of the most fits.
+            var padding = Math.Max(0, sidePadding + (int) Math.Ceiling(shortest / 2.0));
+            if (padding == sidePadding)
+            {
+                break;
+            }
+
+            sidePadding = padding;
+            SendMessage(Handle, setPaddingMessage, IntPtr.Zero, (padding & 0xFFFF) | (Padding.Y << 16));
+            Relayout();
+        }
+
+        ScrollToSelected();
     }
 
     int NameWidth(TabPage page)

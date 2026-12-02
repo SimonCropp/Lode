@@ -205,8 +205,8 @@ public class ClosableTabControlTests
         await Assert.That(tabs.DropIndex(Screen(first.Left + 2, 250))).IsEqualTo(3);
     }
 
-    // Renamed once it is selected, as the Diff tab is for the file it shows, a tab widens every
-    // tab, which pushed it off past the arrows at the end of the row.
+    // Renamed once it is selected, as the Diff tab is for the file it shows, a tab widens,
+    // which can push it off past the arrows at the end of a row about full.
     [Test]
     public async Task ATabWidenedOutOfViewIsScrolledTo()
     {
@@ -214,11 +214,33 @@ public class ClosableTabControlTests
         var diff = new TabPage("Diff");
         tabs.TabPages.Add(diff);
         tabs.SelectedTab = diff;
+        Application.DoEvents();
+        tabs.Width = tabs.GetTabRect(tabs.TabCount - 1).Right + 20;
 
         diff.Text = "Diff: Directory.Packages.props";
         Application.DoEvents();
 
         await AssertSelectedInView(tabs);
+    }
+
+    // Each tab is as wide as its own name needs, as Explorer's are: a long one, the Diff tab's
+    // say, leaves the others as they were. None is too narrow for its name and the cross, and
+    // the one shortest of room has but a pixel to spare.
+    [Test]
+    public async Task EachTabIsAsWideAsItsName()
+    {
+        using var tabs = Create(out _);
+        Application.DoEvents();
+        var first = tabs.GetTabRect(0).Width;
+        tabs.TabPages.Add("Diff: src/Excelsior.Benchmarks/BookReaderBenchmark.cs");
+        Application.DoEvents();
+
+        await Assert.That(tabs.GetTabRect(0).Width).IsLessThanOrEqualTo(first + 2);
+        await Assert.That(tabs.GetTabRect(3).Width).IsGreaterThan(first * 3);
+        var spare = Enumerable.Range(0, tabs.TabCount)
+            .Select(_ => tabs.GetTabRect(_).Width - tabs.TabWidthOf(tabs.TabPages[_]))
+            .ToList();
+        await Assert.That(spare.Min()).IsBetween(0, 1);
     }
 
     // Narrowed, the row can leave the tab selected off past the arrows too.
@@ -248,7 +270,16 @@ public class ClosableTabControlTests
         var tab = tabs.GetTabRect(tabs.SelectedIndex);
         await Assert.That(tab.Left).IsGreaterThanOrEqualTo(0);
         await Assert.That(tab.Right).IsLessThanOrEqualTo(end);
-        await Assert.That(tab.Right + tab.Width).IsGreaterThan(end);
+        var first = 0;
+        while (tabs.GetTabRect(first).Left < 0)
+        {
+            first++;
+        }
+
+        if (first > 0)
+        {
+            await Assert.That(tab.Right + tabs.GetTabRect(first - 1).Width).IsGreaterThan(end);
+        }
     }
 
     static List<string> Texts(TabControl tabs) =>
@@ -321,7 +352,7 @@ public class ClosableTabControlTests
                 """);
     }
 
-    // The tabs are fitted to the widest name, measured once as a tab comes and again only when
+    // Each tab is fitted to its name, measured once as a tab comes and again only when
     // its own name changes: not as the strip is painted, which the pointer moving along it has
     // it do at every tab crossed, measuring every name each time. Nor is the whole strip painted
     // again for that: only the tab the pointer left and the one it is over.
@@ -375,7 +406,7 @@ public class ClosableTabControlTests
         }
 
         var whileMoving = measured.ToList();
-        var width = tabs.ItemSize.Width;
+        var width = tabs.GetTabRect(1).Width;
         tabs.TabPages[1].Text = "Second, named at length";
         Application.DoEvents();
 
@@ -388,7 +419,7 @@ public class ClosableTabControlTests
         await Assert.That(repainting.Right).IsGreaterThanOrEqualTo(second.Right);
         await Assert.That(repainting.Right).IsLessThan(third.Left + third.Width / 2);
         await Assert.That(measured).IsEquivalentTo(["Second, named at length"]);
-        await Assert.That(tabs.ItemSize.Width).IsGreaterThan(width);
+        await Assert.That(tabs.GetTabRect(1).Width).IsGreaterThan(width);
     }
 
     // Held over a tab for a moment, a drag switches to it, as Explorer's tabs do, so it can go
