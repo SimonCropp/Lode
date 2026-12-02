@@ -1547,11 +1547,11 @@ class OptionsForm : Form
                 continue;
             }
 
-            var nested = NestedCheckBox($"{boxName}Nested.{id}", $"{action.Text} under {parent.Text} {where}", nests(id), shown.Checked);
+            // Nesting means something even where the action doesn't show, as it is still among
+            // its parent's when that is expanded, so is never greyed out.
+            var nested = NestedCheckBox($"{boxName}Nested.{id}", $"{action.Text} under {parent.Text} {where}", nests(id));
             EventHandler ticked = (_, _) =>
             {
-                // Nesting only means anything where the action shows.
-                nested.Enabled = shown.Checked;
                 if (refreshing)
                 {
                     return;
@@ -1616,7 +1616,7 @@ class OptionsForm : Form
         return [.. parts];
     }
 
-    static CheckBox NestedCheckBox(string name, string accessibleName, bool nested, bool shown) =>
+    static CheckBox NestedCheckBox(string name, string accessibleName, bool nested) =>
         new()
         {
             Name = name,
@@ -1624,8 +1624,7 @@ class OptionsForm : Form
             AutoSize = true,
             Anchor = AnchorStyles.None,
             Margin = new(3, 1, 3, 1),
-            Checked = nested,
-            Enabled = shown
+            Checked = nested
         };
 
     static Label ColumnHeading(string text) =>

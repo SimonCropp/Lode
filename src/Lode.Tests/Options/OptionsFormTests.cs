@@ -401,8 +401,9 @@ public class OptionsFormTests
                 """);
     }
 
-    // A Nested box nests the action under its parent there. It is greyed out while the action
-    // doesn't show there, keeping what it says, and only an action with a parent has one.
+    // A Nested box nests the action under its parent there. It stays enabled while the action
+    // doesn't show there, as it is still among its parent's when that is expanded, and only an
+    // action with a parent has one.
     [Test]
     public async Task TickingNestedNestsTheAction()
     {
@@ -441,11 +442,11 @@ public class OptionsFormTests
                   before: {
                     cutButtonNested: false,
                     terminalMenuNested: true,
-                    openButtonNestedEnabled: false
+                    openButtonNestedEnabled: true
                   },
                   after: {
                     cutButtonNested: true,
-                    cutButtonNestedEnabled: false,
+                    cutButtonNestedEnabled: true,
                     terminalMenuNested: false,
                     terminalAdminMenuNested: true
                   },
