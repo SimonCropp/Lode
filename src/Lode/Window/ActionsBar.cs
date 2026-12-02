@@ -581,27 +581,31 @@ sealed class ActionsBar
         return item;
     }
 
-    // Its name as far from its icon as Explorer's New is.
+    // Its name a little apart from its icon: the tool strip already leaves some space around the
+    // text.
     void ShowText(ToolStripItem item, char glyph, int iconSize)
     {
         item.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
         item.TextImageRelation = TextImageRelation.ImageBeforeText;
-        item.Image = Icons.Bitmap(glyph, iconSize, SystemColors.ControlText, Scaled(6));
+        item.Image = Icons.Bitmap(glyph, iconSize, SystemColors.ControlText, Scaled(3));
     }
 
     // Spaced as Explorer's are, icons alone about 48 pixels apart at 100%, and as tall as the bar
     // needs. With its name beside it a button needs less either side, as the name already keeps
-    // it from the next.
+    // it from the next, and less after the name than before the icon, as the tool strip leaves
+    // space around the text of its own.
     void SpaceButton(ToolStripItem item)
     {
         item.ImageScaling = ToolStripItemImageScaling.None;
-        var side = Scaled(13);
+        var left = Scaled(13);
+        var right = Scaled(13);
         if (item.DisplayStyle == ToolStripItemDisplayStyle.ImageAndText)
         {
-            side = Scaled(7);
+            left = Scaled(7);
+            right = Scaled(3);
         }
 
-        item.Padding = new(side, Scaled(7), side, Scaled(7));
+        item.Padding = new(left, Scaled(7), right, Scaled(7));
         item.Margin = new(Scaled(2), 0, Scaled(2), 0);
     }
 

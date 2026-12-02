@@ -2231,6 +2231,7 @@ public class WindowsTests
                     Delete,
                     ----,
                     Edit (disabled),
+                    Open with,
                     ----,
                     See more
                   ],
@@ -2243,7 +2244,6 @@ public class WindowsTests
                     Open in new tab (disabled),
                     Open file location (disabled),
                     Run (disabled),
-                    Open with,
                     Terminal,
                     Terminal (admin),
                     Open in Claude,
