@@ -589,11 +589,19 @@ sealed class ActionsBar
         item.Image = Icons.Bitmap(glyph, iconSize, SystemColors.ControlText, Scaled(6));
     }
 
-    // Spaced as Explorer's are, about 48 pixels apart at 100%, and as tall as the bar needs.
+    // Spaced as Explorer's are, icons alone about 48 pixels apart at 100%, and as tall as the bar
+    // needs. With its name beside it a button needs less either side, as the name already keeps
+    // it from the next.
     void SpaceButton(ToolStripItem item)
     {
         item.ImageScaling = ToolStripItemImageScaling.None;
-        item.Padding = new(Scaled(13), Scaled(7), Scaled(13), Scaled(7));
+        var side = Scaled(13);
+        if (item.DisplayStyle == ToolStripItemDisplayStyle.ImageAndText)
+        {
+            side = Scaled(7);
+        }
+
+        item.Padding = new(side, Scaled(7), side, Scaled(7));
         item.Margin = new(Scaled(2), 0, Scaled(2), 0);
     }
 
