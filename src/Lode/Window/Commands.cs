@@ -3,7 +3,7 @@
 /// right of the address bar lists, what the command palette offers and what the keys do, and
 /// those of them only they run: Undo and Redo, going to the next tab or one by its number,
 /// showing hidden items and system files, Terminal, Open in Claude, the coding agents, pinning
-/// the folder open to Quick access, cloning a repository, purging the NuGet cache, and About.
+/// the folder open to Quick access, cloning a repository, purging the NuGet and npm caches, and About.
 /// </summary>
 sealed class Commands
 {
@@ -88,19 +88,27 @@ sealed class Commands
             {
                 Glyph = Icons.Purge
             },
+            new("Open npm cache", OpenNpmCache)
+            {
+                Glyph = Icons.OpenInNewTab
+            },
+            new("Purge npm cache", PurgeNpmCache)
+            {
+                Glyph = Icons.Purge
+            },
             null,
             // The list's views, as Explorer's View menu has them, above what it shows.
             new("Large icons", () => ShowLargeIcons(true), window.ActiveView != null)
             {
                 Glyph = Icons.LargeIcons,
                 Shortcut = "Ctrl+Shift+2",
-                Checked = window.ActiveView is {LargeIcons: true}
+                Checked = window.ActiveView is { LargeIcons: true }
             },
             new("Details", () => ShowLargeIcons(false), window.ActiveView != null)
             {
                 Glyph = Icons.Details,
                 Shortcut = "Ctrl+Shift+6",
-                Checked = window.ActiveView is {LargeIcons: false}
+                Checked = window.ActiveView is { LargeIcons: false }
             },
             new("Show hidden items", ToggleHidden)
             {
@@ -213,6 +221,8 @@ sealed class Commands
         Add("Clone a repository…", ShowClone, "Ctrl+Shift+O");
         Add("Open NuGet cache", OpenNugetCache);
         Add("Purge NuGet cache", PurgeNugetCache);
+        Add("Open npm cache", OpenNpmCache);
+        Add("Purge npm cache", PurgeNpmCache);
         if (panes.Repo is { } repo)
         {
             Add("Changes", () => panes.Toggle(GitPane.Changes), "Ctrl+Shift+G");
@@ -592,7 +602,7 @@ sealed class Commands
 
     void OpenTerminal(bool admin)
     {
-        if (window.ActiveView is {IsReadOnly: false} view)
+        if (window.ActiveView is { IsReadOnly: false } view)
         {
             FileOperations.OpenTerminal(view.CurrentPath, admin);
         }
@@ -767,6 +777,23 @@ sealed class Commands
     static void PurgeNugetCache() =>
         _ = ActionLog.Run("Purge NuGet cache", [NuGetCache.PackagesFolder()], NuGetCache.Purge);
 
+    // Where npm keeps what it fetches, in a tab of its own, as Open NuGet cache.
+    void OpenNpmCache()
+    {
+        var folder = NpmCache.Folder();
+        if (!Directory.Exists(folder))
+        {
+            MessageBoxes.Show(window, $"The npm cache isn't there:\n{folder}", "Open npm cache", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        window.AddTab(folder, true);
+    }
+
+    // In the Actions panel, as Purge NuGet cache is.
+    static void PurgeNpmCache() =>
+        _ = ActionLog.Run("Purge npm cache", [NpmCache.Folder()], NpmCache.Purge);
+
     void ShowAbout()
     {
         var version = typeof(MainForm).Assembly.GetName().Version?.ToString(3);
@@ -783,7 +810,10 @@ sealed class Commands
                     """,
             EnableLinks = true,
             Icon = TaskDialogIcon.Information,
-            Buttons = { TaskDialogButton.OK }
+            Buttons =
+            {
+                TaskDialogButton.OK
+            }
         };
         page.LinkClicked += (_, args) =>
         {

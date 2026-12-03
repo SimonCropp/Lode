@@ -1,6 +1,6 @@
 /// <summary>
 /// The right-click entries for folders under the code folder: git fetch, pull, sync fork, switch
-/// branch, switch to the default branch, update from it, merge, merge current branch into another, squash and merge, rebase, push, tag, discard and purge across their repositories, and Update NuGets (optionally
+/// branch, switch to the default branch, update from it, merge, merge current branch into another, squash and merge, rebase, push, tag, discard and purge across their repositories, Update NuGets and Update npm packages (optionally
 /// then building). With several folders selected, each command takes in all of them at once,
 /// as one entry in the actions panel. Each runs in the background and shows in the actions panel under the tree, without
 /// holding up the rest of Lode. Push, discard and purge ask first.
@@ -115,7 +115,9 @@ static class CodeMenu
         [
             LodeActions.Command("gitPurge", () => Purge(owner, settings, folders), text: "Git purge…"),
             LodeActions.Command("updateNugets", () => UpdateNugets(folders)),
-            LodeActions.Command("updateNugetsAndBuild", () => UpdateNugetsAndBuild(folders))
+            LodeActions.Command("updateNugetsAndBuild", () => UpdateNugetsAndBuild(folders)),
+            LodeActions.Command("updateNpm", () => UpdateNpm(folders)),
+            LodeActions.Command("updateNpmAndBuild", () => UpdateNpmAndBuild(folders))
         ]);
         return commands;
     }
@@ -378,10 +380,9 @@ static class CodeMenu
     // or on none, is left out.
     static async void MergeIntoAll(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
-        var reads = await Task.Run(
-            () => CodeCommands.InParallel(
-                CodeCommands.FindRepos(folders, codeFolder),
-                ReadForSwitch));
+        var reads = await Task.Run(() => CodeCommands.InParallel(
+            CodeCommands.FindRepos(folders, codeFolder),
+            ReadForSwitch));
         if (reads.Count == 0)
         {
             NoRepos("Git merge current branch into", folders);
@@ -707,10 +708,9 @@ static class CodeMenu
     // it, where anything is. A repository on it already stays as it is.
     static async void SwitchBranches(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
-        var reads = await Task.Run(
-            () => CodeCommands.InParallel(
-                CodeCommands.FindRepos(folders, codeFolder),
-                ReadForSwitch));
+        var reads = await Task.Run(() => CodeCommands.InParallel(
+            CodeCommands.FindRepos(folders, codeFolder),
+            ReadForSwitch));
         if (reads.Count == 0)
         {
             NoRepos("Git switch branch", folders);
@@ -1318,7 +1318,7 @@ static class CodeMenu
             DefaultButton = cancel,
             AllowCancel = true
         };
-        if (branch is {Remote: false, Upstream: not null})
+        if (branch is { Remote: false, Upstream: not null })
         {
             page.Verification = new($"Also delete {branch.Upstream}");
         }
@@ -1338,13 +1338,12 @@ static class CodeMenu
     // git status writes the index as it does, and the state known is then no longer fresh.
     internal static async void Push(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
-        var (repos, diverged, (changed, untracked)) = await Task.Run(
-            () =>
-            {
-                var found = CodeCommands.FindRepos(folders, codeFolder);
-                var known = KnownToBeRefused(found);
-                return (found, known, CodeCommands.FindToCommit(found));
-            });
+        var (repos, diverged, (changed, untracked)) = await Task.Run(() =>
+        {
+            var found = CodeCommands.FindRepos(folders, codeFolder);
+            var known = KnownToBeRefused(found);
+            return (found, known, CodeCommands.FindToCommit(found));
+        });
         if (repos.Count == 0)
         {
             NoRepos("Git push", folders);
@@ -1441,10 +1440,9 @@ static class CodeMenu
     // then asks for the tag's name, saying what goes with it.
     static async void Tag(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
-        var reads = await Task.Run(
-            () => CodeCommands.InParallel(
-                CodeCommands.FindRepos(folders, codeFolder),
-                ReadForTag));
+        var reads = await Task.Run(() => CodeCommands.InParallel(
+            CodeCommands.FindRepos(folders, codeFolder),
+            ReadForTag));
         if (reads.Count == 0)
         {
             NoRepos("Git tag", folders);
@@ -1588,6 +1586,7 @@ static class CodeMenu
         }
 
         lines.Add(string.Join('\n', listed));
+
         void Note(Func<TagRead, bool> applies, string one, string several)
         {
             var names = reads
@@ -2064,6 +2063,12 @@ static class CodeMenu
     static void UpdateNugetsAndBuild(IReadOnlyList<string> folders) =>
         _ = ActionLog.Run("Update NuGets and build", folders, progress => CodeCommands.UpdateNugets(folders, progress, build: true));
 
+    static void UpdateNpm(IReadOnlyList<string> folders) =>
+        _ = ActionLog.Run("Update npm packages", folders, progress => NpmUpdate.Update(folders, progress));
+
+    static void UpdateNpmAndBuild(IReadOnlyList<string> folders) =>
+        _ = ActionLog.Run("Update npm packages and build", folders, progress => NpmUpdate.Update(folders, progress, build: true));
+
     // Nothing to ask about, but still worth a line in the panel saying so.
     static void NoRepos(string title, IReadOnlyList<string> folders) =>
         _ = ActionLog.Run(title, folders, _ => Task.FromResult(CodeCommands.GitOutcome([])));
@@ -2506,10 +2511,12 @@ static class CodeMenu
             CancelButton = cancel;
 
             var blocked = reads.All(_ => Diverged(_.State));
+
             void UpdateAccept() =>
                 accept.Enabled = !blocked &&
                                  GitTextForm.IsValid(TagName, isTagName: true) &&
                                  CommitMessage is not "";
+
             void NameChanged()
             {
                 // Set only when it says something else: the form is laid out again for it.

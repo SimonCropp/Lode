@@ -2151,6 +2151,8 @@ public class WindowsTests
                   ----,
                   Update NuGets (disabled),
                   Update NuGets and build (disabled),
+                  Update npm packages (disabled),
+                  Update npm packages and build (disabled),
                   ----,
                   Windows Explorer menu
                 ]
@@ -2191,6 +2193,8 @@ public class WindowsTests
                   ----,
                   Update NuGets (disabled),
                   Update NuGets and build (disabled),
+                  Update npm packages (disabled),
+                  Update npm packages and build (disabled),
                   ----,
                   Windows Explorer menu
                 ]
@@ -2311,6 +2315,8 @@ public class WindowsTests
                     Git (disabled),
                     Update NuGets (disabled),
                     Update NuGets and build (disabled),
+                    Update npm packages (disabled),
+                    Update npm packages and build (disabled),
                     ----,
                     Windows Explorer menu
                   ]
@@ -2470,6 +2476,8 @@ public class WindowsTests
                   Clone a repository…,
                   Open NuGet cache,
                   Purge NuGet cache,
+                  Open npm cache,
+                  Purge npm cache,
                   ----,
                   Large icons,
                   Details,
@@ -2657,6 +2665,8 @@ public class WindowsTests
                   Clone a repository… (Ctrl+Shift+O),
                   Open NuGet cache,
                   Purge NuGet cache,
+                  Open npm cache,
+                  Purge npm cache,
                   Duplicate tab,
                   Close tab (Ctrl+W),
                   Close other tabs,

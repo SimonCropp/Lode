@@ -439,6 +439,8 @@ public class QuickMenuTests
                     Git purge…,
                     Update NuGets,
                     Update NuGets and build,
+                    Update npm packages,
+                    Update npm packages and build,
                     ----,
                     Windows Explorer menu
                   ],
@@ -475,6 +477,8 @@ public class QuickMenuTests
                     Git purge…,
                     Update NuGets,
                     Update NuGets and build,
+                    Update npm packages,
+                    Update npm packages and build,
                     ----,
                     Windows Explorer menu
                   ],
@@ -552,6 +556,8 @@ public class QuickMenuTests
                     Git purge…,
                     Update NuGets,
                     Update NuGets and build,
+                    Update npm packages,
+                    Update npm packages and build,
                     ----,
                     Windows Explorer menu
                   ]
@@ -793,6 +799,8 @@ public class QuickMenuTests
                     Packages,
                       Update NuGets,
                       Update NuGets and build,
+                      Update npm packages,
+                      Update npm packages and build,
                     ----,
                     Windows Explorer menu
                   ],
@@ -842,6 +850,8 @@ public class QuickMenuTests
                     Packages,
                       Update NuGets,
                       Update NuGets and build,
+                      Update npm packages,
+                      Update npm packages and build,
                     ----,
                     Windows Explorer menu
                   ]
@@ -954,6 +964,8 @@ public class QuickMenuTests
                   Packages,
                     Update NuGets,
                     Update NuGets and build,
+                    Update npm packages,
+                    Update npm packages and build,
                   ----,
                   Windows Explorer menu
                 ]

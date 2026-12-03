@@ -60,7 +60,7 @@ static class LodeActions
 
     // The right-click menus start with the less used nested: both terminals, so there is never a
     // Terminal entry beside a Terminal submenu, the AI actions, the git actions and the NuGet
-    // updates.
+    // and npm updates.
     public static IReadOnlyList<Definition> All { get; } =
     [
         new("sortBy", "Sort by", Icons.Sort, 0, Button: false, Menu: true, Submenu: true),
@@ -106,6 +106,8 @@ static class LodeActions
         new("gitPurge", "Git purge", Icons.Purge, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Purge…"),
         new("updateNugets", "Update NuGets", Icons.Package, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new("updateNugetsAndBuild", "Update NuGets and build", Icons.Build, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
+        new("updateNpm", "Update npm packages", Icons.Package, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
+        new("updateNpmAndBuild", "Update npm packages and build", Icons.Build, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new(More, "Windows Explorer menu", Icons.MoreOptions, 5, Button: false, Menu: true)
     ];
 

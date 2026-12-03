@@ -1,0 +1,132 @@
+/// <summary>
+/// Purge npm cache and where the cache is, and the npm registry's answers. npm is never run for
+/// real here, which would clear this machine's cache: it is replaced with what it would say.
+/// </summary>
+[NotInParallel("npm")]
+public class NpmCacheTests
+{
+    // npm cache clean --force, in the temp folder. What npm said is the details, less its
+    // warning that --force turns its protections off, which is what was asked for.
+    [Test]
+    public async Task RunsNpmCacheCleanForce()
+    {
+        var run = Npm.Run;
+        var find = Npm.Find;
+        ProcessStartInfo? started = null;
+        Npm.Find = _ => @"C:\Program Files\nodejs\npm.cmd";
+        Npm.Run = startInfo =>
+        {
+            started = startInfo;
+            return (0, "npm warn using --force Recommended protections disabled.");
+        };
+        try
+        {
+            var outcome = await NpmCache.Purge();
+
+            await Assert.That(outcome).IsEqualTo(new(true, "Cleared", ""));
+            await Assert.That(started!.FileName).IsEqualTo(@"C:\Program Files\nodejs\npm.cmd");
+            await Assert.That(started.ArgumentList).IsEquivalentTo(["cache", "clean", "--force"], CollectionOrdering.Matching);
+            await Assert.That(started.WorkingDirectory).IsEqualTo(Path.GetTempPath());
+            await Assert.That(started.CreateNoWindow).IsTrue();
+        }
+        finally
+        {
+            Npm.Run = run;
+            Npm.Find = find;
+        }
+    }
+
+    // Without npm, it says to install Node.js; a clean that fails says what npm said.
+    [Test]
+    public async Task Failures()
+    {
+        var run = Npm.Run;
+        var find = Npm.Find;
+        try
+        {
+            Npm.Find = _ => null;
+            var missing = await NpmCache.Purge();
+            Npm.Find = _ => @"C:\Program Files\nodejs\npm.cmd";
+            Npm.Run = _ => (1, "npm warn using --force Recommended protections disabled.\r\nnpm error code EBUSY\r\nnpm error syscall rmdir");
+            var failed = await NpmCache.Purge();
+
+            await Assert.That(missing).IsEqualTo(new(false, "Failed", "npm isn't installed. Install Node.js from https://nodejs.org."));
+            await Assert.That(failed).IsEqualTo(new(false, "Failed", "npm error code EBUSY\nnpm error syscall rmdir"));
+        }
+        finally
+        {
+            Npm.Run = run;
+            Npm.Find = find;
+        }
+    }
+
+    // An update installs from the cache, so the purge waits for it to finish, saying so.
+    [Test]
+    public async Task WaitsForAnUpdate()
+    {
+        var run = Npm.Run;
+        var find = Npm.Find;
+        var ran = false;
+        var reports = new List<string>();
+        Npm.Find = _ => @"C:\Program Files\nodejs\npm.cmd";
+        Npm.Run = _ =>
+        {
+            ran = true;
+            return (0, "");
+        };
+        try
+        {
+            Task<ActionLog.Outcome> purging;
+            await NpmUpdate.Gate.WaitAsync();
+            try
+            {
+                purging = NpmCache.Purge(new Reports(reports));
+                await Task.Delay(100);
+
+                await Assert.That(ran).IsFalse();
+                await Assert.That(reports).IsEquivalentTo(["Waiting for Update npm packages to finish"]);
+            }
+            finally
+            {
+                NpmUpdate.Gate.Release();
+            }
+
+            var outcome = await purging;
+
+            await Assert.That(ran).IsTrue();
+            await Assert.That(outcome.Summary).IsEqualTo("Cleared");
+        }
+        finally
+        {
+            Npm.Run = run;
+            Npm.Find = find;
+        }
+    }
+
+    // The cache line of an .npmrc, the last one, past comments.
+    [Test]
+    public async Task TheCacheInAnNpmrc()
+    {
+        await Assert.That(NpmCache.FromNpmrc(["registry=https://registry.npmjs.org/", "; cache=C:\\old", "cache = D:\\npm-cache", "cache=\"E:\\npm cache\""])).IsEqualTo(@"E:\npm cache");
+        await Assert.That(NpmCache.FromNpmrc(["# cache=C:\\old", "save-exact=true"])).IsNull();
+    }
+
+    // A scoped package's slash is escaped, as npm asks for it, and the answer is its latest tag.
+    [Test]
+    public async Task TheRegistrysLatestTag()
+    {
+        using var document = JsonDocument.Parse("""{"name": "react", "dist-tags": {"latest": "19.1.0", "next": "19.2.0-canary.1"}}""");
+        using var none = JsonDocument.Parse("""{"name": "react"}""");
+
+        await Assert.That(NpmRegistry.Url("@types/node")).IsEqualTo("https://registry.npmjs.org/@types%2fnode");
+        await Assert.That(NpmRegistry.Url("react")).IsEqualTo("https://registry.npmjs.org/react");
+        await Assert.That(NpmRegistry.Latest(document)).IsEqualTo("19.1.0");
+        await Assert.That(NpmRegistry.Latest(none)).IsNull();
+    }
+
+    sealed class Reports(List<string> lines) : IProgress<string>
+    {
+        public void Report(string value) =>
+            lines.Add(value);
+    }
+}
