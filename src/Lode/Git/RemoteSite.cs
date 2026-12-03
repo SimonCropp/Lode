@@ -2,8 +2,68 @@
 /// The site a repository's origin is on, GitHub or Azure DevOps say, with the repository's page
 /// there, for the status bar to link to.
 /// </summary>
-sealed record RemoteSite(string Name, string Url)
+sealed partial record RemoteSite(string Name, string Url)
 {
+    /// <summary>
+    /// An issue or pull request a commit's subject names: as it names it, #167 say, and its page
+    /// on the site.
+    /// </summary>
+    public sealed record Reference(string Text, string Url);
+
+    // #167 or !167, not inside a word, as C#10 or page#2, nor an entity, as &#167;; or Azure
+    // DevOps' Merged PR 167, as its merges say.
+    [GeneratedRegex(@"(?<![\w&])(?<text>(?<sign>[#!])(?<number>[1-9][0-9]{0,8}))(?!\w)|\bMerged (?<text>PR (?<number>[1-9][0-9]{0,8}))\b")]
+    private static partial Regex Mention();
+
+    /// <summary>
+    /// The issues and pull requests a commit's subject names, each once, in the order named, for
+    /// History's View #167 on. #167 is an issue on each site, GitHub's page for one taking a pull
+    /// request's number too, and a work item on Azure DevOps; but on Bitbucket a pull request where
+    /// it says so, as its merges do. !167 is a merge request on GitLab and a pull request on Azure
+    /// DevOps, as is Merged PR 167, and names nothing elsewhere.
+    /// </summary>
+    public IReadOnlyList<Reference> References(string subject)
+    {
+        var found = new List<Reference>();
+        foreach (Match match in Mention().Matches(subject))
+        {
+            var number = match.Groups["number"].Value;
+            var url = (Name, match.Groups["sign"].Value) switch
+            {
+                ("GitLab", "#") => $"{Url}/-/issues/{number}",
+                ("GitLab", "!") => $"{Url}/-/merge_requests/{number}",
+                ("Bitbucket", "#") when subject[..match.Index].EndsWith("pull request ", StringComparison.OrdinalIgnoreCase) => $"{Url}/pull-requests/{number}",
+                ("Bitbucket", "#") => $"{Url}/issues/{number}",
+                ("Azure DevOps", "#") => $"{ProjectUrl}/_workitems/edit/{number}",
+                ("Azure DevOps", "!" or "") => $"{Url}/pullrequest/{number}",
+                (_, "#") => $"{Url}/issues/{number}",
+                _ => null
+            };
+            if (url != null &&
+                found.All(_ => _.Url != url))
+            {
+                found.Add(new(match.Groups["text"].Value, url));
+            }
+        }
+
+        return found;
+    }
+
+    // Azure DevOps' project, the repository's page up to its _git, where its work items are.
+    string ProjectUrl
+    {
+        get
+        {
+            var git = Url.IndexOf("/_git/", StringComparison.Ordinal);
+            if (git < 0)
+            {
+                return Url;
+            }
+
+            return Url[..git];
+        }
+    }
+
     /// <summary>
     /// A commit's page on the site, for History's View on: GitLab's under /-/, Bitbucket's
     /// under /commits/.
@@ -82,6 +142,23 @@ sealed record RemoteSite(string Name, string Url)
         }
 
         return For(url);
+    }
+
+    /// <summary>
+    /// The site a repository's issues and pull requests are on, for History's View #167 on: a
+    /// fork's are on the repository it was made from, upstream, where the commits it brings in
+    /// were merged, and where a fork's pull requests go; any other's on origin's site. Null where
+    /// neither is on a site Lode knows.
+    /// </summary>
+    public static RemoteSite? OfIssues(string repo)
+    {
+        if (UpstreamUrl(repo) is { } upstream &&
+            For(upstream) is { } site)
+        {
+            return site;
+        }
+
+        return OfRepo(repo);
     }
 
     /// <summary>

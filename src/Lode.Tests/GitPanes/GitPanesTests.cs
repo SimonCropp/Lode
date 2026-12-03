@@ -550,6 +550,63 @@ public class GitPanesTests
         await Assert.That(Entries()).IsEqualTo("Copy SHA, Copy message, ----, Revert commit…, Create branch from commit…, Cherry-pick onto main…, Tag…");
     }
 
+    // A commit whose subject names an issue or pull request, as a squash merge's (#167) does, has
+    // its menu view it beside the commit, on origin's site; in a fork, on upstream's, where what
+    // the fork brings in was merged, the commit itself still on origin's. One naming none has
+    // just the commit's.
+    [Test]
+    public async Task CommitMenuViewsTheIssuesItNames()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        var repo = fixture.At("Docs");
+        var config = fixture.At("Docs", ".git", "config");
+        await File.WriteAllTextAsync(config, "[remote \"origin\"]\n\turl = https://github.com/fork/Lode.git\n");
+        settings.SetPaneTab(repo, GitPane.History);
+        using var form = await Show(repo, settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.HistoryPane;
+        var opened = new List<string>();
+        form.OpenSite = opened.Add;
+        var named = PaneStubs.History[2] with
+        {
+            Subject = "Read t=\"d\" cells as ISO 8601 dates (#167)"
+        };
+
+        // The entries after the last separator, each run, with what it opened.
+        List<string> Views(GitCommit commit)
+        {
+            var menu = pane.CommitCommands(repo, commit);
+            return menu
+                .Skip(menu.LastIndexOf(null) + 1)
+                .Select(_ =>
+                {
+                    _!.Action();
+                    return $"{_.Text}: {opened[^1]}";
+                })
+                .ToList();
+        }
+
+        await Assert.That(Views(named)).IsEquivalentTo(
+            [$"View on GitHub: https://github.com/fork/Lode/commit/{named.Sha}", "View #167 on GitHub: https://github.com/fork/Lode/issues/167"],
+            CollectionOrdering.Matching);
+        await Assert.That(Views(PaneStubs.History[2])).IsEquivalentTo(
+            [$"View on GitHub: https://github.com/fork/Lode/commit/{named.Sha}"],
+            CollectionOrdering.Matching);
+
+        await File.AppendAllTextAsync(config, "[remote \"upstream\"]\n\turl = git@github.com:octo/Lode.git\n");
+        pane.Reload();
+        await Pump.Until(() => pane.Reading.IsCompleted);
+
+        await Assert.That(Views(named)).IsEquivalentTo(
+            [$"View on GitHub: https://github.com/fork/Lode/commit/{named.Sha}", "View #167 on GitHub: https://github.com/octo/Lode/issues/167"],
+            CollectionOrdering.Matching);
+    }
+
     // Amend commit carries on in Changes, as GitHub Desktop's does: the commit's message in the
     // summary, the focus in it, a notice saying the commit goes in place of the last, and Amend
     // last commit, which needs no file ticked. Stop amending makes it a new commit again, the

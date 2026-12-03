@@ -81,6 +81,34 @@ public class RemoteSiteTests
         await Assert.That(Url("https://org.visualstudio.com/DefaultCollection/Project/_git/repo", "main")).IsEqualTo("https://org.visualstudio.com/DefaultCollection/Project/_git/repo/pullrequestcreate?sourceRef=main");
     }
 
+    // The issues and pull requests a subject names, each once, with its page: #167 an issue on
+    // each site, GitHub's page taking a pull request's too, and on Azure DevOps a work item in the
+    // project; a Bitbucket merge's pull request #167 its pull request; !167 GitLab's merge request
+    // and Azure DevOps' pull request, as is its merges' Merged PR 167, and nothing elsewhere. Not
+    // inside a word, an entity, nor a number that is none.
+    [Test]
+    public async Task References()
+    {
+        static string Found(string remote, string subject) =>
+            string.Join(", ", RemoteSite.For(remote)!.References(subject).Select(_ => $"{_.Text} {_.Url}"));
+
+        const string github = "https://github.com/octo/repo.git";
+        await Assert.That(Found(github, "Read t=\"d\" cells as ISO 8601 dates (#167)")).IsEqualTo("#167 https://github.com/octo/repo/issues/167");
+        await Assert.That(Found(github, "Merge pull request #12 from octo/fix, fixes #3 and #12")).IsEqualTo("#12 https://github.com/octo/repo/issues/12, #3 https://github.com/octo/repo/issues/3");
+        await Assert.That(Found(github, "#4: start of the line")).IsEqualTo("#4 https://github.com/octo/repo/issues/4");
+        await Assert.That(Found(github, "Use C#10, page#2, &#167;, #0, #12abc, !5 and Merged PR 6")).IsEqualTo("");
+        await Assert.That(Found(github, "No reference")).IsEqualTo("");
+
+        await Assert.That(Found("https://gitlab.com/group/sub/repo.git", "Fix #7 (!8)")).IsEqualTo("#7 https://gitlab.com/group/sub/repo/-/issues/7, !8 https://gitlab.com/group/sub/repo/-/merge_requests/8");
+
+        const string bitbucket = "git@bitbucket.org:team/repo.git";
+        await Assert.That(Found(bitbucket, "Merged in feature/a (pull request #9)")).IsEqualTo("#9 https://bitbucket.org/team/repo/pull-requests/9");
+        await Assert.That(Found(bitbucket, "Fix #10, !11")).IsEqualTo("#10 https://bitbucket.org/team/repo/issues/10");
+
+        await Assert.That(Found("https://dev.azure.com/org/Project/_git/repo", "Merged PR 13: Fix #14, see !13")).IsEqualTo("PR 13 https://dev.azure.com/org/Project/_git/repo/pullrequest/13, #14 https://dev.azure.com/org/Project/_workitems/edit/14");
+        await Assert.That(Found("https://org.visualstudio.com/DefaultCollection/Project/_git/repo", "Fix #15")).IsEqualTo("#15 https://org.visualstudio.com/DefaultCollection/Project/_workitems/edit/15");
+    }
+
     // GitLab's are merge requests, everywhere else's pull requests, as each site calls them.
     [Test]
     public async Task PullRequestName()

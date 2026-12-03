@@ -32,6 +32,9 @@ sealed class HistoryPane : UserControl
 
     string? repo;
     RemoteSite? site;
+
+    // Where the issues and pull requests a commit names are: a fork's upstream, else origin.
+    RemoteSite? issueSite;
     List<GitCommit> loaded = [];
 
     // Where the commits listed were read to, for the next page to go on from there.
@@ -378,6 +381,7 @@ sealed class HistoryPane : UserControl
 
         this.repo = repo;
         site = null;
+        issueSite = null;
 
         // Another repository's branches are others.
         compareTo = null;
@@ -476,11 +480,12 @@ sealed class HistoryPane : UserControl
         stale = false;
         try
         {
-            var (read, notPushed, readNeverPushed, readSite, readApart) = await Task.Run(() => (
+            var (read, notPushed, readNeverPushed, readSite, readIssueSite, readApart) = await Task.Run(() => (
                 Read(reading, comparing, ahead, 0, count, walking),
                 ReadUnpushed(reading, Cancel.None),
                 comparing == null && ReadNeverPushed(reading, Cancel.None),
                 RemoteSite.OfRepo(reading),
+                RemoteSite.OfIssues(reading),
                 comparing == null ? null : ReadApart(reading, comparing, Cancel.None)));
             if (asked != version ||
                 IsDisposed)
@@ -504,6 +509,7 @@ sealed class HistoryPane : UserControl
             }
 
             site = readSite;
+            issueSite = readIssueSite;
             unpushed = notPushed;
             neverPushed = readNeverPushed;
             loaded = read ?? [];
@@ -878,7 +884,8 @@ sealed class HistoryPane : UserControl
     /// A commit's right-click menu: copy its SHA or message; amend or undo it, the last commit
     /// where it isn't pushed yet; revert it; make a branch at it; check it out, one not checked
     /// out; cherry-pick it onto the branch checked out, one that branch hasn't got; tag it, or
-    /// delete one of its tags, those it has offered; and view it on the repository's site.
+    /// delete one of its tags, those it has offered; view it on the repository's site; and view
+    /// each issue or pull request its subject names, as #167, on the site those are on.
     /// </summary>
     internal List<QuickMenu.Command?> CommitCommands(string menuRepo, GitCommit commit)
     {
@@ -943,14 +950,32 @@ sealed class HistoryPane : UserControl
                 });
         }
 
+        var views = new List<QuickMenu.Command>();
         if (site is { } onSite)
         {
-            menu.Add(null);
-            menu.Add(
+            views.Add(
                 new($"View on {onSite.Name}", () => OpenSiteRequested?.Invoke(onSite.CommitUrl(commit.Sha)))
                 {
                     Glyph = Icons.Links
                 });
+        }
+
+        if (issueSite is { } issues)
+        {
+            foreach (var reference in issues.References(commit.Subject))
+            {
+                views.Add(
+                    new($"View {reference.Text} on {issues.Name}", () => OpenSiteRequested?.Invoke(reference.Url))
+                    {
+                        Glyph = Icons.Links
+                    });
+            }
+        }
+
+        if (views.Count > 0)
+        {
+            menu.Add(null);
+            menu.AddRange(views);
         }
 
         return menu;
