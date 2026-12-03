@@ -20,6 +20,7 @@ sealed class FramedTextBox : Control
             ControlStyles.ResizeRedraw |
             ControlStyles.UserPaint,
             true);
+        Box.BackColor = ExplorerStyle.TextBoxFill;
         // The border shows the focus.
         Box.Enter += (_, _) => Invalidate();
         Box.Leave += (_, _) => Invalidate();
@@ -126,6 +127,7 @@ sealed class FramedTextBox : Control
         set
         {
             desktop = value;
+            Box.BackColor = value ? ExplorerStyle.Window : ExplorerStyle.TextBoxFill;
             Height = FrameHeight();
             PlaceBox();
             Invalidate();
@@ -239,7 +241,8 @@ static class TextFrame
     /// <summary>
     /// The box's background, as Windows 11's Explorer draws its address and search boxes: white,
     /// with its corners rounded on the bar behind it, and no border until it has the focus, when
-    /// it gets a faint one and an accent line along the bottom. With high contrast on, a text
+    /// it gets a faint one and an accent line along the bottom. In dark, a lighter grey with the
+    /// faint border always, so the box shows on the dark behind it. With high contrast on, a text
     /// box's own border, which shows where the box is. Beside push buttons, in from the edges as
     /// one is: see <see cref="FramedTextBox.BesideButtons"/>.
     /// </summary>
@@ -257,14 +260,18 @@ static class TextFrame
         graphics.Clear(control.Parent?.BackColor ?? SystemColors.Control);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var shape = ExplorerStyle.RoundedRectangle(bounds, radius);
-        using var window = new SolidBrush(ExplorerStyle.Window);
-        graphics.FillPath(window, shape);
-        if (focused)
+        using var fill = new SolidBrush(ExplorerStyle.TextBoxFill);
+        graphics.FillPath(fill, shape);
+        if (focused ||
+            ExplorerStyle.IsDark)
         {
             using var outline = ExplorerStyle.RoundedRectangle(Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right - 1, bounds.Bottom - 1), radius);
             using var pen = new Pen(ExplorerStyle.TabBorder);
             graphics.DrawPath(pen, outline);
+        }
 
+        if (focused)
+        {
             var accent = control.LogicalToDeviceUnits(2);
             using var accentBrush = new SolidBrush(ExplorerStyle.Accent);
             graphics.SetClip(shape);

@@ -93,6 +93,14 @@ static class ExplorerStyle
     public static Color AddressRow => Pick(Color.FromArgb(0xF8, 0xF8, 0xF8), Color.FromArgb(0x1C, 0x1C, 0x1C), SystemColors.Control);
 
     /// <summary>
+    /// Inside a text box drawn as the address bar is. White in light, as the window is. In dark,
+    /// a grey lighter than what is behind it, as Windows 11's dark text boxes are, rather than
+    /// the window's near black, which was barely darker than the address row and lost the boxes
+    /// in it.
+    /// </summary>
+    public static Color TextBoxFill => Pick(Color.White, Color.FromArgb(0x2B, 0x2B, 0x2B), SystemColors.Window);
+
+    /// <summary>
     /// The line along the foot of the command bar, between it and the panes, and along the top
     /// of the status bar, between the panes and it.
     /// </summary>

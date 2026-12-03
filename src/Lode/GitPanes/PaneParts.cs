@@ -1124,7 +1124,7 @@ sealed class FramedArea : Control
             ControlStyles.UserPaint,
             true);
         Padding = new(6, 5, 4, 5);
-        Box.BackColor = ExplorerStyle.Window;
+        Box.BackColor = ExplorerStyle.TextBoxFill;
         Box.Enter += (_, _) => Invalidate();
         Box.Leave += (_, _) => Invalidate();
         Controls.Add(Box);
@@ -1141,6 +1141,7 @@ sealed class FramedArea : Control
         set
         {
             desktop = value;
+            Box.BackColor = value ? ExplorerStyle.Window : ExplorerStyle.TextBoxFill;
 
             // Desktop's 5 pixels round the text, and one for the border and one for the ring.
             Padding = value ? new(7, 6, 6, 6) : new(6, 5, 4, 5);

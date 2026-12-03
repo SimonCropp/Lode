@@ -58,6 +58,7 @@ sealed class Breadcrumb : Control
     public FrameTextBox Box { get; } = new()
     {
         BorderStyle = BorderStyle.None,
+        BackColor = ExplorerStyle.TextBoxFill,
         Visible = false
     };
 
@@ -666,11 +667,11 @@ sealed class Breadcrumb : Control
         if (part == pressed ||
             part == open)
         {
-            shade = ExplorerStyle.Pressed(ExplorerStyle.Window);
+            shade = ExplorerStyle.Pressed(ExplorerStyle.TextBoxFill);
         }
         else if (part == hovered)
         {
-            shade = ExplorerStyle.Hover(ExplorerStyle.Window);
+            shade = ExplorerStyle.Hover(ExplorerStyle.TextBoxFill);
         }
         else
         {
