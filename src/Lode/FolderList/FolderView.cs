@@ -994,7 +994,7 @@ sealed class FolderView : UserControl
             (found == Found.File &&
              !revealFile && Zip.IsArchive(normalized)))
         {
-            Open(normalized, position, select: select);
+            await ListingStartedBy(() => Open(normalized, position, select: select));
             return;
         }
 
@@ -1007,11 +1007,28 @@ sealed class FolderView : UserControl
 
         if (revealFile)
         {
-            Reveal(normalized);
+            await ListingStartedBy(() => Reveal(normalized));
             return;
         }
 
         FileOperations.Open(this, normalized);
+    }
+
+    // Does what follows a find, and answers the listing that started, should one have, for the
+    // find to complete only once that has. A find can be done by the time it is awaited, as a
+    // folder on this machine can be, and then runs on to start the listing before it is given
+    // back, finished, to be put in Loading in place of the listing it started: then nothing
+    // awaiting Loading waited for the list to show the folder.
+    Task ListingStartedBy(Action start)
+    {
+        var before = Loading;
+        start();
+        if (ReferenceEquals(Loading, before))
+        {
+            return Task.CompletedTask;
+        }
+
+        return Loading;
     }
 
     // A tab started somewhere on the network, and not yet shown, finds out behind the window
@@ -1067,7 +1084,7 @@ sealed class FolderView : UserControl
             (found == Found.File &&
              !revealIfFile && Zip.IsArchive(path)))
         {
-            ReadFolder(preserveState);
+            await ListingStartedBy(() => ReadFolder(preserveState));
             return;
         }
 
@@ -1077,7 +1094,7 @@ sealed class FolderView : UserControl
             // Where the tab started is the file, which is nowhere to go back to.
             history.Clear();
             historyIndex = -1;
-            Reveal(path);
+            await ListingStartedBy(() => Reveal(path));
             return;
         }
 
