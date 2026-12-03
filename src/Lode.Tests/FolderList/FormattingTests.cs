@@ -75,7 +75,8 @@ public class FormattingTests
 
     // The date in the order, and with the separators, the region writes it, as Explorer's
     // column has it, so the 3rd of April doesn't read as the 4th of March in the United States;
-    // the year in full where the region has it in two digits.
+    // the day and month in two digits, so the dates line up, and the year in full, where the
+    // region has them shorter.
     [Test]
     public async Task ModifiedFollowsTheRegion()
     {
@@ -85,10 +86,33 @@ public class FormattingTests
         quoted.DateTimeFormat.ShortDatePattern = "dd MMM 'yy' yy";
         var when = new DateTime(2026, 4, 3, 14, 5, 0);
 
-        await Assert.That(Formatting.Modified(when, CultureInfo.GetCultureInfo("en-US"))).IsEqualTo("4/3/2026 02:05pm");
+        await Assert.That(Formatting.Modified(when, CultureInfo.GetCultureInfo("en-US"))).IsEqualTo("04/03/2026 02:05pm");
+        await Assert.That(Formatting.Modified(when, CultureInfo.GetCultureInfo("en-AU"))).IsEqualTo("03/04/2026 02:05pm");
         await Assert.That(Formatting.Modified(when, CultureInfo.GetCultureInfo("en-GB"))).IsEqualTo("03/04/2026 02:05pm");
         await Assert.That(Formatting.Modified(when, CultureInfo.GetCultureInfo("de-DE"))).IsEqualTo("03.04.2026 02:05pm");
-        await Assert.That(Formatting.Modified(when, shortYear)).IsEqualTo("4/3/2026 02:05pm");
+        await Assert.That(Formatting.Modified(when, shortYear)).IsEqualTo("04/03/2026 02:05pm");
         await Assert.That(Formatting.Modified(when, quoted)).IsEqualTo("03 Apr yy 2026 02:05pm");
+    }
+
+    // The largest whole unit, in words, one without an s. Under a minute, or later than now, is
+    // just now. A month is a calendar month, the day of the month reached.
+    [Test]
+    public async Task Age()
+    {
+        var now = new DateTime(2026, 12, 3, 15, 30, 0);
+        await Assert.That(Formatting.Age(now.AddSeconds(-30), now)).IsEqualTo("just now");
+        await Assert.That(Formatting.Age(now.AddMinutes(5), now)).IsEqualTo("just now");
+        await Assert.That(Formatting.Age(now.AddMinutes(-1), now)).IsEqualTo("1 minute");
+        await Assert.That(Formatting.Age(now.AddMinutes(-59), now)).IsEqualTo("59 minutes");
+        await Assert.That(Formatting.Age(now.AddHours(-1), now)).IsEqualTo("1 hour");
+        await Assert.That(Formatting.Age(now.AddHours(-23), now)).IsEqualTo("23 hours");
+        await Assert.That(Formatting.Age(now.AddDays(-1), now)).IsEqualTo("1 day");
+        await Assert.That(Formatting.Age(now.AddDays(-29), now)).IsEqualTo("29 days");
+        await Assert.That(Formatting.Age(now.AddDays(-30), now)).IsEqualTo("1 month");
+        await Assert.That(Formatting.Age(now.AddMonths(-1), now)).IsEqualTo("1 month");
+        await Assert.That(Formatting.Age(now.AddMonths(-11), now)).IsEqualTo("11 months");
+        await Assert.That(Formatting.Age(now.AddMonths(-12).AddDays(1), now)).IsEqualTo("11 months");
+        await Assert.That(Formatting.Age(now.AddYears(-1), now)).IsEqualTo("1 year");
+        await Assert.That(Formatting.Age(now.AddYears(-3).AddMonths(-5), now)).IsEqualTo("3 years");
     }
 }

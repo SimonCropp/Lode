@@ -2177,7 +2177,7 @@ public class WindowsTests
                 [
                   Customize buttons…,
                   ----,
-                  Sort by: Name, Date modified, Type, Size, ----, Ascending, Descending,
+                  Sort by: Name, Date modified, Age, Type, Size, ----, Ascending, Descending,
                   ----,
                   Open,
                   Open (disabled): Open in new tab (disabled), Run (disabled),
@@ -2372,8 +2372,8 @@ public class WindowsTests
 
         form.Commands.Palette().Single(_ => _.Name == "Sort by: Size").Action();
 
-        await Assert.That(nothingSelected).IsEquivalentTo(["Sort by: Name", "Sort by: Date modified", "Sort by: Type", "Sort by: Size", "Sort by: Ascending", "Sort by: Descending"], CollectionOrdering.Matching);
-        await Assert.That(view.Sort).IsEqualTo((6, true));
+        await Assert.That(nothingSelected).IsEquivalentTo(["Sort by: Name", "Sort by: Date modified", "Sort by: Age", "Sort by: Type", "Sort by: Size", "Sort by: Ascending", "Sort by: Descending"], CollectionOrdering.Matching);
+        await Assert.That(view.Sort).IsEqualTo((7, true));
         await Assert.That(view.ColumnTitles).Contains("Size");
     }
 
@@ -2676,6 +2676,7 @@ public class WindowsTests
                   Pin this folder to Quick access,
                   Sort by: Name,
                   Sort by: Date modified,
+                  Sort by: Age,
                   Sort by: Type,
                   Sort by: Size,
                   Sort by: Ascending,

@@ -10,8 +10,9 @@ public class FolderViewTests
 {
     const int folderColumn = 3;
     const int dateColumn = 4;
-    const int typeColumn = 5;
-    const int sizeColumn = 6;
+    const int ageColumn = 5;
+    const int typeColumn = 6;
+    const int sizeColumn = 7;
 
     static readonly Places noPlaces = new([], [], ShowComputer: false, _ => "");
 
@@ -2966,6 +2967,70 @@ public class FolderViewTests
         await Assert.That(settings.HiddenColumns).IsEquivalentTo(["Date"]);
     }
 
+    // Age is hidden until shown, then beside Date modified, saying how long ago each item was
+    // changed, and kept for every view. Sorted by, youngest first, newest by date. Hidden again,
+    // it goes.
+    [Test]
+    public async Task AgeHiddenUntilShown()
+    {
+        using var fixture = Fixture.Create();
+        var settings = new Settings
+        {
+            ShowHidden = false
+        };
+        using var view = await Open(fixture.Root, settings);
+        var before = view.ColumnTitles.ToList();
+        bool tickedBefore;
+        using (var menu = view.HeaderMenu(clickedColumn: 0))
+        {
+            tickedBefore = menu.Items.OfType<ToolStripMenuItem>().Single(_ => _.Text == "Age").Checked;
+        }
+
+        view.SetColumnShown(ageColumn, true);
+        var shown = view.ColumnTitles.ToList();
+        var ageAt = shown.IndexOf("Age");
+        var ages = Enumerable.Range(0, view.Entries.Count)
+            .Select(_ => (cell: view.RowCells(_)[ageAt], expected: Formatting.Age(view.Entries[_].Modified)))
+            .ToList();
+
+        view.SortBy(ageColumn);
+        await Pump.Loaded(view);
+        var sorted = (view.Sort, names: view.Entries.Select(_ => _.Name).ToList());
+        view.SortBy(dateColumn);
+        await Pump.Loaded(view);
+        var byDate = view.Entries.Select(_ => _.Name).ToList();
+        view.SortBy(FolderView.nameColumn);
+        await Pump.Loaded(view);
+
+        view.SetColumnShown(ageColumn, false);
+
+        await Assert.That(before).IsEquivalentTo(["Name", "Date modified", "Type", "Size"], CollectionOrdering.Matching);
+        await Assert.That(tickedBefore).IsFalse();
+        await Assert.That(settings.HiddenColumns).IsEmpty();
+        await Assert.That(shown).IsEquivalentTo(["Name", "Date modified", "Age", "Type", "Size"], CollectionOrdering.Matching);
+        await Assert.That(ages.All(_ => _.cell == _.expected && _.cell.Length > 0)).IsTrue();
+        await Assert.That(sorted.Sort).IsEqualTo((ageColumn, true));
+        await Assert.That(sorted.names).IsEquivalentTo(byDate, CollectionOrdering.Matching);
+        await Assert.That(settings.AgeColumn).IsFalse();
+        await Assert.That(view.ColumnTitles).IsEquivalentTo(["Name", "Date modified", "Type", "Size"], CollectionOrdering.Matching);
+    }
+
+    // This PC's drives have no date, so no age: not there to show, or sort by.
+    [Test]
+    public async Task ThisPCHasNoAge()
+    {
+        var settings = new Settings
+        {
+            AgeColumn = true
+        };
+        using var view = new FolderView(settings, noPlaces);
+        view.Navigate(Locations.ThisPC);
+        await Pump.Loaded(view);
+
+        await Assert.That(view.ColumnTitles).DoesNotContain("Age");
+        await Assert.That(view.SortCommands().Any(_ => _?.Text == "Age")).IsFalse();
+    }
+
     // Runs Sort by's entry of that name.
     static void Pick(FolderView view, string text) =>
         view.SortCommands().Single(_ => _?.Text == text)!.Action();
@@ -4413,6 +4478,7 @@ public class FolderViewTests
                     ----,
                     [x] Name (disabled),
                     [x] Date modified,
+                    Age,
                     [x] Type,
                     Size
                   ]

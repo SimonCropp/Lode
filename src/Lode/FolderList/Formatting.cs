@@ -13,9 +13,10 @@ static class Formatting
 
     /// <summary>
     /// When a file or folder was last changed, as the Date modified column shows it: the date in
-    /// the order the region writes it, its year in full, then the time on a twelve-hour clock:
-    /// "01/11/2026 01:11pm" in Britain, "11/1/2026 01:11pm" in the United States. The time is the
-    /// same whatever the culture, which would otherwise have a space before a capital PM.
+    /// the order the region writes it, its day and month in two digits and its year in full, then
+    /// the time on a twelve-hour clock: "01/11/2026 01:11pm" in Britain, "11/01/2026 01:11pm" in
+    /// the United States, "03/12/2026 08:59pm" in Australia, which writes "3/12/2026". The time
+    /// is the same whatever the culture, which would otherwise have a space before a capital PM.
     /// </summary>
     public static string Modified(DateTime when) =>
         Modified(when, DateCulture());
@@ -35,7 +36,71 @@ static class Formatting
         return $"{date} {time}pm";
     }
 
-    // A culture's short date, with the year in four digits where it has two, kept for the culture
+    /// <summary>
+    /// How long ago a file or folder was last changed, as the Age column shows it: the largest
+    /// whole unit, in words, "5 minutes", "3 hours", "2 days", "4 months", "1 year". Under a
+    /// minute, or later than now, a clock set wrong say, is "just now".
+    /// </summary>
+    public static string Age(DateTime when) =>
+        Age(when, DateTime.Now);
+
+    /// <summary>
+    /// As <see cref="Age(DateTime)"/>, as of <paramref name="now"/>.
+    /// </summary>
+    internal static string Age(DateTime when, DateTime now)
+    {
+        var elapsed = now - when;
+        if (elapsed < TimeSpan.FromMinutes(1))
+        {
+            return "just now";
+        }
+
+        if (elapsed < TimeSpan.FromHours(1))
+        {
+            return Count((int) elapsed.TotalMinutes, "minute");
+        }
+
+        if (elapsed < TimeSpan.FromDays(1))
+        {
+            return Count((int) elapsed.TotalHours, "hour");
+        }
+
+        if (elapsed < TimeSpan.FromDays(30))
+        {
+            return Count((int) elapsed.TotalDays, "day");
+        }
+
+        // Calendar months, less one where the day of the month is not yet reached: the 31st of
+        // January to the 28th of February is not a month.
+        var months = (now.Year - when.Year) * 12 + now.Month - when.Month;
+        if (now.AddMonths(-months) < when)
+        {
+            months--;
+        }
+
+        // Thirty days or more, yet the day of the month not reached: still a month, rather than
+        // back to days.
+        months = Math.Max(months, 1);
+        if (months < 12)
+        {
+            return Count(months, "month");
+        }
+
+        return Count(months / 12, "year");
+    }
+
+    static string Count(int count, string unit)
+    {
+        if (count == 1)
+        {
+            return $"1 {unit}";
+        }
+
+        return $"{count} {unit}s";
+    }
+
+    // A culture's short date, with the day and month in two digits and the year in four, so the
+    // column's dates line up, kept for the culture
     // asked for last, as the column asks for every row's.
     sealed record DateFormatOf(CultureInfo Culture, string Format);
 
@@ -49,14 +114,15 @@ static class Formatting
             return last.Format;
         }
 
-        var format = FullYear(culture.DateTimeFormat.ShortDatePattern);
+        var format = Padded(culture.DateTimeFormat.ShortDatePattern);
         lastDateFormat = new(culture, format);
         return format;
     }
 
-    // A date pattern with each run of y, the year in however many digits, as yyyy, leaving what
-    // is quoted, or escaped, as it is.
-    internal static string FullYear(string pattern)
+    // A date pattern with each run of y, the year in however many digits, as yyyy, and a lone d
+    // or M, the day or month in one digit where it can be, as dd or MM, leaving the day's and
+    // month's names, ddd and MMM and longer, and what is quoted, or escaped, as they are.
+    internal static string Padded(string pattern)
     {
         var full = new StringBuilder(pattern.Length + 2);
         var quote = '\0';
@@ -91,6 +157,17 @@ static class Formatting
                     }
 
                     full.Append("yyyy");
+                    break;
+                case 'd' or 'M':
+                    var run = 1;
+                    while (i + 1 < pattern.Length &&
+                           pattern[i + 1] == character)
+                    {
+                        i++;
+                        run++;
+                    }
+
+                    full.Append(character, Math.Max(run, 2));
                     break;
                 default:
                     full.Append(character);

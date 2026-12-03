@@ -9,8 +9,9 @@ sealed class FolderView : UserControl
     internal const int tagColumn = 2;
     internal const int folderColumn = 3;
     const int dateColumn = 4;
-    const int typeColumn = 5;
-    const int sizeColumn = 6;
+    const int ageColumn = 5;
+    const int typeColumn = 6;
+    const int sizeColumn = 7;
 
     // The list's columns, in order, by the index sorting and the cells use. Name is always
     // shown; the others can be hidden from the header's right-click menu, in every view at once.
@@ -19,6 +20,8 @@ sealed class FolderView : UserControl
     // only a folder in the code folder has, in a repository or listing some: beside the name, as
     // it says what has become of the file, or the repository, it names. Tag, each repository's
     // most recent tag, only a folder listing repositories has, as a file has no tag of its own.
+    // Age, how long ago Date modified was, is hidden until shown, and This PC, whose drives have
+    // no date, hasn't it.
     sealed record ColumnDefinition(string Key, string Title, string ThisPCTitle, int Width, HorizontalAlignment Alignment);
 
     static ColumnDefinition[] columnDefinitions =
@@ -28,6 +31,7 @@ sealed class FolderView : UserControl
         new("Tag", "Tag", "Tag", 120, HorizontalAlignment.Left),
         new("Folder", "Folder", "Folder", 220, HorizontalAlignment.Left),
         new("Date", "Date modified", "Free space", 150, HorizontalAlignment.Left),
+        new("Age", "Age", "Age", 100, HorizontalAlignment.Left),
         new("Type", "Type", "Type", 180, HorizontalAlignment.Left),
         new("Size", "Size", "Total size", 110, HorizontalAlignment.Right)
     ];
@@ -486,6 +490,7 @@ sealed class FolderView : UserControl
         list.SearchForVirtualItem += OnSearchForVirtualItem;
         list.ColumnFitRequested += SizeColumnToFit;
         list.ColumnResized += KeepWidth;
+        ageTimer.Tick += (_, _) => AgeTick();
         UpdateColumns();
 
         list.ItemActivate += (_, _) => OpenEntries(SelectedEntries());
@@ -3644,9 +3649,16 @@ sealed class FolderView : UserControl
     }
 
     // Whether the folder has the column to show or sort by: Folder for a search alone, Git and
-    // Tag only where there are repositories to say them of.
+    // Tag only where there are repositories to say them of, Age anywhere but This PC, whose
+    // drives have no date.
     bool IsColumnOffered(int column)
     {
+        if (column == ageColumn &&
+            IsThisPC)
+        {
+            return false;
+        }
+
         if (column == folderColumn &&
             !IsSearch)
         {
@@ -3669,12 +3681,17 @@ sealed class FolderView : UserControl
     }
 
     // Hidden from the header's right-click menu, which Name never is. Git inside a repository is
-    // hidden unless shown there.
+    // hidden unless shown there, and Age unless shown.
     bool IsColumnHidden(int column)
     {
         if (column == nameColumn)
         {
             return false;
+        }
+
+        if (column == ageColumn)
+        {
+            return !settings.AgeColumn;
         }
 
         if (column == gitColumn &&
@@ -3721,6 +3738,7 @@ sealed class FolderView : UserControl
         list.Columns.Clear();
         shownColumns = wanted;
         rows.Clear();
+        ageTimer.Enabled = wanted.Contains(ageColumn);
         foreach (var column in wanted)
         {
             list.Columns.Add(ColumnTitle(column), WidthOf(column), columnDefinitions[column].Alignment);
@@ -3734,6 +3752,19 @@ sealed class FolderView : UserControl
         }
 
         return true;
+    }
+
+    // While Age shows, its rows are made again each minute, so the ages go on being right, rather
+    // than as they were when the rows were made. The order they are in doesn't change with time.
+    System.Windows.Forms.Timer ageTimer = new()
+    {
+        Interval = 60_000
+    };
+
+    void AgeTick()
+    {
+        rows.Clear();
+        list.Invalidate();
     }
 
     // How wide a column is, in pixels at the list's scale: as the user last sized it, in any
@@ -3907,6 +3938,14 @@ sealed class FolderView : UserControl
             return;
         }
 
+        if (column == ageColumn)
+        {
+            settings.AgeColumn = shown;
+            RefreshColumns();
+            ColumnsChanged?.Invoke();
+            return;
+        }
+
         var key = columnDefinitions[column].Key;
         settings.HiddenColumns.RemoveAll(_ => string.Equals(_, key, StringComparison.OrdinalIgnoreCase));
         if (!shown)
@@ -4069,6 +4108,7 @@ sealed class FolderView : UserControl
             "",
             "",
             DriveSize(entry, entry.FreeSpace),
+            "",
             typeName,
             DriveSize(entry, entry.Size)
         ];
@@ -4084,6 +4124,7 @@ sealed class FolderView : UserControl
             case folderColumn:
             case gitColumn:
             case tagColumn:
+            case ageColumn:
                 return "";
             case dateColumn:
                 return DriveSize(entry, entry.FreeSpace);
@@ -4201,6 +4242,13 @@ sealed class FolderView : UserControl
                 }
 
                 return Formatting.Modified(entry.Modified);
+            case ageColumn:
+                if (entry.Modified == default)
+                {
+                    return "";
+                }
+
+                return Formatting.Age(entry.Modified);
             case typeColumn:
                 return ShellIcons.GetTypeName(entry.FullPath, entry.IsDirectory);
             case gitColumn:
@@ -4248,6 +4296,7 @@ sealed class FolderView : UserControl
             Cell(entry, tagColumn),
             Cell(entry, folderColumn),
             Cell(entry, dateColumn),
+            Cell(entry, ageColumn),
             Cell(entry, typeColumn),
             Cell(entry, sizeColumn)
         ];
@@ -4460,6 +4509,8 @@ sealed class FolderView : UserControl
             dateColumn => first.IsDrive
                 ? first.FreeSpace.CompareTo(second.FreeSpace)
                 : first.Modified.CompareTo(second.Modified),
+            // Youngest first, ascending, as an age is counted.
+            ageColumn => second.Modified.CompareTo(first.Modified),
             typeColumn => string.Compare(
                 ShellIcons.GetTypeName(first.FullPath, first.IsDirectory),
                 ShellIcons.GetTypeName(second.FullPath, second.IsDirectory),
@@ -7115,6 +7166,7 @@ sealed class FolderView : UserControl
             promotedWatcher?.Dispose();
             marquee.Dispose();
             italic.Dispose();
+            ageTimer.Dispose();
 
             // Taken from the list before it goes, as the list draws from it until it does.
             list.LargeImages = IntPtr.Zero;

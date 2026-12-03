@@ -122,6 +122,7 @@ public class SettingsTests
                   "Actions": {},
                   "HiddenColumns": [],
                   "GitColumnInRepository": false,
+                  "AgeColumn": false,
                   "ColumnWidths": {
                     "Name": 420
                   },
@@ -249,6 +250,7 @@ public class SettingsTests
                   ExpandToOpenFolder: true,
                   ShowButtonText: false,
                   GitColumnInRepository: false,
+                  AgeColumn: false,
                   ColumnWidths: {
                     Type: 140
                   },
@@ -542,6 +544,7 @@ public class SettingsTests
                   ExpandToOpenFolder: true,
                   ShowButtonText: false,
                   GitColumnInRepository: false,
+                  AgeColumn: false,
                   DiffSplit: false,
                   DiffHideWhitespace: false,
                   PurgePermanently: false,

@@ -257,6 +257,11 @@ sealed class Settings
     // HiddenColumns, as the other columns do.
     public bool GitColumnInRepository { get; set; }
 
+    // Whether the Age column, how long ago each item was last changed, shows: hidden unless
+    // shown from the header's right-click menu, so a new column doesn't appear unasked for
+    // those whose HiddenColumns were saved before it.
+    public bool AgeColumn { get; set; }
+
     // How wide each of the file list's columns is, at 100% scale, for those widened or narrowed:
     // one for every tab and window. The rest are as wide as FolderView makes them.
     public Dictionary<string, int> ColumnWidths { get; set; } = [];
