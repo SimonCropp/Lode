@@ -794,6 +794,57 @@ public class CodeCommandsTests
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("from elsewhere");
     }
 
+    // The other branches only behind what they track are fast-forwarded too. One with a commit
+    // of its own, ahead or diverged, isn't, nor is one checked out in another worktree, whose
+    // files would be left behind.
+    [Test]
+    public async Task PullFastForwardsTheOtherBranchesOnlyBehind()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        string[] branches = ["behind", "ahead", "diverged", "elsewhere"];
+        foreach (var branch in branches)
+        {
+            Scratch.Git(repo, "branch", branch);
+            Scratch.Git(repo, "push", "-u", "origin", branch);
+        }
+
+        var other = code.Clone("Repo", "Other");
+        foreach (var branch in (string[]) ["main", "behind", "diverged", "elsewhere"])
+        {
+            Scratch.Git(other, "switch", branch);
+            await File.WriteAllTextAsync(Path.Combine(other, "tracked.txt"), $"{branch} from elsewhere");
+            Scratch.Git(other, "commit", "-am", $"Theirs on {branch}");
+            Scratch.Git(other, "push", "origin", branch);
+        }
+
+        foreach (var branch in (string[]) ["ahead", "diverged"])
+        {
+            Scratch.Git(repo, "switch", branch);
+            await File.WriteAllTextAsync(Path.Combine(repo, "ours.txt"), branch);
+            Scratch.Git(repo, "add", "ours.txt");
+            Scratch.Git(repo, "commit", "-m", $"Ours on {branch}");
+        }
+
+        Scratch.Git(repo, "switch", "main");
+        Scratch.Git(repo, "worktree", "add", code.At("Worktree"), "elsewhere");
+        var before = branches.ToDictionary(_ => _, _ => Scratch.Git(repo, "rev-parse", _));
+
+        var result = (await CodeCommands.Pull([repo])).Single();
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(result.Output).EndsWith("Fast-forwarded too, being only behind what they track: behind.");
+        await Assert.That(Scratch.Git(repo, "rev-parse", "main")).IsEqualTo(Scratch.Git(repo, "rev-parse", "origin/main"));
+        await Assert.That(Scratch.Git(repo, "rev-parse", "behind")).IsEqualTo(Scratch.Git(repo, "rev-parse", "origin/behind"));
+        await Assert.That(Scratch.Git(repo, "rev-parse", "behind")).IsNotEqualTo(before["behind"]);
+        foreach (var branch in (string[]) ["ahead", "diverged", "elsewhere"])
+        {
+            await Assert.That(Scratch.Git(repo, "rev-parse", branch)).IsEqualTo(before[branch]);
+        }
+
+        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("");
+    }
+
     // The repository and origin each changed the same line since they last agreed, as a
     // package bumped both here and on origin is: a pull would conflict, merging or rebasing as
     // pull.rebase says.

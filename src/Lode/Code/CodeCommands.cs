@@ -214,7 +214,8 @@ static class CodeCommands
     /// the user's git config says. One that would conflict is undone, as Sync fork's merge is, so
     /// that none is left part way through a merge or a rebase; nor is one pulled into that is part
     /// way through one already. Cancelled, the fetch stops where it is, but a merge or rebase
-    /// begun is left to its end: see <see cref="GitPull"/>.
+    /// begun is left to its end: see <see cref="GitPull"/>. The other branches only behind what
+    /// they track are fast-forwarded too: see <see cref="FastForwardOthers"/>.
     /// </summary>
     public static Task<List<RepoResult>> Pull(IReadOnlyList<string> repos, IProgress<string>? progress = null, Cancel cancel = default) =>
         ForEach(repos, progress, cancel, repo => Pull(repo, cancel, "nothing was pulled"));
@@ -233,16 +234,25 @@ static class CodeCommands
         }
 
         var pull = GitPull.Run(repo, cancel);
-        if (pull.Succeeded ||
-            Unfinished(repo) is not { } unfinished)
+        if (!pull.Succeeded &&
+            Unfinished(repo) is { } unfinished)
+        {
+            var undone = Undo(repo, unfinished, Pulling, notDone, "pull it yourself");
+            pull = pull with
+            {
+                Output = $"{pull.Output}\n{undone}".Trim()
+            };
+        }
+
+        if (cancel.IsCancellationRequested ||
+            FastForwardOthers(repo) is not { } others)
         {
             return pull;
         }
 
-        var undone = Undo(repo, unfinished, Pulling, notDone, "pull it yourself");
         return pull with
         {
-            Output = $"{pull.Output}\n{undone}".Trim()
+            Output = $"{pull.Output}\n{others}".Trim()
         };
 
         string Pulling()
@@ -254,6 +264,75 @@ static class CodeCommands
 
             return "Pulling";
         }
+    }
+
+    /// <summary>
+    /// Fast-forwards each other local branch that is only behind the branch it tracks, as known
+    /// after the pull's fetch, so a pull brings every branch up to date where nothing needs
+    /// merging. A branch with commits of its own, one whose tracked branch is gone, and one
+    /// checked out, here or in another worktree, whose files would be left behind, are left as
+    /// they are. Each is moved only from where it was, so one changed meanwhile is left too.
+    /// Null where none was behind.
+    /// </summary>
+    internal static string? FastForwardOthers(string repo)
+    {
+        var read = GitOutput(
+            repo,
+            Cancel.None,
+            [
+                "for-each-ref",
+                "--format=%(refname)%00%(objectname)%00%(upstream)%00%(upstream:short)%00%(upstream:trackshort)%00%(worktreepath)",
+                "refs/heads",
+                "refs/remotes"
+            ]);
+        if (!read.Succeeded)
+        {
+            return null;
+        }
+
+        var refs = read.Output
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(_ => _.TrimEnd('\r').Split('\0'))
+            .Where(_ => _.Length == 6)
+            .ToList();
+        var commits = refs.ToDictionary(_ => _[0], _ => _[1], StringComparer.Ordinal);
+        var moved = new List<string>();
+        var failed = new List<string>();
+        foreach (var fields in refs)
+        {
+            if (fields is not [var name, var commit, var upstream, var upstreamShort, "<", ""] ||
+                !name.StartsWith("refs/heads/", StringComparison.Ordinal) ||
+                !commits.TryGetValue(upstream, out var to))
+            {
+                continue;
+            }
+
+            var branch = name["refs/heads/".Length..];
+            var update = Git(repo, "update-ref", "-m", $"pull: fast-forward to {upstreamShort}", name, to, commit);
+            if (update.Succeeded)
+            {
+                moved.Add(branch);
+            }
+            else
+            {
+                failed.Add($"Couldn't fast-forward {branch}: {update.Output}".Trim());
+            }
+        }
+
+        if (moved.Count == 0 &&
+            failed.Count == 0)
+        {
+            return null;
+        }
+
+        var lines = new List<string>();
+        if (moved.Count > 0)
+        {
+            lines.Add($"Fast-forwarded too, being only behind what they track: {string.Join(", ", moved)}.");
+        }
+
+        lines.AddRange(failed);
+        return string.Join('\n', lines);
     }
 
     /// <summary>
