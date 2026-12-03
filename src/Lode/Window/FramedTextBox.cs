@@ -24,6 +24,22 @@ sealed class FramedTextBox : Control
         // The border shows the focus.
         Box.Enter += (_, _) => Invalidate();
         Box.Leave += (_, _) => Invalidate();
+        // The cross comes and goes with the text.
+        Box.TextChanged += (_, _) =>
+        {
+            if (!clearable)
+            {
+                return;
+            }
+
+            if (!ShowsClear)
+            {
+                clearHot = false;
+            }
+
+            PlaceBox();
+            Invalidate();
+        };
         Controls.Add(Box);
         Height = FrameHeight();
     }
@@ -76,7 +92,45 @@ sealed class FramedTextBox : Control
 
     char? glyph;
 
+    /// <summary>
+    /// Whether a cross shows while there is text, left of <see cref="Glyph"/>, as Explorer's
+    /// search box has, that clears it.
+    /// </summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Clearable
+    {
+        get => clearable;
+        set
+        {
+            clearable = value;
+            PlaceBox();
+            Invalidate();
+        }
+    }
+
+    bool clearable;
+    bool clearHot;
+
+    bool ShowsClear => clearable && Enabled && Box.TextLength > 0;
+
     int GlyphSize => LogicalToDeviceUnits(14);
+
+    // The cross's square, its hover background a few pixels round the cross: left of the icon,
+    // or where the icon would be when there is none.
+    Rectangle ClearBounds
+    {
+        get
+        {
+            var size = ClientSize.Height - LogicalToDeviceUnits(6);
+            var right = ClientSize.Width - TextFrame.Inset(this) + LogicalToDeviceUnits(3);
+            if (glyph != null)
+            {
+                right = GlyphBounds.Left - LogicalToDeviceUnits(2);
+            }
+
+            return new(right - size, (ClientSize.Height - size) / 2, size, size);
+        }
+    }
 
     // The icon's square, centred on the text line, as far in from the right as the text is from
     // the left.
@@ -100,6 +154,11 @@ sealed class FramedTextBox : Control
         if (glyph != null)
         {
             right = GlyphBounds.Left - inset;
+        }
+
+        if (ShowsClear)
+        {
+            right = ClearBounds.Left - LogicalToDeviceUnits(2);
         }
 
         Box.SetBounds(
@@ -193,13 +252,72 @@ sealed class FramedTextBox : Control
         {
             args.Graphics.DrawImage(Icons.Bitmap(icon, GlyphSize, ExplorerStyle.SecondaryText), GlyphBounds);
         }
+
+        if (ShowsClear)
+        {
+            var bounds = ClearBounds;
+            if (clearHot)
+            {
+                args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using var shape = ExplorerStyle.RoundedRectangle(bounds, LogicalToDeviceUnits(3));
+                using var hover = new SolidBrush(ExplorerStyle.Hover(Box.BackColor));
+                args.Graphics.FillPath(hover, shape);
+                args.Graphics.SmoothingMode = SmoothingMode.Default;
+            }
+
+            var size = LogicalToDeviceUnits(10);
+            var cross = new Rectangle(
+                bounds.Left + (bounds.Width - size) / 2,
+                bounds.Top + (bounds.Height - size) / 2,
+                size,
+                size);
+            args.Graphics.DrawImage(Icons.Bitmap(Icons.Close, size, ExplorerStyle.SecondaryText), cross);
+        }
     }
 
-    // A click in the margin around the box still puts the caret in it.
+    // A click on the cross clears the text; one in the margin around the box still puts the
+    // caret in it.
     protected override void OnMouseDown(MouseEventArgs args)
     {
         base.OnMouseDown(args);
+        if (args.Button == MouseButtons.Left &&
+            ShowsClear &&
+            ClearBounds.Contains(args.Location))
+        {
+            Box.Clear();
+        }
+
         Box.Focus();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs args)
+    {
+        base.OnMouseMove(args);
+        SetClearHot(ShowsClear && ClearBounds.Contains(args.Location));
+    }
+
+    protected override void OnMouseLeave(EventArgs args)
+    {
+        base.OnMouseLeave(args);
+        SetClearHot(false);
+    }
+
+    protected override void OnEnabledChanged(EventArgs args)
+    {
+        base.OnEnabledChanged(args);
+        PlaceBox();
+        Invalidate();
+    }
+
+    void SetClearHot(bool hot)
+    {
+        if (clearHot == hot)
+        {
+            return;
+        }
+
+        clearHot = hot;
+        Invalidate();
     }
 }
 

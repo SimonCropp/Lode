@@ -80,6 +80,7 @@ sealed class AddressBar : IDisposable
         filterFrame.Margin = new(4, 0, 4, 0);
         filterBox.PlaceholderText = "Search this folder (Ctrl+F)";
         filterFrame.Glyph = Icons.Search;
+        filterFrame.Clearable = true;
         filterBox.TextChanged += OnFilterTextChanged;
         filterBox.KeyDown += OnFilterKeyDown;
 
