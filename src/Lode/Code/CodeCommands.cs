@@ -2309,7 +2309,8 @@ static class CodeCommands
     /// <summary>
     /// Updates every one of <paramref name="folders"/> in turn, as one update. One inside
     /// another is left out, as updating that one updates it too. A folder that can't be updated
-    /// is a problem, and the rest are still updated.
+    /// is a problem, and the rest are still updated. A fork among them is skipped, as being one of
+    /// several is not targeting it. One selected alone is updated, by the single folder overload.
     /// </summary>
     public static async Task<ActionLog.Outcome> UpdateNugets(IReadOnlyList<string> folders, IProgress<string>? progress = null, bool build = false)
     {
@@ -2330,7 +2331,7 @@ static class CodeCommands
                 var updateProgress = ForwardProgress(progress, $"{index + 1} of {folders.Count}: ");
                 try
                 {
-                    var result = await Task.Run(() => PackageUpdater.Run(folder, null, build, updateProgress));
+                    var result = await Task.Run(() => PackageUpdater.Run(folder, null, build, updateProgress, null, alwaysSkipForks: true));
                     changes.AddRange(result.Changes);
                     problems.AddRange(result.Problems);
                 }
