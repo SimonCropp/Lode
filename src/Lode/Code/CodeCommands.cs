@@ -439,8 +439,10 @@ static class CodeCommands
             }
         }
 
+        // Merged by its full name: a tag upstream/main, as a repository can have, would be
+        // taken for the short one, and merged in its place.
         var from = $"upstream/{parent}";
-        var merge = Said(GitToItsEnd(repo, cancel, "merge", "--no-edit", from));
+        var merge = Said(GitToItsEnd(repo, cancel, "merge", "--no-edit", $"refs/remotes/{from}"));
         if (!merge.Succeeded)
         {
             return Said(UndoMerge(repo, from, merge));

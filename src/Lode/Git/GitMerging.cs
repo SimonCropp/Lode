@@ -738,7 +738,8 @@ static class GitMerging
         }
 
         var from = $"{remote}/{parent.Output}";
-        var merge = CodeCommands.GitToItsEnd(repo, cancel, "merge", "--no-edit", from);
+        // By its full name, as Sync fork merges, so a tag of the same name isn't merged instead.
+        var merge = CodeCommands.GitToItsEnd(repo, cancel, "merge", "--no-edit", $"refs/remotes/{from}");
         if (merge.Succeeded)
         {
             return merge;

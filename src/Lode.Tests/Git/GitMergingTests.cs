@@ -404,4 +404,21 @@ public class GitMergingTests
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Git(fork, "merge-base", "--is-ancestor", upstream, "HEAD")).IsEqualTo("");
     }
+
+    // A tag named upstream/main is what git takes the short name for: upstream's branch is
+    // merged all the same, not the tag's old commit.
+    [Test]
+    public async Task UpdateFromDefaultMergesPastATagOfTheSameName()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var fork = code.CreateFork("Repo");
+        Git(fork, "tag", "upstream/main");
+        Git(fork, "switch", "-c", "feature");
+        var upstream = code.CommitUpstream("Repo", "upstream.txt", "upstream");
+
+        var result = (await GitMerging.UpdateFromDefault([fork])).Single();
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Git(fork, "merge-base", "--is-ancestor", upstream, "HEAD")).IsEqualTo("");
+    }
 }

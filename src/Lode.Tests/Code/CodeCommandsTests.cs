@@ -1239,6 +1239,23 @@ public class CodeCommandsTests
         await Assert.That(Scratch.Git(code.Origin("Repo"), "rev-parse", "main")).IsEqualTo(upstream);
     }
 
+    // A tag named upstream/main, as an old one fetched from upstream can be, is what git takes
+    // the short name for: upstream's branch comes in all the same, not the tag's old commit,
+    // which would leave the fork as far behind as it was.
+    [Test]
+    public async Task SyncForkBringsInUpstreamPastATagOfTheSameName()
+    {
+        using var code = new Scratch();
+        var fork = code.CreateFork("Repo");
+        Scratch.Git(fork, "tag", "upstream/main");
+        var upstream = code.CommitUpstream("Repo", "upstream.txt", "upstream");
+
+        var result = (await CodeCommands.SyncFork([fork])).Single();
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Scratch.Git(fork, "rev-parse", "HEAD")).IsEqualTo(upstream);
+    }
+
     // A branch with commits of its own gets a merge, as GitHub Desktop's Update from upstream
     // makes, and that goes to origin.
     [Test]
