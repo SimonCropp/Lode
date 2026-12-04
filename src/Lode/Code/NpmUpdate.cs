@@ -492,7 +492,7 @@ static class NpmUpdate
 
         var reader = new Utf8JsonReader(
             json.AsSpan(offset),
-            new JsonReaderOptions
+            new()
             {
                 CommentHandling = JsonCommentHandling.Skip,
                 AllowTrailingCommas = true

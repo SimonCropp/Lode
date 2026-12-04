@@ -454,12 +454,12 @@ public class GitPushTests
         }
 
         // Pushed from the commits ahead, as the status bar has them, once the push has ended.
-        async Task Push()
+        Task Push()
         {
             var count = ActionLog.Entries.Count;
             GitStatusActions.Act(owner, GitState.PartKind.Ahead, repo, GitState.FromGit(repo, Cancel.None)!, settings);
-            await Pump.Until(() => ActionLog.Entries.Count > count &&
-                                   ActionLog.Entries[^1].State != ActionLog.State.Running);
+            return Pump.Until(() => ActionLog.Entries.Count > count &&
+                                    ActionLog.Entries[^1].State != ActionLog.State.Running);
         }
     }
 }

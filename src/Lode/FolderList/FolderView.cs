@@ -3756,7 +3756,7 @@ sealed class FolderView : UserControl
 
     // While Age shows, its rows are made again each minute, so the ages go on being right, rather
     // than as they were when the rows were made. The order they are in doesn't change with time.
-    System.Windows.Forms.Timer ageTimer = new()
+    Timer ageTimer = new()
     {
         Interval = 60_000
     };

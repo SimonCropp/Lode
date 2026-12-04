@@ -242,7 +242,7 @@ public class NpmUpdateTests
             [],
             [new(@"C:\Code\Site\package.json", "@contoso/ui: not on registry.npmjs.org, so left as it is", false)]);
 
-        await Assert.That(outcome).IsEqualTo(new(true, "Nothing to update, 1 problem", @"package.json: @contoso/ui: not on registry.npmjs.org, so left as it is"));
+        await Assert.That(outcome).IsEqualTo(new(true, "Nothing to update, 1 problem", "package.json: @contoso/ui: not on registry.npmjs.org, so left as it is"));
     }
 
     // A version, with ^ or ~ or neither, is raised, never lowered; any other range is left.
@@ -275,7 +275,7 @@ public class NpmUpdateTests
         await Assert.That(package.Name).IsEqualTo("site");
         var react = package.Dependencies.Single();
         await Assert.That(react.Name).IsEqualTo("react");
-        await Assert.That(System.Text.Encoding.UTF8.GetString(json, react.Start, react.Length)).IsEqualTo("^18.2.0");
+        await Assert.That(Encoding.UTF8.GetString(json, react.Start, react.Length)).IsEqualTo("^18.2.0");
     }
 
     static async Task<(List<NpmUpdate.Change> Changes, List<NpmUpdate.Problem> Problems, List<string> Started)> Update(
