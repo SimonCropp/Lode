@@ -2418,6 +2418,54 @@ public class CodeCommandsTests
                 @".config\dotnet-tools.json: Failed to parse tool manifest. Error: bad json"));
     }
 
+    // Vulnerabilities are counted apart from problems, and listed after them. They are only
+    // warnings, so the update still succeeded.
+    [Test]
+    public Task NugetOutcomeCountsVulnerabilitiesApart() =>
+        Verify(
+            CodeCommands.NugetOutcome(
+                @"C:\Code\CountryData",
+                [Change(PackageChangeKind.Version, @"src\Directory.Packages.props", "xunit.v3", "4.0.2", "4.0.3")],
+                [
+                    new(UpdateProblemKind.Vulnerable, @"C:\Code\CountryData\src\Directory.Packages.props", "Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr")
+                    {
+                        Package = "Newtonsoft.Json",
+                        AdvisoryUrl = new("https://github.com/advisories/GHSA-5crp-9r3c-p9vr")
+                    },
+                    new(UpdateProblemKind.ManifestUnreadable, @"C:\Code\CountryData\.config\dotnet-tools.json", "Failed to parse tool manifest. Error: bad json"),
+                    new(UpdateProblemKind.Vulnerable, @"C:\Code\CountryData\src\Tests\Tests.csproj", "Package System.Text.Json 8.0.4 has a known high severity vulnerability, https://github.com/advisories/GHSA-8g4q-xg66-9fp4")
+                ]))
+            .Snapshot(
+                """
+                {
+                  Succeeded: true,
+                  Summary: 1 package updated, 1 problem, 2 vulnerabilities,
+                  Details:
+                src\Directory.Packages.props
+                  xunit.v3: 4.0.2 -> 4.0.3
+
+                .config\dotnet-tools.json: Failed to parse tool manifest. Error: bad json
+
+                src\Directory.Packages.props: Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr
+                src\Tests\Tests.csproj: Package System.Text.Json 8.0.4 has a known high severity vulnerability, https://github.com/advisories/GHSA-8g4q-xg66-9fp4
+                }
+                """);
+
+    [Test]
+    public async Task NugetOutcomeWithOnlyAVulnerability()
+    {
+        var outcome = CodeCommands.NugetOutcome(
+            @"C:\Code\CountryData",
+            [],
+            [new(UpdateProblemKind.Vulnerable, @"C:\Code\CountryData\src\Directory.Packages.props", "Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr")]);
+
+        await Assert.That(outcome).IsEqualTo(
+            new(
+                true,
+                "Nothing to update, 1 vulnerability",
+                @"src\Directory.Packages.props: Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr"));
+    }
+
     [Test]
     public Task NugetOutcomeWithNothingToDo() =>
         Verify(CodeCommands.NugetOutcome(@"C:\Code\CountryData", [], []))

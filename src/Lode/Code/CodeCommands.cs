@@ -2417,20 +2417,34 @@ static class CodeCommands
 
     /// <summary>
     /// What an update did, as an outcome: each package it changed, under the file it changed it
-    /// in, then anything it skipped or failed at. A solution or tool manifest it could not update
+    /// in, then anything it skipped or failed at, then each known vulnerability in a version a
+    /// package was left at. Vulnerabilities are counted apart from problems, since a pinned
+    /// package can report one on every update. A solution or tool manifest it could not update
     /// is a failure. Files are relative to the folder.
     /// </summary>
     internal static ActionLog.Outcome NugetOutcome(string folder, IReadOnlyList<PackageChange> changes, IReadOnlyList<UpdateProblem> problems)
     {
+        var vulnerabilities = problems
+            .Where(_ => _.Kind == UpdateProblemKind.Vulnerable)
+            .ToList();
+        var otherProblems = problems
+            .Where(_ => _.Kind != UpdateProblemKind.Vulnerable)
+            .ToList();
+
         var summary = changes.Count switch
         {
             0 => "Nothing to update",
             1 => "1 package updated",
             _ => $"{changes.Count} packages updated"
         };
-        if (problems.Count > 0)
+        if (otherProblems.Count > 0)
         {
-            summary += problems.Count == 1 ? ", 1 problem" : $", {problems.Count} problems";
+            summary += otherProblems.Count == 1 ? ", 1 problem" : $", {otherProblems.Count} problems";
+        }
+
+        if (vulnerabilities.Count > 0)
+        {
+            summary += vulnerabilities.Count == 1 ? ", 1 vulnerability" : $", {vulnerabilities.Count} vulnerabilities";
         }
 
         var details = new StringBuilder();
@@ -2443,21 +2457,30 @@ static class CodeCommands
             }
         }
 
-        if (problems.Count > 0)
-        {
-            if (details.Length > 0)
-            {
-                details.AppendLine();
-            }
-
-            foreach (var problem in problems)
-            {
-                details.AppendLine($"{Path.GetRelativePath(folder, problem.File)}: {problem.Message}");
-            }
-        }
+        AppendProblems(details, folder, otherProblems);
+        AppendProblems(details, folder, vulnerabilities);
 
         var succeeded = !problems.Any(_ => _.IsFailure);
         return new(succeeded, summary, details.ToString().TrimEnd());
+    }
+
+    // Each as its file then its message, set off from what is above by a blank line
+    static void AppendProblems(StringBuilder details, string folder, List<UpdateProblem> problems)
+    {
+        if (problems.Count == 0)
+        {
+            return;
+        }
+
+        if (details.Length > 0)
+        {
+            details.AppendLine();
+        }
+
+        foreach (var problem in problems)
+        {
+            details.AppendLine($"{Path.GetRelativePath(folder, problem.File)}: {problem.Message}");
+        }
     }
 
     // The file is the line above, so only what changed in it.
