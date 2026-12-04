@@ -67,6 +67,14 @@ class OptionsForm : Form
         Margin = new(3, 0, 3, 0)
     };
 
+    CheckBox showTag = new()
+    {
+        Name = "showTag",
+        Text = "Show the most recent tag in the status bar",
+        AutoSize = true,
+        Margin = new(3, 0, 3, 0)
+    };
+
     CheckBox showRecent = new()
     {
         Name = "showRecent",
@@ -638,6 +646,12 @@ class OptionsForm : Form
             settings.ShowRecent = showRecent.Checked;
             SettingsChanged?.Invoke(SettingsChange.Places);
         };
+        showTag.Checked = settings.ShowTag;
+        showTag.CheckedChanged += (_, _) =>
+        {
+            settings.ShowTag = showTag.Checked;
+            SettingsChanged?.Invoke(SettingsChange.StatusBar);
+        };
 
         SuspendLayout();
         AutoScaleDimensions = new(96F, 96F);
@@ -985,7 +999,11 @@ class OptionsForm : Form
         Row(showRecent),
         Note(
             "Pinned folders are the ones pinned to Quick access in File Explorer. Recent folders " +
-            "are the ones Explorer adds there because you use them often.")
+            "are the ones Explorer adds there because you use them often."),
+        Row(showTag),
+        Note(
+            "After the branch, the commit checked out's tag, or the nearest before it. Hide tag, " +
+            "on its right-click menu, unticks this too.")
     ];
 
     Control[] BuildButtonActionsPage() =>

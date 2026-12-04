@@ -751,6 +751,25 @@ public class OptionsFormTests
                 """);
     }
 
+    // On by default. Unticked, the status bar shows the repository again, without its tag.
+    [Test]
+    public async Task UntickingShowTagChangesTheSetting()
+    {
+        using var scratch = new RegistryScratch();
+        var settings = new Settings();
+        using var form = Show(scratch.Replacement(), settings);
+        var changes = new List<SettingsChange>();
+        form.SettingsChanged += changes.Add;
+        var box = (CheckBox) form.Controls.Find("showTag", true)[0];
+        var before = (box.Checked, settings.ShowTag);
+
+        box.Checked = false;
+
+        await Assert.That(before).IsEqualTo((true, true));
+        await Assert.That(settings.ShowTag).IsFalse();
+        await Assert.That(changes).IsEquivalentTo([SettingsChange.StatusBar], CollectionOrdering.Matching);
+    }
+
     // Off by default, as in Explorer.
     [Test]
     public async Task TickingShowButtonTextChangesTheSetting()

@@ -22,5 +22,10 @@ enum SettingsChange
     /// <summary>
     /// Whether the tree expands to the open folder: it is selected again.
     /// </summary>
-    TreeSelection
+    TreeSelection,
+
+    /// <summary>
+    /// Whether the status bar has the tag: it shows the repository again.
+    /// </summary>
+    StatusBar
 }

@@ -119,6 +119,7 @@ public class SettingsTests
                   "ShowRecent": true,
                   "ExpandToOpenFolder": true,
                   "ShowButtonText": false,
+                  "ShowTag": true,
                   "Actions": {},
                   "HiddenColumns": [],
                   "GitColumnInRepository": false,
@@ -252,6 +253,7 @@ public class SettingsTests
                   ShowRecent: true,
                   ExpandToOpenFolder: true,
                   ShowButtonText: false,
+                  ShowTag: true,
                   GitColumnInRepository: false,
                   AgeColumn: false,
                   ColumnWidths: {
@@ -549,6 +551,7 @@ public class SettingsTests
                   ShowRecent: true,
                   ExpandToOpenFolder: true,
                   ShowButtonText: false,
+                  ShowTag: true,
                   GitColumnInRepository: false,
                   AgeColumn: false,
                   DiffSplit: false,

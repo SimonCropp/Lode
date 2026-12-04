@@ -3297,6 +3297,48 @@ public class WindowsTests
         }
     }
 
+    // Show the most recent tag off, the bar has the branch alone. Hide tag, on the tag's
+    // right-click menu, turns it off, and the tag goes from the bar at once.
+    [Test]
+    public async Task StatusBarHidesTheTag()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        GitCache.Reset();
+        FolderView.ReadGit = (_, _) => new("main", PaneStubs.History[0].Sha, 1, 0, [])
+        {
+            UpstreamName = "origin/main",
+            Tag = "0.25.0"
+        };
+        using var form = await Show(fixture, settings, fixture.Root);
+        await PaneStubs.Settled(form);
+        var before = Shown();
+
+        var hide = form.StatusBar.CommandsFor(form.StatusBar.Strip.Items["gitTag"]!).Single(_ => _?.Text == "Hide tag");
+        hide!.Action();
+        var hidden = Shown();
+
+        settings.ShowTag = true;
+        form.ApplySettings(SettingsChange.StatusBar);
+
+        await Assert.That(before).IsEquivalentTo(["main", "·", "0.25.0", "·", "1 ahead"], CollectionOrdering.Matching);
+        await Assert.That(hidden).IsEquivalentTo(["main", "·", "1 ahead"], CollectionOrdering.Matching);
+        await Assert.That(Shown()).IsEquivalentTo(["main", "·", "0.25.0", "·", "1 ahead"], CollectionOrdering.Matching);
+
+        // The git items the bar shows, in order.
+        List<string> Shown()
+        {
+            var items = form.StatusBar.Strip.Items.Cast<ToolStripItem>().ToList();
+            var start = items.IndexOf(form.StatusBar.Strip.Items["git"]!);
+            var end = items.IndexOf(form.StatusBar.Strip.Items["site"]!);
+            return items[start..end]
+                .Where(_ => _.Available)
+                .Select(_ => _.Text ?? "")
+                .ToList();
+        }
+    }
+
     // Right-clicked, the branch on the status bar offers to copy its name, to view it on the
     // site origin is on, and to create a pull request from it there, and the tag to copy and view
     // its own. Detached, the branch's place offers the commit, and a branch tracking none, not on
@@ -3367,7 +3409,7 @@ public class WindowsTests
     // After a separator, the branch has the Git menu's entries about it, called as the Git
     // drop-down calls them; detached, there is no branch to merge, so only switching and Tag.
     // The fixture records no default branch, so isn't on it.
-    // The tag has none.
+    // The tag has only Hide tag.
     [Test]
     public async Task StatusBarMenusHaveTheGitMenusBranchActions()
     {
@@ -3381,7 +3423,7 @@ public class WindowsTests
         await Assert.That(await Entries(null, "git")).IsEquivalentTo(
             ["Switch branch…", "Switch to default branch", "Tag…"],
             CollectionOrdering.Matching);
-        await Assert.That(await Entries("main", "gitTag")).IsEmpty();
+        await Assert.That(await Entries("main", "gitTag")).IsEquivalentTo(["Hide tag"], CollectionOrdering.Matching);
 
         // What follows the item's separator.
         async Task<List<string>> Entries(string? branch, string item)

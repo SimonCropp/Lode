@@ -1674,6 +1674,9 @@ class MainForm : Form
                 }
 
                 return;
+            case SettingsChange.StatusBar:
+                StatusBar.ShowSettings();
+                return;
         }
     }
 

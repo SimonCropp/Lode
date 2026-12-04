@@ -59,6 +59,7 @@ sealed class StatusBar : IDisposable
     // After the branch, after a dot: the most recent tag the commit checked out has in its
     // history, as git describe --tags finds it, with a tag before it as the branch has a branch.
     // Not one of GitState's parts, which the Git column says too, beside a Tag column of its own.
+    // Not at all with Show the most recent tag off, in Options or by Hide tag on its menu.
     ToolStripStatusLabel tagDot = Dot();
     ToolStripStatusLabel tagLabel = new()
     {
@@ -334,7 +335,8 @@ sealed class StatusBar : IDisposable
     /// <summary>
     /// The right-click entries of the branch or the tag on the bar: to copy its name, as GitHub
     /// Desktop's branch menu has Copy branch name, and to view it on the site origin is on, as
-    /// History views a commit. Detached, the commit, in the branch's place. A branch is viewed as
+    /// History views a commit. The tag then has Hide tag, after a separator, which turns off
+    /// <see cref="Settings.ShowTag"/>. Detached, the commit, in the branch's place. A branch is viewed as
     /// origin has it, by its name there, so only one tracking a branch on origin that is there
     /// still: one tracking none isn't on the site yet, and one whose branch on origin has gone,
     /// one tracking a branch of the repository's own, or another remote's, upstream's in a fork
@@ -355,7 +357,10 @@ sealed class StatusBar : IDisposable
         if (item == tagLabel &&
             state.Tag is { } tag)
         {
-            return WithView(Copy("Copy tag name", tag), site?.TagUrl(tag));
+            var commands = WithView(Copy("Copy tag name", tag), site?.TagUrl(tag));
+            commands.Add(null);
+            commands.Add(new("Hide tag", HideTag));
+            return commands;
         }
 
         if (item != gitButton)
@@ -371,13 +376,13 @@ sealed class StatusBar : IDisposable
                 url = site?.BranchUrl(onOrigin);
             }
 
-            var commands = WithView(Copy("Copy branch name", branch), url);
+            var branchCommands = WithView(Copy("Copy branch name", branch), url);
             if (PullRequestCommand() is { } pullRequest)
             {
-                commands.Add(pullRequest);
+                branchCommands.Add(pullRequest);
             }
 
-            return WithBranchActions(commands, detached: false);
+            return WithBranchActions(branchCommands, detached: false);
         }
 
         if (state.Commit is { } sha)
@@ -517,6 +522,21 @@ sealed class StatusBar : IDisposable
         }
     }
 
+    // Saved at once, as a change in Options is, and so gone from every window's bar, as unticking
+    // it in Options does.
+    void HideTag()
+    {
+        settings.ShowTag = false;
+        settings.Save();
+        MainForm.ApplySettingsToAllWindows(SettingsChange.StatusBar);
+    }
+
+    /// <summary>
+    /// Shows the repository again as the settings now ask, with its tag or without.
+    /// </summary>
+    public void ShowSettings() =>
+        ShowGitParts(gitRepo, gitState);
+
     // At the pointer, what is picked run once the menu has closed, as QuickMenu does.
     void ShowItemMenu(ToolStripItem item, MouseEventArgs args)
     {
@@ -587,7 +607,12 @@ sealed class StatusBar : IDisposable
         gitState = state;
         var parts = state?.Parts() ?? [];
         var texts = parts.ToDictionary(_ => _.Kind, _ => _.Text);
-        var tag = state?.Tag;
+        string? tag = null;
+        if (settings.ShowTag)
+        {
+            tag = state?.Tag;
+        }
+
         ToolStripItem? last = null;
         if (parts.Count > 0)
         {

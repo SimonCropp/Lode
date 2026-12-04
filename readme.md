@@ -562,7 +562,7 @@ A **Git** column says of each repository its branch, changes, and commits ahead 
 
 In a repository, each changed file's name is in the colour for what has become of it, with its letter after it, M for Modified say, and each folder holding changes has how many after its name, as an editor marks them. The Git column, which would say it again, shows there only once shown from the column headers' right-click menu.
 
-The status bar says it of the repository, links to its page on GitHub, Azure DevOps, GitLab or Bitbucket, and acts on it when clicked:
+The status bar says it of the repository, its most recent tag after the branch, links to its page on GitHub, Azure DevOps, GitLab or Bitbucket, and acts on it when clicked:
 
  * Behind offers Pull, and behind upstream Sync fork.
  * Ahead offers Push.
@@ -570,6 +570,8 @@ The status bar says it of the repository, links to its page on GitHub, Azure Dev
  * Part way through a merge, it offers Abort merge.
 
 Each asks first, but **Push without asking from now on**, ticked under Push, or on the **Code** page of Options, has ahead push straight away. So do History's push arrow, Push… in Changes, and the Git menu's Push with nothing to commit. A branch that has diverged still asks, as it has to pull first.
+
+Right-click the tag to copy it, view it on the site, or **Hide tag**, which unticks **Show the most recent tag in the status bar** on the **View** page of Options, where it can be ticked again.
 
 Each repository is read once and again only when something in it changes, so going back to a folder reads nothing. F5 reads them all again. How it works: [docs/git-status.md](docs/git-status.md).
 

@@ -62,6 +62,10 @@ sealed class Settings
     // way. Off, as in Explorer, the rest are only their icon. See ActionsBar.
     public bool ShowButtonText { get; set; }
 
+    // The status bar has the most recent tag after the branch. Off, from Options or the tag's
+    // right-click menu, it has the branch alone. See StatusBar.
+    public bool ShowTag { get; set; } = true;
+
     // Where each action shows, for those changed in Options: as a button on the actions bar, in
     // the right-click menu, both or neither. Those missing show where LodeActions says.
     public Dictionary<string, ActionPlacement> Actions { get; set; } = [];
