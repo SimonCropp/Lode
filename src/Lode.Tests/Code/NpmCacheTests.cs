@@ -75,6 +75,33 @@ public class NpmCacheTests
         }
     }
 
+    // npm that can't be started, deleted since it was found say, fails saying why, and lets an
+    // update or another purge go ahead after it.
+    [Test]
+    public async Task NpmThatCanNotBeStartedSaysWhy()
+    {
+        var run = Npm.Run;
+        var find = Npm.Find;
+        var measured = NpmCache.Measured;
+        using var scratch = new CodeCommandsTests.Scratch();
+        NpmCache.Measured = () => scratch.Root;
+        Npm.Find = _ => @"C:\Program Files\nodejs\npm.cmd";
+        Npm.Run = _ => throw new System.ComponentModel.Win32Exception(2, "The system cannot find the file specified.");
+        try
+        {
+            var outcome = await NpmCache.Purge();
+
+            await Assert.That(outcome).IsEqualTo(new(false, "Failed", "The system cannot find the file specified."));
+            await Assert.That(NpmUpdate.Gate.CurrentCount).IsEqualTo(1);
+        }
+        finally
+        {
+            Npm.Run = run;
+            Npm.Find = find;
+            NpmCache.Measured = measured;
+        }
+    }
+
     // An update installs from the cache, so the purge waits for it to finish, saying so.
     [Test]
     public async Task WaitsForAnUpdate()
