@@ -773,9 +773,34 @@ sealed class Commands
     }
 
     // In the Actions panel, as Update NuGets is: deleting every package restored takes a while,
-    // and fails where one is open, in a build or Visual Studio say.
-    static void PurgeNugetCache() =>
-        _ = ActionLog.Run("Purge NuGet cache", [NuGetCache.PackagesFolder()], NuGetCache.Purge);
+    // and fails where one is open, in a build or Visual Studio say. MSBuild and the compiler
+    // server, left running by a build for the next, hold the packages they loaded open, so it
+    // offers to end them first.
+    void PurgeNugetCache()
+    {
+        var running = BuildProcesses.Find();
+        IReadOnlyList<BuildProcesses.Running> end = [];
+        if (running.Count > 0)
+        {
+            var answer = MessageBoxes.Show(
+                window,
+                $"Still running from a build: {BuildProcesses.Describe(running)}. They hold the packages they loaded open, which the purge then can't delete.\n\nEnd them first?",
+                "Purge NuGet cache",
+                MessageBoxButtons.YesNoCancel,
+                MessageBoxIcon.Question);
+            if (answer == DialogResult.Cancel)
+            {
+                return;
+            }
+
+            if (answer == DialogResult.Yes)
+            {
+                end = running;
+            }
+        }
+
+        _ = ActionLog.Run("Purge NuGet cache", [NuGetCache.PackagesFolder()], progress => NuGetCache.Purge(progress, end));
+    }
 
     // Where npm keeps what it fetches, in a tab of its own, as Open NuGet cache.
     void OpenNpmCache()

@@ -2529,7 +2529,11 @@ public class WindowsTests
         using var fixture = Fixture.Create();
         using var form = await Show(fixture, fixture.Root);
         var run = NuGetCache.Run;
+        var folders = NuGetCache.Folders;
+        var find = BuildProcesses.Find;
         var started = new List<string>();
+        NuGetCache.Folders = () => [];
+        BuildProcesses.Find = () => [];
         NuGetCache.Run = startInfo =>
         {
             started.Add(string.Join(" ", startInfo.ArgumentList));
@@ -2550,6 +2554,85 @@ public class WindowsTests
         finally
         {
             NuGetCache.Run = run;
+            NuGetCache.Folders = folders;
+            BuildProcesses.Find = find;
+            ActionLog.Reset();
+        }
+    }
+
+    // With MSBuild left running by a build, Purge NuGet cache asks whether to end it first: yes
+    // ends it then purges, no purges without ending it, cancel does neither.
+    [Test]
+    public async Task PurgeNugetCacheOffersToEndMsBuild()
+    {
+        using var fixture = Fixture.Create();
+        using var form = await Show(fixture, fixture.Root);
+        var run = NuGetCache.Run;
+        var folders = NuGetCache.Folders;
+        var find = BuildProcesses.Find;
+        var end = BuildProcesses.End;
+        var showing = MessageBoxes.Showing;
+        var asked = new List<string>();
+        var ended = new List<int>();
+        var cleared = 0;
+        var answer = DialogResult.Yes;
+        var started = DateTime.Now;
+        NuGetCache.Folders = () => [];
+        NuGetCache.Run = _ =>
+        {
+            cleared++;
+            return (0, "Local resources cleared.");
+        };
+        BuildProcesses.Find = () =>
+        [
+            new(1, started, "MSBuild"),
+            new(2, started, "MSBuild"),
+            new(3, started, "VBCSCompiler")
+        ];
+        BuildProcesses.End = running => ended.AddRange(running.Select(_ => _.Id));
+        MessageBoxes.Showing = (_, text, _, _, _, _) =>
+        {
+            asked.Add(text);
+            return answer;
+        };
+        ActionLog.Reset();
+        try
+        {
+            async Task Purge()
+            {
+                var before = ActionLog.Entries.Count;
+                form.Commands.Menu().Single(_ => _?.Text == "Purge NuGet cache")!.Action();
+                if (answer != DialogResult.Cancel)
+                {
+                    await Pump.Until(() => ActionLog.Entries.Count > before && ActionLog.Entries.All(_ => _.State != ActionLog.State.Running));
+                }
+            }
+
+            await Purge();
+            await Assert.That(ended).IsEquivalentTo([1, 2, 3]);
+            await Assert.That(cleared).IsEqualTo(1);
+
+            answer = DialogResult.No;
+            await Purge();
+            await Assert.That(ended.Count).IsEqualTo(3);
+            await Assert.That(cleared).IsEqualTo(2);
+
+            answer = DialogResult.Cancel;
+            await Purge();
+            await Assert.That(ended.Count).IsEqualTo(3);
+            await Assert.That(cleared).IsEqualTo(2);
+            await Assert.That(ActionLog.Entries.Count).IsEqualTo(2);
+
+            await Assert.That(asked[0]).IsEqualTo("Still running from a build: MSBuild (2), VBCSCompiler. They hold the packages they loaded open, which the purge then can't delete.\n\nEnd them first?");
+            await Assert.That(asked.Count).IsEqualTo(3);
+        }
+        finally
+        {
+            NuGetCache.Run = run;
+            NuGetCache.Folders = folders;
+            BuildProcesses.Find = find;
+            BuildProcesses.End = end;
+            MessageBoxes.Showing = showing;
             ActionLog.Reset();
         }
     }

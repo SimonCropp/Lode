@@ -6,24 +6,34 @@
 public class NpmCacheTests
 {
     // npm cache clean --force, in the temp folder. What npm said is the details, less its
-    // warning that --force turns its protections off, which is what was asked for.
+    // warning that --force turns its protections off, which is what was asked for. The summary
+    // says how much the cache shrank.
     [Test]
     public async Task RunsNpmCacheCleanForce()
     {
         var run = Npm.Run;
         var find = Npm.Find;
+        var measured = NpmCache.Measured;
+        using var scratch = new CodeCommandsTests.Scratch();
+        NpmCache.Measured = () => scratch.Root;
         ProcessStartInfo? started = null;
         Npm.Find = _ => @"C:\Program Files\nodejs\npm.cmd";
+        var cached = scratch.At("_cacache", "content");
+        Directory.CreateDirectory(cached);
+        await File.WriteAllBytesAsync(Path.Combine(cached, "a"), new byte[1536 * 1024]);
         Npm.Run = startInfo =>
         {
             started = startInfo;
+            File.Delete(Path.Combine(cached, "a"));
             return (0, "npm warn using --force Recommended protections disabled.");
         };
         try
         {
             var outcome = await NpmCache.Purge();
+            var again = await NpmCache.Purge();
 
-            await Assert.That(outcome).IsEqualTo(new(true, "Cleared", ""));
+            await Assert.That(outcome).IsEqualTo(new(true, "Cleared 1.50 MB", ""));
+            await Assert.That(again).IsEqualTo(new(true, "Cleared", ""));
             await Assert.That(started!.FileName).IsEqualTo(@"C:\Program Files\nodejs\npm.cmd");
             await Assert.That(started.ArgumentList).IsEquivalentTo(["cache", "clean", "--force"], CollectionOrdering.Matching);
             await Assert.That(started.WorkingDirectory).IsEqualTo(Path.GetTempPath());
@@ -33,6 +43,7 @@ public class NpmCacheTests
         {
             Npm.Run = run;
             Npm.Find = find;
+            NpmCache.Measured = measured;
         }
     }
 
@@ -42,6 +53,9 @@ public class NpmCacheTests
     {
         var run = Npm.Run;
         var find = Npm.Find;
+        var measured = NpmCache.Measured;
+        using var scratch = new CodeCommandsTests.Scratch();
+        NpmCache.Measured = () => scratch.Root;
         try
         {
             Npm.Find = _ => null;
@@ -57,6 +71,7 @@ public class NpmCacheTests
         {
             Npm.Run = run;
             Npm.Find = find;
+            NpmCache.Measured = measured;
         }
     }
 
@@ -66,6 +81,9 @@ public class NpmCacheTests
     {
         var run = Npm.Run;
         var find = Npm.Find;
+        var measured = NpmCache.Measured;
+        using var scratch = new CodeCommandsTests.Scratch();
+        NpmCache.Measured = () => scratch.Root;
         var ran = false;
         var reports = new List<string>();
         Npm.Find = _ => @"C:\Program Files\nodejs\npm.cmd";
@@ -100,6 +118,7 @@ public class NpmCacheTests
         {
             Npm.Run = run;
             Npm.Find = find;
+            NpmCache.Measured = measured;
         }
     }
 

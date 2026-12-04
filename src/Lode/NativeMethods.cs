@@ -458,4 +458,16 @@ static partial class NativeMethods
     [LibraryImport("advapi32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool CloseServiceHandle(IntPtr handle);
+
+    public const uint ProcessQueryLimitedInformation = 0x1000;
+
+    // PROCESSINFOCLASS's ProcessCommandLineInformation: a UNICODE_STRING, its characters straight
+    // after it.
+    public const int ProcessCommandLineInformation = 60;
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static partial SafeProcessHandle OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, int processId);
+
+    [LibraryImport("ntdll.dll")]
+    public static partial int NtQueryInformationProcess(SafeProcessHandle process, int informationClass, [Out] byte[] information, int length, out int returnLength);
 }

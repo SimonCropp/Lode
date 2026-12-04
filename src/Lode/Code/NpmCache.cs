@@ -34,6 +34,12 @@ static class NpmCache
     }
 
     /// <summary>
+    /// The folder a purge measures to say how much it freed. Tests replace it, so they measure a
+    /// folder of their own.
+    /// </summary>
+    internal static Func<string> Measured = Folder;
+
+    /// <summary>
     /// The cache line of an .npmrc, <c>cache=D:\npm-cache</c>, or null without one.
     /// </summary>
     internal static string? FromNpmrc(IEnumerable<string> lines)
@@ -89,8 +95,15 @@ static class NpmCache
             // In the temp folder, as the folder Lode was started in could hold an .npmrc that puts
             // the cache somewhere else.
             var startInfo = Npm.StartInfo(npm, Path.GetTempPath(), "cache", "clean", "--force");
-            var (exitCode, output) = await Task.Run(() => Npm.Run(startInfo));
-            return Outcome(exitCode, output);
+            var folder = Measured();
+            var (before, exitCode, output, after) = await Task.Run(
+                () =>
+                {
+                    var before = CacheSize.Of([folder]);
+                    var (exitCode, output) = Npm.Run(startInfo);
+                    return (before, exitCode, output, CacheSize.Of([folder]));
+                });
+            return Outcome(exitCode, output, before, after);
         }
         catch (Exception exception)
         {
@@ -104,9 +117,10 @@ static class NpmCache
 
     /// <summary>
     /// What npm said, as the Actions panel shows it. It warns, cleaning, that --force turns its
-    /// protections off, which is what was asked for, so that is left out.
+    /// protections off, which is what was asked for, so that is left out. The summary says how
+    /// much was freed.
     /// </summary>
-    internal static ActionLog.Outcome Outcome(int exitCode, string output)
+    internal static ActionLog.Outcome Outcome(int exitCode, string output, long before, long after)
     {
         var said = string.Join(
             '\n',
@@ -116,7 +130,7 @@ static class NpmCache
                 .Where(_ => !_.Contains("Recommended protections disabled", StringComparison.Ordinal)));
         if (exitCode == 0)
         {
-            return new(true, "Cleared", said.Trim());
+            return new(true, CacheSize.Cleared(before, after), said.Trim());
         }
 
         return new(false, "Failed", said.Trim());
