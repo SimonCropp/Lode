@@ -9,7 +9,7 @@
     <TargetFramework>net11.0</TargetFramework>
     <ToolCommandName>lode</ToolCommandName>
     <PackAsTool>True</PackAsTool>
-    <Description>Alternative to Windows File Explorer.</Description>
+    <Description>Alternative to Windows Explorer with a built in Git client and package manager.</Description>
     <PackageTags>file-manager;explorer;windows;winforms;dotnet-tool</PackageTags>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RollForward>LatestMajor</RollForward>

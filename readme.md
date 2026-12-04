@@ -3,7 +3,7 @@
 [![Build status](https://github.com/SimonCropp/Lode/actions/workflows/build.yml/badge.svg)](https://github.com/SimonCropp/Lode/actions/workflows/build.yml)
 [![NuGet Status](https://img.shields.io/nuget/v/Lode.svg)](https://www.nuget.org/packages/Lode/)
 
-Alternative to Windows Explorer/Git client/package manager.
+Alternative to Windows Explorer with a built in Git client and package manager.
 
 ![Lode](src/Lode.Tests/Window/MainFormTests.Default.verified.png)
 
