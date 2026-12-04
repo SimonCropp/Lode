@@ -102,8 +102,8 @@ public class FormattingTests
         var now = new DateTime(2026, 12, 3, 15, 30, 0);
         await Assert.That(Formatting.Age(now.AddSeconds(-30), now)).IsEqualTo("just now");
         await Assert.That(Formatting.Age(now.AddMinutes(5), now)).IsEqualTo("just now");
-        await Assert.That(Formatting.Age(now.AddMinutes(-1), now)).IsEqualTo("1 minute");
-        await Assert.That(Formatting.Age(now.AddMinutes(-59), now)).IsEqualTo("59 minutes");
+        await Assert.That(Formatting.Age(now.AddMinutes(-1), now)).IsEqualTo("1 min");
+        await Assert.That(Formatting.Age(now.AddMinutes(-59), now)).IsEqualTo("59 mins");
         await Assert.That(Formatting.Age(now.AddHours(-1), now)).IsEqualTo("1 hour");
         await Assert.That(Formatting.Age(now.AddHours(-23), now)).IsEqualTo("23 hours");
         await Assert.That(Formatting.Age(now.AddDays(-1), now)).IsEqualTo("1 day");

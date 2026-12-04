@@ -150,8 +150,8 @@ public class GitBranchesTests
                     [
                       -00:00:05 -> just now,
                       00:00:30 -> just now,
-                      00:01:00 -> 1 minute,
-                      00:59:00 -> 59 minutes,
+                      00:01:00 -> 1 min,
+                      00:59:00 -> 59 mins,
                       01:00:00 -> 1 hour,
                       15:00:00 -> 15 hours,
                       1.00:00:00 -> 1 day,

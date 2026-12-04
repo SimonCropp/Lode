@@ -38,7 +38,7 @@ static class Formatting
 
     /// <summary>
     /// How long ago a file or folder was last changed, as the Age column shows it: the largest
-    /// whole unit, in words, "5 minutes", "3 hours", "2 days", "4 months", "1 year". Under a
+    /// whole unit, in words, "5 mins", "3 hours", "2 days", "4 months", "1 year". Under a
     /// minute, or later than now, a clock set wrong say, is "just now".
     /// </summary>
     public static string Age(DateTime when) =>
@@ -57,7 +57,7 @@ static class Formatting
 
         if (elapsed < TimeSpan.FromHours(1))
         {
-            return Count((int) elapsed.TotalMinutes, "minute");
+            return Count((int) elapsed.TotalMinutes, "min");
         }
 
         if (elapsed < TimeSpan.FromDays(1))

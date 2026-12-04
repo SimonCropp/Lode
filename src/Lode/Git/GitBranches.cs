@@ -748,7 +748,7 @@ static class GitBranches
 
         if (span < TimeSpan.FromHours(1))
         {
-            return Count((int) span.TotalMinutes, "minute");
+            return Count((int) span.TotalMinutes, "min");
         }
 
         if (span < TimeSpan.FromDays(1))
