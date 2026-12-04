@@ -972,6 +972,111 @@ public class QuickMenuTests
                 """);
     }
 
+    // With NuGet integration off in Options, the Packages submenu holds only npm's updates, and
+    // with npm's off too, there is no Packages submenu.
+    [Test]
+    public async Task PackagesFollowIntegration()
+    {
+        using var fixture = Fixture.Create();
+        var settings = new Settings {ShowHidden = false, CodeDirectory = fixture.Root, NuGetIntegration = false};
+        foreach (var id in LodeActions.GitIds)
+        {
+            settings.SetPlacement(id, settings.ShowsAsButton(id), menu: true, menuNested: false);
+        }
+
+        using var view = await Open(fixture.Root, settings);
+        var withoutNuGet = Describe(LodeActions.ForMenu(view.ItemCommands([Entry(view, "Docs")]), settings));
+        settings.NpmIntegration = false;
+        var withoutEither = Describe(LodeActions.ForMenu(view.ItemCommands([Entry(view, "Docs")]), settings));
+
+        await Verify(
+                new
+                {
+                    withoutNuGet,
+                    withoutEither
+                })
+            .Snapshot(
+                """
+                {
+                  withoutNuGet: [
+                    Open,
+                    Open in new tab,
+                    Terminal,
+                      Terminal,
+                      Terminal (admin),
+                    AI,
+                      Open in Claude,
+                      Coding agent,
+                        Claude Code,
+                        Codex CLI,
+                    Pin to Quick access,
+                    ----,
+                    Cut,
+                    Copy,
+                    Rename,
+                    Delete,
+                    ----,
+                    Create shortcut,
+                    Compress to ZIP file,
+                    Copy as path,
+                    Properties,
+                    ----,
+                    Git fetch,
+                    Git pull,
+                    Git sync fork,
+                    Git switch branch…,
+                    Git switch to default branch,
+                    Git update from default branch,
+                    Git merge current branch into…,
+                    Git push…,
+                    Git discard…,
+                    Git purge…,
+                    Packages,
+                      Update npm packages,
+                      Update npm packages and build,
+                    ----,
+                    Windows Explorer menu
+                  ],
+                  withoutEither: [
+                    Open,
+                    Open in new tab,
+                    Terminal,
+                      Terminal,
+                      Terminal (admin),
+                    AI,
+                      Open in Claude,
+                      Coding agent,
+                        Claude Code,
+                        Codex CLI,
+                    Pin to Quick access,
+                    ----,
+                    Cut,
+                    Copy,
+                    Rename,
+                    Delete,
+                    ----,
+                    Create shortcut,
+                    Compress to ZIP file,
+                    Copy as path,
+                    Properties,
+                    ----,
+                    Git fetch,
+                    Git pull,
+                    Git sync fork,
+                    Git switch branch…,
+                    Git switch to default branch,
+                    Git update from default branch,
+                    Git merge current branch into…,
+                    Git push…,
+                    Git discard…,
+                    Git purge…,
+                    ----,
+                    Windows Explorer menu
+                  ]
+                }
+                """);
+    }
+
     [Test]
     public async Task TreeMenu()
     {

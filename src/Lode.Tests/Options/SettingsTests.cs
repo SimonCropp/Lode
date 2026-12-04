@@ -154,6 +154,8 @@ public class SettingsTests
                   "DefaultDirectory": null,
                   "TextEditor": null,
                   "CodeDirectory": null,
+                  "NuGetIntegration": true,
+                  "NpmIntegration": true,
                   "PurgePermanently": false,
                   "PurgeKeeps": [
                     ".env",
@@ -267,6 +269,8 @@ public class SettingsTests
                   GitHubEnterpriseHosts: [
                     github.contoso.com
                   ],
+                  NuGetIntegration: true,
+                  NpmIntegration: true,
                   PurgePermanently: false,
                   PurgeKeeps: [
                     .env,
@@ -549,6 +553,8 @@ public class SettingsTests
                   AgeColumn: false,
                   DiffSplit: false,
                   DiffHideWhitespace: false,
+                  NuGetIntegration: true,
+                  NpmIntegration: true,
                   PurgePermanently: false,
                   PurgeKeeps: [
                     .env,

@@ -406,6 +406,30 @@ sealed class Settings
     // on their right-click menu. Null for none.
     public string? CodeDirectory { get; set; }
 
+    // Off, Lode leaves NuGet or npm out: Update NuGets and Update npm packages, with and without
+    // build, are off the menus and the actions bar, and Open and Purge its cache off the ⋯ menu
+    // and the command palette. See Offers.
+    public bool NuGetIntegration { get; set; } = true;
+    public bool NpmIntegration { get; set; } = true;
+
+    /// <summary>
+    /// Whether the action is offered, as NuGetIntegration and NpmIntegration have it.
+    /// </summary>
+    public bool Offers(string id)
+    {
+        if (id is "updateNugets" or "updateNugetsAndBuild")
+        {
+            return NuGetIntegration;
+        }
+
+        if (id is "updateNpm" or "updateNpmAndBuild")
+        {
+            return NpmIntegration;
+        }
+
+        return true;
+    }
+
     // Git purge deletes what git doesn't track outright, rather than to the Recycle Bin.
     public bool PurgePermanently { get; set; }
 

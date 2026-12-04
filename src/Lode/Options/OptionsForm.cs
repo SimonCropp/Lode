@@ -236,6 +236,20 @@ class OptionsForm : Form
         Margin = new(3, 0, 3, 3)
     };
 
+    CheckBox nuGetIntegration = new()
+    {
+        Name = "nuGetIntegration",
+        Text = "NuGet integration",
+        AutoSize = true
+    };
+
+    CheckBox npmIntegration = new()
+    {
+        Name = "npmIntegration",
+        Text = "npm integration",
+        AutoSize = true
+    };
+
     // One pattern a line. See PromotedFiles.
     TextBox promotedFiles = new()
     {
@@ -580,6 +594,18 @@ class OptionsForm : Form
         fetchMinutes.ValueChanged += (_, _) => settings.FetchMinutes = (int) fetchMinutes.Value;
         pushWithoutAsking.Checked = settings.PushWithoutAsking;
         pushWithoutAsking.CheckedChanged += (_, _) => settings.PushWithoutAsking = pushWithoutAsking.Checked;
+        nuGetIntegration.Checked = settings.NuGetIntegration;
+        nuGetIntegration.CheckedChanged += (_, _) =>
+        {
+            settings.NuGetIntegration = nuGetIntegration.Checked;
+            SettingsChanged?.Invoke(SettingsChange.Actions);
+        };
+        npmIntegration.Checked = settings.NpmIntegration;
+        npmIntegration.CheckedChanged += (_, _) =>
+        {
+            settings.NpmIntegration = npmIntegration.Checked;
+            SettingsChanged?.Invoke(SettingsChange.Actions);
+        };
         promotedFiles.Text = string.Join(Environment.NewLine, settings.PromotedFiles);
         promotedApplied = [.. settings.PromotedFiles];
         promotedFiles.TextChanged += (_, _) => settings.PromotedFiles = PatternLines(promotedFiles.Text);
@@ -1010,6 +1036,12 @@ class OptionsForm : Form
             "Changes asks before it pushes them, as the Git menu's Push does with nothing to " +
             "commit. A branch that has diverged always asks, as it has to pull first.",
             Row(pushWithoutAsking)),
+        .. Section(
+            "Packages",
+            "Unticked, Lode leaves that package manager out: its Update and Update and build on " +
+            "the Packages menu, and Open and Purge its cache in the ⋯ menu and the command palette.",
+            Row(nuGetIntegration),
+            Row(npmIntegration)),
         .. Section(
             "Git purge",
             "Git purge deletes what git doesn't track, ignored ones too, such as bin and obj.",

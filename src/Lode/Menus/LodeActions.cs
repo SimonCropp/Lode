@@ -123,6 +123,13 @@ static class LodeActions
                               (agents || _.Id != "agent"));
     }
 
+    /// <summary>
+    /// The actions offered, less those <paramref name="settings"/> leaves out, as Options' NuGet
+    /// and npm integration does.
+    /// </summary>
+    public static IEnumerable<Definition> Offered(Settings settings) =>
+        Offered().Where(_ => settings.Offers(_.Id));
+
     static Dictionary<string, Definition> byId = All.ToDictionary(_ => _.Id);
 
     public static Definition? Find(string id) =>
@@ -236,7 +243,8 @@ static class LodeActions
         {
             if (command?.Id is { } id)
             {
-                if (!settings.ShowsInMenu(id))
+                if (!settings.Offers(id) ||
+                    !settings.ShowsInMenu(id))
                 {
                     continue;
                 }

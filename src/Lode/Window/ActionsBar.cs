@@ -294,7 +294,7 @@ sealed class ActionsBar
         var iconSize = Scaled(16);
         strip.ImageScalingSize = new(iconSize, iconSize);
         int? group = null;
-        foreach (var action in LodeActions.Offered().Where(_ => settings.ShowsAsButton(_.Id)))
+        foreach (var action in LodeActions.Offered(settings).Where(_ => settings.ShowsAsButton(_.Id)))
         {
             // A nested button is in its parent's drop-down, which stands where its first member
             // would have. One of that parent's that isn't nested is before the drop-down, even
@@ -338,7 +338,7 @@ sealed class ActionsBar
             strip.Items.Add(item);
         }
 
-        otherActions = LodeActions.Offered().Any(_ => !settings.ShowsAsButton(_.Id));
+        otherActions = LodeActions.Offered(settings).Any(_ => !settings.ShowsAsButton(_.Id));
         seeMoreSeparator = Separator();
         strip.Items.Add(seeMoreSeparator);
         // Larger than the rest: at their size the dots are smaller than Explorer's.
@@ -490,7 +490,7 @@ sealed class ActionsBar
         var submenus = new List<(int Index, LodeActions.Parent Parent)>();
         var nested = new Dictionary<LodeActions.Parent, List<QuickMenu.Command?>>();
         int? group = null;
-        foreach (var action in LodeActions.Offered().Where(_ => !settings.ShowsAsButton(_.Id) || collapsedActions.Contains(_.Id)))
+        foreach (var action in LodeActions.Offered(settings).Where(_ => !settings.ShowsAsButton(_.Id) || collapsedActions.Contains(_.Id)))
         {
             var entry = OverflowEntry(action);
             if (action.Parent is { } parent &&

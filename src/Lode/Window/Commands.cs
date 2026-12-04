@@ -43,8 +43,8 @@ sealed class Commands
     /// </summary>
     public List<QuickMenu.Command?> Menu()
     {
-        var commands = new List<QuickMenu.Command?>
-        {
+        List<QuickMenu.Command?> commands =
+        [
             new("New tab", window.NewTab)
             {
                 Glyph = Icons.NewTab,
@@ -80,22 +80,7 @@ sealed class Commands
                 Glyph = Icons.Clone,
                 Shortcut = "Ctrl+Shift+O"
             },
-            new("Open NuGet cache", OpenNugetCache)
-            {
-                Glyph = Icons.OpenInNewTab
-            },
-            new("Purge NuGet cache", PurgeNugetCache)
-            {
-                Glyph = Icons.Purge
-            },
-            new("Open npm cache", OpenNpmCache)
-            {
-                Glyph = Icons.OpenInNewTab
-            },
-            new("Purge npm cache", PurgeNpmCache)
-            {
-                Glyph = Icons.Purge
-            },
+            .. CacheCommands(),
             null,
             // The list's views, as Explorer's View menu has them, above what it shows.
             new("Large icons", () => ShowLargeIcons(true), window.ActiveView != null)
@@ -121,7 +106,7 @@ sealed class Commands
                 Glyph = Icons.ShowSystem,
                 Checked = settings.ShowSystem
             }
-        };
+        ];
         var panes = window.GitPanes;
         if (panes.Repo is { } repo)
         {
@@ -219,10 +204,10 @@ sealed class Commands
         Add("New window", window.NewWindow, "Ctrl+N");
         Add("Find in files", window.FindHost.Open, "Ctrl+Shift+F");
         Add("Clone a repository…", ShowClone, "Ctrl+Shift+O");
-        Add("Open NuGet cache", OpenNugetCache);
-        Add("Purge NuGet cache", PurgeNugetCache);
-        Add("Open npm cache", OpenNpmCache);
-        Add("Purge npm cache", PurgeNpmCache);
+        Add("Open NuGet cache", OpenNugetCache, enabled: settings.NuGetIntegration);
+        Add("Purge NuGet cache", PurgeNugetCache, enabled: settings.NuGetIntegration);
+        Add("Open npm cache", OpenNpmCache, enabled: settings.NpmIntegration);
+        Add("Purge npm cache", PurgeNpmCache, enabled: settings.NpmIntegration);
         if (panes.Repo is { } repo)
         {
             Add("Changes", () => panes.Toggle(GitPane.Changes), "Ctrl+Shift+G");
@@ -760,6 +745,35 @@ sealed class Commands
 
     // Where restore puts the packages it fetches, in a tab of its own. Purged, or never restored
     // to, it isn't there, and says so.
+    // Open and Purge the NuGet and npm caches, for the ⋯ menu, less those Options' NuGet and npm
+    // integration leaves out.
+    IEnumerable<QuickMenu.Command?> CacheCommands()
+    {
+        if (settings.NuGetIntegration)
+        {
+            yield return new("Open NuGet cache", OpenNugetCache)
+            {
+                Glyph = Icons.OpenInNewTab
+            };
+            yield return new("Purge NuGet cache", PurgeNugetCache)
+            {
+                Glyph = Icons.Purge
+            };
+        }
+
+        if (settings.NpmIntegration)
+        {
+            yield return new("Open npm cache", OpenNpmCache)
+            {
+                Glyph = Icons.OpenInNewTab
+            };
+            yield return new("Purge npm cache", PurgeNpmCache)
+            {
+                Glyph = Icons.Purge
+            };
+        }
+    }
+
     void OpenNugetCache()
     {
         var folder = NuGetCache.PackagesFolder();
