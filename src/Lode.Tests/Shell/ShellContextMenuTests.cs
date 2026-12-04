@@ -20,9 +20,24 @@ public class ShellContextMenuTests
         await File.WriteAllTextAsync(script, $"@echo %CD%> \"{written}\"");
 
         ShellContextMenu.InvokeVerb(IntPtr.Zero, [script], "open");
-        await Pump.Until(() => File.Exists(written) && new FileInfo(written).Length > 0);
+        // cmd writes the line before it closes the file, and holds it shut to others till then,
+        // so the file is waited on until it reads, not just until it has something in it.
+        string? content = null;
+        await Pump.Until(() => (content = TryRead(written)) is {Length: > 0});
 
-        await Assert.That((await File.ReadAllTextAsync(written)).Trim()).IsEqualTo(fixture.At("Docs"));
+        await Assert.That(content!.Trim()).IsEqualTo(fixture.At("Docs"));
+
+        static string? TryRead(string path)
+        {
+            try
+            {
+                return File.ReadAllText(path);
+            }
+            catch (IOException)
+            {
+                return null;
+            }
+        }
     }
 
     [Test]
