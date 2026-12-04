@@ -163,7 +163,7 @@ class OptionsForm : Form
     CheckBox purgePermanently = new()
     {
         Name = "purgePermanently",
-        Text = "Delete them permanently, not to the Recycle Bin, which is faster",
+        Text = "Default to deleting them permanently, not to the Recycle Bin, which is faster",
         AutoSize = true,
         Margin = new(3, 0, 3, 3)
     };

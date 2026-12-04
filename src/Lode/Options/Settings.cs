@@ -430,7 +430,8 @@ sealed class Settings
         return true;
     }
 
-    // Git purge deletes what git doesn't track outright, rather than to the Recycle Bin.
+    // Git purge's default button deletes what git doesn't track outright, rather than to the
+    // Recycle Bin; both are offered each time.
     public bool PurgePermanently { get; set; }
 
     // What Git purge leaves, patterns as .gitignore has them: secrets, and what IDEs keep for

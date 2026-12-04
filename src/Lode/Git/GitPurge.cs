@@ -1,8 +1,8 @@
 /// <summary>
 /// Git purge: deletes every file and folder git doesn't track, ignored ones included (bin, obj,
 /// node_modules and the like), as git clean -xdf would, leaving repositories nested inside
-/// alone, and what Options keeps. They go to the Recycle Bin, unless Options says to delete them
-/// outright.
+/// alone, and what Options keeps. Asked, it says whether they go to the Recycle Bin or are
+/// deleted outright; Options says which is offered first.
 /// </summary>
 static class GitPurge
 {
@@ -26,6 +26,16 @@ static class GitPurge
     /// Deletes the paths, reporting how far it has got, and says which it couldn't.
     /// </summary>
     public delegate Task<IReadOnlyList<Failure>> Remover(IReadOnlyList<string> paths, IProgress<string>? progress);
+
+    /// <summary>
+    /// What the question was answered: not to purge, or where what was found goes.
+    /// </summary>
+    public enum Answer
+    {
+        Cancel,
+        RecycleBin,
+        Permanently
+    }
 
     /// <summary>
     /// The folders a purge works on: <paramref name="folder"/> alone when it is in a repository,
@@ -197,28 +207,32 @@ static class GitPurge
     }
 
     /// <summary>
-    /// Purges <paramref name="folders"/>, to the Recycle Bin unless
-    /// <paramref name="permanent"/>. <paramref name="owner"/> is the window the shell's progress
-    /// dialog belongs to. Once what will go is known, <paramref name="confirm"/>, if given, is
-    /// asked, with <see cref="Question"/>, and nothing goes unless it says yes. What matches a
-    /// pattern of <paramref name="keep"/>, as Options has them, is left.
+    /// Purges <paramref name="folders"/>. <paramref name="owner"/> is the window the shell's
+    /// progress dialog belongs to. Once what will go is known, <paramref name="confirm"/>, if
+    /// given, is asked, with <see cref="Question"/>: nothing goes if it cancels, and what it picks
+    /// says whether it goes to the Recycle Bin or outright. Not asked, it goes outright when
+    /// <paramref name="permanent"/>. What matches a pattern of <paramref name="keep"/>, as Options
+    /// has them, is left.
     /// </summary>
-    public static Task<ActionLog.Outcome> Run(IReadOnlyList<string> folders, bool permanent, IntPtr owner, IProgress<string>? progress = null, Func<string, bool>? confirm = null, IReadOnlyList<string>? keep = null)
-    {
-        var remove = ToRecycleBin(owner);
-        if (permanent)
-        {
-            remove = Outright;
-        }
+    public static Task<ActionLog.Outcome> Run(IReadOnlyList<string> folders, bool permanent, IntPtr owner, IProgress<string>? progress = null, Func<string, Answer>? confirm = null, IReadOnlyList<string>? keep = null) =>
+        Run(folders, Remove(owner), permanent, progress, confirm, keep);
 
-        return Run(folders, remove, permanent, progress, confirm, keep);
-    }
+    static Func<bool, Remover> Remove(IntPtr owner) =>
+        permanent =>
+        {
+            if (permanent)
+            {
+                return Outright;
+            }
+
+            return ToRecycleBin(owner);
+        };
 
     /// <summary>
     /// Finds what git doesn't track in each folder, asks, then deletes all of it in one go with
-    /// <paramref name="remove"/>.
+    /// what <paramref name="remove"/> gives for outright, or for the Recycle Bin.
     /// </summary>
-    internal static async Task<ActionLog.Outcome> Run(IReadOnlyList<string> folders, Remover remove, bool permanent, IProgress<string>? progress = null, Func<string, bool>? confirm = null, IReadOnlyList<string>? keep = null)
+    internal static async Task<ActionLog.Outcome> Run(IReadOnlyList<string> folders, Func<bool, Remover> remove, bool permanent, IProgress<string>? progress = null, Func<string, Answer>? confirm = null, IReadOnlyList<string>? keep = null)
     {
         // Several folders looked in at once, as git runs in each on its own.
         var found = await Task.Run(() => CodeCommands.InParallel(
@@ -241,16 +255,19 @@ static class GitPurge
         {
             progress?.Report($"Measuring {Items(paths.Count)}");
             var size = await Task.Run(() => paths.Sum(Size));
-            if (!confirm(Question(found, size, permanent, keep)))
+            var answer = confirm(Question(found, size, keep));
+            if (answer == Answer.Cancel)
             {
                 return new(false, "Cancelled", "");
             }
+
+            permanent = answer == Answer.Permanently;
         }
 
         IReadOnlyList<Failure> failures = [];
         if (paths.Count > 0)
         {
-            failures = await remove(paths, progress);
+            failures = await remove(permanent)(paths, progress);
         }
 
         return Outcome(found, failures, permanent);
@@ -287,12 +304,13 @@ static class GitPurge
 
     /// <summary>
     /// What a purge asks, once its dry run has found what will go: how many items, how big, the
-    /// first of them by name, where they go, what is kept, and the folders git couldn't look in.
+    /// first of them by name, what is kept, and the folders git couldn't look in. Its buttons say
+    /// where they go.
     /// Git lists them by name, so bin and obj folders by the dozen can come before a file someone
     /// wants, a .env Options doesn't keep, say, which is then never named: what isn't build output
     /// is named first.
     /// </summary>
-    internal static string Question(IReadOnlyList<Found> found, long size, bool permanent, IReadOnlyList<string>? keep = null)
+    internal static string Question(IReadOnlyList<Found> found, long size, IReadOnlyList<string>? keep = null)
     {
         var withEntries = found.Where(_ => _.Entries.Count > 0).ToList();
         var entries = withEntries
@@ -321,32 +339,20 @@ static class GitPurge
             question.AppendLine($"    and {entries.Count - listed:N0} more");
         }
 
-        question.AppendLine();
-        if (permanent)
-        {
-            question.Append("They are deleted permanently, as set in Options. This cannot be undone.");
-        }
-        else
-        {
-            question.Append("They go to the Recycle Bin.");
-        }
-
         if (keep is { Count: > 0 })
         {
             question.AppendLine();
-            question.AppendLine();
-            question.Append($"Kept, as set in Options: {string.Join(' ', keep)}");
+            question.AppendLine($"Kept, as set in Options: {string.Join(' ', keep)}");
         }
 
         var errors = found.Count(_ => _.Error != null);
         if (errors > 0)
         {
             question.AppendLine();
-            question.AppendLine();
-            question.Append($"Git couldn't look in {Count(errors, "folder")}, which stays as it is.");
+            question.AppendLine($"Git couldn't look in {Count(errors, "folder")}, which stays as it is.");
         }
 
-        return question.ToString();
+        return question.ToString().TrimEnd();
     }
 
     // How much a file, or all a folder holds, takes up. Links aren't followed, as they are

@@ -6,6 +6,18 @@ public class CodeMenuTests
     // On origin's default branch, as the files git keeps say, read as the menu opens rather than
     // asking git: a clone on it, or a worktree on it. Not on another branch, detached, or where
     // no default branch was recorded, as in a repository made by init and given an origin later.
+    // Git purge asks where what it found goes each time, Options picking only the default.
+    [Test]
+    [Arguments(false, "Recycle Bin")]
+    [Arguments(true, "Delete permanently")]
+    public async Task PurgeOffersTheRecycleBinAndDeletingPermanently(bool permanent, string defaultButton)
+    {
+        var (page, _, _) = CodeMenu.PurgePage("Delete 6 items?", permanent);
+
+        await Assert.That(page.Buttons.Select(_ => _.Text!)).IsEquivalentTo(["Recycle Bin", "Delete permanently", "Cancel"]);
+        await Assert.That(page.DefaultButton!.Text).IsEqualTo(defaultButton);
+    }
+
     [Test]
     public async Task OnTheDefaultBranch()
     {

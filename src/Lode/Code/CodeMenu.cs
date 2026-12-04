@@ -2045,18 +2045,61 @@ static class CodeMenu
         _ = ActionLog.Run(
             "Git purge",
             selected,
-            progress => GitPurge.Run(folders, permanent, window, progress, question => Ask(owner, question), keep));
+            progress => GitPurge.Run(folders, permanent, window, progress, question => AskPurge(owner, question, permanent), keep));
     }
 
-    // The window may have closed while the dry run ran.
-    static bool Ask(Control owner, string question)
+    // Where what was found goes is picked here, as each purge is asked, the button Options
+    // prefers being the default. The window may have closed while the dry run ran.
+    static GitPurge.Answer AskPurge(Control owner, string question, bool permanent)
     {
+        var (page, recycle, outright) = PurgePage(question, permanent);
+        TaskDialogButton answer;
         if (owner.IsDisposed)
         {
-            return MessageBoxes.Show(question, "Git purge", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
+            answer = MessageBoxes.ShowDialog(page);
+        }
+        else
+        {
+            answer = MessageBoxes.ShowDialog(owner, page);
         }
 
-        return MessageBoxes.Show(owner, question, "Git purge", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
+        if (answer == recycle)
+        {
+            return GitPurge.Answer.RecycleBin;
+        }
+
+        if (answer == outright)
+        {
+            return GitPurge.Answer.Permanently;
+        }
+
+        return GitPurge.Answer.Cancel;
+    }
+
+    internal static (TaskDialogPage Page, TaskDialogButton Recycle, TaskDialogButton Outright) PurgePage(string question, bool permanent)
+    {
+        var recycle = new TaskDialogButton("Recycle Bin");
+        var outright = new TaskDialogButton("Delete permanently");
+        var page = new TaskDialogPage
+        {
+            Caption = "Git purge",
+            Text = question,
+            Icon = TaskDialogIcon.Warning,
+            Buttons =
+            {
+                recycle,
+                outright,
+                TaskDialogButton.Cancel
+            },
+            DefaultButton = recycle,
+            AllowCancel = true
+        };
+        if (permanent)
+        {
+            page.DefaultButton = outright;
+        }
+
+        return (page, recycle, outright);
     }
 
     static void UpdateNugets(IReadOnlyList<string> folders) =>

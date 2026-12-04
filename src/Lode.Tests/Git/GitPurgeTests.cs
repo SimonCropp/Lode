@@ -217,7 +217,7 @@ public class GitPurgeTests
 
         var outcome = await GitPurge.Run(
             [one, two],
-            (paths, _) =>
+            _ => (paths, _) =>
             {
                 calls.Add(paths.Select(code.Relative).ToList());
                 IReadOnlyList<GitPurge.Failure> failures = [new(Path.Combine(two, "src", "build.log"), "The file is in use.")];
@@ -291,7 +291,7 @@ public class GitPurgeTests
             confirm: question =>
             {
                 questions.Add(question);
-                return false;
+                return GitPurge.Answer.Cancel;
             });
 
         await Assert.That(Left(repo)).IsEquivalentTo(before);
@@ -313,8 +313,6 @@ public class GitPurgeTests
                     src/ünï cödé.txt
                     bin/
                     src/obj/
-
-                They are deleted permanently, as set in Options. This cannot be undone.
                   ],
                   outcome: {
                     Succeeded: false,
@@ -338,7 +336,7 @@ public class GitPurgeTests
 
         var outcome = await GitPurge.Run(
             [one, two],
-            (paths, _) =>
+            _ => (paths, _) =>
             {
                 removed.AddRange(paths.Select(code.Relative));
                 return Task.FromResult<IReadOnlyList<GitPurge.Failure>>([]);
@@ -347,7 +345,7 @@ public class GitPurgeTests
             confirm: question =>
             {
                 questions.Add(question);
-                return true;
+                return GitPurge.Answer.RecycleBin;
             });
 
         await Verify(
@@ -374,8 +372,6 @@ public class GitPurgeTests
                     One/bin/
                     One/src/obj/
                     and 2 more
-
-                They go to the Recycle Bin.
                   ],
                   removed: [
                     One/Empty,
@@ -430,11 +426,33 @@ public class GitPurgeTests
             confirm: _ =>
             {
                 asked = true;
-                return true;
+                return GitPurge.Answer.Permanently;
             });
 
         await Assert.That(asked).IsFalse();
         await Assert.That(outcome).IsEqualTo(new(true, "Nothing to purge", ""));
+    }
+
+    // Where it goes is what the question's answer picks, whatever Options has as the default.
+    [Test]
+    public async Task TheAnswerPicksWhereItGoes()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = Untidy(code, "Repo");
+        var picked = new List<bool>();
+
+        var outcome = await GitPurge.Run(
+            [repo],
+            permanent =>
+            {
+                picked.Add(permanent);
+                return (_, _) => Task.FromResult<IReadOnlyList<GitPurge.Failure>>([]);
+            },
+            permanent: false,
+            confirm: _ => GitPurge.Answer.Permanently);
+
+        await Assert.That(picked).IsEquivalentTo([true]);
+        await Assert.That(outcome.Summary).IsEqualTo("6 items deleted");
     }
 
     [Test]
@@ -473,7 +491,7 @@ public class GitPurgeTests
             confirm: question =>
             {
                 questions.Add(question);
-                return true;
+                return GitPurge.Answer.Permanently;
             },
             keep: new Settings().PurgeKeeps);
 
@@ -497,8 +515,6 @@ public class GitPurgeTests
                     src/ünï cödé.txt
                     bin/
                     src/obj/
-
-                They are deleted permanently, as set in Options. This cannot be undone.
 
                 Kept, as set in Options: .env .env.* .vs/ .idea/ *.user
                   ],
@@ -552,7 +568,7 @@ public class GitPurgeTests
             .Append("notes.txt");
         var found = new GitPurge.Found(folder, names.Select(_ => new GitPurge.Entry(_, Path.Combine(folder, _))).ToList(), null);
 
-        var question = GitPurge.Question([found], 1024, permanent: false, keep: []);
+        var question = GitPurge.Question([found], 1024, keep: []);
 
         await Verify(question)
             .Snapshot(
@@ -570,8 +586,6 @@ public class GitPurgeTests
                     Project07/bin/
                     Project08/bin/
                     and 14 more
-
-                They go to the Recycle Bin.
                 """);
     }
 
