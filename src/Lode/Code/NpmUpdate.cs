@@ -143,7 +143,7 @@ static class NpmUpdate
 
             try
             {
-                var json = File.ReadAllBytes(file);
+                var json = await File.ReadAllBytesAsync(file);
                 packages.Add((file, root, json, Parse(json)));
             }
             catch (Exception exception)
@@ -205,7 +205,7 @@ static class NpmUpdate
 
             try
             {
-                File.WriteAllBytes(file, Apply(json, edits));
+                await File.WriteAllBytesAsync(file, Apply(json, edits));
             }
             catch (Exception exception)
                 when (exception is IOException or UnauthorizedAccessException)

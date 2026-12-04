@@ -2598,14 +2598,16 @@ public class WindowsTests
         ActionLog.Reset();
         try
         {
-            async Task Purge()
+            Task Purge()
             {
                 var before = ActionLog.Entries.Count;
                 form.Commands.Menu().Single(_ => _?.Text == "Purge NuGet cache")!.Action();
                 if (answer != DialogResult.Cancel)
                 {
-                    await Pump.Until(() => ActionLog.Entries.Count > before && ActionLog.Entries.All(_ => _.State != ActionLog.State.Running));
+                    return Pump.Until(() => ActionLog.Entries.Count > before && ActionLog.Entries.All(_ => _.State != ActionLog.State.Running));
                 }
+
+                return Task.CompletedTask;
             }
 
             await Purge();
