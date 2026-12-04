@@ -130,6 +130,39 @@ public class NpmCacheTests
         await Assert.That(NpmCache.FromNpmrc(["# cache=C:\\old", "save-exact=true"])).IsNull();
     }
 
+    // Where the cache is: the environment's npm_config_cache, then the cache line of the user's
+    // .npmrc, then npm's own default. An empty npm_config_cache, an .npmrc with no cache line,
+    // and one that can't be read, being open elsewhere say, are each passed over.
+    [Test]
+    public async Task WhereTheCacheIs()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var withCache = scratch.At("withCache");
+        Directory.CreateDirectory(withCache);
+        await File.WriteAllTextAsync(Path.Combine(withCache, ".npmrc"), "cache=D:\\npm-cache");
+        var withoutCache = scratch.At("withoutCache");
+        Directory.CreateDirectory(withoutCache);
+        await File.WriteAllTextAsync(Path.Combine(withoutCache, ".npmrc"), "save-exact=true");
+        var unreadable = scratch.At("unreadable");
+        Directory.CreateDirectory(unreadable);
+        var locked = Path.Combine(unreadable, ".npmrc");
+        await File.WriteAllTextAsync(locked, "cache=D:\\npm-cache");
+        var none = scratch.At("none");
+        Directory.CreateDirectory(none);
+        var local = scratch.At("local");
+        var fallback = Path.Combine(local, "npm-cache");
+
+        await Assert.That(NpmCache.Folder(@"E:\from-environment", withCache, local)).IsEqualTo(@"E:\from-environment");
+        await Assert.That(NpmCache.Folder("", withCache, local)).IsEqualTo(@"D:\npm-cache");
+        await Assert.That(NpmCache.Folder(null, withCache, local)).IsEqualTo(@"D:\npm-cache");
+        await Assert.That(NpmCache.Folder(null, withoutCache, local)).IsEqualTo(fallback);
+        await Assert.That(NpmCache.Folder(null, none, local)).IsEqualTo(fallback);
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            await Assert.That(NpmCache.Folder(null, unreadable, local)).IsEqualTo(fallback);
+        }
+    }
+
     // A scoped package's slash is escaped, as npm asks for it, and the answer is its latest tag.
     [Test]
     public async Task TheRegistrysLatestTag()

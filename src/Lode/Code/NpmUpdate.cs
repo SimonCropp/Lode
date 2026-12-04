@@ -6,7 +6,7 @@
 /// yarn's or bun's, whichever is then run to install. With build, each is built afterwards, by
 /// its build script.
 /// </summary>
-static class NpmUpdate
+static partial class NpmUpdate
 {
     /// <summary>A dependency raised, its range before and after, in the package.json it is in.</summary>
     public sealed record Change(string File, string Package, string From, string To);
@@ -55,7 +55,8 @@ static class NpmUpdate
         AllowTrailingCommas = true
     };
 
-    static Regex simpleRange = new(@"^(?<prefix>[\^~]?)(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$");
+    [GeneratedRegex(@"^(?<prefix>[\^~]?)(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$")]
+    private static partial Regex SimpleRange();
 
     /// <summary>
     /// Updates the packages in the folder, asking registry.npmjs.org for their newest versions.
@@ -176,7 +177,7 @@ static class NpmUpdate
             foreach (var dependency in package.Dependencies)
             {
                 if (!local.Contains(dependency.Name) &&
-                    simpleRange.IsMatch(dependency.Range))
+                    SimpleRange().IsMatch(dependency.Range))
                 {
                     asking.TryAdd(dependency.Name, file);
                 }
@@ -546,7 +547,7 @@ static class NpmUpdate
     /// </summary>
     internal static string? Raised(string range, string latest)
     {
-        var match = simpleRange.Match(range);
+        var match = SimpleRange().Match(range);
         if (!match.Success ||
             !NuGetVersion.TryParse(match.Groups["version"].Value, out var current) ||
             !NuGetVersion.TryParse(latest, out var newest) ||

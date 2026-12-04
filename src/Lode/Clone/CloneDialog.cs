@@ -5,7 +5,7 @@
 /// the code folder, and a filter narrows them. The clone goes in a folder named for the
 /// repository in the code folder, which can be changed.
 /// </summary>
-sealed class CloneDialog : Form
+sealed partial class CloneDialog : Form
 {
     internal enum Source
     {
@@ -21,7 +21,9 @@ sealed class CloneDialog : Form
     string parent;
     SourceTabs sourceTabs;
     Panel listPage = new();
+
     Panel urlPage = new();
+
     // The boxes and Clone are drawn as Windows draws Choose and Cancel, so they line up: each
     // box as the path's beside Choose is, so the three match.
     FramedTextBox filterFrame = new()
@@ -29,26 +31,32 @@ sealed class CloneDialog : Form
         Outlined = true,
         BesideButtons = true
     };
+
     GlyphButton refreshButton = new();
     LinkLabel addOrganization = new();
     Label problems = new();
     Label hidden = new();
     ListBox list = new();
+
     FramedTextBox urlFrame = new()
     {
         Outlined = true,
         BesideButtons = true
     };
+
     FramedTextBox pathFrame = new()
     {
         Outlined = true,
         BesideButtons = true
     };
+
     Button chooseButton = new();
+
     AccentButton cloneButton = new()
     {
         BesideButtons = true
     };
+
     Button cancelButton = new();
     ToolTip tip = new();
     Font bold;
@@ -80,7 +88,7 @@ sealed class CloneDialog : Form
         {
             if (listing.IsFaulted ||
                 listing.IsCanceled ||
-                listing is { IsCompletedSuccessfully: true, Result: { Repos.Count: 0, Problems.Count: > 0 } })
+                listing is {IsCompletedSuccessfully: true, Result: {Repos.Count: 0, Problems.Count: > 0}})
             {
                 listings.Remove(from);
             }
@@ -421,12 +429,12 @@ sealed class CloneDialog : Form
         var keep = (list.SelectedItem as Row)?.Repo?.CloneUrl;
         var showing = listings.GetValueOrDefault(source);
         HostedListing? listing = null;
-        if (showing is { IsCompletedSuccessfully: true })
+        if (showing is {IsCompletedSuccessfully: true})
         {
             listing = showing.Result;
         }
 
-        var loading = showing is { IsCompleted: false };
+        var loading = showing is {IsCompleted: false};
         rows = [];
         var hiddenCount = 0;
         if (loading)
@@ -534,13 +542,17 @@ sealed class CloneDialog : Form
             return FromUrl(urlFrame.Box.Text);
         }
 
-        if (list.SelectedItem is Row { Repo: { } repo })
+        if (list.SelectedItem is Row {Repo: { } repo})
         {
             return (repo.CloneUrl, repo.Name);
         }
 
         return null;
     }
+
+    // A GitHub repository's owner/name.
+    [GeneratedRegex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")]
+    private static partial Regex OwnerAndName();
 
     /// <summary>
     /// The url to clone, and the repository's name, from what was typed: a url, as https, ssh or
@@ -554,7 +566,7 @@ sealed class CloneDialog : Form
             return null;
         }
 
-        if (Regex.IsMatch(text, "^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$"))
+        if (OwnerAndName().IsMatch(text))
         {
             var name = text;
             if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
@@ -770,10 +782,9 @@ sealed class CloneDialog : Form
             do
             {
                 index += step;
-            }
-            while (index >= 0 &&
-                   index < rows.Count &&
-                   rows[index].Repo == null);
+            } while (index >= 0 &&
+                     index < rows.Count &&
+                     rows[index].Repo == null);
 
             if (index >= 0 &&
                 index < rows.Count)
@@ -879,6 +890,7 @@ sealed class CloneDialog : Form
     {
         Source selected;
         Source? hovered;
+
         static readonly (Source Source, string Text)[] tabs =
         [
             (Source.GitHub, "GitHub"),

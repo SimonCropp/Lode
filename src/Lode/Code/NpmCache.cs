@@ -9,14 +9,24 @@ static class NpmCache
     /// <c>npm config get cache</c> would say, without the wait for npm to start. The
     /// environment's npm_config_cache, then the user's .npmrc, then npm's own default.
     /// </summary>
-    public static string Folder()
+    public static string Folder() =>
+        Folder(
+            Environment.GetEnvironmentVariable("npm_config_cache"),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+    /// <summary>
+    /// Where the cache is, given the environment's npm_config_cache, the folder the user's .npmrc
+    /// is in, and the one npm's own default is in. Given in tests.
+    /// </summary>
+    internal static string Folder(string? fromEnvironment, string userProfile, string localAppData)
     {
-        if (Environment.GetEnvironmentVariable("npm_config_cache") is { Length: > 0 } fromEnvironment)
+        if (fromEnvironment is {Length: > 0})
         {
             return fromEnvironment;
         }
 
-        var npmrc = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".npmrc");
+        var npmrc = Path.Combine(userProfile, ".npmrc");
         try
         {
             if (File.Exists(npmrc) &&
@@ -30,7 +40,7 @@ static class NpmCache
         {
         }
 
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "npm-cache");
+        return Path.Combine(localAppData, "npm-cache");
     }
 
     /// <summary>
@@ -96,13 +106,12 @@ static class NpmCache
             // the cache somewhere else.
             var startInfo = Npm.StartInfo(npm, Path.GetTempPath(), "cache", "clean", "--force");
             var folder = Measured();
-            var (before, exitCode, output, after) = await Task.Run(
-                () =>
-                {
-                    var before = CacheSize.Of([folder]);
-                    var (exitCode, output) = Npm.Run(startInfo);
-                    return (before, exitCode, output, CacheSize.Of([folder]));
-                });
+            var (before, exitCode, output, after) = await Task.Run(() =>
+            {
+                var before = CacheSize.Of([folder]);
+                var (exitCode, output) = Npm.Run(startInfo);
+                return (before, exitCode, output, CacheSize.Of([folder]));
+            });
             return Outcome(exitCode, output, before, after);
         }
         catch (Exception exception)

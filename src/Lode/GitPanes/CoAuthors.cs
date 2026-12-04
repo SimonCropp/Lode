@@ -4,7 +4,7 @@
 /// interpret-trailers does. Typed into Changes as Name &lt;email&gt;, apart by commas, or picked
 /// from the authors of the repository's history.
 /// </summary>
-static class CoAuthors
+static partial class CoAuthors
 {
     internal const string Key = "Co-authored-by";
 
@@ -127,8 +127,11 @@ static class CoAuthors
 
         // Trailers git takes as the same, spaced differently.
         static string Normalise(string line) =>
-            Regex.Replace(line.Trim(), @"\s*:\s*", ": ");
+            AroundColon().Replace(line.Trim(), ": ");
     }
+
+    [GeneratedRegex(@"\s*:\s*")]
+    private static partial Regex AroundColon();
 
     /// <summary>
     /// Whether <paramref name="paragraph"/> is trailers, as git takes a message's last paragraph
@@ -146,10 +149,11 @@ static class CoAuthors
             return false;
         }
 
-        return lines.All(_ => _.Length > 0 && (char.IsWhiteSpace(_[0]) || trailerLine.IsMatch(_)));
+        return lines.All(_ => _.Length > 0 && (char.IsWhiteSpace(_[0]) || TrailerLine().IsMatch(_)));
     }
 
-    static readonly Regex trailerLine = new(@"^[A-Za-z0-9-]+\s*:", RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^[A-Za-z0-9-]+\s*:", RegexOptions.CultureInvariant)]
+    private static partial Regex TrailerLine();
 
     /// <summary>
     /// A description, as a commit's message is put back to commit again, with the co-authors its
@@ -342,13 +346,17 @@ static class CoAuthors
     static HashSet<string> Entered(string text)
     {
         var emails = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match match in Regex.Matches(text, "<([^<>]+)>"))
+        foreach (Match match in Bracketed().Matches(text))
         {
             emails.Add(match.Groups[1].Value.Trim());
         }
 
         return emails;
     }
+
+    // An email, between angle brackets.
+    [GeneratedRegex("<([^<>]+)>")]
+    private static partial Regex Bracketed();
 
     /// <summary>
     /// <paramref name="text"/> with what was being typed, from <paramref name="start"/> to
