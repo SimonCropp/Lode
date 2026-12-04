@@ -176,6 +176,24 @@ public class NpmUpdateTests
         ], CollectionOrdering.Matching);
     }
 
+    // A package.json saved with a byte order mark still has its build script found, and run.
+    [Test]
+    public async Task BuildingPastAByteOrderMark()
+    {
+        using var folder = new Folder();
+        folder.Write("package.json", "﻿{\"scripts\": {\"build\": \"vite build\"}}");
+        folder.Write("package-lock.json", "{}");
+
+        var (_, problems, started) = await Update(folder.Root, [], [], build: true);
+
+        await Assert.That(problems).IsEmpty();
+        await Assert.That(started).IsEquivalentTo(
+        [
+            $"{folder.Root}> npm.cmd install --no-audit --no-fund",
+            $"{folder.Root}> npm.cmd run build"
+        ], CollectionOrdering.Matching);
+    }
+
     // A package the registry hasn't got, a company's own say, is left as it is, saying so,
     // which isn't a failure. An install that fails is, with the end of what it said, and so is
     // a package manager that isn't installed.
@@ -233,6 +251,158 @@ public class NpmUpdateTests
             """);
     }
 
+    // An install that fails says the end of what it wrote, where the error is, rather than all
+    // of it.
+    [Test]
+    public async Task AFailedInstallSaysTheEndOfWhatItWrote()
+    {
+        using var folder = new Folder();
+        folder.Write("package.json", """{"scripts": {"build": "vite build"}}""");
+        folder.Write("package-lock.json", "{}");
+        var output = string.Join('\n', Enumerable.Range(1, 30).Select(_ => $"line {_}"));
+
+        var (_, problems, _) = await Update(folder.Root, [], [], build: true, run: _ => (1, output));
+
+        var expected = string.Join('\n', Enumerable.Range(11, 20).Select(_ => $"line {_}"));
+        await Assert.That(problems.Single().Message).IsEqualTo($"npm install failed:\n{expected}");
+    }
+
+    // A package.json that isn't JSON is a failure, saying why, and the others are still updated.
+    [Test]
+    public async Task APackageJsonThatIsNotJsonIsAProblem()
+    {
+        using var folder = new Folder();
+        folder.Repository();
+        folder.Write("package-lock.json", "{}");
+        folder.Write("package.json", """{"dependencies": {"react": "^18.2.0"}}""");
+        folder.Write(@"broken\package.json", """{"dependencies": {"react": """);
+
+        var (changes, problems, _) = await Update(
+            folder.Root,
+            new()
+            {
+                ["react"] = "19.1.0"
+            },
+            []);
+        var outcome = NpmUpdate.Outcome(folder.Root, changes, problems);
+
+        await Assert.That(folder.Read("package.json")).IsEqualTo("""{"dependencies": {"react": "^19.1.0"}}""");
+        var problem = problems.Single();
+        await Assert.That(problem.File).IsEqualTo(folder.At(@"broken\package.json"));
+        await Assert.That(problem.IsFailure).IsTrue();
+        await Assert.That(outcome.Summary).IsEqualTo("1 package updated, 1 problem");
+    }
+
+    // A package the registry couldn't be asked about, the network down say, is a failure, and
+    // left as it is, while the others are still raised.
+    [Test]
+    public async Task ARegistryThatCanNotBeAskedIsAProblem()
+    {
+        using var folder = new Folder();
+        folder.Write("package.json", """{"dependencies": {"react": "^18.2.0", "vite": "^5.0.0"}}""");
+        folder.Write("package-lock.json", "{}");
+        using var npm = new FakeNpm();
+
+        var (changes, problems) = await NpmUpdate.Update(
+            folder.Root,
+            false,
+            null,
+            name =>
+            {
+                if (name == "react")
+                {
+                    throw new HttpRequestException("No such host is known.");
+                }
+
+                return Task.FromResult<string?>("7.0.0");
+            });
+
+        await Assert.That(changes.Select(_ => $"{_.Package}: {_.From} -> {_.To}")).IsEquivalentTo(["vite: ^5.0.0 -> ^7.0.0"]);
+        await Assert.That(problems).IsEquivalentTo([new NpmUpdate.Problem(folder.At("package.json"), "react: couldn't ask registry.npmjs.org: No such host is known.", true)]);
+    }
+
+    // Several folders are updated in turn, each step reported with which folder of how many it
+    // is in, and where in that folder the package is. A fork among them is skipped.
+    [Test]
+    public async Task SeveralFoldersAreUpdatedInTurnButAFork()
+    {
+        using var folder = new Folder();
+        folder.Repository("site");
+        folder.Write(@"site\web\package.json", """{"scripts": {"build": "vite build"}}""");
+        folder.Write(@"site\web\package-lock.json", "{}");
+        folder.Repository("tool");
+        folder.Write(@"tool\package.json", "{}");
+        folder.Write(@"tool\yarn.lock", "");
+        folder.Fork("fork");
+        folder.Write(@"fork\package.json", "{}");
+        folder.Write(@"fork\package-lock.json", "{}");
+        using var npm = new FakeNpm();
+        var reports = new Reports();
+
+        var outcome = await NpmUpdate.Update([folder.At("site"), folder.At("tool"), folder.At("fork")], reports, build: true);
+
+        await Assert.That(outcome).IsEqualTo(new(true, "Nothing to update", ""));
+        await Assert.That(reports.Items).IsEquivalentTo(
+        [
+            "1 of 3: web: npm install",
+            "1 of 3: web: npm run build",
+            "2 of 3: tool: yarn install"
+        ], CollectionOrdering.Matching);
+        await Assert.That(npm.Started).IsEquivalentTo(
+        [
+            $@"{folder.Root}\site\web> npm.cmd install --no-audit --no-fund",
+            $@"{folder.Root}\site\web> npm.cmd run build",
+            $@"{folder.Root}\tool> yarn.cmd install"
+        ], CollectionOrdering.Matching);
+    }
+
+    // A folder whose update fails outright is a problem in that folder, and the others are still
+    // updated.
+    [Test]
+    public async Task AFolderThatFailsLeavesTheOthers()
+    {
+        using var folder = new Folder();
+        foreach (var name in new[]
+                 {
+                     "broken",
+                     "tool"
+                 })
+        {
+            folder.Repository(name);
+            folder.Write($@"{name}\package.json", "{}");
+            folder.Write($@"{name}\package-lock.json", "{}");
+        }
+
+        using var npm = new FakeNpm(startInfo =>
+        {
+            if (startInfo.WorkingDirectory.EndsWith("broken"))
+            {
+                throw new InvalidOperationException("Something broke.");
+            }
+
+            return (0, "");
+        });
+
+        var outcome = await NpmUpdate.Update([folder.At("broken"), folder.At("tool")], build: true);
+
+        await Assert.That(outcome).IsEqualTo(new(false, "Nothing to update, 1 problem", "broken: Something broke."));
+        await Assert.That(npm.Started).Contains($@"{folder.Root}\tool> npm.cmd install --no-audit --no-fund");
+    }
+
+    // One folder whose update fails outright says why.
+    [Test]
+    public async Task AFolderThatFailsAloneSaysWhy()
+    {
+        using var folder = new Folder();
+        folder.Write("package.json", "{}");
+        folder.Write("package-lock.json", "{}");
+        using var npm = new FakeNpm(_ => throw new InvalidOperationException("Something broke."));
+
+        var outcome = await NpmUpdate.Update([folder.Root], build: true);
+
+        await Assert.That(outcome).IsEqualTo(new(false, "Failed", "Something broke."));
+    }
+
     // Only a package the registry hasn't got is no failure.
     [Test]
     public async Task OnlyANoteSucceeds()
@@ -284,38 +454,69 @@ public class NpmUpdateTests
         List<string> asked,
         bool build = false,
         Func<ProcessStartInfo, (int, string)>? run = null,
-        Func<string, string?>? find = null)
+        Func<string, string?>? find = null,
+        IProgress<string>? progress = null)
     {
-        var previousRun = Npm.Run;
-        var previousFind = Npm.Find;
-        var started = new List<string>();
-        Npm.Find = find ?? (_ => $@"C:\Program Files\nodejs\{_}.cmd");
-        Npm.Run = startInfo =>
-        {
-            started.Add($"{startInfo.WorkingDirectory}> {Path.GetFileName(startInfo.FileName)} {string.Join(' ', startInfo.ArgumentList)}");
-            return run?.Invoke(startInfo) ?? (0, "");
-        };
-        try
-        {
-            var (changes, problems) = await NpmUpdate.Update(
-                folder,
-                build,
-                null,
-                name =>
+        using var npm = new FakeNpm(run, find);
+        var (changes, problems) = await NpmUpdate.Update(
+            folder,
+            build,
+            progress,
+            name =>
+            {
+                lock (asked)
                 {
-                    lock (asked)
-                    {
-                        asked.Add(name);
-                    }
+                    asked.Add(name);
+                }
 
-                    return Task.FromResult(latest.GetValueOrDefault(name));
-                });
-            return (changes, problems, started);
+                return Task.FromResult(latest.GetValueOrDefault(name));
+            });
+        return (changes, problems, npm.Started);
+    }
+
+    /// <summary>
+    /// npm replaced, while it is in use, with what it would say, keeping what it was asked to do.
+    /// </summary>
+    sealed class FakeNpm : IDisposable
+    {
+        Func<ProcessStartInfo, (int, string)> previousRun = Npm.Run;
+        Func<string, string?> previousFind = Npm.Find;
+
+        public List<string> Started { get; } = [];
+
+        public FakeNpm(Func<ProcessStartInfo, (int, string)>? run = null, Func<string, string?>? find = null)
+        {
+            Npm.Find = find ?? (_ => $@"C:\Program Files\nodejs\{_}.cmd");
+            Npm.Run = startInfo =>
+            {
+                lock (Started)
+                {
+                    Started.Add($"{startInfo.WorkingDirectory}> {Path.GetFileName(startInfo.FileName)} {string.Join(' ', startInfo.ArgumentList)}");
+                }
+
+                return run?.Invoke(startInfo) ?? (0, "");
+            };
         }
-        finally
+
+        public void Dispose()
         {
             Npm.Run = previousRun;
             Npm.Find = previousFind;
+        }
+    }
+
+    // Kept as they are reported, on the thread that reports them, rather than posted elsewhere
+    // as Progress does.
+    sealed class Reports : IProgress<string>
+    {
+        public List<string> Items { get; } = [];
+
+        public void Report(string value)
+        {
+            lock (Items)
+            {
+                Items.Add(value);
+            }
         }
     }
 
@@ -324,8 +525,20 @@ public class NpmUpdateTests
         public string Root { get; } = Directory.CreateTempSubdirectory("LodeTests.Npm.").FullName;
 
         // A repository, so a lockfile is looked for no higher than it.
-        public void Repository() =>
-            Directory.CreateDirectory(Path.Combine(Root, ".git"));
+        public void Repository(string folder = "") =>
+            Directory.CreateDirectory(Path.Combine(Root, folder, ".git"));
+
+        // A repository with an upstream, as a fork has.
+        public void Fork(string folder) =>
+            Write(
+                Path.Combine(folder, @".git\config"),
+                """
+                [remote "upstream"]
+                	url = https://example.com/upstream.git
+                """);
+
+        public string At(string folder) =>
+            Path.Combine(Root, folder);
 
         public void Write(string file, string text)
         {

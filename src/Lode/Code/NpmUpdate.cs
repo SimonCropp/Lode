@@ -47,6 +47,14 @@ static class NpmUpdate
 
     // Ranges raised: a version, with ^ or ~ before it or neither. Others, >=1.0 <2, 1.x, *,
     // workspace:, file:, git URLs and npm: aliases, are left as they are.
+    // How a package.json is read, its build script and its dependencies alike: comments skipped,
+    // a trailing comma allowed.
+    static JsonReaderOptions readerOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
     static Regex simpleRange = new(@"^(?<prefix>[\^~]?)(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$");
 
     /// <summary>
@@ -459,7 +467,15 @@ static class NpmUpdate
     {
         try
         {
-            using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(root, "package.json")), Options());
+            // A stream, as parsing one skips a BOM, where parsing bytes throws on one.
+            using var stream = File.OpenRead(Path.Combine(root, "package.json"));
+            using var document = JsonDocument.Parse(
+                stream,
+                new()
+                {
+                    CommentHandling = readerOptions.CommentHandling,
+                    AllowTrailingCommas = readerOptions.AllowTrailingCommas
+                });
             return document.RootElement.TryGetProperty("scripts", out var scripts) &&
                    scripts.ValueKind == JsonValueKind.Object &&
                    scripts.TryGetProperty("build", out _);
@@ -470,13 +486,6 @@ static class NpmUpdate
             return false;
         }
     }
-
-    static JsonDocumentOptions Options() =>
-        new()
-        {
-            CommentHandling = JsonCommentHandling.Skip,
-            AllowTrailingCommas = true
-        };
 
     /// <summary>
     /// The package's name, and its dependencies, each with where its range is in the file, so it
@@ -490,13 +499,7 @@ static class NpmUpdate
             offset = 3;
         }
 
-        var reader = new Utf8JsonReader(
-            json.AsSpan(offset),
-            new()
-            {
-                CommentHandling = JsonCommentHandling.Skip,
-                AllowTrailingCommas = true
-            });
+        var reader = new Utf8JsonReader(json.AsSpan(offset), readerOptions);
         string? name = null;
         string? section = null;
         string? property = null;
@@ -527,7 +530,7 @@ static class NpmUpdate
                          !reader.ValueIsEscaped)
                 {
                     // TokenStartIndex is the opening quote.
-                    dependencies.Add(new(property, reader.GetString()!, offset + (int)reader.TokenStartIndex + 1, reader.ValueSpan.Length));
+                    dependencies.Add(new(property, reader.GetString()!, offset + (int) reader.TokenStartIndex + 1, reader.ValueSpan.Length));
                 }
             }
 
