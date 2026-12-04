@@ -1334,8 +1334,9 @@ static class CodeMenu
     // Looking for the repositories reads two levels of folders, so that is off the UI thread, as
     // Pull's is, and Discard's, and so is looking in them, each at once. Then it asks for the
     // commit message, where there is anything to commit, or only whether to push, where there
-    // isn't. One known to have diverged from origin is asked about before git looks in it, as
-    // git status writes the index as it does, and the state known is then no longer fresh.
+    // isn't, which Push without asking doesn't ask. One known to have diverged from origin is
+    // asked about before git looks in it, as git status writes the index as it does, and the
+    // state known is then no longer fresh.
     internal static async void Push(Control owner, IReadOnlyList<string> folders, Settings settings)
     {
         var (repos, diverged, (changed, untracked)) = await Task.Run(() =>
@@ -1372,7 +1373,8 @@ static class CodeMenu
                 return;
             }
         }
-        else if (MessageBoxes.Show(owner, PushOnlyQuestion(repos), "Git push", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
+        else if (!settings.PushWithoutAsking &&
+                 MessageBoxes.Show(owner, PushOnlyQuestion(repos), "Git push", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
         {
             return;
         }

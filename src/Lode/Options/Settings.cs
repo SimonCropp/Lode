@@ -422,9 +422,11 @@ sealed class Settings
     public int FetchMinutes { get; set; } = 60;
 
     // The commits ahead clicked in the status bar, History's push arrow, or Push… in Changes
-    // push straight away, rather than asking first, where Push is all there is to do: a branch
-    // that has diverged still asks, as it has to pull first. Ticked under that question, as Push
-    // is picked, or on the Code page of Options. See GitStatusActions.
+    // push straight away, rather than asking first, where Push is all there is to do, as does
+    // the Git menu's Push with nothing to commit: a branch that has diverged still asks, as it
+    // has to pull first, and Push still asks for the message where there is something to commit.
+    // Ticked under that question, as Push is picked, or on the Code page of Options. See
+    // GitStatusActions and CodeMenu.Push.
     public bool PushWithoutAsking { get; set; }
 
     // The files a folder down from a repository's root that are listed at the root too, as

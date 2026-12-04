@@ -981,8 +981,8 @@ class OptionsForm : Form
         .. Section(
             "Push",
             "Clicking the commits ahead in the status bar, History's push arrow, or Push… in " +
-            "Changes asks before it pushes them. A branch that has diverged always asks, as it " +
-            "has to pull first.",
+            "Changes asks before it pushes them, as the Git menu's Push does with nothing to " +
+            "commit. A branch that has diverged always asks, as it has to pull first.",
             Row(pushWithoutAsking)),
         .. Section(
             "Git purge",

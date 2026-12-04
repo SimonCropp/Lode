@@ -349,6 +349,48 @@ public class GitPushTests
         }
     }
 
+    // The Git menu's Push, with nothing to commit, asks whether to push, but not once Push without
+    // asking is on: it pushes.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task GitMenuPushWithoutAsking()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        await CommitNew(repo, "ours.txt", "Ours");
+        using var owner = new Control();
+        var showing = MessageBoxes.Showing;
+        var asked = new List<string>();
+        MessageBoxes.Showing = (_, text, _, _, _, _) =>
+        {
+            asked.Add(text.Split('\n')[0]);
+            return DialogResult.Cancel;
+        };
+        try
+        {
+            CodeMenu.Push(
+                owner,
+                [repo],
+                new()
+                {
+                    CodeDirectory = code.Root,
+                    PushWithoutAsking = true
+                });
+            await Pump.Until(() => ActionLog.Entries.Count > 0 &&
+                                   ActionLog.Entries[0].State != ActionLog.State.Running);
+
+            await Assert.That(asked).IsEmpty();
+            await Assert.That(ActionLog.Entries.Select(_ => $"{_.Title}: {_.State}")).IsEquivalentTo(["Git push: Succeeded"]);
+            await Assert.That(Scratch.Git(code.Origin("Repo"), "log", "-1", "--format=%s", "main")).IsEqualTo("Ours");
+        }
+        finally
+        {
+            MessageBoxes.Showing = showing;
+            ActionLog.Reset();
+        }
+    }
+
     // The status bar's commits ahead, with nothing to pull first, ask whether to push, with Push
     // without asking from now on under it. Ticked as Push is picked, it pushes, and is noted, so
     // the next push goes without asking. Diverged, it still asks, as it has to pull first.
