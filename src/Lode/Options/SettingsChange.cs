@@ -25,7 +25,7 @@ enum SettingsChange
     TreeSelection,
 
     /// <summary>
-    /// Whether the status bar has the tag: it shows the repository again.
+    /// Whether the status bar has the tag or the version: it shows the repository again.
     /// </summary>
     StatusBar
 }

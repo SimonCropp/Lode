@@ -75,6 +75,14 @@ class OptionsForm : Form
         Margin = new(3, 0, 3, 0)
     };
 
+    CheckBox showVersion = new()
+    {
+        Name = "showVersion",
+        Text = "Show the version in the status bar",
+        AutoSize = true,
+        Margin = new(3, 0, 3, 0)
+    };
+
     CheckBox showRecent = new()
     {
         Name = "showRecent",
@@ -652,6 +660,12 @@ class OptionsForm : Form
             settings.ShowTag = showTag.Checked;
             SettingsChanged?.Invoke(SettingsChange.StatusBar);
         };
+        showVersion.Checked = settings.ShowVersion;
+        showVersion.CheckedChanged += (_, _) =>
+        {
+            settings.ShowVersion = showVersion.Checked;
+            SettingsChanged?.Invoke(SettingsChange.StatusBar);
+        };
 
         SuspendLayout();
         AutoScaleDimensions = new(96F, 96F);
@@ -1003,7 +1017,11 @@ class OptionsForm : Form
         Row(showTag),
         Note(
             "After the branch, the commit checked out's tag, or the nearest before it. Hide tag, " +
-            "on its right-click menu, unticks this too.")
+            "on its right-click menu, unticks this too."),
+        Row(showVersion),
+        Note(
+            "After the tag, the nearest tag back that names a version, 1.2.3 or v1.2.3, passing " +
+            "over others. Hide version, on its right-click menu, unticks this too.")
     ];
 
     Control[] BuildButtonActionsPage() =>

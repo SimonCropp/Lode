@@ -40,7 +40,7 @@ public class CommitsTests
     {
         using var repository = GitRepository.Open(repo)!;
         var commits = new Commits(repository);
-        var tag = InProcessState.Tag(repository, commits, commits.Node(repository.Head!.Value));
+        var (tag, _) = InProcessState.Tag(repository, commits, commits.Node(repository.Head!.Value));
         return (tag, commits.Count);
     }
 

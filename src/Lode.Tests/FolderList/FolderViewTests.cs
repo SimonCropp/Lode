@@ -8,11 +8,11 @@
 [NotInParallel("windows")]
 public class FolderViewTests
 {
-    const int folderColumn = 3;
-    const int dateColumn = 4;
-    const int ageColumn = 5;
-    const int typeColumn = 6;
-    const int sizeColumn = 7;
+    const int folderColumn = 4;
+    const int dateColumn = 5;
+    const int ageColumn = 6;
+    const int typeColumn = 7;
+    const int sizeColumn = 8;
 
     static readonly Places noPlaces = new([], [], ShowComputer: false, _ => "");
 
@@ -906,7 +906,7 @@ public class FolderViewTests
                     Size
                   ],
                   startsSorted: {
-                    Item1: 3,
+                    Item1: 4,
                     Item2: true
                   },
                   firstRow: [
@@ -4496,7 +4496,7 @@ public class FolderViewTests
         await GitRead(view);
 
         await Assert.That(view.ColumnTitles)
-            .IsEquivalentTo(["Name", "Git", "Tag", "Date modified", "Type", "Size"], CollectionOrdering.Matching);
+            .IsEquivalentTo(["Name", "Git", "Tag", "Version", "Date modified", "Type", "Size"], CollectionOrdering.Matching);
         await Assert.That(GitCells(view))
             .IsEquivalentTo(["Changed: main · 1 change", "Clean: main", "origins: ", "Plain: "], CollectionOrdering.Matching);
         await Assert.That(view.GitText).IsEqualTo("");
@@ -4528,9 +4528,26 @@ public class FolderViewTests
         await GitRead(view);
 
         await Assert.That(view.ColumnTitles)
-            .IsEquivalentTo(["Name", "Tag", "Date modified", "Type", "Size"], CollectionOrdering.Matching);
+            .IsEquivalentTo(["Name", "Tag", "Version", "Date modified", "Type", "Size"], CollectionOrdering.Matching);
         await Assert.That(TagCells(view))
             .IsEquivalentTo(["Changed: ", "Clean: v1.0", "origins: ", "Plain: "], CollectionOrdering.Matching);
+    }
+
+    // Beside Tag, each repository's version, the nearest tag back that names one, without its v.
+    // One whose tags name none, and a folder that isn't a repository, say nothing.
+    [Test]
+    public async Task VersionColumnShowsEachRepository()
+    {
+        using var code = Repositories();
+        CodeCommandsTests.Scratch.Git(code.At("Clean"), "tag", "v1.0");
+        CodeCommandsTests.Scratch.Git(code.At("Changed"), "tag", "release");
+        using var view = await Open(code.Root, InCode(code));
+        await GitRead(view);
+
+        await Assert.That(view.ColumnTitles)
+            .IsEquivalentTo(["Name", "Git", "Tag", "Version", "Date modified", "Type", "Size"], CollectionOrdering.Matching);
+        await Assert.That(CellsOf(view, "Version"))
+            .IsEquivalentTo(["Changed: ", "Clean: 1.0", "origins: ", "Plain: "], CollectionOrdering.Matching);
     }
 
     // Tagged in a repository listed, the column says so, without going anywhere.
@@ -5986,9 +6003,13 @@ public class FolderViewTests
             .ToList();
 
     // Each row's name, and what its Tag cell says, wherever that column is.
-    static List<string> TagCells(FolderView view)
+    static List<string> TagCells(FolderView view) =>
+        CellsOf(view, "Tag");
+
+    // Each row's name, and what its cell in the column titled so says, wherever that column is.
+    static List<string> CellsOf(FolderView view, string title)
     {
-        var shown = view.ColumnTitles.ToList().IndexOf("Tag");
+        var shown = view.ColumnTitles.ToList().IndexOf(title);
         return view.Entries
             .Select((entry, index) => $"{entry.Name}: {view.RowCells(index)[shown]}")
             .ToList();

@@ -9,7 +9,7 @@
 [NotInParallel("windows")]
 public class MainFormTests
 {
-    const int sizeColumn = 7;
+    const int sizeColumn = 8;
 
     [Test]
     public Task Default() =>

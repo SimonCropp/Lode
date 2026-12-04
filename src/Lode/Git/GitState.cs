@@ -77,6 +77,12 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
     public string? Tag { get; init; }
 
     /// <summary>
+    /// The repository's version: the nearest tag back that names one, without its v, as
+    /// <see cref="RepoVersion"/> reads it. The tag's own where it names one. Null where none does.
+    /// </summary>
+    public string? Version { get; init; }
+
+    /// <summary>
     /// Whether Git push would have nothing to do: no change, staged or not, for it to commit,
     /// new files included, which it adds, and no commit the branch it tracks hasn't got. Never
     /// without a branch tracked, as the push could be what makes it.
@@ -97,10 +103,11 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
         Behind == other.Behind &&
         ForkBehind == other.ForkBehind &&
         Tag == other.Tag &&
+        Version == other.Version &&
         Files.SequenceEqual(other.Files);
 
     public override int GetHashCode() =>
-        HashCode.Combine(Branch, Commit, Ahead, Behind, ForkBehind, Tag, Files.Count);
+        HashCode.Combine(Branch, Commit, Ahead, Behind, ForkBehind, Tag, Version, Files.Count);
 
     /// <summary>
     /// The files in order of their paths, as each reader finds them in an order of its own.
@@ -191,7 +198,7 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
 
     /// <summary>
     /// Asks the git the user has installed, with their config, in one run of git status, one of
-    /// git describe for the tag, and, in a fork, one more, counting how far behind upstream it is.
+    /// git describe for the tag, one more for the version where the tag doesn't name one, and, in a fork, one more, counting how far behind upstream it is.
     /// </summary>
     public static GitState? FromGit(string repo, Cancel cancel)
     {
@@ -205,9 +212,11 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
             return state;
         }
 
+        var tag = TagFromGit(repo, cancel, []);
         state = state with
         {
-            Tag = TagFromGit(repo, cancel)
+            Tag = tag,
+            Version = VersionFromGit(repo, cancel, tag)
         };
         if (!CodeCommands.IsFork(repo))
         {
@@ -232,9 +241,17 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
     // --abbrev=0 gives it: the tag alone, without how far on the commit is. Null where it has
     // none, for which describe fails. Some 55 ms, most of it git starting, however long the
     // history.
-    static string? TagFromGit(string repo, Cancel cancel)
+    // Only those matching patterns, where there are any.
+    static string? TagFromGit(string repo, Cancel cancel, string[] patterns)
     {
-        var describe = CodeCommands.GitOutput(repo, cancel, ["--no-optional-locks", "describe", "--tags", "--abbrev=0"]);
+        List<string> arguments = ["--no-optional-locks", "describe", "--tags", "--abbrev=0"];
+        foreach (var pattern in patterns)
+        {
+            arguments.Add("--match");
+            arguments.Add(pattern);
+        }
+
+        var describe = CodeCommands.GitOutput(repo, cancel, [.. arguments]);
         var tag = describe.Output.Trim();
         if (!describe.Succeeded ||
             tag.Length == 0)
@@ -243,6 +260,23 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
         }
 
         return tag;
+    }
+
+    // The tag's own, where it names a version: being the nearest of all, it is the nearest of
+    // those that do. Otherwise describe again, among those alone.
+    static string? VersionFromGit(string repo, Cancel cancel, string? tag)
+    {
+        if (tag == null)
+        {
+            return null;
+        }
+
+        if (RepoVersion.IsVersion(tag))
+        {
+            return RepoVersion.Of(tag);
+        }
+
+        return RepoVersion.Of(TagFromGit(repo, cancel, RepoVersion.Patterns));
     }
 
     static GitState? Status(string repo, Cancel cancel)

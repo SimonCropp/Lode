@@ -558,11 +558,11 @@ The **Actions** panel, with one action running, one that failed and one done:
 
 ### Git state
 
-A **Git** column says of each repository its branch, changes, and commits ahead and behind (`main · 3 changes · 2 ahead`), in a fork how far behind upstream it is (`main · 12 behind upstream`). Beside it, a **Tag** column says of each repository its most recent tag, the nearest back from the commit checked out, as `git describe --tags` finds it.
+A **Git** column says of each repository its branch, changes, and commits ahead and behind (`main · 3 changes · 2 ahead`), in a fork how far behind upstream it is (`main · 12 behind upstream`). Beside it, a **Tag** column says of each repository its most recent tag, the nearest back from the commit checked out, as `git describe --tags` finds it. Then a **Version** column says its version: the nearest tag back that names one, `1.2.3` or `v1.2.3`, passing over others such as a release name, shown without its `v`.
 
 In a repository, each changed file's name is in the colour for what has become of it, with its letter after it, M for Modified say, and each folder holding changes has how many after its name, as an editor marks them. The Git column, which would say it again, shows there only once shown from the column headers' right-click menu.
 
-The status bar says it of the repository, its most recent tag after the branch, links to its page on GitHub, Azure DevOps, GitLab or Bitbucket, and acts on it when clicked:
+The status bar says it of the repository, links to its page on GitHub, Azure DevOps, GitLab or Bitbucket, and acts on it when clicked:
 
  * Behind offers Pull, and behind upstream Sync fork.
  * Ahead offers Push.
@@ -571,7 +571,7 @@ The status bar says it of the repository, its most recent tag after the branch, 
 
 Each asks first, but **Push without asking from now on**, ticked under Push, or on the **Code** page of Options, has ahead push straight away. So do History's push arrow, Push… in Changes, and the Git menu's Push with nothing to commit. A branch that has diverged still asks, as it has to pull first.
 
-Right-click the tag to copy it, view it on the site, or **Hide tag**, which unticks **Show the most recent tag in the status bar** on the **View** page of Options, where it can be ticked again.
+Tick **Show the most recent tag in the status bar** on the **View** page of Options for the repository's most recent tag after the branch; it is off by default. Right-click the tag to copy it, view it on the site, or **Hide tag**, which unticks it again. **Show the version in the status bar**, also off by default, puts the version after it, `v1.2.3`; right-click it to copy it or **Hide version**.
 
 Each repository is read once and again only when something in it changes, so going back to a folder reads nothing. F5 reads them all again. How it works: [docs/git-status.md](docs/git-status.md).
 

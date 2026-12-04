@@ -2379,7 +2379,7 @@ public class WindowsTests
         form.Commands.Palette().Single(_ => _.Name == "Sort by: Size").Action();
 
         await Assert.That(nothingSelected).IsEquivalentTo(["Sort by: Name", "Sort by: Date modified", "Sort by: Age", "Sort by: Type", "Sort by: Size", "Sort by: Ascending", "Sort by: Descending"], CollectionOrdering.Matching);
-        await Assert.That(view.Sort).IsEqualTo((7, true));
+        await Assert.That(view.Sort).IsEqualTo((8, true));
         await Assert.That(view.ColumnTitles).Contains("Size");
     }
 
@@ -3265,13 +3265,15 @@ public class WindowsTests
     }
 
     // The status bar has the most recent tag right after the branch, a dot between, and the
-    // commits ahead after it. A repository with no tag has none, nor its dot.
+    // commits ahead after it, with Show the most recent tag on. A repository with no tag has
+    // none, nor its dot.
     [Test]
     public async Task StatusBarShowsTheMostRecentTag()
     {
         using var stubs = new PaneStubs();
         using var fixture = Fixture.Create();
         var settings = PaneStubs.InRepository(fixture);
+        settings.ShowTag = true;
 
         await Assert.That(await Shown("0.25.0")).IsEquivalentTo(["main", "·", "0.25.0", "·", "1 ahead"], CollectionOrdering.Matching);
         await Assert.That(await Shown(null)).IsEquivalentTo(["main", "·", "1 ahead"], CollectionOrdering.Matching);
@@ -3297,14 +3299,15 @@ public class WindowsTests
         }
     }
 
-    // Show the most recent tag off, the bar has the branch alone. Hide tag, on the tag's
-    // right-click menu, turns it off, and the tag goes from the bar at once.
+    // Show the most recent tag off, as it is by default, the bar has the branch alone. Hide tag,
+    // on the tag's right-click menu, turns it off, and the tag goes from the bar at once.
     [Test]
     public async Task StatusBarHidesTheTag()
     {
         using var stubs = new PaneStubs();
         using var fixture = Fixture.Create();
         var settings = PaneStubs.InRepository(fixture);
+        settings.ShowTag = true;
         GitCache.Reset();
         FolderView.ReadGit = (_, _) => new("main", PaneStubs.History[0].Sha, 1, 0, [])
         {
@@ -3321,10 +3324,72 @@ public class WindowsTests
 
         settings.ShowTag = true;
         form.ApplySettings(SettingsChange.StatusBar);
+        var shownAgain = Shown();
+
+        settings.ShowTag = false;
+        form.ApplySettings(SettingsChange.StatusBar);
 
         await Assert.That(before).IsEquivalentTo(["main", "·", "0.25.0", "·", "1 ahead"], CollectionOrdering.Matching);
         await Assert.That(hidden).IsEquivalentTo(["main", "·", "1 ahead"], CollectionOrdering.Matching);
-        await Assert.That(Shown()).IsEquivalentTo(["main", "·", "0.25.0", "·", "1 ahead"], CollectionOrdering.Matching);
+        await Assert.That(shownAgain).IsEquivalentTo(["main", "·", "0.25.0", "·", "1 ahead"], CollectionOrdering.Matching);
+        await Assert.That(Shown()).IsEquivalentTo(["main", "·", "1 ahead"], CollectionOrdering.Matching);
+
+        // The git items the bar shows, in order.
+        List<string> Shown()
+        {
+            var items = form.StatusBar.Strip.Items.Cast<ToolStripItem>().ToList();
+            var start = items.IndexOf(form.StatusBar.Strip.Items["git"]!);
+            var end = items.IndexOf(form.StatusBar.Strip.Items["site"]!);
+            return items[start..end]
+                .Where(_ => _.Available)
+                .Select(_ => _.Text ?? "")
+                .ToList();
+        }
+    }
+
+    // Show the version on, the bar has the repository's version after the tag, a dot between,
+    // with a v. Right-clicked, it offers to copy the version, and Hide version, which turns it off
+    // and takes it from the bar at once. Off by default.
+    [Test]
+    public async Task StatusBarShowsTheVersion()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        GitCache.Reset();
+        FolderView.ReadGit = (_, _) => new("main", PaneStubs.History[0].Sha, 1, 0, [])
+        {
+            UpstreamName = "origin/main",
+            Tag = "nightly",
+            Version = "1.2.3"
+        };
+        using var form = await Show(fixture, settings, fixture.Root);
+        await PaneStubs.Settled(form);
+        var byDefault = Shown();
+
+        settings.ShowTag = true;
+        settings.ShowVersion = true;
+        form.ApplySettings(SettingsChange.StatusBar);
+        var shown = Shown();
+        var copied = new List<string>();
+        var setClipboardText = FolderView.SetClipboardText;
+        FolderView.SetClipboardText = copied.Add;
+        try
+        {
+            var commands = form.StatusBar.CommandsFor(form.StatusBar.Strip.Items["gitVersion"]!);
+            commands.Single(_ => _?.Text == "Copy version")!.Action();
+            commands.Single(_ => _?.Text == "Hide version")!.Action();
+        }
+        finally
+        {
+            FolderView.SetClipboardText = setClipboardText;
+        }
+
+        await Assert.That(byDefault).IsEquivalentTo(["main", "·", "1 ahead"], CollectionOrdering.Matching);
+        await Assert.That(shown).IsEquivalentTo(["main", "·", "nightly", "·", "v1.2.3", "·", "1 ahead"], CollectionOrdering.Matching);
+        await Assert.That(copied).IsEquivalentTo(["1.2.3"], CollectionOrdering.Matching);
+        await Assert.That(settings.ShowVersion).IsFalse();
+        await Assert.That(Shown()).IsEquivalentTo(["main", "·", "nightly", "·", "1 ahead"], CollectionOrdering.Matching);
 
         // The git items the bar shows, in order.
         List<string> Shown()

@@ -7,11 +7,12 @@ sealed class FolderView : UserControl
     internal const int nameColumn = 0;
     internal const int gitColumn = 1;
     internal const int tagColumn = 2;
-    internal const int folderColumn = 3;
-    const int dateColumn = 4;
-    const int ageColumn = 5;
-    const int typeColumn = 6;
-    const int sizeColumn = 7;
+    internal const int versionColumn = 3;
+    internal const int folderColumn = 4;
+    const int dateColumn = 5;
+    const int ageColumn = 6;
+    const int typeColumn = 7;
+    const int sizeColumn = 8;
 
     // The list's columns, in order, by the index sorting and the cells use. Name is always
     // shown; the others can be hidden from the header's right-click menu, in every view at once.
@@ -19,7 +20,8 @@ sealed class FolderView : UserControl
     // where each item is, only a search has, whose items come from all through the folder. Git
     // only a folder in the code folder has, in a repository or listing some: beside the name, as
     // it says what has become of the file, or the repository, it names. Tag, each repository's
-    // most recent tag, only a folder listing repositories has, as a file has no tag of its own.
+    // most recent tag, and Version, the nearest tag back that names a version, only a folder
+    // listing repositories has, as a file has no tag of its own.
     // Age, how long ago Date modified was, is hidden until shown, and This PC, whose drives have
     // no date, hasn't it.
     sealed record ColumnDefinition(string Key, string Title, string ThisPCTitle, int Width, HorizontalAlignment Alignment);
@@ -29,6 +31,7 @@ sealed class FolderView : UserControl
         new("Name", "Name", "Name", 380, HorizontalAlignment.Left),
         new("Git", "Git", "Git", 220, HorizontalAlignment.Left),
         new("Tag", "Tag", "Tag", 120, HorizontalAlignment.Left),
+        new("Version", "Version", "Version", 100, HorizontalAlignment.Left),
         new("Folder", "Folder", "Folder", 220, HorizontalAlignment.Left),
         new("Date", "Date modified", "Free space", 150, HorizontalAlignment.Left),
         new("Age", "Age", "Age", 100, HorizontalAlignment.Left),
@@ -2259,10 +2262,10 @@ sealed class FolderView : UserControl
         containingRepo = containing;
         Repo = containing;
 
-        // Sorted by Git or Tag when last open: the column shows only now the repositories are
+        // Sorted by Git, Tag or Version when last open: the column shows only now the repositories are
         // known.
         if (!preserveState &&
-            settings.SortOf(path) is {Column: "Git" or "Tag"} sort &&
+            settings.SortOf(path) is {Column: "Git" or "Tag" or "Version"} sort &&
             columnDefinitions[sortColumn].Key != sort.Column)
         {
             (sortColumn, sortAscending) = SortOfFolder();
@@ -2393,14 +2396,16 @@ sealed class FolderView : UserControl
         !IsDisposed &&
         (containingRepo != null || repos.Count > 0);
 
-    // Whether a column that says something of the repositories listed shows: Git, or Tag.
+    // Whether a column that says something of the repositories listed shows: Git, Tag or
+    // Version.
     bool ShowsRepoColumn =>
         IsColumnShown(gitColumn) ||
-        IsColumnShown(tagColumn);
+        IsColumnShown(tagColumn) ||
+        IsColumnShown(versionColumn);
 
     /// <summary>
     /// Reads again the state of the repository the folder is in, and of those it lists while
-    /// the Git or Tag column shows: the folder was read, or the window came back to the front, where
+    /// the Git, Tag or Version column shows: the folder was read, or the window came back to the front, where
     /// a commit made in a terminal meanwhile changed it, or a git action finished. A view nobody
     /// can see reads once it shows.
     /// </summary>
@@ -2670,7 +2675,7 @@ sealed class FolderView : UserControl
 
         gitCells = new(gitStates, containingRepo, containing);
         rowsStale = true;
-        if (sortColumn is gitColumn or tagColumn &&
+        if (sortColumn is gitColumn or tagColumn or versionColumn &&
             !editing)
         {
             entriesSort = (-1, false);
@@ -3671,7 +3676,7 @@ sealed class FolderView : UserControl
             return false;
         }
 
-        if (column == tagColumn &&
+        if (column is tagColumn or versionColumn &&
             !HasTagColumn)
         {
             return false;
@@ -3715,7 +3720,7 @@ sealed class FolderView : UserControl
     bool HasGitColumn => containingRepo != null ||
                          (repos.Count > 0 && !IsSearch);
 
-    // Tag is for a folder listing repositories alone: in a repository, the files and folders
+    // Tag and Version are for a folder listing repositories alone: in a repository, the files and folders
     // have no tag of their own, and nor do the items a search finds inside the repositories.
     bool HasTagColumn => repos.Count > 0 &&
                          !IsSearch;
@@ -3972,7 +3977,7 @@ sealed class FolderView : UserControl
 
         Populate(true);
 
-        // Git or Tag shown again: the repositories' states weren't read while both were hidden.
+        // Git, Tag or Version shown again: the repositories' states weren't read while all were hidden.
         if (ShowsRepoColumn &&
             repos.Any(_ => !gitStates.ContainsKey(_)))
         {
@@ -4107,6 +4112,7 @@ sealed class FolderView : UserControl
             "",
             "",
             "",
+            "",
             DriveSize(entry, entry.FreeSpace),
             "",
             typeName,
@@ -4124,6 +4130,7 @@ sealed class FolderView : UserControl
             case folderColumn:
             case gitColumn:
             case tagColumn:
+            case versionColumn:
             case ageColumn:
                 return "";
             case dateColumn:
@@ -4255,6 +4262,8 @@ sealed class FolderView : UserControl
                 return gitCells.Text(entry);
             case tagColumn:
                 return gitCells.Tag(entry);
+            case versionColumn:
+                return gitCells.Version(entry);
         }
 
         if (entry.IsDirectory)
@@ -4294,6 +4303,7 @@ sealed class FolderView : UserControl
             Cell(entry, nameColumn),
             Cell(entry, gitColumn),
             Cell(entry, tagColumn),
+            Cell(entry, versionColumn),
             Cell(entry, folderColumn),
             Cell(entry, dateColumn),
             Cell(entry, ageColumn),
@@ -4425,18 +4435,18 @@ sealed class FolderView : UserControl
     internal static Action<int, bool>? Sorting;
 
     /// <summary>
-    /// Told of each item what the Git or Tag column says of it is worked out for, to sort it by.
+    /// Told of each item what the Git, Tag or Version column says of it is worked out for, to sort it by.
     /// For tests.
     /// </summary>
     internal static Action<FileEntry>? MakingSortKey;
 
-    // Sorts the entries as Order has them. By Git or Tag, what the column says of each is worked
+    // Sorts the entries as Order has them. By Git, Tag or Version, what the column says of each is worked
     // out once, before, rather than for both items of every comparison: for a hundred thousand,
     // two million strings made, and as many lookups, where a hundred thousand do.
     static void SortEntries(List<FileEntry> entries, int column, bool ascending, GitCells cells)
     {
         Sorting?.Invoke(column, ascending);
-        if (column is not (gitColumn or tagColumn))
+        if (column is not (gitColumn or tagColumn or versionColumn))
         {
             entries.Sort(Order(column, ascending, cells));
             return;
@@ -4455,7 +4465,7 @@ sealed class FolderView : UserControl
         }
     }
 
-    // What an item is sorted by, by Git or Tag: what the column says of it.
+    // What an item is sorted by, by Git, Tag or Version: what the column says of it.
     static string SortKey(FileEntry entry, int column, GitCells cells)
     {
         MakingSortKey?.Invoke(entry);
@@ -4464,14 +4474,19 @@ sealed class FolderView : UserControl
             return cells.Text(entry);
         }
 
+        if (column == versionColumn)
+        {
+            return cells.Version(entry);
+        }
+
         return cells.Tag(entry);
     }
 
     // Static, with the column and direction handed in, so a folder can be sorted off the UI
-    // thread as it is read. By Git or Tag, by what the column says, which is handed in too.
+    // thread as it is read. By Git, Tag or Version, by what the column says, which is handed in too.
     static int Compare(FileEntry first, FileEntry second, int column, bool ascending, GitCells? cells = null)
     {
-        if (column is gitColumn or tagColumn)
+        if (column is gitColumn or tagColumn or versionColumn)
         {
             var known = cells ?? GitCells.None;
             return CompareByKey(first, SortKey(first, column, known), second, SortKey(second, column, known), ascending);
@@ -4539,7 +4554,7 @@ sealed class FolderView : UserControl
         return -result;
     }
 
-    // By Git or Tag, given what the column says of each: folders above files whichever way, then
+    // By Git, Tag or Version, given what the column says of each: folders above files whichever way, then
     // by what it says, then by name. Repositories by branch, so those on a branch other than the
     // one most are on stand together; files by what has become of them; tags with their numbers
     // as numbers, so v1.10 comes after v1.9.
@@ -4899,7 +4914,7 @@ sealed class FolderView : UserControl
         IsThisPC;
 
     // From this many items a sort by another column is done off the UI thread, as is sorting
-    // again by Git or Tag as the states change: of a hundred thousand it is over a million
+    // again by Git, Tag or Version as the states change: of a hundred thousand it is over a million
     // comparisons, each a call into Windows, and by Type two lookups besides, with the window
     // not answering for all of it. Fewer are sorted before anyone could tell, and the other way
     // by the same column is only turned round.
@@ -4964,7 +4979,7 @@ sealed class FolderView : UserControl
                 }
 
                 var sameOrder = (sortColumn, sortAscending) == (column, ascending) &&
-                                (column is not (gitColumn or tagColumn) ||
+                                (column is not (gitColumn or tagColumn or versionColumn) ||
                                  ReferenceEquals(gitCells, cells));
                 if (sameOrder &&
                     sortEntries &&

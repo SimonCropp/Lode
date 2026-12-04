@@ -1,7 +1,7 @@
 /// <summary>
 /// Reads a repository's state in Lode's own process, from the files git keeps, rather than by
 /// running git: the same branch, changes, ahead and behind, how far behind upstream a fork is,
-/// and tag as <see cref="GitState.FromGit"/> finds. Where the repository has what isn't read
+/// tag and version as <see cref="GitState.FromGit"/> finds. Where the repository has what isn't read
 /// here as git would read it, a filter only git can run say, it is left to git.
 /// </summary>
 static class InProcessState
@@ -65,9 +65,11 @@ static class InProcessState
                 };
             }
 
+            var (tag, version) = Tag(repository, commits, headNode);
             return state with
             {
-                Tag = Tag(repository, commits, headNode)
+                Tag = tag,
+                Version = version
             };
         }
         catch (Exception exception)
@@ -160,14 +162,16 @@ static class InProcessState
         return name;
     }
 
-    // The tag last found in each repository, by its folder, with what it was found from: the
-    // commit checked out, where a shallow clone's history stops, and the tags' files as they
-    // were before the tags were read. With what each tag whose ref doesn't say was of.
+    // The tag and version last found in each repository, by its folder, with what they were
+    // found from: the commit checked out, where a shallow clone's history stops, and the tags'
+    // files as they were before the tags were read. With what each tag whose ref doesn't say was
+    // of.
     sealed record Described(
         ObjectId Head,
         HashSet<ObjectId>? Shallow,
         List<(string Name, long Written, long Length)> TagFiles,
         string? Tag,
+        string? Version,
         Dictionary<ObjectId, ObjectId> Peeled);
 
     static Lock describing = new();
@@ -175,13 +179,14 @@ static class InProcessState
 
     /// <summary>
     /// The tag, as <see cref="Commits.Describe"/> finds it from <paramref name="head"/>, the
-    /// commit checked out. As it was last found while that is still checked out, where a shallow
+    /// commit checked out, and the version, as <see cref="RepoVersion"/> reads it: the tag's own
+    /// where it names one, else the tag found the same way among those that do. As it was last found while that is still checked out, where a shallow
     /// clone's history stops is as it was, and the tags' files are as they were: every read that
     /// follows a save would otherwise walk the history again, all of it where no tag is reached,
     /// and without a commit graph, as a fresh clone has none until gc writes one, each commit's
     /// object inflated.
     /// </summary>
-    internal static string? Tag(GitRepository repository, Commits commits, int head)
+    internal static (string? Tag, string? Version) Tag(GitRepository repository, Commits commits, int head)
     {
         // Read before the tags are, so a tag changed meanwhile has them read again next time.
         var tagFiles = repository.TagFiles();
@@ -198,17 +203,40 @@ static class InProcessState
             SameShallow(last.Shallow, shallow) &&
             last.TagFiles.SequenceEqual(tagFiles))
         {
-            return last.Tag;
+            return (last.Tag, last.Version);
         }
 
         var peeled = new Dictionary<ObjectId, ObjectId>();
-        var tag = commits.Describe(head, TagNames(repository, last?.Peeled, peeled));
+        var names = TagNames(repository, last?.Peeled, peeled);
+        var tag = commits.Describe(head, names);
+        var version = VersionOf(repository, commits, head, peeled, tag);
         lock (describing)
         {
-            described[repository.WorkTree] = new(headId, shallow, tagFiles, tag, peeled);
+            described[repository.WorkTree] = new(headId, shallow, tagFiles, tag, version, peeled);
         }
 
-        return tag;
+        return (tag, version);
+    }
+
+    // As GitState.FromGit has it: the tag's own, where it names a version, else described again
+    // among the tags that do.
+    // Chosen from among those alone, as git describe --match chooses, so a version tag on a
+    // commit that has another tag, annotated where it isn't, is still found.
+    static string? VersionOf(GitRepository repository, Commits commits, int head, Dictionary<ObjectId, ObjectId> peeled, string? tag)
+    {
+        if (tag == null)
+        {
+            return null;
+        }
+
+        if (RepoVersion.IsVersion(tag))
+        {
+            return RepoVersion.Of(tag);
+        }
+
+        var versions = TagNames(repository, peeled, peeled, RepoVersion.IsVersion);
+        commits.ClearFlags();
+        return RepoVersion.Of(commits.Describe(head, versions));
     }
 
     static bool SameShallow(HashSet<ObjectId>? first, HashSet<ObjectId>? second)
@@ -227,16 +255,25 @@ static class InProcessState
     /// commit, an annotated one over a light one, the one tagged later of two annotated, the first
     /// by name of two light. Each whose ref doesn't say what it is of, a loose one say, is peeled
     /// as <paramref name="peeledBefore"/> has it where it is there, as what an object is of never
-    /// changes, and is given in <paramref name="peeled"/>.
+    /// changes, and is given in <paramref name="peeled"/>. Only those <paramref name="include"/>
+    /// takes, by name, where it is given.
     /// </summary>
     internal static Dictionary<ObjectId, (string Name, bool Annotated)> TagNames(
         GitRepository repository,
         IReadOnlyDictionary<ObjectId, ObjectId>? peeledBefore,
-        Dictionary<ObjectId, ObjectId> peeled)
+        Dictionary<ObjectId, ObjectId> peeled,
+        Func<string, bool>? include = null)
     {
         var names = new Dictionary<ObjectId, (string Name, bool Annotated, ObjectId Tag)>();
         foreach (var (name, id, packedPeel, peelKnown) in repository.Tags())
         {
+            var shortName = name["refs/tags/".Length..];
+            if (include != null &&
+                !include(shortName))
+            {
+                continue;
+            }
+
             var target = id;
             if (packedPeel is { } known)
             {
@@ -255,7 +292,6 @@ static class InProcessState
             }
 
             var annotated = target != id;
-            var shortName = name["refs/tags/".Length..];
             if (!names.TryGetValue(target, out var existing) ||
                 (annotated && !existing.Annotated) ||
                 (annotated && existing.Annotated && TaggedBefore(repository, existing.Tag, id)))

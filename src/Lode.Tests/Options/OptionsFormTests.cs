@@ -751,9 +751,9 @@ public class OptionsFormTests
                 """);
     }
 
-    // On by default. Unticked, the status bar shows the repository again, without its tag.
+    // Off by default. Ticked, the status bar shows the repository again, with its tag.
     [Test]
-    public async Task UntickingShowTagChangesTheSetting()
+    public async Task TickingShowTagChangesTheSetting()
     {
         using var scratch = new RegistryScratch();
         var settings = new Settings();
@@ -763,10 +763,29 @@ public class OptionsFormTests
         var box = (CheckBox) form.Controls.Find("showTag", true)[0];
         var before = (box.Checked, settings.ShowTag);
 
-        box.Checked = false;
+        box.Checked = true;
 
-        await Assert.That(before).IsEqualTo((true, true));
-        await Assert.That(settings.ShowTag).IsFalse();
+        await Assert.That(before).IsEqualTo((false, false));
+        await Assert.That(settings.ShowTag).IsTrue();
+        await Assert.That(changes).IsEquivalentTo([SettingsChange.StatusBar], CollectionOrdering.Matching);
+    }
+
+    // Off by default. Ticked, the status bar shows the repository again, with its version.
+    [Test]
+    public async Task TickingShowVersionChangesTheSetting()
+    {
+        using var scratch = new RegistryScratch();
+        var settings = new Settings();
+        using var form = Show(scratch.Replacement(), settings);
+        var changes = new List<SettingsChange>();
+        form.SettingsChanged += changes.Add;
+        var box = (CheckBox) form.Controls.Find("showVersion", true)[0];
+        var before = (box.Checked, settings.ShowVersion);
+
+        box.Checked = true;
+
+        await Assert.That(before).IsEqualTo((false, false));
+        await Assert.That(settings.ShowVersion).IsTrue();
         await Assert.That(changes).IsEquivalentTo([SettingsChange.StatusBar], CollectionOrdering.Matching);
     }
 

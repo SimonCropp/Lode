@@ -542,6 +542,37 @@ public class GitStateTests
         await Assert.That(noneReached).IsNull();
     }
 
+    // The version is the nearest tag back that names one: the tag's own where it does, else
+    // passing over those that don't, a release name say. A version tag on a commit whose other
+    // tag, annotated, is the one describe gives, is still found, as git describe --match finds
+    // it. Git and the in-process read agree on each, as Read checks.
+    [Test]
+    public async Task ReadsTheVersion()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        CodeCommandsTests.Scratch.Git(repo, "tag", "release");
+        var none = await Read(repo);
+
+        Commit(repo, "second.txt");
+        CodeCommandsTests.Scratch.Git(repo, "tag", "v1.0");
+        var own = await Read(repo);
+
+        Commit(repo, "third.txt");
+        CodeCommandsTests.Scratch.Git(repo, "tag", "-a", "nightly", "-m", "Nightly");
+        var passedOver = await Read(repo);
+
+        Commit(repo, "fourth.txt");
+        CodeCommandsTests.Scratch.Git(repo, "tag", "1.1");
+        CodeCommandsTests.Scratch.Git(repo, "tag", "-a", "stable", "-m", "Stable");
+        var sameCommit = await Read(repo);
+
+        await Assert.That((none.Tag, none.Version)).IsEqualTo(("release", null));
+        await Assert.That((own.Tag, own.Version)).IsEqualTo(("v1.0", "1.0"));
+        await Assert.That((passedOver.Tag, passedOver.Version)).IsEqualTo(("nightly", "1.0"));
+        await Assert.That((sameCommit.Tag, sameCommit.Version)).IsEqualTo(("stable", "1.1"));
+    }
+
     // Whichever reads it, the state is the same, its tag included.
     [Test]
     public async Task TheFasterReadsTheSame()
@@ -634,7 +665,7 @@ public class GitStateTests
 
         var state = await Read(repo);
 
-        await Assert.That(state with { Files = [] }).IsEqualTo(new GitState("main", Head(repo), 1, 1, []) with { UpstreamName = "origin/main", Tag = "v1.0" });
+        await Assert.That(state with { Files = [] }).IsEqualTo(new GitState("main", Head(repo), 1, 1, []) with { UpstreamName = "origin/main", Tag = "v1.0", Version = "1.0" });
         await Assert.That(state.Files)
             .IsEquivalentTo<IReadOnlyList<GitFile>, GitFile>(
                 [

@@ -62,9 +62,14 @@ sealed class Settings
     // way. Off, as in Explorer, the rest are only their icon. See ActionsBar.
     public bool ShowButtonText { get; set; }
 
-    // The status bar has the most recent tag after the branch. Off, from Options or the tag's
-    // right-click menu, it has the branch alone. See StatusBar.
-    public bool ShowTag { get; set; } = true;
+    // The status bar has the most recent tag after the branch. Off by default, and turned off
+    // again from Options or the tag's right-click menu, it has the branch alone. See StatusBar.
+    public bool ShowTag { get; set; }
+
+    // The status bar has the repository's version after the tag: the nearest tag back that names
+    // one, as RepoVersion reads it. Off by default, and turned off again from Options or its
+    // right-click menu. See StatusBar.
+    public bool ShowVersion { get; set; }
 
     // Where each action shows, for those changed in Options: as a button on the actions bar, in
     // the right-click menu, both or neither. Those missing show where LodeActions says.

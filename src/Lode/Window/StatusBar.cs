@@ -69,6 +69,18 @@ sealed class StatusBar : IDisposable
         Visible = false
     };
 
+    // After the tag, after a dot: the repository's version, the nearest tag back that names one,
+    // as RepoVersion reads it, beside a Version column of its own. Only with Show the version on,
+    // in Options, which Hide version on its menu turns off again.
+    ToolStripStatusLabel versionDot = Dot();
+    ToolStripStatusLabel versionLabel = new()
+    {
+        Name = "gitVersion",
+        Margin = new(0, 1, 0, 0),
+        ToolTipText = "The version: the nearest tag back that names one",
+        Visible = false
+    };
+
     // After the branch and its tag, each after a dot: that there are no commits yet, which there
     // is nothing to do about, then the changes, to commit or discard, and the commits to push
     // and to pull.
@@ -148,6 +160,8 @@ sealed class StatusBar : IDisposable
         Strip.Items.Add(gitButton);
         Strip.Items.Add(tagDot);
         Strip.Items.Add(tagLabel);
+        Strip.Items.Add(versionDot);
+        Strip.Items.Add(versionLabel);
         AddGitPart(
             GitState.PartKind.NoCommits,
             new ToolStripStatusLabel
@@ -186,6 +200,7 @@ sealed class StatusBar : IDisposable
         };
         gitButton.MouseUp += (_, args) => ShowItemMenu(gitButton, args);
         tagLabel.MouseUp += (_, args) => ShowItemMenu(tagLabel, args);
+        versionLabel.MouseUp += (_, args) => ShowItemMenu(versionLabel, args);
         updateLabel.Click += (_, _) => showOptions("Updates");
         searchInsideLabel.Click += (_, _) => activeView()?.SearchInsideTheFiles();
         siteLabel.Click += (_, _) =>
@@ -336,7 +351,8 @@ sealed class StatusBar : IDisposable
     /// The right-click entries of the branch or the tag on the bar: to copy its name, as GitHub
     /// Desktop's branch menu has Copy branch name, and to view it on the site origin is on, as
     /// History views a commit. The tag then has Hide tag, after a separator, which turns off
-    /// <see cref="Settings.ShowTag"/>. Detached, the commit, in the branch's place. A branch is viewed as
+    /// <see cref="Settings.ShowTag"/>. The version has Copy version, and Hide version, which
+    /// turns off <see cref="Settings.ShowVersion"/>. Detached, the commit, in the branch's place. A branch is viewed as
     /// origin has it, by its name there, so only one tracking a branch on origin that is there
     /// still: one tracking none isn't on the site yet, and one whose branch on origin has gone,
     /// one tracking a branch of the repository's own, or another remote's, upstream's in a fork
@@ -361,6 +377,12 @@ sealed class StatusBar : IDisposable
             commands.Add(null);
             commands.Add(new("Hide tag", HideTag));
             return commands;
+        }
+
+        if (item == versionLabel &&
+            state.Version is { } version)
+        {
+            return [Copy("Copy version", version), null, new("Hide version", HideVersion)];
         }
 
         if (item != gitButton)
@@ -531,8 +553,16 @@ sealed class StatusBar : IDisposable
         MainForm.ApplySettingsToAllWindows(SettingsChange.StatusBar);
     }
 
+    // As Hide tag does.
+    void HideVersion()
+    {
+        settings.ShowVersion = false;
+        settings.Save();
+        MainForm.ApplySettingsToAllWindows(SettingsChange.StatusBar);
+    }
+
     /// <summary>
-    /// Shows the repository again as the settings now ask, with its tag or without.
+    /// Shows the repository again as the settings now ask, with its tag and version or without.
     /// </summary>
     public void ShowSettings() =>
         ShowGitParts(gitRepo, gitState);
@@ -613,22 +643,38 @@ sealed class StatusBar : IDisposable
             tag = state?.Tag;
         }
 
+        string? version = null;
+        if (settings.ShowVersion &&
+            state?.Version is { } shownVersion)
+        {
+            version = $"v{shownVersion}";
+        }
+
         ToolStripItem? last = null;
         if (parts.Count > 0)
         {
             last = ItemOf(parts[^1].Kind);
         }
 
-        // Right after the branch, so last only where the branch would be.
+        // Right after the branch, so last only where the branch would be, and the version after
+        // the tag.
         if (last == gitButton &&
             tag != null)
         {
             last = tagLabel;
         }
 
+        if ((last == gitButton || last == tagLabel) &&
+            version != null)
+        {
+            last = versionLabel;
+        }
+
         Show(gitButton, texts.GetValueOrDefault(GitState.PartKind.Branch));
         tagDot.Visible = tag != null;
         Show(tagLabel, tag);
+        versionDot.Visible = version != null;
+        Show(versionLabel, version);
         foreach (var (kind, (dot, item)) in gitParts)
         {
             var text = texts.GetValueOrDefault(kind);
