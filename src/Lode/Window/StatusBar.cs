@@ -483,7 +483,7 @@ sealed class StatusBar : IDisposable
                 openSite(open.Url);
                 return;
             case PullRequest.PushFirst push when site != null:
-                if (GitStatusActions.Ask(window, PullRequest.PushFirstQuestion(push.Branch, state, site)) == GitStatusActions.Choice.Push)
+                if (GitStatusActions.Ask(window, PullRequest.PushFirstQuestion(push.Branch, state, site))?.Choice == GitStatusActions.Choice.Push)
                 {
                     _ = PushThenCreate(repo, push.Branch, site);
                 }
@@ -573,7 +573,7 @@ sealed class StatusBar : IDisposable
         if (gitRepo is { } repo &&
             gitState is { } state)
         {
-            GitStatusActions.Act(window, kind, repo, state, settings.CodeDirectory);
+            GitStatusActions.Act(window, kind, repo, state, settings);
         }
     }
 

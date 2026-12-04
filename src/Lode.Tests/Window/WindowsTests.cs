@@ -3505,7 +3505,7 @@ public class WindowsTests
         var opened = new List<string>();
         form.OpenSite = opened.Add;
         var asked = new List<string>();
-        GitStatusActions.Choice? answer = null;
+        GitStatusActions.Answer? answer = null;
         var ask = GitStatusActions.Ask;
         GitStatusActions.Ask = (_, question) =>
         {
@@ -3517,7 +3517,7 @@ public class WindowsTests
         {
             form.StatusBar.PullRequestCommand()!.Action();
             declined = CodeCommandsTests.Scratch.Git(repo, "ls-remote", "--heads", "origin", "feature");
-            answer = GitStatusActions.Choice.Push;
+            answer = new(GitStatusActions.Choice.Push);
             form.Commands.RunKey(Keys.Control | Keys.R);
             await Pump.Until(() => opened.Count > 0);
         }

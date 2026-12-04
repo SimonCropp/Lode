@@ -228,6 +228,14 @@ class OptionsForm : Form
         AutoSize = true
     };
 
+    CheckBox pushWithoutAsking = new()
+    {
+        Name = "pushWithoutAsking",
+        Text = "Push without asking",
+        AutoSize = true,
+        Margin = new(3, 0, 3, 3)
+    };
+
     // One pattern a line. See PromotedFiles.
     TextBox promotedFiles = new()
     {
@@ -570,6 +578,8 @@ class OptionsForm : Form
             fetchMinutes.Enabled = fetchInBackground.Checked;
         };
         fetchMinutes.ValueChanged += (_, _) => settings.FetchMinutes = (int) fetchMinutes.Value;
+        pushWithoutAsking.Checked = settings.PushWithoutAsking;
+        pushWithoutAsking.CheckedChanged += (_, _) => settings.PushWithoutAsking = pushWithoutAsking.Checked;
         promotedFiles.Text = string.Join(Environment.NewLine, settings.PromotedFiles);
         promotedApplied = [.. settings.PromotedFiles];
         promotedFiles.TextChanged += (_, _) => settings.PromotedFiles = PatternLines(promotedFiles.Text);
@@ -968,6 +978,12 @@ class OptionsForm : Form
             "Fetch",
             "In the background, as GitHub Desktop does, never asking to sign in.",
             Row(fetchInBackground, fetchMinutes, fetchMinutesUnit)),
+        .. Section(
+            "Push",
+            "Clicking the commits ahead in the status bar, History's push arrow, or Push… in " +
+            "Changes asks before it pushes them. A branch that has diverged always asks, as it " +
+            "has to pull first.",
+            Row(pushWithoutAsking)),
         .. Section(
             "Git purge",
             "Git purge deletes what git doesn't track, ignored ones too, such as bin and obj.",

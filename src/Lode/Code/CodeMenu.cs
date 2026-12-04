@@ -96,7 +96,7 @@ static class CodeMenu
 
         if (!nothingToPush)
         {
-            commands.Add(LodeActions.Command("gitPush", () => Push(owner, folders, settings.CodeDirectory), text: "Git push…"));
+            commands.Add(LodeActions.Command("gitPush", () => Push(owner, folders, settings), text: "Git push…"));
         }
 
         // A tag names a commit of a repository: for a folder only holding repositories, it would
@@ -1336,11 +1336,11 @@ static class CodeMenu
     // commit message, where there is anything to commit, or only whether to push, where there
     // isn't. One known to have diverged from origin is asked about before git looks in it, as
     // git status writes the index as it does, and the state known is then no longer fresh.
-    internal static async void Push(Control owner, IReadOnlyList<string> folders, string? codeFolder)
+    internal static async void Push(Control owner, IReadOnlyList<string> folders, Settings settings)
     {
         var (repos, diverged, (changed, untracked)) = await Task.Run(() =>
         {
-            var found = CodeCommands.FindRepos(folders, codeFolder);
+            var found = CodeCommands.FindRepos(folders, settings.CodeDirectory);
             var known = KnownToBeRefused(found);
             return (found, known, CodeCommands.FindToCommit(found));
         });
@@ -1359,7 +1359,7 @@ static class CodeMenu
         if (!changed &&
             diverged != null)
         {
-            GitStatusActions.Act(owner, GitState.PartKind.Ahead, repos[0], diverged, codeFolder);
+            GitStatusActions.Act(owner, GitState.PartKind.Ahead, repos[0], diverged, settings);
             return;
         }
 

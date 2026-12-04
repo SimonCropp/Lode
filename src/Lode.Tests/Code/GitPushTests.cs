@@ -330,7 +330,7 @@ public class GitPushTests
                     UpstreamName = "origin/main"
                 });
 
-            CodeMenu.Push(owner, [repo], code.Root);
+            CodeMenu.Push(owner, [repo], new() { CodeDirectory = code.Root });
             await Pump.Until(() => asked.Count > 0);
 
             var expected = "Push Repo to origin?";
@@ -346,6 +346,78 @@ public class GitPushTests
             GitCache.LetGo(code.Root);
             GitStatusActions.Ask = ask;
             MessageBoxes.Showing = showing;
+        }
+    }
+
+    // The status bar's commits ahead, with nothing to pull first, ask whether to push, with Push
+    // without asking from now on under it. Ticked as Push is picked, it pushes, and is noted, so
+    // the next push goes without asking. Diverged, it still asks, as it has to pull first.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task PushWithoutAskingFromNowOn()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        await CommitNew(repo, "first.txt", "First");
+        using var owner = new Control();
+        var settings = new Settings
+        {
+            CodeDirectory = code.Root
+        };
+        var asked = new List<string>();
+        GitStatusActions.Answer? answer = null;
+        var ask = GitStatusActions.Ask;
+        GitStatusActions.Ask = (_, question) =>
+        {
+            asked.Add($"{question.Heading}: {string.Join(", ", question.Options.Select(_ => _.Text))} [{question.CheckBox}]");
+            return answer;
+        };
+        try
+        {
+            // Cancelled, nothing is noted, nor pushed.
+            GitStatusActions.Act(owner, GitState.PartKind.Ahead, repo, GitState.FromGit(repo, Cancel.None)!, settings);
+            await Pump.Until(() => asked.Count == 1);
+            var cancelled = settings.PushWithoutAsking;
+
+            answer = new(GitStatusActions.Choice.Push, Checked: true);
+            await Push();
+            var ticked = settings.PushWithoutAsking;
+            await CommitNew(repo, "second.txt", "Second");
+            await Push();
+
+            answer = null;
+            var other = await Diverged(code, "Other");
+            Scratch.Git(other, "fetch");
+            GitStatusActions.Act(owner, GitState.PartKind.Ahead, other, GitState.FromGit(other, Cancel.None)!, settings);
+            await Pump.Until(() => asked.Count == 3);
+
+            await Assert.That(cancelled).IsFalse();
+            await Assert.That(ticked).IsTrue();
+            await Assert.That(asked).IsEquivalentTo(
+                [
+                    "main is 1 commit ahead of origin/main: Push [Push without asking from now on]",
+                    "main is 1 commit ahead of origin/main: Push [Push without asking from now on]",
+                    "main has diverged from origin/main: Pull, then push, Fetch []"
+                ],
+                CollectionOrdering.Matching);
+            await Assert.That(ActionLog.Entries.Select(_ => $"{_.Title}: {_.State}")).IsEquivalentTo(["Git push: Succeeded", "Git push: Succeeded"]);
+            await Assert.That(Scratch.Git(code.Origin("Repo"), "log", "--format=%s", "main").Split('\n'))
+                .IsEquivalentTo(["Second", "First", "Initial"], CollectionOrdering.Matching);
+        }
+        finally
+        {
+            GitStatusActions.Ask = ask;
+            ActionLog.Reset();
+        }
+
+        // Pushed from the commits ahead, as the status bar has them, once the push has ended.
+        async Task Push()
+        {
+            var count = ActionLog.Entries.Count;
+            GitStatusActions.Act(owner, GitState.PartKind.Ahead, repo, GitState.FromGit(repo, Cancel.None)!, settings);
+            await Pump.Until(() => ActionLog.Entries.Count > count &&
+                                   ActionLog.Entries[^1].State != ActionLog.State.Running);
         }
     }
 }

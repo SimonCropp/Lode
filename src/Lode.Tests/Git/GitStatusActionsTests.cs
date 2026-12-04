@@ -21,7 +21,7 @@ public class GitStatusActionsTests
     }
 
     // A question as the tests show it: its heading and line, then each way to act, the first
-    // being the default, with its note, then the files it is about.
+    // being the default, with its note, then the files it is about, and its check box.
     static string Describe(GitStatusActions.Question? question)
     {
         if (question == null)
@@ -42,6 +42,11 @@ public class GitStatusActionsTests
         if (question.Details != null)
         {
             lines.Add($"  files: {question.Details.Replace("\n", "; ")}");
+        }
+
+        if (question.CheckBox != null)
+        {
+            lines.Add($"  [ ] {question.CheckBox}");
         }
 
         return string.Join('\n', lines);
@@ -106,11 +111,13 @@ public class GitStatusActionsTests
                   -> Fetch: See what origin has now, without changing main.,
                   ahead:
                 [Git push] main is 1 commit ahead of origin/main
-                  -> Push: Send the 1 commit to origin/main.,
+                  -> Push: Send the 1 commit to origin/main.
+                  [ ] Push without asking from now on,
                   aheadWithChanges:
                 [Git push] main is 3 commits ahead of origin/main
                 Uncommitted changes aren't pushed: commit them first.
-                  -> Push: Send the 3 commits to origin/main.,
+                  -> Push: Send the 3 commits to origin/main.
+                  [ ] Push without asking from now on,
                   divergedAhead:
                 [Git push] main has diverged from origin/main
                 2 commits here aren't on origin/main, and 14 commits there aren't here, as of the last fetch.

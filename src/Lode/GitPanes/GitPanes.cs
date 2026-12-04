@@ -326,7 +326,7 @@ sealed class GitPanes : IDisposable
             return;
         }
 
-        GitStatusActions.Act(window, part, asked, read, settings.CodeDirectory);
+        GitStatusActions.Act(window, part, asked, read, settings);
     }
 
     // Amend commit, or a commit undone, carries on in Changes, the commit's message in the summary

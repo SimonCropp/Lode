@@ -2,7 +2,8 @@
 /// What clicking a part of the status bar's git state offers: the commits behind, to pull or
 /// fetch; those ahead, to push, or, diverged, to pull then push; the changes, to commit and push
 /// or discard; in a fork, those behind upstream, to sync the fork or fetch. Each asks first,
-/// saying what it would do, then runs in the Actions panel.
+/// saying what it would do, then runs in the Actions panel, but for a push with nothing to pull
+/// first once Push without asking is on.
 /// </summary>
 static class GitStatusActions
 {
@@ -25,33 +26,64 @@ static class GitStatusActions
 
     /// <summary>
     /// The question asked: a heading, a line under it, the ways to act, the first being the
-    /// default, and, to show on asking, the files it is about.
+    /// default, to show on asking, the files it is about, and a check box under it, unticked.
     /// </summary>
-    public sealed record Question(string Caption, string Heading, string Text, IReadOnlyList<Option> Options, string? Details = null);
+    public sealed record Question(string Caption, string Heading, string Text, IReadOnlyList<Option> Options, string? Details = null, string? CheckBox = null);
+
+    /// <summary>
+    /// The way picked, and whether the question's check box was ticked as it was.
+    /// </summary>
+    public sealed record Answer(Choice Choice, bool Checked = false);
+
+    /// <summary>
+    /// The check box under a push with nothing to pull first, which, ticked as Push is picked,
+    /// turns on <see cref="Settings.PushWithoutAsking"/>.
+    /// </summary>
+    internal const string PushWithoutAsking = "Push without asking from now on";
 
     /// <summary>
     /// Asks <paramref name="question"/>, giving the way picked, or null when cancelled. Tests
     /// answer for the user.
     /// </summary>
-    internal static Func<Control, Question, Choice?> Ask = AskInDialog;
+    internal static Func<Control, Question, Answer?> Ask = AskInDialog;
 
     /// <summary>
     /// Acts on the part of <paramref name="state"/> clicked, in <paramref name="repo"/>: asks
-    /// what to do, then does it. A part with nothing to do, no commits yet say, does nothing.
+    /// what to do, then does it. A part with nothing to do, no commits yet say, does nothing. A
+    /// push with nothing to pull first isn't asked about once Push without asking is on.
     /// </summary>
-    public static async void Act(Control owner, GitState.PartKind part, string repo, GitState state, string? codeFolder)
+    public static async void Act(Control owner, GitState.PartKind part, string repo, GitState state, Settings settings)
     {
         // Named in the question, origin/main and upstream/main say: more git, so off the UI
         // thread.
         var (upstream, fork, merging) = await Task.Run(() => (UpstreamOf(repo), ForkParentOf(repo), GitChanges.IsMerging(repo)));
         if (owner.IsDisposed ||
-            QuestionFor(part, state, upstream, fork, merging) is not { } question ||
-            Ask(owner, question) is not { } choice)
+            QuestionFor(part, state, upstream, fork, merging) is not { } question)
         {
             return;
         }
 
-        Run(owner, choice, repo, codeFolder);
+        if (settings.PushWithoutAsking &&
+            question.CheckBox == PushWithoutAsking)
+        {
+            Run(owner, Choice.Push, repo, settings);
+            return;
+        }
+
+        if (Ask(owner, question) is not { } answer)
+        {
+            return;
+        }
+
+        // Saved at once, as Diff's options are, rather than waiting on a window to close.
+        if (answer is {Choice: Choice.Push, Checked: true} &&
+            question.CheckBox == PushWithoutAsking)
+        {
+            settings.PushWithoutAsking = true;
+            settings.Save();
+        }
+
+        Run(owner, answer.Choice, repo, settings);
     }
 
     // The branch of the repository a fork was made from that Sync fork brings in, upstream/main
@@ -183,11 +215,13 @@ static class GitStatusActions
                 ]);
         }
 
+        // The one question that can go unasked, as there is nothing to choose between.
         return new(
             "Git push",
             Heading(state, branch, upstream),
             uncommitted,
-            [new(Choice.Push, "Push", $"Send the {commits} to {upstream}.")]);
+            [new(Choice.Push, "Push", $"Send the {commits} to {upstream}.")],
+            CheckBox: PushWithoutAsking);
     }
 
     static Question ChangesQuestion(GitState state, string branch, bool merging)
@@ -299,7 +333,7 @@ static class GitStatusActions
         return string.Join('\n', lines);
     }
 
-    static Choice? AskInDialog(Control owner, Question question)
+    static Answer? AskInDialog(Control owner, Question question)
     {
         var buttons = question.Options
             .Select(_ => (_.Choice, Button: new TaskDialogCommandLinkButton(_.Text, _.Note)))
@@ -327,12 +361,17 @@ static class GitStatusActions
             };
         }
 
+        if (question.CheckBox != null)
+        {
+            page.Verification = new(question.CheckBox);
+        }
+
         var answer = MessageBoxes.ShowDialog(owner, page);
         foreach (var (choice, button) in buttons)
         {
             if (answer == button)
             {
-                return choice;
+                return new(choice, page.Verification?.Checked == true);
             }
         }
 
@@ -342,7 +381,7 @@ static class GitStatusActions
     // Each in the Actions panel. Committing and discarding ask as they do from the right-click
     // menu: for the message, and whether to discard, the whole repository, the files as they are
     // going to the Recycle Bin. Aborting a merge asks as Changes' Abort merge does.
-    static void Run(Control owner, Choice choice, string repo, string? codeFolder)
+    static void Run(Control owner, Choice choice, string repo, Settings settings)
     {
         switch (choice)
         {
@@ -359,10 +398,10 @@ static class GitStatusActions
                 Start("Git push", repo, CodeCommands.PushCommits);
                 return;
             case Choice.CommitAndPush:
-                CodeMenu.Push(owner, [repo], codeFolder);
+                CodeMenu.Push(owner, [repo], settings);
                 return;
             case Choice.Discard:
-                CodeMenu.Discard(owner, [repo], codeFolder);
+                CodeMenu.Discard(owner, [repo], settings.CodeDirectory);
                 return;
             case Choice.SyncFork:
                 Start("Git sync fork", repo, CodeCommands.SyncFork);

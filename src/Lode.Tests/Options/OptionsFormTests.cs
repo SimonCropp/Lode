@@ -841,6 +841,28 @@ public class OptionsFormTests
                 """);
     }
 
+    // Off by default, so a push asks first. As ticked under the question, or as set before.
+    [Test]
+    public async Task TickingPushWithoutAskingChangesTheSetting()
+    {
+        using var scratch = new RegistryScratch();
+        var settings = new Settings();
+        using var form = Show(scratch.Replacement(), settings);
+        var box = (CheckBox) form.Controls.Find("pushWithoutAsking", true)[0];
+        var before = (box.Checked, settings.PushWithoutAsking);
+
+        box.Checked = true;
+        var ticked = settings.PushWithoutAsking;
+        box.Checked = false;
+
+        using var already = Show(scratch.Replacement(), new() { PushWithoutAsking = true });
+
+        await Assert.That(before).IsEqualTo((false, false));
+        await Assert.That(ticked).IsTrue();
+        await Assert.That(settings.PushWithoutAsking).IsFalse();
+        await Assert.That(((CheckBox) already.Controls.Find("pushWithoutAsking", true)[0]).Checked).IsTrue();
+    }
+
     // What Git purge keeps shows as set, a space between patterns, and changes as each key is
     // typed, however many spaces are between them; emptied, purge keeps nothing.
     [Test]
