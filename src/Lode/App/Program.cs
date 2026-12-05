@@ -264,7 +264,7 @@ static class Program
 
     // Cloned into the code folder, or handed to the app the link was for, which can clone it
     // elsewhere. The clone, or the file in it the link names, once cloned.
-    static string? NotInCodeFolder(RepositoryLink link, string? codeFolder, RepositoryLinks repositoryLinks)
+    internal static string? NotInCodeFolder(RepositoryLink link, string? codeFolder, RepositoryLinks repositoryLinks)
     {
         if (codeFolder != null &&
             Directory.Exists(codeFolder))

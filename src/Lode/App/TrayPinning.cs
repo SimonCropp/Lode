@@ -31,11 +31,13 @@ static class TrayPinning
         timer.Start();
     }
 
-    static bool TryPin(string executablePath)
+    // The icons' entries are under iconsPath, in HKEY_CURRENT_USER: Windows' own, or a test's
+    // stand-in for them.
+    internal static bool TryPin(string executablePath, string iconsPath = settingsPath)
     {
         try
         {
-            using var settings = Registry.CurrentUser.OpenSubKey(settingsPath);
+            using var settings = Registry.CurrentUser.OpenSubKey(iconsPath);
             if (settings == null)
             {
                 return false;

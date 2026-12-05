@@ -77,6 +77,43 @@ public class IssueLauncherTests
         await Assert.That(IssueLauncher.FirstTime(Guid.NewGuid().ToString())).IsTrue();
     }
 
+    // An error nothing caught asks whether to open an issue, saying what went wrong, once a run
+    // for each message. Declined here, so no browser opens.
+    [Test]
+    // Declined is swapped, which every window test's error relies on.
+    [NotInParallel("windows")]
+    public async Task An_error_asks_once_a_run_saying_what_went_wrong()
+    {
+        var message = $"Couldn't read {Guid.NewGuid():N}";
+        var asked = new List<string>();
+        var declined = IssueLauncher.Declined;
+        IssueLauncher.Declined = text =>
+        {
+            asked.Add(text);
+            return true;
+        };
+        try
+        {
+            IssueLauncher.LaunchForException(message, new IOException("The file is in use."));
+            IssueLauncher.LaunchForException(message, new IOException("The file is in use."));
+        }
+        finally
+        {
+            IssueLauncher.Declined = declined;
+        }
+
+        await Assert.That(asked).IsEquivalentTo(
+            [
+                $"""
+                 An error occurred: {message}
+
+                 IOException: The file is in use.
+
+                 Open an issue on GitHub?
+                 """
+            ]);
+    }
+
     static Dictionary<string, string> Query(string url) =>
         url[(url.IndexOf('?') + 1)..]
             .Split('&')
