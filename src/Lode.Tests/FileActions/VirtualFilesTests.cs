@@ -68,28 +68,16 @@ public class VirtualFilesTests
             new("notes.txt", "hello"u8.ToArray()),
             new(@"Photos\beach.jpg", "sand"u8.ToArray(), VirtualSource.Form.Stream));
         var recycling = new Recycling();
-        var history = UndoHistory.Instance;
-        UndoHistory.Instance = new(recycling);
-        string? undoText;
-        try
-        {
-            await FileOperations.CopyVirtual(IntPtr.Zero, VirtualFiles.Stage(new DataObject(source))!, fixture.At("Archive"));
-            undoText = UndoHistory.Instance.UndoText;
+        using var scope = UndoHistory.Scope(new(recycling));
 
-            // Tests elsewhere may record in it meanwhile, and are undone on paper too.
-            while (UndoHistory.Instance.CanUndo)
-            {
-                await UndoHistory.Instance.Undo(IntPtr.Zero);
-            }
-        }
-        finally
+        await FileOperations.CopyVirtual(IntPtr.Zero, VirtualFiles.Stage(new DataObject(source))!, fixture.At("Archive"));
+        var undoText = UndoHistory.Instance.UndoText;
+        while (UndoHistory.Instance.CanUndo)
         {
-            UndoHistory.Instance = history;
+            await UndoHistory.Instance.Undo(IntPtr.Zero);
         }
 
-        var undone = recycling.Recycled
-            .Where(_ => _.All(path => Locations.IsWithin(path, fixture.Root)))
-            .ToList();
+        var undone = recycling.Recycled.ToList();
         await Assert.That(undoText).IsEqualTo("Undo copy");
         await Assert.That(undone.Count).IsEqualTo(1);
         await Assert.That(undone[0].Select(fixture.Relative)).IsEquivalentTo(["Projects/Archive/notes.txt", "Projects/Archive/Photos"]);

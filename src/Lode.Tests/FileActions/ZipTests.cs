@@ -381,8 +381,7 @@ public class ZipTests
         var replace = new ShellMove(replace: true);
         var real = Zip.MoveIntoPlace;
         var recycling = new Recycling();
-        var history = UndoHistory.Instance;
-        UndoHistory.Instance = new(recycling);
+        using var scope = UndoHistory.Scope(new(recycling));
         (ActionLog.Outcome Outcome, IReadOnlyList<string> TopLevel) skipped;
         (ActionLog.Outcome Outcome, IReadOnlyList<string> TopLevel) replaced;
         string notesSkipped;
@@ -394,8 +393,6 @@ public class ZipTests
             notesSkipped = await File.ReadAllTextAsync(fixture.At("notes.aleph"));
             Zip.MoveIntoPlace = replace.Move;
             replaced = Zip.ExtractTo(zip, fixture.Root, true, null, Cancel.None);
-
-            // Tests elsewhere may record in it meanwhile, and are undone on paper too.
             while (UndoHistory.Instance.CanUndo)
             {
                 await UndoHistory.Instance.Undo(IntPtr.Zero);
@@ -404,7 +401,6 @@ public class ZipTests
         finally
         {
             Zip.MoveIntoPlace = real;
-            UndoHistory.Instance = history;
         }
 
         var asked = skip.Asked.Single();
@@ -432,9 +428,7 @@ public class ZipTests
                         replaced.Outcome.Summary,
                         topLevel = replaced.TopLevel.Select(fixture.Relative)
                     },
-                    undone = recycling.Recycled
-                        .Where(_ => _.All(path => Locations.IsWithin(path, fixture.Root)))
-                        .Select(_ => _.Select(fixture.Relative)),
+                    undone = recycling.Recycled.Select(_ => _.Select(fixture.Relative)),
                     tree = fixture.Tree()
                 })
             .Snapshot(
@@ -1020,26 +1014,15 @@ public class ZipTests
         var first = MakeZip(fixture, "takeout-001.zip", [.. Enumerable.Range(0, 100).Select(_ => ($"one-{_}.txt", "one")), ("Takeout/one.txt", "one")]);
         var second = MakeZip(fixture, "takeout-002.zip", [.. Enumerable.Range(0, 100).Select(_ => ($"two-{_}.txt", "two")), ("Takeout/two.txt", "two")]);
         var recycling = new Recycling();
-        var history = UndoHistory.Instance;
-        UndoHistory.Instance = new(recycling);
-        try
-        {
-            await Zip.ExtractInBackground([first, second], true);
+        using var scope = UndoHistory.Scope(new(recycling));
 
-            // Tests elsewhere may record in it meanwhile, and are undone on paper too.
-            while (UndoHistory.Instance.CanUndo)
-            {
-                await UndoHistory.Instance.Undo(IntPtr.Zero);
-            }
-        }
-        finally
+        await Zip.ExtractInBackground([first, second], true);
+        while (UndoHistory.Instance.CanUndo)
         {
-            UndoHistory.Instance = history;
+            await UndoHistory.Instance.Undo(IntPtr.Zero);
         }
 
-        var undone = recycling.Recycled
-            .Where(_ => _.All(path => Locations.IsWithin(path, fixture.Root)))
-            .ToList();
+        var undone = recycling.Recycled.ToList();
         await Assert.That(undone.Count).IsEqualTo(2);
         await Assert.That(undone[0].Count).IsEqualTo(101);
         await Assert.That(undone[0]).Contains(fixture.At("Takeout", "two.txt"));

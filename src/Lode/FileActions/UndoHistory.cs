@@ -54,10 +54,37 @@ sealed class UndoHistory(UndoHistory.IFileActions actions)
     }
 
     /// <summary>
-    /// The history every window shares. Tests put one in that records nothing, so what they do
-    /// to files elsewhere doesn't show in each other's menus.
+    /// The history every window shares, or one put in its place by <see cref="Scope"/>. Tests
+    /// share one that records nothing, so what they do to files elsewhere doesn't show in each
+    /// other's menus.
     /// </summary>
-    public static UndoHistory Instance { get; internal set; } = new(new ShellFileActions());
+    public static UndoHistory Instance
+    {
+        get => scoped.Value ?? shared;
+        internal set => shared = value;
+    }
+
+    static UndoHistory shared = new(new ShellFileActions());
+
+    static AsyncLocal<UndoHistory?> scoped = new();
+
+    /// <summary>
+    /// Puts <paramref name="history"/> in place of the shared one for the caller, and the tasks
+    /// and threads it starts, till disposed: a test's own, which tests running meanwhile neither
+    /// record in nor replace.
+    /// </summary>
+    internal static IDisposable Scope(UndoHistory history)
+    {
+        var previous = scoped.Value;
+        scoped.Value = history;
+        return new ScopeEnd(previous);
+    }
+
+    sealed class ScopeEnd(UndoHistory? previous) : IDisposable
+    {
+        public void Dispose() =>
+            scoped.Value = previous;
+    }
 
     /// <summary>
     /// Whether changes are recorded. Off in tests.
