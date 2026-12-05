@@ -386,9 +386,12 @@ public class GitPanesPlacingTests
             Application.DoEvents();
         }
 
+        // As Windows sizes it, by its maximum size, so as wide as asked on CI's 1024 wide screen,
+        // which WinForms would keep it to once it has a handle. With no border, its size is its
+        // client area's.
         public void Resize(int width)
         {
-            form.ClientSize = new(form.LogicalToDeviceUnits(width), form.LogicalToDeviceUnits(600));
+            WindowSize.Set(form, form.LogicalToDeviceUnits(width), form.LogicalToDeviceUnits(600));
             Application.DoEvents();
         }
 
