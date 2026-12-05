@@ -71,6 +71,10 @@ sealed class ActionsBar
         strip.Renderer = new ExplorerRenderer();
         // Buttons that don't fit go under See more rather than a chevron of the strip's own.
         strip.CanOverflow = false;
+        // Clicked while its window is not the active one, the click both brings the window to the
+        // front and acts, as the status bar's does. A tool strip otherwise only brings it to the
+        // front, so the button had to be clicked again.
+        strip.AllowClickThrough = true;
         strip.SizeChanged += (_, _) => Fit();
         strip.MenuRequested += ShowMenu;
         // The bar's icons are drawn at a size, and its spacing is in pixels, neither of which the
