@@ -101,12 +101,13 @@ public class SwitchBranchesTests
         var preview = CodeMenu.SwitchPreview(reads, "feature");
 
         await Assert.That(preview.CanGo).IsTrue();
-        await Assert.That(preview.Text).IsEqualTo(
-            """
-            Switch Clone from main to feature.
+        await Verify(preview.Text)
+            .Snapshot(
+                """
+                Switch Clone from main to feature.
 
-            Its 1 uncommitted change: you'll be asked whether to leave them or bring them.
-            """.ReplaceLineEndings("\n"));
+                Its 1 uncommitted change: you'll be asked whether to leave them or bring them.
+                """);
     }
 
     // Switch to and Update from default branch name it, where every repository's is the same.

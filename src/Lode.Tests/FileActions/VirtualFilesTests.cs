@@ -48,14 +48,15 @@ public class VirtualFilesTests
         await Assert.That(File.GetLastWriteTimeUtc(fixture.At("Archive", "NOTES (2).txt"))).IsEqualTo(written);
         await Assert.That(File.Exists(fixture.At("escape.txt"))).IsFalse();
         await Assert.That(Directory.EnumerateFileSystemEntries(fixture.At("Archive")).Select(fixture.Relative)).IsEquivalentTo(["Projects/Archive/notes.txt", "Projects/Archive/Photos", "Projects/Archive/NOTES (2).txt", "Projects/Archive/message.msg"]);
-        await Assert.That(notCopied).IsEqualTo(
-            """
-            Lode left out 2 items named to go outside the folder, or with names Windows can't have or keeps for devices:
-
-              ..\escape.txt
-              CON.txt
-            """.ReplaceLineEndings("\n"));
         await Assert.That(Directory.Exists((await staging).Folder)).IsFalse();
+        await Verify(notCopied)
+            .Snapshot(
+                """
+                Lode left out 2 items named to go outside the folder, or with names Windows can't have or keeps for devices:
+
+                  ..\escape.txt
+                  CON.txt
+                """);
     }
 
     // What one drop made is one change, a copy, which undo sends to the Recycle Bin: what it put

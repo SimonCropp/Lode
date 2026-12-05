@@ -234,21 +234,25 @@ public class NpmUpdateTests
         var outcome = NpmUpdate.Outcome(folder.Root, changes, problems);
 
         await Assert.That(started).IsEquivalentTo([$@"{folder.Root}\web> npm.cmd install --no-audit --no-fund"]);
-        await Assert.That(outcome.Succeeded).IsFalse();
-        await Assert.That(outcome.Summary).IsEqualTo("2 packages updated, 3 problems");
-        await Assert.That(outcome.Details.ReplaceLineEndings("\n")).IsEqualTo(
-            """
-            app\package.json
-              react: ^18.0.0 -> ^19.1.0
-            web\package.json
-              react: ^18.0.0 -> ^19.1.0
+        await Verify(outcome)
+            .Snapshot(
+                """
+                {
+                  Succeeded: false,
+                  Summary: 2 packages updated, 3 problems,
+                  Details:
+                app\package.json
+                  react: ^18.0.0 -> ^19.1.0
+                web\package.json
+                  react: ^18.0.0 -> ^19.1.0
 
-            web\package.json: @contoso/ui: not on registry.npmjs.org, so left as it is
-            app\package.json: bun isn't installed.
-            web\package.json: npm install failed:
-            npm error code ERESOLVE
-            npm error ERESOLVE unable to resolve dependency tree
-            """);
+                web\package.json: @contoso/ui: not on registry.npmjs.org, so left as it is
+                app\package.json: bun isn't installed.
+                web\package.json: npm install failed:
+                npm error code ERESOLVE
+                npm error ERESOLVE unable to resolve dependency tree
+                }
+                """);
     }
 
     // An install that fails says the end of what it wrote, where the error is, rather than all

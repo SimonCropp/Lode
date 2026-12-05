@@ -51,10 +51,43 @@ public class NuGetCacheTests
             NuGetCache.Run = _ => throw new System.ComponentModel.Win32Exception("The system cannot find the file specified.");
             var missing = await NuGetCache.Purge();
 
-            await Assert.That(cleared).IsEqualTo(new(true, "Cleared 3.50 MB", "Clearing NuGet global packages folder: C:\\packages\nLocal resources cleared."));
-            await Assert.That(empty).IsEqualTo(new(true, "Cleared", "Local resources cleared."));
-            await Assert.That(failed).IsEqualTo(new(false, "Failed", "Failed to delete 'C:\\packages\\verify\\lib.dll'.\nClearing local resources failed: Unable to delete one or more files."));
-            await Assert.That(missing).IsEqualTo(new(false, "Failed", "The system cannot find the file specified."));
+            await Verify(
+                    new
+                    {
+                        cleared,
+                        empty,
+                        failed,
+                        missing
+                    })
+                .Snapshot(
+                    """
+                    {
+                      cleared: {
+                        Succeeded: true,
+                        Summary: Cleared 3.50 MB,
+                        Details:
+                    Clearing NuGet global packages folder: C:\packages
+                    Local resources cleared.
+                      },
+                      empty: {
+                        Succeeded: true,
+                        Summary: Cleared,
+                        Details: Local resources cleared.
+                      },
+                      failed: {
+                        Succeeded: false,
+                        Summary: Failed,
+                        Details:
+                    Failed to delete 'C:\packages\verify\lib.dll'.
+                    Clearing local resources failed: Unable to delete one or more files.
+                      },
+                      missing: {
+                        Succeeded: false,
+                        Summary: Failed,
+                        Details: The system cannot find the file specified.
+                      }
+                    }
+                    """);
         }
         finally
         {

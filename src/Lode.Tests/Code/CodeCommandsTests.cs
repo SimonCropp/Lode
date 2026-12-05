@@ -697,16 +697,32 @@ public class CodeCommandsTests
     // their own inside it leaves out, each where it is in its repository, or, of several, from
     // the folder holding them.
     [Test]
-    public async Task PushQuestionSaysHowManyNewFiles()
-    {
-        await Assert.That(CodeMenu.PushQuestion([@"C:\Code\Lode"], 0)).IsEqualTo("Commit all changes in Lode and push to origin.");
-        await Assert.That(CodeMenu.PushQuestion([@"C:\Code\Lode"], 1)).IsEqualTo("Commit all changes in Lode, including 1 new file, and push to origin.");
-        await Assert.That(CodeMenu.PushQuestion([@"C:\Code\Lode"], 3)).IsEqualTo("Commit all changes in Lode, including 3 new files, and push to origin.");
-        await Assert.That(CodeMenu.PushQuestion([@"C:\Code\Lode"], 1, [@"C:\Code\Lode\.claude\worktrees\fix"]))
-            .IsEqualTo("Commit all changes in Lode, including 1 new file, and push to origin.\n\nLeaves out .claude\\worktrees\\fix, a repository of its own inside, which git would commit only as a link to its commit.");
-        await Assert.That(CodeMenu.PushQuestion([@"C:\Code\Lode", @"C:\Code\Group\Two"], 0, [@"C:\Code\Lode\tools\Clone", @"C:\Code\Group\Two\.claude\worktrees\fix"]))
-            .IsEqualTo("Commit all changes in 2 repositories (Lode, Two) and push to origin.\n\nLeaves out 2 repositories of their own inside, which git would commit only as links to their commits: Lode\\tools\\Clone, Group\\Two\\.claude\\worktrees\\fix.");
-    }
+    public Task PushQuestionSaysHowManyNewFiles() =>
+        Verify(
+                new
+                {
+                    noNewFiles = CodeMenu.PushQuestion([@"C:\Code\Lode"], 0),
+                    oneNewFile = CodeMenu.PushQuestion([@"C:\Code\Lode"], 1),
+                    threeNewFiles = CodeMenu.PushQuestion([@"C:\Code\Lode"], 3),
+                    oneInside = CodeMenu.PushQuestion([@"C:\Code\Lode"], 1, [@"C:\Code\Lode\.claude\worktrees\fix"]),
+                    severalInside = CodeMenu.PushQuestion([@"C:\Code\Lode", @"C:\Code\Group\Two"], 0, [@"C:\Code\Lode\tools\Clone", @"C:\Code\Group\Two\.claude\worktrees\fix"])
+                })
+            .Snapshot(
+                """
+                {
+                  noNewFiles: Commit all changes in Lode and push to origin.,
+                  oneNewFile: Commit all changes in Lode, including 1 new file, and push to origin.,
+                  threeNewFiles: Commit all changes in Lode, including 3 new files, and push to origin.,
+                  oneInside:
+                Commit all changes in Lode, including 1 new file, and push to origin.
+
+                Leaves out .claude\worktrees\fix, a repository of its own inside, which git would commit only as a link to its commit.,
+                  severalInside:
+                Commit all changes in 2 repositories (Lode, Two) and push to origin.
+
+                Leaves out 2 repositories of their own inside, which git would commit only as links to their commits: Lode\tools\Clone, Group\Two\.claude\worktrees\fix.
+                }
+                """);
 
     // A merge that left a file in conflict: the commit would take it as it is, the markers in
     // it, and Push send that. Nothing is committed.
@@ -2404,19 +2420,20 @@ public class CodeCommandsTests
 
     // A warning is listed, but everything that could be updated was.
     [Test]
-    public async Task NugetOutcomeWithOnlyAWarningSucceeds()
-    {
-        var outcome = CodeCommands.NugetOutcome(
-            @"C:\Code\CountryData",
-            [],
-            [new(UpdateProblemKind.ManifestUnreadable, @"C:\Code\CountryData\.config\dotnet-tools.json", "Failed to parse tool manifest. Error: bad json")]);
-
-        await Assert.That(outcome).IsEqualTo(
-            new(
-                true,
-                "Nothing to update, 1 problem",
-                @".config\dotnet-tools.json: Failed to parse tool manifest. Error: bad json"));
-    }
+    public Task NugetOutcomeWithOnlyAWarningSucceeds() =>
+        Verify(
+                CodeCommands.NugetOutcome(
+                    @"C:\Code\CountryData",
+                    [],
+                    [new(UpdateProblemKind.ManifestUnreadable, @"C:\Code\CountryData\.config\dotnet-tools.json", "Failed to parse tool manifest. Error: bad json")]))
+            .Snapshot(
+                """
+                {
+                  Succeeded: true,
+                  Summary: Nothing to update, 1 problem,
+                  Details: .config\dotnet-tools.json: Failed to parse tool manifest. Error: bad json
+                }
+                """);
 
     // Vulnerabilities are counted apart from problems, and listed after them. They are only
     // warnings, so the update still succeeded.
@@ -2452,19 +2469,20 @@ public class CodeCommandsTests
                 """);
 
     [Test]
-    public async Task NugetOutcomeWithOnlyAVulnerability()
-    {
-        var outcome = CodeCommands.NugetOutcome(
-            @"C:\Code\CountryData",
-            [],
-            [new(UpdateProblemKind.Vulnerable, @"C:\Code\CountryData\src\Directory.Packages.props", "Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr")]);
-
-        await Assert.That(outcome).IsEqualTo(
-            new(
-                true,
-                "Nothing to update, 1 vulnerability",
-                @"src\Directory.Packages.props: Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr"));
-    }
+    public Task NugetOutcomeWithOnlyAVulnerability() =>
+        Verify(
+                CodeCommands.NugetOutcome(
+                    @"C:\Code\CountryData",
+                    [],
+                    [new(UpdateProblemKind.Vulnerable, @"C:\Code\CountryData\src\Directory.Packages.props", "Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr")]))
+            .Snapshot(
+                """
+                {
+                  Succeeded: true,
+                  Summary: Nothing to update, 1 vulnerability,
+                  Details: src\Directory.Packages.props: Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr
+                }
+                """);
 
     [Test]
     public Task NugetOutcomeWithNothingToDo() =>

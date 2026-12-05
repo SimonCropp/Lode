@@ -199,28 +199,77 @@ public class CodeMenuTests
     public async Task BranchEntries()
     {
         using var owner = new Control();
-        string Describe(GitBranches.Branch branch) =>
-            string.Join(
-                ", ",
-                CodeMenu.BranchCommands(owner, @"C:\Code\Repo", listing, branch, _ => { })
-                    .Select(_ =>
+        List<string> Describe(GitBranches.Branch branch) =>
+            CodeMenu.BranchCommands(owner, @"C:\Code\Repo", listing, branch, _ => { })
+                .Select(_ =>
+                {
+                    if (_ == null)
                     {
-                        if (_ == null)
-                        {
-                            return "----";
-                        }
+                        return "----";
+                    }
 
-                        if (_.Enabled)
-                        {
-                            return _.Text;
-                        }
+                    if (_.Enabled)
+                    {
+                        return _.Text;
+                    }
 
-                        return $"{_.Text} (disabled)";
-                    }));
+                    return $"{_.Text} (disabled)";
+                })
+                .ToList();
 
-        await Assert.That(Describe(listing.Recent[0])).IsEqualTo("Rename…, Copy branch name, Checkout in new worktree… (disabled), ----, Switch to default branch, Update from default branch, Merge into current branch…, Merge current branch into…, Squash and merge into current branch…, Rebase current branch…, Tag…, ----, Delete…");
-        await Assert.That(Describe(listing.Recent[1])).IsEqualTo("Rename…, Copy branch name, Checkout in new worktree…, ----, Merge into feature…, Merge feature into this…, Squash and merge into feature…, Rebase feature onto this…, Compare feature to this, ----, Delete…");
-        await Assert.That(Describe(listing.Other[0])).IsEqualTo("Rename… (disabled), Copy branch name, Checkout in new worktree…, ----, Merge into feature…, Merge feature into this…, Squash and merge into feature…, Rebase feature onto this…, Compare feature to this, ----, Delete…");
+        await Verify(
+                new
+                {
+                    checkedOut = Describe(listing.Recent[0]),
+                    local = Describe(listing.Recent[1]),
+                    remote = Describe(listing.Other[0])
+                })
+            .Snapshot(
+                """
+                {
+                  checkedOut: [
+                    Rename…,
+                    Copy branch name,
+                    Checkout in new worktree… (disabled),
+                    ----,
+                    Switch to default branch,
+                    Update from default branch,
+                    Merge into current branch…,
+                    Merge current branch into…,
+                    Squash and merge into current branch…,
+                    Rebase current branch…,
+                    Tag…,
+                    ----,
+                    Delete…
+                  ],
+                  local: [
+                    Rename…,
+                    Copy branch name,
+                    Checkout in new worktree…,
+                    ----,
+                    Merge into feature…,
+                    Merge feature into this…,
+                    Squash and merge into feature…,
+                    Rebase feature onto this…,
+                    Compare feature to this,
+                    ----,
+                    Delete…
+                  ],
+                  remote: [
+                    Rename… (disabled),
+                    Copy branch name,
+                    Checkout in new worktree…,
+                    ----,
+                    Merge into feature…,
+                    Merge feature into this…,
+                    Squash and merge into feature…,
+                    Rebase feature onto this…,
+                    Compare feature to this,
+                    ----,
+                    Delete…
+                  ]
+                }
+                """);
 
         // Detached, there is no branch to bring another into.
         var detached = listing with
@@ -473,37 +522,86 @@ public class CodeMenuTests
     // and subject, and what becomes of what is uncommitted; its Cherry-pick, which commit goes
     // onto which branch, and what happens should it conflict.
     [Test]
-    public async Task HistorysBranchAndCherryPickQuestions()
+    public Task HistorysBranchAndCherryPickQuestions()
     {
         var repo = @"C:\Code\Lode";
         var commit = new GitCommit("eaae4361234", [], "Ada", DateTimeOffset.UnixEpoch, [], "refs or cleanup");
 
-        await Assert.That(CodeMenu.NewBranchQuestion(repo, null)).IsEqualTo("Make a branch in Lode at the commit checked out, and switch to it. Uncommitted changes come along.");
-        await Assert.That(CodeMenu.NewBranchQuestion(repo, commit)).IsEqualTo("Make a branch in Lode at this commit, and switch to it:\neaae436 refs or cleanup\n\nUncommitted changes come along, unless git would have to overwrite them, when nothing is made.");
-        await Assert.That(CodeMenu.CherryPickQuestion(repo, commit, "main")).IsEqualTo("Cherry-pick eaae436 \"refs or cleanup\" onto main in Lode?\n\nA new commit on main makes its changes, with its message and author. It isn't pushed. Should it conflict, it is left part way, for the conflicts to be settled in Changes, where it can be continued or aborted.");
-        await Assert.That(CodeMenu.CheckoutCommitQuestion(repo, commit)).IsEqualTo("Check out eaae436 \"refs or cleanup\" in Lode, on no branch?\n\nUncommitted changes come along, unless git would have to overwrite them, when nothing is checked out. A commit made there is on no branch until one is made at it, with Create branch from commit.");
+        return Verify(
+                new
+                {
+                    newBranchAtHead = CodeMenu.NewBranchQuestion(repo, null),
+                    newBranch = CodeMenu.NewBranchQuestion(repo, commit),
+                    cherryPick = CodeMenu.CherryPickQuestion(repo, commit, "main"),
+                    checkoutCommit = CodeMenu.CheckoutCommitQuestion(repo, commit)
+                })
+            .Snapshot(
+                """
+                {
+                  newBranchAtHead: Make a branch in Lode at the commit checked out, and switch to it. Uncommitted changes come along.,
+                  newBranch:
+                Make a branch in Lode at this commit, and switch to it:
+                eaae436 refs or cleanup
+
+                Uncommitted changes come along, unless git would have to overwrite them, when nothing is made.,
+                  cherryPick:
+                Cherry-pick eaae436 "refs or cleanup" onto main in Lode?
+
+                A new commit on main makes its changes, with its message and author. It isn't pushed. Should it conflict, it is left part way, for the conflicts to be settled in Changes, where it can be continued or aborted.,
+                  checkoutCommit:
+                Check out eaae436 "refs or cleanup" in Lode, on no branch?
+
+                Uncommitted changes come along, unless git would have to overwrite them, when nothing is checked out. A commit made there is on no branch until one is made at it, with Create branch from commit.
+                }
+                """);
     }
 
     // History's Tag says what goes with the tag, as Tag does: the commit, and those before it,
     // where origin's branch hasn't got them, a branch origin hasn't got, or a branch diverged,
     // left till pulled. One on origin's already says nothing more.
     [Test]
-    public async Task HistorysTagQuestionSaysWhatGoesWithTheTag()
+    public Task HistorysTagQuestionSaysWhatGoesWithTheTag()
     {
         var repo = @"C:\Code\Lode";
         var commit = new GitCommit("eaae4361234", [], "Ada", DateTimeOffset.UnixEpoch, [], "refs or cleanup");
-        var asked = "Tag this commit in Lode, and push the tag to origin:\neaae436 refs or cleanup";
 
-        await Assert.That(CodeMenu.TagCommitQuestion(repo, commit, new(null, false, null, "main")))
-            .IsEqualTo(asked);
-        await Assert.That(CodeMenu.TagCommitQuestion(repo, commit, new("eaae4361234:refs/heads/main", false, null, "main", 1)))
-            .IsEqualTo($"{asked}\n\nIt isn't pushed yet, so it goes with the tag, and origin's main has the commit tagged.");
-        await Assert.That(CodeMenu.TagCommitQuestion(repo, commit, new("eaae4361234:refs/heads/main", false, null, "main", 3)))
-            .IsEqualTo($"{asked}\n\nIt and the 2 commits before it not yet pushed go with the tag, so origin's main has the commit tagged.");
-        await Assert.That(CodeMenu.TagCommitQuestion(repo, commit, new("eaae4361234:refs/heads/feature", true, null, "feature")))
-            .IsEqualTo($"{asked}\n\nfeature goes to origin with the tag, up to this commit, as origin hasn't got it yet.");
-        await Assert.That(CodeMenu.TagCommitQuestion(repo, commit, new(null, false, new(repo, false, "Pull first."), "main", 1)))
-            .IsEqualTo($"{asked}\n\nmain and origin's have each got commits the other hasn't, so it can't be tagged till pulled.");
+        return Verify(
+                new
+                {
+                    onOrigin = CodeMenu.TagCommitQuestion(repo, commit, new(null, false, null, "main")),
+                    oneNotPushed = CodeMenu.TagCommitQuestion(repo, commit, new("eaae4361234:refs/heads/main", false, null, "main", 1)),
+                    threeNotPushed = CodeMenu.TagCommitQuestion(repo, commit, new("eaae4361234:refs/heads/main", false, null, "main", 3)),
+                    newBranch = CodeMenu.TagCommitQuestion(repo, commit, new("eaae4361234:refs/heads/feature", true, null, "feature")),
+                    diverged = CodeMenu.TagCommitQuestion(repo, commit, new(null, false, new(repo, false, "Pull first."), "main", 1))
+                })
+            .Snapshot(
+                """
+                {
+                  onOrigin:
+                Tag this commit in Lode, and push the tag to origin:
+                eaae436 refs or cleanup,
+                  oneNotPushed:
+                Tag this commit in Lode, and push the tag to origin:
+                eaae436 refs or cleanup
+
+                It isn't pushed yet, so it goes with the tag, and origin's main has the commit tagged.,
+                  threeNotPushed:
+                Tag this commit in Lode, and push the tag to origin:
+                eaae436 refs or cleanup
+
+                It and the 2 commits before it not yet pushed go with the tag, so origin's main has the commit tagged.,
+                  newBranch:
+                Tag this commit in Lode, and push the tag to origin:
+                eaae436 refs or cleanup
+
+                feature goes to origin with the tag, up to this commit, as origin hasn't got it yet.,
+                  diverged:
+                Tag this commit in Lode, and push the tag to origin:
+                eaae436 refs or cleanup
+
+                main and origin's have each got commits the other hasn't, so it can't be tagged till pulled.
+                }
+                """);
     }
 
 #if DEBUG

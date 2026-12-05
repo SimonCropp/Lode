@@ -168,15 +168,16 @@ public class GitMergeIntoTests
 
         await Assert.That(CodeMenu.SwitchChoices(reads).Select(_ => _.Name)).Contains("main");
         await Assert.That(preview.CanGo).IsTrue();
-        await Assert.That(preview.Text).IsEqualTo(
-            """
-            This will merge develop into main in 2 repositories, leaving each on the branch it has checked out.
+        await Verify(preview.Text)
+            .Snapshot(
+                """
+                This will merge develop into main in 2 repositories, leaving each on the branch it has checked out.
 
-            Fast-forwarded: Ahead.
-            With a merge commit: Apart.
-            Would conflict, so left as they are: Clash.
-            On main, so left out: OnMain.
-            """.ReplaceLineEndings("\n"));
+                Fast-forwarded: Ahead.
+                With a merge commit: Apart.
+                Would conflict, so left as they are: Clash.
+                On main, so left out: OnMain.
+                """);
 
         // As the dialog runs them, once main is picked.
         var results = CodeMenu.MergeIntoTargets(reads, "main")

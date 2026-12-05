@@ -41,17 +41,18 @@ public class GitStashesTests
 
         var stashes = GitStashes.Parse(output);
 
-        await Assert.That(Describe(stashes)).IsEqualTo(
-            """
-            stash@{0} on main: their own
-            stash@{1} on feature: Work in progress on abc1234 Add the thing
-            stash@{2} on feature: Changes left on feature
-            stash@{3} on fix/login: Changes left on fix/login that clashed coming back
-            stash@{4} on no branch: detached: and more
-            stash@{5} on no branch: Created via "git stash store".
-            """.ReplaceLineEndings("\n"));
         await Assert.That(stashes.Select(_ => _.Commit)).IsEquivalentTo(["a1", "b2", "c3", "d4", "e5", "f6"]);
         await Assert.That(stashes[1].Made).IsEqualTo(DateTimeOffset.FromUnixTimeSeconds(1_700_000_100));
+        await Verify(Describe(stashes))
+            .Snapshot(
+                """
+                stash@{0} on main: their own
+                stash@{1} on feature: Work in progress on abc1234 Add the thing
+                stash@{2} on feature: Changes left on feature
+                stash@{3} on fix/login: Changes left on fix/login that clashed coming back
+                stash@{4} on no branch: detached: and more
+                stash@{5} on no branch: Created via "git stash store".
+                """);
     }
 
     // Lode's, left on a branch switched off, and those made in a terminal, with a message and
