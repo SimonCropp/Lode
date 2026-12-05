@@ -177,6 +177,24 @@ public class GitPanesCaptureTests
             PaneLayout.Narrow,
             arrange: form => form.GitPanes.Float(GitPane.Changes, focus: false));
 
+    // Stashed changes under the files, shown: each stash's icon, what it is, and the branch it
+    // was made on and how long ago, dimmed.
+    [Test]
+    public Task ChangesStashes() =>
+        Capture(
+            PaneLayout.Medium,
+            arrange: form =>
+            {
+                ChangesPane.ReadStashes = (_, _) =>
+                [
+                    new("stash@{0}", "a1", "main", "On main: Half way through the tree", PaneStubs.Now - TimeSpan.FromHours(3)),
+                    new("stash@{1}", "b2", "feature/pin-network-folders", "On feature/pin-network-folders: Lode:feature/pin-network-folders", PaneStubs.Now - TimeSpan.FromDays(2))
+                ];
+                var pane = form.GitPanes.ChangesPane;
+                pane.Reload();
+                pane.StashList.Toggle();
+            });
+
     static async Task Capture(PaneLayout layout, GitPane tab = GitPane.Changes, Action<MainForm>? arrange = null, StripLabels labels = StripLabels.Vertical)
     {
         using var stubs = new PaneStubs();

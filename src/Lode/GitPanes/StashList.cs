@@ -244,8 +244,9 @@ sealed class StashList : Panel
 
         if (when.Length > 0)
         {
-            // The branch and when give way to what the stash is, to at most half the row.
-            var whenWidth = Math.Min(room.Width / 2, TextRenderer.MeasureText(graphics, when, rows.Font, Size.Empty, flags).Width);
+            // The branch and when give way to what the stash is, to at most half the row. Measured
+            // without the ellipsis, which with no width to fit in measures as the ellipsis alone.
+            var whenWidth = Math.Min(room.Width / 2, TextRenderer.MeasureText(graphics, when, rows.Font, Size.Empty, flags & ~TextFormatFlags.EndEllipsis).Width);
             TextRenderer.DrawText(graphics, when, rows.Font, Rectangle.FromLTRB(room.Right - whenWidth, room.Top, room.Right, room.Bottom), secondary, flags);
             room = Rectangle.FromLTRB(room.Left, room.Top, room.Right - whenWidth - LogicalToDeviceUnits(10), room.Bottom);
         }
