@@ -10,6 +10,12 @@ static class CodeMenu
     const string defaultCommitMessage = "refs or cleanup";
 
     /// <summary>
+    /// Shows one of the menu's dialogs over <paramref name="owner"/>, a branch, tag or name to
+    /// pick, and says how it was closed. Tests answer for the user, filling it in as they would.
+    /// </summary>
+    internal static Func<Form, Control, Task<DialogResult>> ShowingForm = (form, owner) => form.ShowDialogAsync(owner);
+
+    /// <summary>
     /// The entries for the folders, after a separator, or none unless every one is under the
     /// code folder. Switch to default branch is left off when every repository is on it, Push
     /// when every one has nothing to push, and Discard when every one has nothing uncommitted,
@@ -307,7 +313,7 @@ static class CodeMenu
             listing,
             (name, cancel) => GitMerging.Of(repo, current, name, kind, cancel),
             branch);
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK ||
+        if (await ShowingForm(form, owner) != DialogResult.OK ||
             form.Branch is not { } picked)
         {
             return;
@@ -363,7 +369,7 @@ static class CodeMenu
             (name, cancel) => GitMerging.IntoOf(repo, current, name, cancel),
             branch,
             name => PushOffer(branches, name));
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK ||
+        if (await ShowingForm(form, owner) != DialogResult.OK ||
             form.Branch is not { } picked)
         {
             return;
@@ -413,7 +419,7 @@ static class CodeMenu
             new(null, null, [], choices),
             (name, cancel) => MergeIntoPreview(reads, name, cancel),
             pushOffer: name => $"Push {name} afterwards, in each");
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK ||
+        if (await ShowingForm(form, owner) != DialogResult.OK ||
             form.Branch is not { } picked)
         {
             return;
@@ -641,7 +647,7 @@ static class CodeMenu
                 "Compare",
                 listing,
                 (name, cancel) => ComparePreview(repo, current, name, cancel));
-            if (await form.ShowDialogAsync(owner) != DialogResult.OK ||
+            if (await ShowingForm(form, owner) != DialogResult.OK ||
                 form.Branch is not { } picked)
             {
                 return;
@@ -752,7 +758,7 @@ static class CodeMenu
             SwitchHeading(reads),
             choices,
             name => SwitchPreview(reads, name).Text);
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK ||
+        if (await ShowingForm(form, owner) != DialogResult.OK ||
             form.Branch is not { } picked)
         {
             return;
@@ -1101,7 +1107,7 @@ static class CodeMenu
             "Create branch",
             [],
             namedAs: "Will be created as");
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK)
+        if (await ShowingForm(form, owner) != DialogResult.OK)
         {
             return;
         }
@@ -1198,7 +1204,7 @@ static class CodeMenu
         }
 
         using var form = new GitTextForm("Rename branch", description, "Name:", branch.Name, "Rename", [], namedAs: "Will be renamed to");
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK ||
+        if (await ShowingForm(form, owner) != DialogResult.OK ||
             form.Value == branch.Name)
         {
             return;
@@ -1219,7 +1225,7 @@ static class CodeMenu
             GitBranches.WorktreeFolder(repo, branch),
             "Create worktree",
             []);
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK)
+        if (await ShowingForm(form, owner) != DialogResult.OK)
         {
             return;
         }
@@ -1457,7 +1463,7 @@ static class CodeMenu
         }
 
         using var form = new TagForm(reads);
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK)
+        if (await ShowingForm(form, owner) != DialogResult.OK)
         {
             return;
         }
@@ -1695,7 +1701,7 @@ static class CodeMenu
             "Tag",
             [],
             namedAs: "Will be created as");
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK)
+        if (await ShowingForm(form, owner) != DialogResult.OK)
         {
             return;
         }
@@ -1927,7 +1933,7 @@ static class CodeMenu
             "Delete",
             commit.Tags,
             isTagName: true);
-        if (await form.ShowDialogAsync(owner) != DialogResult.OK)
+        if (await ShowingForm(form, owner) != DialogResult.OK)
         {
             return;
         }
