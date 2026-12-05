@@ -7,9 +7,11 @@ public static class ModuleInitializer
 
         VerifierSettings.Inline();
 
-        // Effectively "the same pixels", rather than Verify's looser default. The window is
-        // mostly flat background, so a loose threshold would let real changes through.
-        VerifierSettings.UseSsimForPng(0.9999);
+        // Close to "the same pixels", rather than Verify's looser default. The window is mostly
+        // flat background, so a loose threshold would let real changes through. Not 0.9999: the
+        // coloured edges ClearType gives text differ between machines, which put the diff view's
+        // captures at 0.9998.
+        VerifierSettings.UseSsimForPng(0.9995);
 
         // An exception inside a window's message handler fails the test that caused it, rather
         // than putting up WinForms' error dialog: WindowThread sees to that, on each test's
