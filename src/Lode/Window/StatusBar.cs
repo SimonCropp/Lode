@@ -147,11 +147,15 @@ sealed class StatusBar : IDisposable
         // 11 windows are resized from their edges.
         // In the window's font, as the folder tree and the list are, rather than the smaller one
         // a tool strip has otherwise.
+        // Clicked while its window is not the active one, the click both brings the window to the
+        // front and acts, as a click on the list would. A tool strip otherwise only brings it to
+        // the front, so the update or the branch had to be clicked again.
         Strip = new()
         {
             Renderer = new ExplorerRenderer(),
             SizingGrip = false,
-            Font = window.Font
+            Font = window.Font,
+            AllowClickThrough = true
         };
         Strip.Items.Add(textLabel);
         Strip.Items.Add(searchInsideLabel);
