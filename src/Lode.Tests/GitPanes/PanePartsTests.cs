@@ -1,5 +1,3 @@
-using System.Reflection;
-
 /// <summary>
 /// The parts the Changes and History panes are made of, as the mouse, a screen reader and the
 /// eye meet them: the header's tabs, the Commit button, the lists' rows, their tooltip, the
@@ -282,7 +280,7 @@ public class PanePartsTests
         Raise(list, "OnMouseDown", Mouse(MouseButtons.Left, new(5, 65)));
         pending.Add(tip.Pending);
 
-        await Assert.That(pending).IsEquivalentTo(new string?[] { "row 0", "row 0", null, "row 2", null, "row 3", null }, CollectionOrdering.Matching);
+        await Assert.That(pending).IsEquivalentTo(["row 0", "row 0", null, "row 2", null, "row 3", null], CollectionOrdering.Matching);
     }
 
     // A pane's right-click menu with nothing in it isn't shown, nor the pane told; one ending in

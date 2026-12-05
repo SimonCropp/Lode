@@ -1,5 +1,3 @@
-using System.Reflection;
-
 /// <summary>
 /// The Find Results tab on its own, in a window of its own, as the keys, the mouse and the
 /// search reach it: a row opened, F4 and Shift+F4 going round the matches, Delete, Space and

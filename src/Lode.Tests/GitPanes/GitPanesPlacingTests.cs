@@ -1,5 +1,3 @@
-using System.Reflection;
-
 /// <summary>
 /// The Changes and History panes in a window of their own, beside a stand-in for the list: what
 /// asking for one does outside a repository and where it has to slide out, Escape, a state read
@@ -373,10 +371,10 @@ public class GitPanesPlacingTests
         public string Repo(string name) =>
             fixture.At(name);
 
-        public async Task ShowRepo(string name, GitState? state = null)
+        public Task ShowRepo(string name, GitState? state = null)
         {
             Panes.ShowRepo(Repo(name), state ?? State(ahead: 1, files: PaneStubs.Files.Count));
-            await Read();
+            return Read();
         }
 
         // The panes showing done reading.

@@ -1,5 +1,3 @@
-using System.Reflection;
-
 /// <summary>
 /// The strip down the window's right edge as the mouse, a screen reader and the display use it:
 /// a tab hovered, left and clicked, the right-click menu choosing how the tabs are labelled, each

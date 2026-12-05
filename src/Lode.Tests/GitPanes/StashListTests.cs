@@ -1,5 +1,3 @@
-using System.Reflection;
-
 /// <summary>
 /// Stashed changes under Changes' files, as the mouse and keys use them: the heading showing the
 /// stashes or putting them away, a stash right-clicked for its menu, and Delete to discard one.
