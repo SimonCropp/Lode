@@ -310,11 +310,14 @@ sealed class FindResultsView : UserControl
         }
     }
 
+    // The first match picked where no row is: asked before the focus, which gives the list's
+    // first row the focus, the heading, though not picked, so the list always has one after.
     public void FocusList()
     {
+        var picked = list.SelectedIndices.Count > 0;
         list.Focus();
         if (list.VirtualListSize > 0 &&
-            FocusedRow < 0)
+            !picked)
         {
             Select(Math.Max(0, results.NextMatchRow(0, true)));
         }
@@ -504,9 +507,14 @@ sealed class FindResultsView : UserControl
     {
         if (text.Length > 0)
         {
-            Clipboard.SetText(text);
+            SetClipboardText(text);
         }
     }
+
+    /// <summary>
+    /// Puts text on the clipboard. Tests swap it, leaving the clipboard alone.
+    /// </summary>
+    internal static Action<string> SetClipboardText = Clipboard.SetText;
 
     // F4 is the address bar's elsewhere, so it is taken here first, while the results have the
     // focus.
