@@ -205,6 +205,7 @@ public class GitPushTests
         var refused = Result("One", "main");
         var failed = Result("Two");
         var done = Result("Three", succeeded: true);
+
         static (string Summary, string? Next) Outcome(params CodeCommands.RepoResult[] results)
         {
             var outcome = CodeCommands.GitOutcome(results);
@@ -330,7 +331,10 @@ public class GitPushTests
                     UpstreamName = "origin/main"
                 });
 
-            CodeMenu.Push(owner, [repo], new() { CodeDirectory = code.Root });
+            await CodeMenu.Push(owner, [repo], new()
+            {
+                CodeDirectory = code.Root
+            });
             await Pump.Until(() => asked.Count > 0);
 
             var expected = "Push Repo to origin?";
@@ -369,7 +373,7 @@ public class GitPushTests
         };
         try
         {
-            CodeMenu.Push(
+            await CodeMenu.Push(
                 owner,
                 [repo],
                 new()
@@ -377,8 +381,6 @@ public class GitPushTests
                     CodeDirectory = code.Root,
                     PushWithoutAsking = true
                 });
-            await Pump.Until(() => ActionLog.Entries.Count > 0 &&
-                                   ActionLog.Entries[0].State != ActionLog.State.Running);
 
             await Assert.That(asked).IsEmpty();
             await Assert.That(ActionLog.Entries.Select(_ => $"{_.Title}: {_.State}")).IsEquivalentTo(["Git push: Succeeded"]);
@@ -460,6 +462,58 @@ public class GitPushTests
             GitStatusActions.Act(owner, GitState.PartKind.Ahead, repo, GitState.FromGit(repo, Cancel.None)!, settings);
             return Pump.Until(() => ActionLog.Entries.Count > count &&
                                     ActionLog.Entries[^1].State != ActionLog.State.Running);
+        }
+    }
+
+    // The commits ahead clicked again before the first click's push has ended, Changes' Push…
+    // clicked twice quickly say, does nothing: asked once, if asked at all, and pushed once,
+    // rather than a second push as the first runs, which fails. Once it has ended, a click acts
+    // again.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task ClickedTwiceQuicklyPushesOnce(bool withoutAsking)
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        await CommitNew(repo, "ours.txt", "Ours");
+        using var owner = new Control();
+        var settings = new Settings
+        {
+            CodeDirectory = code.Root,
+            PushWithoutAsking = withoutAsking
+        };
+        var asked = 0;
+        var ask = GitStatusActions.Ask;
+        GitStatusActions.Ask = (_, _) =>
+        {
+            asked++;
+            return new(GitStatusActions.Choice.Push);
+        };
+        try
+        {
+            var state = GitState.FromGit(repo, Cancel.None)!;
+            GitStatusActions.Act(owner, GitState.PartKind.Ahead, repo, state, settings);
+            GitStatusActions.Act(owner, GitState.PartKind.Ahead, repo, state, settings);
+            await Pump.Until(() => ActionLog.Entries.Count > 0 &&
+                                   ActionLog.Entries.All(_ => _.State != ActionLog.State.Running));
+            var once = ActionLog.Entries.Select(_ => $"{_.Title}: {_.State}").ToList();
+            var askedOnce = asked;
+
+            GitStatusActions.Act(owner, GitState.PartKind.Ahead, repo, state, settings);
+            await Pump.Until(() => ActionLog.Entries.Count > 1 &&
+                                   ActionLog.Entries[^1].State != ActionLog.State.Running);
+
+            await Assert.That(once).IsEquivalentTo(["Git push: Succeeded"]);
+            await Assert.That(askedOnce).IsEqualTo(withoutAsking ? 0 : 1);
+            await Assert.That(Scratch.Git(code.Origin("Repo"), "log", "-1", "--format=%s", "main")).IsEqualTo("Ours");
+        }
+        finally
+        {
+            GitStatusActions.Ask = ask;
+            ActionLog.Reset();
         }
     }
 }

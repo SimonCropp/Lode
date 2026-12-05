@@ -45,28 +45,28 @@ static class CodeMenu
                         repos.All(_ => CodeCommands.OnDefaultBranch(_!));
         var nothingToPush = allInRepos &&
                             stateOf != null &&
-                            repos.All(_ => stateOf(_!) is { NothingToPush: true });
+                            repos.All(_ => stateOf(_!) is {NothingToPush: true});
         // Discard resets what is tracked and deletes what is new but not ignored: the files the
         // state lists.
         var nothingToDiscard = allInRepos &&
                                stateOf != null &&
-                               repos.All(_ => stateOf(_!) is { Changes: 0 });
+                               repos.All(_ => stateOf(_!) is {Changes: 0});
 
         List<QuickMenu.Command?> commands =
         [
             null,
-            LodeActions.Command("gitFetch", () => Fetch(folders, settings.CodeDirectory)),
-            LodeActions.Command("gitPull", () => Pull(folders, settings.CodeDirectory))
+            Once("gitFetch", folders, () => Fetch(folders, settings.CodeDirectory)),
+            Once("gitPull", folders, () => Pull(folders, settings.CodeDirectory))
         ];
 
         // A folder only holding repositories may hold forks.
         if (!allInRepos ||
             repos.Any(_ => CodeCommands.IsFork(_!)))
         {
-            commands.Add(LodeActions.Command("gitSyncFork", () => SyncFork(folders, settings.CodeDirectory)));
+            commands.Add(Once("gitSyncFork", folders, () => SyncFork(folders, settings.CodeDirectory)));
         }
 
-        commands.Add(LodeActions.Command("gitSwitchBranch", () => SwitchBranches(owner, folders, settings.CodeDirectory), text: "Git switch branch…"));
+        commands.Add(Once("gitSwitchBranch", folders, () => SwitchBranches(owner, folders, settings.CodeDirectory), "Git switch branch…"));
 
         if (!onDefault)
         {
@@ -76,8 +76,8 @@ static class CodeMenu
                 defaultName = DefaultNames(repos.Select(_ => CodeCommands.RecordedDefaultName(_!)));
             }
 
-            commands.Add(WithSuffix(LodeActions.Command("gitSwitchToDefault", () => SwitchToDefaultBranch(folders, settings.CodeDirectory)), defaultName));
-            commands.Add(WithSuffix(LodeActions.Command("gitUpdateFromDefault", () => UpdateFromDefault(folders, settings.CodeDirectory)), defaultName));
+            commands.Add(WithSuffix(Once("gitSwitchToDefault", folders, () => SwitchToDefaultBranch(folders, settings.CodeDirectory)), defaultName));
+            commands.Add(WithSuffix(Once("gitUpdateFromDefault", folders, () => UpdateFromDefault(folders, settings.CodeDirectory)), defaultName));
         }
 
         // Another branch is picked of one repository's, so these are for one repository only,
@@ -86,40 +86,40 @@ static class CodeMenu
                      repos.Count == 1;
         if (single)
         {
-            commands.Add(LodeActions.Command("gitMerge", () => MergeBranch(owner, repos[0]!, GitMerging.Kind.Merge), text: "Git merge into current branch…"));
+            commands.Add(Once("gitMerge", folders, () => MergeBranch(owner, repos[0]!, GitMerging.Kind.Merge), "Git merge into current branch…"));
         }
 
-        commands.Add(LodeActions.Command("gitMergeInto", () => MergeIntoAll(owner, folders, settings.CodeDirectory), text: "Git merge current branch into…"));
+        commands.Add(Once("gitMergeInto", folders, () => MergeIntoAll(owner, folders, settings.CodeDirectory), "Git merge current branch into…"));
         if (single)
         {
             var repo = repos[0]!;
             commands.AddRange(
             [
-                LodeActions.Command("gitSquashMerge", () => MergeBranch(owner, repo, GitMerging.Kind.Squash), text: "Git squash and merge into current branch…"),
-                LodeActions.Command("gitRebase", () => MergeBranch(owner, repo, GitMerging.Kind.Rebase), text: "Git rebase current branch…")
+                Once("gitSquashMerge", folders, () => MergeBranch(owner, repo, GitMerging.Kind.Squash), "Git squash and merge into current branch…"),
+                Once("gitRebase", folders, () => MergeBranch(owner, repo, GitMerging.Kind.Rebase), "Git rebase current branch…")
             ]);
         }
 
         if (!nothingToPush)
         {
-            commands.Add(LodeActions.Command("gitPush", () => Push(owner, folders, settings), text: "Git push…"));
+            commands.Add(Once("gitPush", folders, () => Push(owner, folders, settings), "Git push…"));
         }
 
         // A tag names a commit of a repository: for a folder only holding repositories, it would
         // be the same tag in every one below it, which is never what is meant.
         if (allInRepos)
         {
-            commands.Add(LodeActions.Command("gitTag", () => Tag(owner, folders, settings.CodeDirectory), text: "Git tag…"));
+            commands.Add(Once("gitTag", folders, () => Tag(owner, folders, settings.CodeDirectory), "Git tag…"));
         }
 
         if (!nothingToDiscard)
         {
-            commands.Add(LodeActions.Command("gitDiscard", () => Discard(owner, folders, settings.CodeDirectory), text: "Git discard…"));
+            commands.Add(Once("gitDiscard", folders, () => Discard(owner, folders, settings.CodeDirectory), "Git discard…"));
         }
 
         commands.AddRange(
         [
-            LodeActions.Command("gitPurge", () => Purge(owner, settings, folders), text: "Git purge…"),
+            Once("gitPurge", folders, () => Purge(owner, settings, folders), "Git purge…"),
             LodeActions.Command("updateNugets", () => UpdateNugets(folders)),
             LodeActions.Command("updateNugetsAndBuild", () => UpdateNugetsAndBuild(folders)),
             LodeActions.Command("updateNpm", () => UpdateNpm(folders)),
@@ -141,15 +141,15 @@ static class CodeMenu
         IReadOnlyList<string> folders = [repo];
         List<QuickMenu.Command?> commands =
         [
-            LodeActions.Command("gitSwitchBranch", () => SwitchBranches(owner, folders, repo))
+            Once("gitSwitchBranch", folders, () => SwitchBranches(owner, folders, repo))
         ];
         if (!CodeCommands.OnDefaultBranch(repo))
         {
             var defaultName = DefaultNames([CodeCommands.RecordedDefaultName(repo)]);
-            commands.Add(WithSuffix(LodeActions.Command("gitSwitchToDefault", () => SwitchToDefaultBranch(folders, repo)), defaultName));
+            commands.Add(WithSuffix(Once("gitSwitchToDefault", folders, () => SwitchToDefaultBranch(folders, repo)), defaultName));
             if (!detached)
             {
-                commands.Add(WithSuffix(LodeActions.Command("gitUpdateFromDefault", () => UpdateFromDefault(folders, repo)), defaultName));
+                commands.Add(WithSuffix(Once("gitUpdateFromDefault", folders, () => UpdateFromDefault(folders, repo)), defaultName));
             }
         }
 
@@ -157,16 +157,36 @@ static class CodeMenu
         {
             commands.AddRange(
             [
-                LodeActions.Command("gitMerge", () => MergeBranch(owner, repo, GitMerging.Kind.Merge)),
-                LodeActions.Command("gitMergeInto", () => MergeInto(owner, repo)),
-                LodeActions.Command("gitSquashMerge", () => MergeBranch(owner, repo, GitMerging.Kind.Squash)),
-                LodeActions.Command("gitRebase", () => MergeBranch(owner, repo, GitMerging.Kind.Rebase))
+                Once("gitMerge", folders, () => MergeBranch(owner, repo, GitMerging.Kind.Merge)),
+                Once("gitMergeInto", folders, () => MergeInto(owner, repo)),
+                Once("gitSquashMerge", folders, () => MergeBranch(owner, repo, GitMerging.Kind.Squash)),
+                Once("gitRebase", folders, () => MergeBranch(owner, repo, GitMerging.Kind.Rebase))
             ]);
         }
 
-        commands.Add(LodeActions.Command("gitTag", () => Tag(owner, folders, repo)));
+        commands.Add(Once("gitTag", folders, () => Tag(owner, folders, repo)));
         return [.. commands.Select(_ => LodeActions.Nested(_!))];
     }
+
+    // The action's entry, which, clicked again before what the last click started has ended,
+    // the button clicked twice quickly say, does nothing, as Underway has it.
+    static QuickMenu.Command Once(string id, IReadOnlyList<string> folders, Func<Task> start, string? text = null) =>
+        LodeActions.Command(id, () => Underway.Start(id, folders, start), text: text);
+
+    /// <summary>
+    /// Merge, Squash and merge, or Rebase, for <paramref name="repo"/>, from a branch's own menu
+    /// or History, once at a time, as the Git menu's are.
+    /// </summary>
+    internal static void StartMergeBranch(Control owner, string repo, GitMerging.Kind kind, string? branch = null) =>
+        Underway.Start(MergeId(kind), [repo], () => MergeBranch(owner, repo, kind, branch));
+
+    static string MergeId(GitMerging.Kind kind) =>
+        kind switch
+        {
+            GitMerging.Kind.Squash => "gitSquashMerge",
+            GitMerging.Kind.Rebase => "gitRebase",
+            _ => "gitMerge"
+        };
 
     /// <summary>
     /// What follows Switch to and Update from default branch: the default branches' names,
@@ -214,8 +234,8 @@ static class CodeMenu
     // What origin has now, for every repository, without changing any branch: the Git column's
     // ahead and behind are as of the last fetch. They are read again as it ends, rather than
     // once the watch has heard of each.
-    static void Fetch(IReadOnlyList<string> folders, string? codeFolder) =>
-        _ = ActionLog.Run(
+    static Task Fetch(IReadOnlyList<string> folders, string? codeFolder) =>
+        ActionLog.Run(
             "Git fetch",
             folders,
             async (progress, cancel) =>
@@ -228,8 +248,8 @@ static class CodeMenu
 
     // Each runs in the background and shows in the actions panel; Lode stays usable. A folder
     // inside a repository, src say, acts on that repository.
-    static void Pull(IReadOnlyList<string> folders, string? codeFolder) =>
-        _ = ActionLog.Run(
+    static Task Pull(IReadOnlyList<string> folders, string? codeFolder) =>
+        ActionLog.Run(
             "Git pull",
             folders,
             async (progress, cancel) =>
@@ -243,8 +263,8 @@ static class CodeMenu
     // ask about, as Pull asks nothing: it merges and pushes only to the user's own fork, and a
     // merge that would conflict is undone. Read again as it ends, as Fetch's are, for how far
     // behind upstream each is.
-    static void SyncFork(IReadOnlyList<string> folders, string? codeFolder) =>
-        _ = ActionLog.Run(
+    static Task SyncFork(IReadOnlyList<string> folders, string? codeFolder) =>
+        ActionLog.Run(
             "Git sync fork",
             folders,
             async (progress, cancel) =>
@@ -262,8 +282,8 @@ static class CodeMenu
 
     // Nothing to ask about: a repository with uncommitted changes fails rather than switching,
     // so nothing is lost.
-    static void SwitchToDefaultBranch(IReadOnlyList<string> folders, string? codeFolder) =>
-        _ = ActionLog.Run(
+    static Task SwitchToDefaultBranch(IReadOnlyList<string> folders, string? codeFolder) =>
+        ActionLog.Run(
             "Git switch to default branch",
             folders,
             async (progress, cancel) =>
@@ -274,8 +294,8 @@ static class CodeMenu
 
     // Nothing to ask about, as Pull asks nothing: it merges without pushing, and a merge that
     // would conflict is undone. Read again as it ends, for how far ahead each branch is now.
-    static void UpdateFromDefault(IReadOnlyList<string> folders, string? codeFolder) =>
-        _ = ActionLog.Run(
+    static Task UpdateFromDefault(IReadOnlyList<string> folders, string? codeFolder) =>
+        ActionLog.Run(
             "Git update from default branch",
             folders,
             async (progress, cancel) =>
@@ -292,7 +312,7 @@ static class CodeMenu
     /// would do with it, then does it in the Actions panel. Detached, there is no branch to
     /// bring another into.
     /// </summary>
-    internal static async void MergeBranch(Control owner, string repo, GitMerging.Kind kind, string? branch = null)
+    internal static async Task MergeBranch(Control owner, string repo, GitMerging.Kind kind, string? branch = null)
     {
         var listing = await Task.Run(() => GitBranches.Read(repo, Cancel.None));
         if (owner.IsDisposed ||
@@ -322,7 +342,7 @@ static class CodeMenu
         var forcePush = form.ForcePush;
         if (kind == GitMerging.Kind.Rebase)
         {
-            _ = RunOnBranch($"Git rebase {current} onto {picked}", repo, cancel => GitMerging.Rebase(repo, picked, forcePush, cancel));
+            await RunOnBranch($"Git rebase {current} onto {picked}", repo, cancel => GitMerging.Rebase(repo, picked, forcePush, cancel));
             return;
         }
 
@@ -352,7 +372,7 @@ static class CodeMenu
     /// the Actions panel, without checking it out: the branch checked out stays so. Detached,
     /// there is no branch to merge.
     /// </summary>
-    internal static async void MergeInto(Control owner, string repo, string? branch = null)
+    internal static async Task MergeInto(Control owner, string repo, string? branch = null)
     {
         var listing = await Task.Run(() => GitBranches.Read(repo, Cancel.None));
         if (owner.IsDisposed ||
@@ -376,7 +396,7 @@ static class CodeMenu
         }
 
         var push = form.Push;
-        _ = RunOnBranch($"Git merge {current} into {picked}", repo, cancel => GitMerging.Into(repo, current, picked, push, cancel));
+        await RunOnBranch($"Git merge {current} into {picked}", repo, cancel => GitMerging.Into(repo, current, picked, push, cancel));
     }
 
     // Merge current branch into, for the repositories the folders are or hold: for one, its own
@@ -384,7 +404,7 @@ static class CodeMenu
     // Switch branch lists them, saying what each repository would come to. Each merges the
     // branch it has checked out into the one picked, staying on it. One on the branch picked,
     // or on none, is left out.
-    static async void MergeIntoAll(Control owner, IReadOnlyList<string> folders, string? codeFolder)
+    static async Task MergeIntoAll(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
         var reads = await Task.Run(() => CodeCommands.InParallel(
             CodeCommands.FindRepos(folders, codeFolder),
@@ -402,7 +422,7 @@ static class CodeMenu
 
         if (reads.Count == 1)
         {
-            MergeInto(owner, reads[0].Repo);
+            await MergeInto(owner, reads[0].Repo);
             return;
         }
 
@@ -431,7 +451,7 @@ static class CodeMenu
         var repos = targets
             .Select(_ => _.Read.Repo)
             .ToList();
-        _ = ActionLog.Run(
+        await ActionLog.Run(
             $"Git merge into {picked}",
             folders,
             async (progress, cancel) =>
@@ -572,7 +592,7 @@ static class CodeMenu
     {
         var branch = branches.FirstOrDefault(_ => _.Name == name);
         var remote = "origin";
-        if (branch is { Remote: true })
+        if (branch is {Remote: true})
         {
             remote = branch.Name[..branch.Name.IndexOf('/')];
         }
@@ -684,7 +704,7 @@ static class CodeMenu
         var current = state?.Branch;
         var leave = false;
         if (current != null &&
-            state is { Changes: > 0 })
+            state is {Changes: > 0})
         {
             if (AskLeaveChanges(owner, current, target.Name) is not { } answer)
             {
@@ -712,7 +732,7 @@ static class CodeMenu
     // Reads each repository afresh, off the UI thread, then asks which branch, from those of
     // every one, saying which would switch, then whether to leave what is uncommitted or bring
     // it, where anything is. A repository on it already stays as it is.
-    static async void SwitchBranches(Control owner, IReadOnlyList<string> folders, string? codeFolder)
+    static async Task SwitchBranches(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
         var reads = await Task.Run(() => CodeCommands.InParallel(
             CodeCommands.FindRepos(folders, codeFolder),
@@ -728,7 +748,7 @@ static class CodeMenu
             return;
         }
 
-        if (reads is [{ Listing.Error: { } error }])
+        if (reads is [{Listing.Error: { } error}])
         {
             MessageBoxes.Show(owner, $"Couldn't read the branches:\n{error}", "Switch branch", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
@@ -772,7 +792,7 @@ static class CodeMenu
 
         var local = GitBranches.LocalName(targets[0].Branch);
         var withChanges = targets
-            .Where(_ => _.Read.State is { Branch: not null, Changes: > 0 })
+            .Where(_ => _.Read.State is {Branch: not null, Changes: > 0})
             .ToList();
         var leave = false;
         if (withChanges.Count > 0)
@@ -799,7 +819,7 @@ static class CodeMenu
         var repos = targets
             .Select(_ => _.Read.Repo)
             .ToList();
-        _ = ActionLog.Run(
+        await ActionLog.Run(
             $"Git switch to {local}",
             folders,
             async (progress, cancel) =>
@@ -821,7 +841,7 @@ static class CodeMenu
     // Above the branches: what is switched, "ElectorateReportingApi from develop to:" say.
     internal static string SwitchHeading(IReadOnlyList<SwitchRead> reads)
     {
-        if (reads is [{ Listing.Current: { } current } read])
+        if (reads is [{Listing.Current: { } current} read])
         {
             return $"Switch {Path.GetFileName(read.Repo)} from {current} to:";
         }
@@ -936,7 +956,7 @@ static class CodeMenu
                 lines.Add($"A local {local} is made, tracking {target.Branch.Name}.");
             }
 
-            if (target.Read.State is { Changes: > 0 } state)
+            if (target.Read.State is {Changes: > 0} state)
             {
                 lines.Add($"Its {GitState.CountOf(state.Changes, "uncommitted change")}: you'll be asked whether to leave them or bring them.");
             }
@@ -967,7 +987,7 @@ static class CodeMenu
         }
 
         var changed = targets
-            .Where(_ => _.Read.State is { Changes: > 0 })
+            .Where(_ => _.Read.State is {Changes: > 0})
             .Select(_ => Path.GetFileName(_.Read.Repo))
             .ToList();
         if (changed.Count > 0)
@@ -1157,19 +1177,19 @@ static class CodeMenu
             commands.AddRange(
             [
                 null,
-                new($"Merge into {checkedOut}…", () => MergeBranch(owner, repo, GitMerging.Kind.Merge, branch.Name))
+                new($"Merge into {checkedOut}…", () => StartMergeBranch(owner, repo, GitMerging.Kind.Merge, branch.Name))
                 {
                     Glyph = Icons.Branch
                 },
-                new($"Merge {checkedOut} into this…", () => MergeInto(owner, repo, branch.Name))
+                new($"Merge {checkedOut} into this…", () => Underway.Start("gitMergeInto", [repo], () => MergeInto(owner, repo, branch.Name)))
                 {
                     Glyph = Icons.MergeInto
                 },
-                new($"Squash and merge into {checkedOut}…", () => MergeBranch(owner, repo, GitMerging.Kind.Squash, branch.Name))
+                new($"Squash and merge into {checkedOut}…", () => StartMergeBranch(owner, repo, GitMerging.Kind.Squash, branch.Name))
                 {
                     Glyph = Icons.Squash
                 },
-                new($"Rebase {checkedOut} onto this…", () => MergeBranch(owner, repo, GitMerging.Kind.Rebase, branch.Name))
+                new($"Rebase {checkedOut} onto this…", () => StartMergeBranch(owner, repo, GitMerging.Kind.Rebase, branch.Name))
                 {
                     Glyph = Icons.Rebase
                 },
@@ -1324,7 +1344,7 @@ static class CodeMenu
             DefaultButton = cancel,
             AllowCancel = true
         };
-        if (branch is { Remote: false, Upstream: not null })
+        if (branch is {Remote: false, Upstream: not null})
         {
             page.Verification = new($"Also delete {branch.Upstream}");
         }
@@ -1343,7 +1363,7 @@ static class CodeMenu
     // isn't, which Push without asking doesn't ask. One known to have diverged from origin is
     // asked about before git looks in it, as git status writes the index as it does, and the
     // state known is then no longer fresh.
-    internal static async void Push(Control owner, IReadOnlyList<string> folders, Settings settings)
+    internal static async Task Push(Control owner, IReadOnlyList<string> folders, Settings settings)
     {
         var (repos, diverged, (changed, untracked)) = await Task.Run(() =>
         {
@@ -1385,7 +1405,7 @@ static class CodeMenu
             return;
         }
 
-        _ = ActionLog.Run(
+        await ActionLog.Run(
             "Git push",
             folders,
             async (progress, cancel) =>
@@ -1405,7 +1425,7 @@ static class CodeMenu
         if (repos is [var repo] &&
             GitCache.TryGet(repo, out var state, out _, out var fresh) &&
             fresh &&
-            state is { Ahead: > 0, Behind: > 0 } &&
+            state is {Ahead: > 0, Behind: > 0} &&
             state.UpstreamName?.StartsWith("origin/", StringComparison.Ordinal) == true)
         {
             return state;
@@ -1446,7 +1466,7 @@ static class CodeMenu
 
     // Reads each repository afresh, off the UI thread, as what the menu knew may be a while old,
     // then asks for the tag's name, saying what goes with it.
-    static async void Tag(Control owner, IReadOnlyList<string> folders, string? codeFolder)
+    static async Task Tag(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
         var reads = await Task.Run(() => CodeCommands.InParallel(
             CodeCommands.FindRepos(folders, codeFolder),
@@ -1473,7 +1493,7 @@ static class CodeMenu
         var repos = reads
             .Select(_ => _.Repo)
             .ToList();
-        _ = ActionLog.Run(
+        await ActionLog.Run(
             "Git tag",
             folders,
             async (progress, cancel) =>
@@ -1545,16 +1565,16 @@ static class CodeMenu
                 {
                     lines.Add($"{state.Branch} and origin's have each got commits the other hasn't, so it can't be tagged till pulled.");
                 }
-                else if (state is { Upstream: true, Ahead: > 0 })
+                else if (state is {Upstream: true, Ahead: > 0})
                 {
                     var go = state.Ahead == 1 ? "goes" : "go";
                     lines.Add($"Its {GitState.CountOf(state.Ahead, "commit")} not yet pushed {go} with the tag, so origin's {state.Branch} has the commit tagged.");
                 }
-                else if (state is { Upstream: false, Branch: { } branch, Commit: not null })
+                else if (state is {Upstream: false, Branch: { } branch, Commit: not null})
                 {
                     lines.Add($"{branch} goes to origin with the tag, as origin hasn't got it yet.");
                 }
-                else if (state is { Branch: null, Commit: not null })
+                else if (state is {Branch: null, Commit: not null})
                 {
                     lines.Add("No branch is checked out, so the tag goes alone.");
                 }
@@ -1623,11 +1643,11 @@ static class CodeMenu
         }
 
         Note(_ => Diverged(_.State), "has diverged from origin, so won't be tagged till pulled.", "have diverged from origin, so won't be tagged till pulled.");
-        Note(_ => !Diverged(_.State) && _.State is { Upstream: true, Ahead: > 0 }, "has commits not yet pushed, which go with the tag.", "have commits not yet pushed, which go with the tag.");
-        Note(_ => _.State is { Upstream: false, Branch: not null, Commit: not null }, "is on a branch origin hasn't got yet, which goes with the tag.", "are on branches origin hasn't got yet, which go with the tag.");
-        Note(_ => _.State is { Branch: null, Commit: not null }, "has no branch checked out, so the tag goes alone.", "have no branch checked out, so the tag goes alone.");
+        Note(_ => !Diverged(_.State) && _.State is {Upstream: true, Ahead: > 0}, "has commits not yet pushed, which go with the tag.", "have commits not yet pushed, which go with the tag.");
+        Note(_ => _.State is {Upstream: false, Branch: not null, Commit: not null}, "is on a branch origin hasn't got yet, which goes with the tag.", "are on branches origin hasn't got yet, which go with the tag.");
+        Note(_ => _.State is {Branch: null, Commit: not null}, "has no branch checked out, so the tag goes alone.", "have no branch checked out, so the tag goes alone.");
         Note(_ => _.AtHead.Count > 0, "is tagged already.", "are tagged already.");
-        Note(_ => _.State is { Changes: > 0 }, "has uncommitted changes, which won't be in the tag unless committed first.", "have uncommitted changes, which won't be in the tag unless committed first.");
+        Note(_ => _.State is {Changes: > 0}, "has uncommitted changes, which won't be in the tag unless committed first.", "have uncommitted changes, which won't be in the tag unless committed first.");
         return string.Join("\n\n", lines);
     }
 
@@ -1953,7 +1973,7 @@ static class CodeMenu
     // Discards what is uncommitted in the folders, having asked: a folder inside a repository
     // alone, as Purge purges it alone, otherwise every repository it holds, the files as they are
     // going to the Recycle Bin first, as the Changes pane's Discard sends them.
-    internal static async void Discard(Control owner, IReadOnlyList<string> folders, string? codeFolder)
+    internal static async Task Discard(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
         var targets = await Task.Run(() => CodeCommands.DiscardTargets(folders, codeFolder));
         if (targets.Count == 0)
@@ -1980,7 +2000,7 @@ static class CodeMenu
         }
 
         var window = owner.FindForm()?.Handle ?? owner.Handle;
-        _ = ActionLog.Run(
+        await ActionLog.Run(
             "Git discard",
             folders,
             async (progress, cancel) =>
@@ -2031,7 +2051,7 @@ static class CodeMenu
     // Deletes what git doesn't track, ignored files too. Finding the repositories can mean
     // reading a whole tree of folders, so that is off the UI thread. It asks once the dry run, in
     // the Actions panel, has found what will go, saying how much, and where it goes.
-    static async void Purge(Control owner, Settings settings, IReadOnlyList<string> selected)
+    static async Task Purge(Control owner, Settings settings, IReadOnlyList<string> selected)
     {
         var folders = await Task.Run(() => GitPurge.Folders(selected, settings.CodeDirectory ?? selected[0]));
         if (folders.Count == 0)
@@ -2048,7 +2068,7 @@ static class CodeMenu
         var permanent = settings.PurgePermanently;
         var keep = settings.PurgeKeeps;
         var window = owner.FindForm()?.Handle ?? owner.Handle;
-        _ = ActionLog.Run(
+        await ActionLog.Run(
             "Git purge",
             selected,
             progress => GitPurge.Run(folders, permanent, window, progress, question => AskPurge(owner, question, permanent), keep));
@@ -2174,7 +2194,7 @@ static class CodeMenu
             question = $"Commit all changes in {Describe(repos)}, including {GitState.CountOf(newFiles, "new file")}, and push to origin.";
         }
 
-        if (leftOut is not { Count: > 0 })
+        if (leftOut is not {Count: > 0})
         {
             return question;
         }
@@ -2482,7 +2502,7 @@ static class CodeMenu
         {
             get
             {
-                if (commitFirst is not { Checked: true })
+                if (commitFirst is not {Checked: true})
                 {
                     return null;
                 }
@@ -2591,7 +2611,7 @@ static class CodeMenu
                 UpdateAccept();
             }
 
-            if (reads.Any(_ => _.State is { Changes: > 0 }))
+            if (reads.Any(_ => _.State is {Changes: > 0}))
             {
                 commitFirst = new()
                 {

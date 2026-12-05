@@ -50,9 +50,14 @@ static class GitStatusActions
     /// <summary>
     /// Acts on the part of <paramref name="state"/> clicked, in <paramref name="repo"/>: asks
     /// what to do, then does it. A part with nothing to do, no commits yet say, does nothing. A
-    /// push with nothing to pull first isn't asked about once Push without asking is on.
+    /// push with nothing to pull first isn't asked about once Push without asking is on. Nothing
+    /// while a part clicked for <paramref name="repo"/> is still <see cref="Underway"/>, being
+    /// asked about, or what was picked still running: Changes' Push… clicked twice quickly say.
     /// </summary>
-    public static async void Act(Control owner, GitState.PartKind part, string repo, GitState state, Settings settings)
+    public static void Act(Control owner, GitState.PartKind part, string repo, GitState state, Settings settings) =>
+        Underway.Start(nameof(GitStatusActions), [repo], () => Acting(owner, part, repo, state, settings));
+
+    static async Task Acting(Control owner, GitState.PartKind part, string repo, GitState state, Settings settings)
     {
         // Named in the question, origin/main and upstream/main say: more git, so off the UI
         // thread.
@@ -66,7 +71,7 @@ static class GitStatusActions
         if (settings.PushWithoutAsking &&
             question.CheckBox == PushWithoutAsking)
         {
-            Run(owner, Choice.Push, repo, settings);
+            await Run(owner, Choice.Push, repo, settings);
             return;
         }
 
@@ -83,7 +88,7 @@ static class GitStatusActions
             settings.Save();
         }
 
-        Run(owner, answer.Choice, repo, settings);
+        await Run(owner, answer.Choice, repo, settings);
     }
 
     // The branch of the repository a fork was made from that Sync fork brings in, upstream/main
@@ -378,49 +383,45 @@ static class GitStatusActions
         return null;
     }
 
-    // Each in the Actions panel. Committing and discarding ask as they do from the right-click
-    // menu: for the message, and whether to discard, the whole repository, the files as they are
-    // going to the Recycle Bin. Aborting a merge asks as Changes' Abort merge does.
-    static void Run(Control owner, Choice choice, string repo, Settings settings)
+    // Each in the Actions panel, done once its entry has ended. Committing and discarding ask as
+    // they do from the right-click menu: for the message, and whether to discard, the whole
+    // repository, the files as they are going to the Recycle Bin. Aborting a merge asks as
+    // Changes' Abort merge does.
+    static Task Run(Control owner, Choice choice, string repo, Settings settings)
     {
         switch (choice)
         {
             case Choice.Pull:
-                Start("Git pull", repo, CodeCommands.Pull);
-                return;
+                return Start("Git pull", repo, CodeCommands.Pull);
             case Choice.PullThenPush:
-                Start("Git pull and push", repo, CodeCommands.PullThenPush);
-                return;
+                return Start("Git pull and push", repo, CodeCommands.PullThenPush);
             case Choice.Fetch:
-                Start("Git fetch", repo, CodeCommands.Fetch);
-                return;
+                return Start("Git fetch", repo, CodeCommands.Fetch);
             case Choice.Push:
-                Start("Git push", repo, CodeCommands.PushCommits);
-                return;
+                return Start("Git push", repo, CodeCommands.PushCommits);
             case Choice.CommitAndPush:
-                CodeMenu.Push(owner, [repo], settings);
-                return;
+                return CodeMenu.Push(owner, [repo], settings);
             case Choice.Discard:
-                CodeMenu.Discard(owner, [repo], settings.CodeDirectory);
-                return;
+                return CodeMenu.Discard(owner, [repo], settings.CodeDirectory);
             case Choice.SyncFork:
-                Start("Git sync fork", repo, CodeCommands.SyncFork);
-                return;
+                return Start("Git sync fork", repo, CodeCommands.SyncFork);
             case Choice.AbortMerge:
                 if (ChangesPane.AskAbort(owner, "merge") == DialogResult.OK)
                 {
-                    Start(
+                    return Start(
                         "Git abort merge",
                         repo,
                         (repos, progress, cancel) => CodeCommands.ForEach(repos, progress, cancel, _ => GitChanges.Abort(_, cancel)));
                 }
 
-                return;
+                return Task.CompletedTask;
         }
+
+        return Task.CompletedTask;
     }
 
-    static void Start(string title, string repo, Func<IReadOnlyList<string>, IProgress<string>?, Cancel, Task<List<CodeCommands.RepoResult>>> command) =>
-        _ = ActionLog.Run(
+    static Task Start(string title, string repo, Func<IReadOnlyList<string>, IProgress<string>?, Cancel, Task<List<CodeCommands.RepoResult>>> command) =>
+        ActionLog.Run(
             title,
             [repo],
             async (progress, cancel) =>

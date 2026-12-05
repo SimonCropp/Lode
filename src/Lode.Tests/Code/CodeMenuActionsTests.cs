@@ -152,7 +152,9 @@ public class CodeMenuActionsTests
         var feature = Branch(listing, "feature");
         using var owner = new Control();
         using var answers = new Answers();
-        var delete = CodeMenu.BranchCommands(owner, clone, listing, feature, _ => { })
+        var delete = CodeMenu.BranchCommands(owner, clone, listing, feature, _ =>
+            {
+            })
             .Single(_ => _?.Text == "Delete…")!;
 
         delete.Action();
@@ -327,7 +329,11 @@ public class CodeMenuActionsTests
         code.CreateRepo("Repo");
         var one = code.Clone("Repo", "One");
         var two = code.Clone("Repo", "Two");
-        foreach (var repo in new[] { one, two })
+        foreach (var repo in new[]
+                 {
+                     one,
+                     two
+                 })
         {
             Scratch.Git(repo, "branch", "feature");
             await CommitNew(repo, "main.txt", "Main");
@@ -344,7 +350,11 @@ public class CodeMenuActionsTests
 
         await Assert.That(answers.Asked).IsEquivalentTo(["Merge current branch into, in 2 repositories"]);
         await Assert.That(Said(entry)).IsEqualTo("Git merge into feature: Succeeded");
-        foreach (var repo in new[] { one, two })
+        foreach (var repo in new[]
+                 {
+                     one,
+                     two
+                 })
         {
             await Assert.That(Current(repo)).IsEqualTo("main");
             await Assert.That(Scratch.Git(repo, "rev-list", "--count", "feature..main")).IsEqualTo("0");
@@ -430,7 +440,9 @@ public class CodeMenuActionsTests
         {
             Form = Type("feature")
         };
-        var rename = CodeMenu.BranchCommands(owner, repo, listing, Branch(listing, "feature"), _ => { })
+        var rename = CodeMenu.BranchCommands(owner, repo, listing, Branch(listing, "feature"), _ =>
+            {
+            })
             .Single(_ => _?.Text == "Rename…")!;
 
         rename.Action();
@@ -606,6 +618,38 @@ public class CodeMenuActionsTests
         await Assert.That(File.Exists(Path.Combine(repo, "tracked.txt"))).IsTrue();
     }
 
+    // An entry clicked again before what the first click started has ended, the actions bar's
+    // button clicked twice quickly say, does nothing: asked once, where it asks, and run once,
+    // rather than running git a second time as the first runs, which fails. Each click has the
+    // entries made again, as the bar does. Once it has ended, a click runs it again.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    [Arguments("gitFetch", "Git fetch", 0)]
+    [Arguments("gitPull", "Git pull", 0)]
+    [Arguments("gitPush", "Git push", 1)]
+    public async Task ClickedTwiceQuicklyRunsOnce(string id, string title, int asks)
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        await CommitNew(repo, "ours.txt", "Ours");
+        using var owner = new Control();
+        using var answers = new Answers();
+
+        Command(owner, code.Root, [repo], id)();
+        Command(owner, code.Root, [repo], id)();
+        await Ended();
+        var once = ActionLog.Entries.Select(Said).ToList();
+        var askedOnce = answers.Asked.Count;
+
+        Command(owner, code.Root, [repo], id)();
+        await Pump.Until(() => ActionLog.Entries.Count == 2 &&
+                               ActionLog.Entries[^1].State != ActionLog.State.Running);
+
+        await Assert.That(once).IsEquivalentTo([$"{title}: Succeeded"]);
+        await Assert.That(askedOnce).IsEqualTo(asks);
+    }
+
     // Lode's questions answered for the user, as each test says, and kept in the order asked: a
     // message box's caption and text, a task dialog's caption and heading, or its text where it
     // has no heading, and a dialog's title. What answered them before is put back as it is
@@ -733,7 +777,10 @@ public class CodeMenuActionsTests
         GitHistory.Read(repo, range, 0, 1, Cancel.None)!.Single();
 
     static GitBranches.Branch Branch(GitBranches.Listing listing, string name) =>
-        new[] { listing.Default }
+        new[]
+            {
+                listing.Default
+            }
             .Concat(listing.Recent)
             .Concat(listing.Other)
             .OfType<GitBranches.Branch>()

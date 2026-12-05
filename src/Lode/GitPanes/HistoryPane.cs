@@ -309,7 +309,7 @@ sealed class HistoryPane : UserControl
         if (repo is { } mergeRepo &&
             compareTo is { } branch)
         {
-            CodeMenu.MergeBranch(this, mergeRepo, GitMerging.Kind.Merge, branch);
+            CodeMenu.StartMergeBranch(this, mergeRepo, GitMerging.Kind.Merge, branch);
         }
     }
 
@@ -818,15 +818,14 @@ sealed class HistoryPane : UserControl
         }
 
         pickedPending = true;
-        BeginInvoke(
-            () =>
+        BeginInvoke(() =>
+        {
+            pickedPending = false;
+            if (!IsDisposed)
             {
-                pickedPending = false;
-                if (!IsDisposed)
-                {
-                    RaisePicked();
-                }
-            });
+                RaisePicked();
+            }
+        });
     }
 
     /// <summary>
@@ -1093,7 +1092,9 @@ sealed class HistoryPane : UserControl
         else
         {
             menu.Add(
-                new("Show in folder", () => { }, false)
+                new("Show in folder", () =>
+                {
+                }, false)
                 {
                     Glyph = Icons.Folder
                 });
@@ -1244,7 +1245,7 @@ sealed class HistoryPane : UserControl
     // bar's commits ahead do. A tag is only a label.
     Action? ButtonAt(Point point)
     {
-        if (IndicatorAt(point) is { Tag: null })
+        if (IndicatorAt(point) is {Tag: null})
         {
             return () => PushRequested?.Invoke();
         }
@@ -1331,6 +1332,7 @@ sealed class HistoryPane : UserControl
             TextAlign = ContentAlignment.MiddleLeft,
             UseMnemonic = false
         };
+
         Button close = new()
         {
             Text = "✕",
@@ -1339,18 +1341,21 @@ sealed class HistoryPane : UserControl
             FlatStyle = FlatStyle.Flat,
             AccessibleName = "Stop comparing"
         };
+
         RadioButton behind = new()
         {
             Appearance = Appearance.Button,
             AutoSize = true,
             Name = "behind"
         };
+
         RadioButton ahead = new()
         {
             Appearance = Appearance.Button,
             AutoSize = true,
             Name = "ahead"
         };
+
         Button merge = new()
         {
             AutoSize = true,
