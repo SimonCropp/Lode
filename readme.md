@@ -862,6 +862,8 @@ In the ⋯ menu. Changes apply straight away.
  * **Promoted files**: [the files just below a repository's root listed there too](#promoted-files).
  * **File Explorer**: replace it, or restore it.
  * **Links**: [Repository links](#repository-links).
+ * **Updates**: [checking for a newer Lode, and updating to it](#updating).
+ * **Advanced**: **Open settings folder** closes Options and opens the folder Lode keeps its settings in, `%APPDATA%\Lode`, in a tab.
 
 The ⋯ menu:
 

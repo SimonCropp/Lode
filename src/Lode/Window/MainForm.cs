@@ -128,7 +128,7 @@ class MainForm : Form
     // the network or inside a zip.
     static string? DropFolder(TabPage page)
     {
-        if (page.Controls.OfType<FolderView>().FirstOrDefault() is { IsReadOnly: false } view)
+        if (page.Controls.OfType<FolderView>().FirstOrDefault() is {IsReadOnly: false} view)
         {
             return view.CurrentPath;
         }
@@ -330,7 +330,7 @@ class MainForm : Form
         // Before the tab shows, as AddTab does, so it reads only the folder picked, and the tree
         // isn't walked back to the folder it had on the way.
         view.Navigate(path);
-        Tabs.SelectedTab = (TabPage)view.Parent!;
+        Tabs.SelectedTab = (TabPage) view.Parent!;
         return view;
     }
 
@@ -483,7 +483,7 @@ class MainForm : Form
         {
             var saved = new Rectangle(place.Left, place.Top, place.Width, place.Height);
             var onScreen = Screen.AllScreens.Any(_ => _.WorkingArea.IntersectsWith(saved));
-            if (saved is { Width: > 0, Height: > 0 } && onScreen)
+            if (saved is {Width: > 0, Height: > 0} && onScreen)
             {
                 Bounds = saved;
             }
@@ -786,7 +786,7 @@ class MainForm : Form
             view.Reveal(path);
         }
 
-        Tabs.SelectedTab = (TabPage)view.Parent!;
+        Tabs.SelectedTab = (TabPage) view.Parent!;
         view.FocusList();
         return true;
     }
@@ -947,7 +947,7 @@ class MainForm : Form
         }
 
         if (tabOverTree != tree &&
-            tabOverTree is { IsDisposed: false })
+            tabOverTree is {IsDisposed: false})
         {
             tabOverTree.ShowPinTarget(null);
         }
@@ -1122,7 +1122,7 @@ class MainForm : Form
 
         // Before the tab shows, so a tab in the background reads its folder once.
         view.Reveal(paths);
-        window.Tabs.SelectedTab = (TabPage)view.Parent!;
+        window.Tabs.SelectedTab = (TabPage) view.Parent!;
         view.FocusList();
         window.ShowInFront();
     }
@@ -1143,7 +1143,7 @@ class MainForm : Form
         var labels = Locations.Labels(Views.Select(_ => _.CurrentPath));
         foreach (var view in Views)
         {
-            var page = (TabPage)view.Parent!;
+            var page = (TabPage) view.Parent!;
             var label = labels[view.CurrentPath];
             var text = label.Length > maximumTabTextLength ? string.Concat(label.AsSpan(0, maximumTabTextLength), "…") : label;
             // Setting a tab's text, even to what it was, has the tab control update the tab.
@@ -1245,7 +1245,7 @@ class MainForm : Form
     // the tab itself says, the Diff tab with its file's name, which the tab may cut short.
     (char? Glyph, string Text)? TabCaption()
     {
-        if (DiffHost is { TabShowing: true, Page: { } page })
+        if (DiffHost is {TabShowing: true, Page: { } page})
         {
             return (Icons.Document, page.Text);
         }
@@ -1347,7 +1347,11 @@ class MainForm : Form
             .OfType<MainForm>()
             .Where(_ => _.Visible)
             .SelectMany(_ => _.Views)
-            .SelectMany(_ => new[] {_.CurrentPath, _.GitRepo})
+            .SelectMany(_ => new[]
+            {
+                _.CurrentPath,
+                _.GitRepo
+            })
             .OfType<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -1493,7 +1497,7 @@ class MainForm : Form
                 .Where(_ => _ != kept &&
                             now - _.LastShown >= limit)
                 .OrderBy(_ => _.LastShown)
-                .Select(_ => (TabPage)_.Parent!));
+                .Select(_ => (TabPage) _.Parent!));
     }
 
     // Whether it was maximized when last not minimized, which is how it comes back.
@@ -1601,6 +1605,11 @@ class MainForm : Form
         }
 
         options.ShowDialog(this);
+
+        if (options.FolderToOpen is { } folder)
+        {
+            AddTab(folder, true);
+        }
 
         // The update waits for Lode to exit, so it goes as Exit Lode does, once Options has.
         if (options.UpdateStarted)
@@ -1744,11 +1753,21 @@ class MainForm : Form
         menu.Items.Add("Close tab", null, (_, _) => CloseTab(page));
         var index = Tabs.TabPages.IndexOf(page);
         menu.Items.Add("Close other tabs", null, (_, _) => CloseOtherTabs(page));
-        menu.Items.Add(new ToolStripMenuItem("Close tabs to the left", null, (_, _) => CloseTabsToTheLeft(page)) { Enabled = index > 0 });
-        menu.Items.Add(new ToolStripMenuItem("Close tabs to the right", null, (_, _) => CloseTabsToTheRight(page)) { Enabled = index < Tabs.TabCount - 1 });
+        menu.Items.Add(new ToolStripMenuItem("Close tabs to the left", null, (_, _) => CloseTabsToTheLeft(page))
+        {
+            Enabled = index > 0
+        });
+        menu.Items.Add(new ToolStripMenuItem("Close tabs to the right", null, (_, _) => CloseTabsToTheRight(page))
+        {
+            Enabled = index < Tabs.TabCount - 1
+        });
         menu.Items.Add("Close all tabs", null, (_, _) => CloseAllTabs());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Reopen closed tab", null, (_, _) => ReopenClosedTab()) { Enabled = CanReopenClosedTab, ShortcutKeyDisplayString = "Ctrl+Shift+T" });
+        menu.Items.Add(new ToolStripMenuItem("Reopen closed tab", null, (_, _) => ReopenClosedTab())
+        {
+            Enabled = CanReopenClosedTab,
+            ShortcutKeyDisplayString = "Ctrl+Shift+T"
+        });
         menu.Items.Add(RecentlyClosedItem(menu));
         return menu;
     }
@@ -1934,7 +1953,7 @@ class MainForm : Form
         }
 
         if (message.Msg == deviceChange &&
-            (int)message.WParam is deviceArrival or deviceRemoveComplete &&
+            (int) message.WParam is deviceArrival or deviceRemoveComplete &&
             IsVolume(message.LParam))
         {
             drivesTimer.Stop();
@@ -1943,7 +1962,7 @@ class MainForm : Form
 
         if (message.Msg == WindowMessageAppCommand)
         {
-            var command = (int)((message.LParam.ToInt64() >> 16) & 0xFFF);
+            var command = (int) ((message.LParam.ToInt64() >> 16) & 0xFFF);
             if (command is browserBackwardCommand or browserForwardCommand)
             {
                 if (command == browserBackwardCommand)

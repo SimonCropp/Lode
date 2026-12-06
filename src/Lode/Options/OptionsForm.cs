@@ -2,7 +2,7 @@ using static DialogLayout;
 
 /// <summary>
 /// Lode's options, a page each for General, View, Button actions, Menu actions, Search, Code,
-/// Promoted files, File Explorer, Links and Updates, picked from the list down the left, as
+/// Promoted files, File Explorer, Links, Updates and Advanced, picked from the list down the left, as
 /// Windows 11's Settings does. A change applies straight away.
 /// </summary>
 /// <remarks>
@@ -403,6 +403,14 @@ class OptionsForm : Form
         Padding = new(3, 0, 3, 6)
     };
 
+    Button openSettingsFolder = new()
+    {
+        Name = "openSettingsFolder",
+        Text = "Open settings folder",
+        AutoSize = true,
+        Padding = new(6, 0, 6, 0)
+    };
+
     Button applyUpdate = new()
     {
         Name = "applyUpdate",
@@ -429,6 +437,12 @@ class OptionsForm : Form
     /// has closed.
     /// </summary>
     public bool UpdateStarted { get; private set; }
+
+    /// <summary>
+    /// The folder to open in a tab, the settings folder, which Options closed for. The caller's
+    /// to open once this has closed, as a tab opened behind it would only show then.
+    /// </summary>
+    public string? FolderToOpen { get; private set; }
 
     Settings settings;
     IReadOnlyList<TextEditors.Editor> editors;
@@ -537,6 +551,11 @@ class OptionsForm : Form
         this.updates = updates;
         StartUpdate = updates.Apply;
         applyUpdate.Click += (_, _) => OnApplyUpdate();
+        openSettingsFolder.Click += (_, _) =>
+        {
+            FolderToOpen = Settings.Folder;
+            Close();
+        };
         checkForUpdates.Click += (_, _) => _ = updates.Check();
         updates.Changed += OnUpdatesChanged;
         ActionLog.Changed += OnUpdatesChanged;
@@ -720,6 +739,7 @@ class OptionsForm : Form
         AddPage("File Explorer", Icons.FileExplorer, BuildExplorerPage());
         AddPage("Links", Icons.Links, BuildLinksPage());
         AddPage("Updates", Icons.Updates, BuildUpdatesPage());
+        AddPage("Advanced", Icons.Advanced, BuildAdvancedPage());
         pageList.SelectedChanged += ShowSelectedPage;
         ShowSelectedPage();
 
@@ -1337,6 +1357,15 @@ class OptionsForm : Form
             new(3, 0, 3, 9)),
         updateStatus,
         Row(applyUpdate, checkForUpdates)
+    ];
+
+    Control[] BuildAdvancedPage() =>
+    [
+        .. Section(
+            "Settings folder",
+            @"Lode keeps its settings in %APPDATA%\Lode, with the settings as they were before " +
+            "the last save beside them. Open settings folder closes Options and opens it in a tab.",
+            Row(openSettingsFolder))
     ];
 
     void OnUpdatesChanged()

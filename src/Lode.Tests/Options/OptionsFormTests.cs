@@ -17,13 +17,13 @@ public class OptionsFormTests
         Click(form, "restoreExplorer");
 
         await Verify(
-            new
-            {
-                before,
-                replaced,
-                restored = Describe(form),
-                registry = scratch.Dump()
-            })
+                new
+                {
+                    before,
+                    replaced,
+                    restored = Describe(form),
+                    registry = scratch.Dump()
+                })
             .Snapshot(
                 """
                 {
@@ -64,15 +64,15 @@ public class OptionsFormTests
         Click(form, "revertLinks.visualStudio");
 
         await Verify(
-            new
-            {
-                before,
-                gitHubDesktop,
-                both,
-                registry,
-                reverted = DescribeLinks(form),
-                registryReverted = scratch.Dump()
-            })
+                new
+                {
+                    before,
+                    gitHubDesktop,
+                    both,
+                    registry,
+                    reverted = DescribeLinks(form),
+                    registryReverted = scratch.Dump()
+                })
             .Snapshot(
                 """
                 {
@@ -291,11 +291,11 @@ public class OptionsFormTests
         Click(form, "replaceExplorer");
 
         await Verify(
-            new
-            {
-                before,
-                replaced = Describe(form)
-            })
+                new
+                {
+                    before,
+                    replaced = Describe(form)
+                })
             .Snapshot(
                 """
                 {
@@ -327,11 +327,11 @@ public class OptionsFormTests
         Click(form, "replaceExplorer");
 
         await Verify(
-            new
-            {
-                before,
-                replaced = Describe(form)
-            })
+                new
+                {
+                    before,
+                    replaced = Describe(form)
+                })
             .Snapshot(
                 """
                 {
@@ -369,18 +369,18 @@ public class OptionsFormTests
         ((CheckBox) form.Controls.Find("menu.cut", true)[0]).Checked = false;
 
         await Verify(
-            new
-            {
-                before,
-                after = new
+                new
                 {
-                    openButton = settings.ShowsAsButton("open"),
-                    cutMenu = settings.ShowsInMenu("cut"),
-                    // Cut's button tick is untouched.
-                    cutButton = settings.ShowsAsButton("cut")
-                },
-                changes
-            })
+                    before,
+                    after = new
+                    {
+                        openButton = settings.ShowsAsButton("open"),
+                        cutMenu = settings.ShowsInMenu("cut"),
+                        // Cut's button tick is untouched.
+                        cutButton = settings.ShowsAsButton("cut")
+                    },
+                    changes
+                })
             .Snapshot(
                 """
                 {
@@ -423,19 +423,19 @@ public class OptionsFormTests
         Box("button.cut").Checked = false;
 
         await Verify(
-            new
-            {
-                before,
-                after = new
+                new
                 {
-                    cutButtonNested = settings.NestsButton("cut"),
-                    cutButtonNestedEnabled = Box("buttonNested.cut").Enabled,
-                    terminalMenuNested = settings.NestsInMenu("terminal"),
-                    // Terminal (admin)'s nesting is untouched.
-                    terminalAdminMenuNested = settings.NestsInMenu("terminalAdmin")
-                },
-                newHasNestedBoxes = form.Controls.Find("buttonNested.new", true).Length > 0
-            })
+                    before,
+                    after = new
+                    {
+                        cutButtonNested = settings.NestsButton("cut"),
+                        cutButtonNestedEnabled = Box("buttonNested.cut").Enabled,
+                        terminalMenuNested = settings.NestsInMenu("terminal"),
+                        // Terminal (admin)'s nesting is untouched.
+                        terminalAdminMenuNested = settings.NestsInMenu("terminalAdmin")
+                    },
+                    newHasNestedBoxes = form.Controls.Find("buttonNested.new", true).Length > 0
+                })
             .Snapshot(
                 """
                 {
@@ -467,6 +467,7 @@ public class OptionsFormTests
         using var form = Show(scratch.Replacement(), settings);
         CheckBox Box(string name) => (CheckBox) form.Controls.Find(name, true)[0];
         Button Reset(string name) => (Button) form.Controls.Find(name, true)[0];
+
         object State() =>
             new
             {
@@ -477,6 +478,7 @@ public class OptionsFormTests
                 cutMenu = Box("menu.cut").Checked,
                 changed = settings.Actions.Keys.Order().ToList()
             };
+
         var opened = State();
         Box("button.open").Checked = true;
         Box("buttonNested.cut").Checked = true;
@@ -492,14 +494,14 @@ public class OptionsFormTests
         Reset("menuReset").PerformClick();
 
         await Verify(
-            new
-            {
-                opened,
-                ticked,
-                buttonsReset,
-                menusReset = State(),
-                changes
-            })
+                new
+                {
+                    opened,
+                    ticked,
+                    buttonsReset,
+                    menusReset = State(),
+                    changes
+                })
             .Snapshot(
                 """
                 {
@@ -554,10 +556,13 @@ public class OptionsFormTests
         using var scratch = new RegistryScratch();
         using var form = Show(scratch.Replacement());
         form.ShowPage("Button actions");
+
         static IEnumerable<Control> All(Control control) =>
             control.Controls.Cast<Control>().SelectMany(_ => All(_).Prepend(_));
+
         static Rectangle OnScreen(Control control) =>
             control.RectangleToScreen(control.ClientRectangle);
+
         var heading = All(form).Single(_ => _ is Label {Text: "Show", Visible: true});
         var cut = form.Controls.Find("button.cut", true)[0];
         var rows = (ScrollableControl) cut.Parent!.Parent!;
@@ -616,12 +621,12 @@ public class OptionsFormTests
         Application.DoEvents();
 
         await Verify(
-            new
-            {
-                enabledWithoutFolder,
-                enabledWithFolder,
-                events
-            })
+                new
+                {
+                    enabledWithoutFolder,
+                    enabledWithFolder,
+                    events
+                })
             .Snapshot(
                 """
                 {
@@ -674,13 +679,13 @@ public class OptionsFormTests
         Click(form, "turnOnWindowsSearch");
 
         await Verify(
-            new
-            {
-                before,
-                off,
-                on = DescribeWindowsSearch(form),
-                events
-            })
+                new
+                {
+                    before,
+                    off,
+                    on = DescribeWindowsSearch(form),
+                    events
+                })
             .Snapshot(
                 """
                 {
@@ -733,12 +738,12 @@ public class OptionsFormTests
         ((CheckBox) form.Controls.Find("showRecent", true)[0]).Checked = false;
 
         await Verify(
-            new
-            {
-                before,
-                after = settings.ShowRecent,
-                changes
-            })
+                new
+                {
+                    before,
+                    after = settings.ShowRecent,
+                    changes
+                })
             .Snapshot(
                 """
                 {
@@ -803,12 +808,12 @@ public class OptionsFormTests
         ((CheckBox) form.Controls.Find("showButtonText", true)[0]).Checked = true;
 
         await Verify(
-            new
-            {
-                before,
-                after = settings.ShowButtonText,
-                changes
-            })
+                new
+                {
+                    before,
+                    after = settings.ShowButtonText,
+                    changes
+                })
             .Snapshot(
                 """
                 {
@@ -835,12 +840,12 @@ public class OptionsFormTests
         ((CheckBox) form.Controls.Find("expandToOpenFolder", true)[0]).Checked = false;
 
         await Verify(
-            new
-            {
-                before,
-                after = settings.ExpandToOpenFolder,
-                changes
-            })
+                new
+                {
+                    before,
+                    after = settings.ExpandToOpenFolder,
+                    changes
+                })
             .Snapshot(
                 """
                 {
@@ -865,11 +870,11 @@ public class OptionsFormTests
         ((CheckBox) form.Controls.Find("purgePermanently", true)[0]).Checked = true;
 
         await Verify(
-            new
-            {
-                before,
-                after = settings.PurgePermanently
-            })
+                new
+                {
+                    before,
+                    after = settings.PurgePermanently
+                })
             .Snapshot(
                 """
                 {
@@ -893,7 +898,10 @@ public class OptionsFormTests
         var ticked = settings.PushWithoutAsking;
         box.Checked = false;
 
-        using var already = Show(scratch.Replacement(), new() { PushWithoutAsking = true });
+        using var already = Show(scratch.Replacement(), new()
+        {
+            PushWithoutAsking = true
+        });
 
         await Assert.That(before).IsEqualTo((false, false));
         await Assert.That(ticked).IsTrue();
@@ -978,16 +986,16 @@ public class OptionsFormTests
         hours.Value = 8;
 
         await Verify(
-            new
-            {
-                before,
-                after = new
+                new
                 {
-                    settings.CloseUnusedTabs,
-                    settings.UnusedTabHours,
-                    hoursEnabled = hours.Enabled
-                }
-            })
+                    before,
+                    after = new
+                    {
+                        settings.CloseUnusedTabs,
+                        settings.UnusedTabHours,
+                        hoursEnabled = hours.Enabled
+                    }
+                })
             .Snapshot(
                 """
                 {
@@ -1026,16 +1034,16 @@ public class OptionsFormTests
         tick.Checked = false;
 
         await Verify(
-            new
-            {
-                before,
-                after = new
+                new
                 {
-                    settings.FetchInBackground,
-                    settings.FetchMinutes,
-                    minutesEnabled = minutes.Enabled
-                }
-            })
+                    before,
+                    after = new
+                    {
+                        settings.FetchInBackground,
+                        settings.FetchMinutes,
+                        minutesEnabled = minutes.Enabled
+                    }
+                })
             .Snapshot(
                 """
                 {
@@ -1071,11 +1079,11 @@ public class OptionsFormTests
         theme.SelectedIndex = (int) Theme.Dark;
 
         await Verify(
-            new
-            {
-                before,
-                after = settings.Theme
-            })
+                new
+                {
+                    before,
+                    after = settings.Theme
+                })
             .Snapshot(
                 """
                 {
@@ -1106,11 +1114,11 @@ public class OptionsFormTests
 
         await Assert.That(changesWhileTyping).IsEqualTo(0);
         await Verify(
-            new
-            {
-                patterns = settings.PromotedFiles,
-                changes
-            })
+                new
+                {
+                    patterns = settings.PromotedFiles,
+                    changes
+                })
             .Snapshot(
                 """
                 {
@@ -1130,7 +1138,10 @@ public class OptionsFormTests
     public async Task PromotedFilesShowWhatIsSet()
     {
         using var scratch = new RegistryScratch();
-        var settings = new Settings {PromotedFiles = ["*.slnx", "Directory.*.props"]};
+        var settings = new Settings
+        {
+            PromotedFiles = ["*.slnx", "Directory.*.props"]
+        };
         using var form = Show(scratch.Replacement(), settings);
         var changes = new List<SettingsChange>();
         form.SettingsChanged += changes.Add;
@@ -1158,11 +1169,11 @@ public class OptionsFormTests
             form.Close();
 
             await Verify(
-                new
-                {
-                    savedWhileOpen,
-                    reloaded = Settings.Load(path).ShowHidden
-                })
+                    new
+                    {
+                        savedWhileOpen,
+                        reloaded = Settings.Load(path).ShowHidden
+                    })
                 .Snapshot(
                     """
                     {
@@ -1191,12 +1202,12 @@ public class OptionsFormTests
         ((CheckBox) form.Controls.Find("showHidden", true)[0]).Checked = false;
 
         await Verify(
-            new
-            {
-                before,
-                after = settings.ShowHidden,
-                changes
-            })
+                new
+                {
+                    before,
+                    after = settings.ShowHidden,
+                    changes
+                })
             .Snapshot(
                 """
                 {
@@ -1207,6 +1218,23 @@ public class OptionsFormTests
                   ]
                 }
                 """);
+    }
+
+    // Open settings folder leaves the folder for the window to open in a tab once Options has
+    // closed, as a tab opened behind it would show only then.
+    [Test]
+    public async Task OpenSettingsFolderClosesForIt()
+    {
+        using var scratch = new RegistryScratch();
+        using var form = Show(scratch.Replacement());
+        form.ShowPage("Advanced");
+        var before = form.FolderToOpen;
+
+        Click(form, "openSettingsFolder");
+
+        await Assert.That(before).IsNull();
+        await Assert.That(form.FolderToOpen).IsEqualTo(Settings.Folder);
+        await Assert.That(form.IsDisposed).IsTrue();
     }
 
 #if DEBUG
@@ -1237,11 +1265,17 @@ public class OptionsFormTests
 
     [Test]
     public Task CodePage() =>
-        VerifyPage("Code", new() {CodeDirectory = @"C:\Code"});
+        VerifyPage("Code", new()
+        {
+            CodeDirectory = @"C:\Code"
+        });
 
     [Test]
     public Task PromotedFilesPage() =>
-        VerifyPage("Promoted files", new() {PromotedFiles = ["*.slnx", "Directory.*.props"]});
+        VerifyPage("Promoted files", new()
+        {
+            PromotedFiles = ["*.slnx", "Directory.*.props"]
+        });
 
     [Test]
     public Task SearchPage() =>
@@ -1269,6 +1303,10 @@ public class OptionsFormTests
                 {
                     AvailableUpdate = "0.4.0"
                 }));
+
+    [Test]
+    public Task AdvancedPage() =>
+        VerifyPage("Advanced", new());
 
     static async Task VerifyPage(string page, Settings settings, bool replace = false, Updates? updates = null)
     {
@@ -1307,15 +1345,15 @@ public class OptionsFormTests
         form.Press(Keys.Control | Keys.Shift | Keys.Tab);
 
         await Verify(
-            new
-            {
-                pages = Enumerable.Range(0, list.Count).Select(list.PageText),
-                opened,
-                picked,
-                next,
-                wrapped,
-                back = Shown(form)
-            })
+                new
+                {
+                    pages = Enumerable.Range(0, list.Count).Select(list.PageText),
+                    opened,
+                    picked,
+                    next,
+                    wrapped,
+                    back = Shown(form)
+                })
             .Snapshot(
                 """
                 {
@@ -1329,13 +1367,14 @@ public class OptionsFormTests
                     Promoted files,
                     File Explorer,
                     Links,
-                    Updates
+                    Updates,
+                    Advanced
                   ],
                   opened: General,
-                  picked: Links,
-                  next: Updates,
+                  picked: Updates,
+                  next: Advanced,
                   wrapped: General,
-                  back: Updates
+                  back: Advanced
                 }
                 """);
     }
@@ -1383,6 +1422,11 @@ public class OptionsFormTests
             return "General";
         }
 
+        if (form.Controls.Find("openSettingsFolder", true)[0].Visible)
+        {
+            return "Advanced";
+        }
+
         return "none";
     }
 
@@ -1397,11 +1441,11 @@ public class OptionsFormTests
         EditorBox(form).SelectedIndex = 1;
 
         await Verify(
-            new
-            {
-                before,
-                setting = settings.TextEditor
-            })
+                new
+                {
+                    before,
+                    setting = settings.TextEditor
+                })
             .Snapshot(
                 """
                 {
@@ -1426,11 +1470,11 @@ public class OptionsFormTests
         SelectBrowse(form);
 
         await Verify(
-            new
-            {
-                after = Editors(form),
-                setting = settings.TextEditor
-            })
+                new
+                {
+                    after = Editors(form),
+                    setting = settings.TextEditor
+                })
             .Snapshot(
                 """
                 {
@@ -1449,18 +1493,21 @@ public class OptionsFormTests
     public async Task CancellingBrowseKeepsTheEditor()
     {
         using var scratch = new RegistryScratch();
-        var settings = new Settings {TextEditor = editors[1].Path};
+        var settings = new Settings
+        {
+            TextEditor = editors[1].Path
+        };
         using var form = Show(scratch.Replacement(), settings);
         form.BrowseForEditor = () => null;
 
         SelectBrowse(form);
 
         await Verify(
-            new
-            {
-                after = Editors(form),
-                setting = settings.TextEditor
-            })
+                new
+                {
+                    after = Editors(form),
+                    setting = settings.TextEditor
+                })
             .Snapshot(
                 """
                 {
@@ -1507,17 +1554,17 @@ public class OptionsFormTests
         Click(form, "clearCodeDirectory");
 
         await Verify(
-            new
-            {
-                asked,
-                declined,
-                chosen,
-                cleared = new
+                new
                 {
-                    setting = settings.CodeDirectory,
-                    clearEnabled = form.Controls.Find("clearCodeDirectory", true)[0].Enabled
-                }
-            })
+                    asked,
+                    declined,
+                    chosen,
+                    cleared = new
+                    {
+                        setting = settings.CodeDirectory,
+                        clearEnabled = form.Controls.Find("clearCodeDirectory", true)[0].Enabled
+                    }
+                })
             .Snapshot(
                 """
                 {
@@ -1547,14 +1594,20 @@ public class OptionsFormTests
         await failed.Check();
 
         await Verify(
-            new
-            {
-                build = OptionsForm.UpdateStatus(TestUpdates.Build()),
-                notCheckedYet = OptionsForm.UpdateStatus(TestUpdates.Installed(new())),
-                upToDate = OptionsForm.UpdateStatus(TestUpdates.Installed(new() {LastUpdateCheck = TestUpdates.Now.AddHours(-3)})),
-                available = OptionsForm.UpdateStatus(TestUpdates.Installed(new() {AvailableUpdate = "0.4.0"})),
-                failed = OptionsForm.UpdateStatus(failed)
-            })
+                new
+                {
+                    build = OptionsForm.UpdateStatus(TestUpdates.Build()),
+                    notCheckedYet = OptionsForm.UpdateStatus(TestUpdates.Installed(new())),
+                    upToDate = OptionsForm.UpdateStatus(TestUpdates.Installed(new()
+                    {
+                        LastUpdateCheck = TestUpdates.Now.AddHours(-3)
+                    })),
+                    available = OptionsForm.UpdateStatus(TestUpdates.Installed(new()
+                    {
+                        AvailableUpdate = "0.4.0"
+                    })),
+                    failed = OptionsForm.UpdateStatus(failed)
+                })
             .Snapshot(
                 """
                 {
@@ -1585,12 +1638,12 @@ public class OptionsFormTests
         Application.DoEvents();
 
         await Verify(
-            new
-            {
-                before,
-                checking,
-                answered = DescribeUpdates(form)
-            })
+                new
+                {
+                    before,
+                    checking,
+                    answered = DescribeUpdates(form)
+                })
             .Snapshot(
                 """
                 {
@@ -1632,13 +1685,13 @@ public class OptionsFormTests
         Click(form, "applyUpdate");
 
         await Verify(
-            new
-            {
-                before,
-                form.UpdatesStarted,
-                form.UpdateStarted,
-                closed = !form.Visible
-            })
+                new
+                {
+                    before,
+                    form.UpdatesStarted,
+                    form.UpdateStarted,
+                    closed = !form.Visible
+                })
             .Snapshot(
                 """
                 {
@@ -1679,11 +1732,11 @@ public class OptionsFormTests
             Application.DoEvents();
 
             await Verify(
-                new
-                {
-                    whileRunning,
-                    finished = DescribeUpdates(form)
-                })
+                    new
+                    {
+                        whileRunning,
+                        finished = DescribeUpdates(form)
+                    })
                 .Snapshot(
                     """
                     {
@@ -1723,7 +1776,19 @@ public class OptionsFormTests
         Application.DoEvents();
         var close = form.AcceptButton as Control;
         var scrolling = new List<string>();
-        foreach (var page in new[] { "General", "View", "Button actions", "Menu actions", "Search", "Code", "Promoted files", "File Explorer", "Links", "Updates" })
+        foreach (var page in new[]
+                 {
+                     "General",
+                     "View",
+                     "Button actions",
+                     "Menu actions",
+                     "Search",
+                     "Code",
+                     "Promoted files",
+                     "File Explorer",
+                     "Links",
+                     "Updates"
+                 })
         {
             form.ShowPage(page);
             Application.DoEvents();
