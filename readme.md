@@ -25,6 +25,81 @@ Alternative to Windows Explorer with a built in Git client and package manager.
  * [Installs as a dotnet tool](#install), and says when there is a newer version, which one click installs.
 
 
+## Why Lode
+
+
+### Why not a File Explorer extension
+
+Most of what Lode does can't be added to File Explorer, or not well:
+
+ * **A shell extension runs inside Explorer.** Overlay icons, columns and thumbnails are read for every item of every folder shown, in every Explorer window and every app's open and save dialogs. One that is slow slows them all, and one that crashes takes them down with it. Git status is just that kind of reading, which is where git extensions go slow. Hiding their menu items doesn't change this.
+ * **Windows 11 hides the menu.** Its right-click menu shows extensions only under **Show more options**, unless they are written against its newer API and shipped in a package, and that classic menu waits on every installed extension before it opens. Lode's [opens at once](#right-click-menu), with git's commands on it, and Explorer's a click away for when an extension is needed.
+ * **Explorer has nowhere to put things.** An extension gets a menu item, a column, or an overlay icon, and Windows has only 15 overlay slots shared by everything installed (OneDrive, Dropbox, TortoiseGit and the rest), so some never show. There is no pane for [Changes and History](#changes-and-history), no [actions bar](#actions-bar), no [command palette](#command-palette), no [Actions panel](#actions-panel) for what is running.
+ * **Explorer's own behaviour can't be changed**: its search, its tabs, its address bar, what it does with a repository.
+
+So Lode is an app of its own that [stands in for Explorer](#replacing-file-explorer) where Windows lets it, and hands back to Explorer what it doesn't show.
+
+
+### Why not Files
+
+[Files](https://github.com/files-community/Files) is a fine file manager, open source, and does more as one than Lode: dual pane, tags, cloud drives, FTP, a background image. Its [git](https://files.community/docs/features/git) is a part of it, for the repository open:
+
+ * The branch, and commits ahead and behind, in the status bar, with switching and creating a branch, push and pull.
+ * Git status, last commit, its hash and author as columns.
+ * Clone from GitHub, and push, pull and sync need Files connected to GitHub.
+
+There is no commit, diff, history, stash, merge or rebase, so a git client is still needed beside it.
+
+Lode is the other way round: git is the point of it, and the file manager is built around it.
+
+ * [Changes and History](#changes-and-history): pick the files and lines to commit, see what each commit changed, stash, settle conflicts.
+ * [Every repository under the code folder](#code-folder) at once: fetch, pull, push, discard, purge, sync forks, merge or rebase onto the default branch.
+ * Each repository's state in the list, kept current by [fetching in the background](#background-fetch).
+ * GitHub, Azure DevOps, GitLab or Bitbucket, signed in as git signs in, with no connecting first.
+
+Files has also long used a lot of memory and CPU. It doesn't publish figures, but its issues report:
+
+ * About 85 to 105 MB when it starts, near no CPU idle ([#8176](https://github.com/files-community/Files/issues/8176), [#18984](https://github.com/files-community/Files/issues/18984)).
+ * 1 to 2 GB in use: 1.4 GB with three tabs of about a hundred items ([#19062](https://github.com/files-community/Files/issues/19062)), over 2 GB in folders of thumbnails ([#18567](https://github.com/files-community/Files/issues/18567)), over 1 GB and 30% CPU after a day running ([#18117](https://github.com/files-community/Files/issues/18117)).
+ * 60% CPU and more while searching ([#18984](https://github.com/files-community/Files/issues/18984), [#18982](https://github.com/files-community/Files/issues/18982)).
+
+Its maintainers track it in [#4180](https://github.com/files-community/Files/issues/4180), and say v4.3 and the preview builds are better.
+
+Lode, a window with a tab on a repository, open for hours, uses 53 MB (the private working set, what Task Manager shows), and no CPU while idle. That is one machine, not a side by side test, so take it as a rough guide.
+
+Part of the difference is what each is built on. Lode is WinForms, a thin layer over the controls Windows draws itself, which every process shares. Files is WinUI 3 (XAML) on the Windows App SDK, which brings its own UI framework and renderer into the process.
+
+
+### Why not Lode
+
+Lode may not suit you if:
+
+ * You aren't on Windows. It is Windows only.
+ * You don't use git, or don't keep your repositories in one folder. Much of Lode is built around the [code folder](#code-folder).
+ * You want a dual pane file manager, file previews, or a file manager that does everything. Lode is a file manager for working with code, not a replacement for every one of Explorer's corners: Control Panel, the Recycle Bin and libraries still open in Explorer, as do the taskbar's File Explorer button and apps that start `explorer.exe` themselves.
+ * You want every git command. Lode does what is done day to day, across many repositories at once. An interactive rebase, say, is for a terminal or a full git client.
+ * You don't want the .NET runtime installed. Lode is a [dotnet tool](#install).
+
+
+### Alternatives
+
+File managers:
+
+ * [Files](https://files.community/): a modern open source file manager, with tabs, panes and some git. See [Why not Files](#why-not-files).
+ * [Directory Opus](https://www.gpsoft.com.au/): long established, deeply configurable, paid.
+ * [Total Commander](https://www.ghisler.com/) and [Double Commander](https://doublecmd.sourceforge.io/): dual pane, keyboard driven.
+ * [XYplorer](https://www.xyplorer.com/) and [OneCommander](https://onecommander.com/): tabbed, with many views.
+
+Git clients:
+
+ * [GitHub Desktop](https://desktop.github.com/), whose Changes and History Lode's follow.
+ * [TortoiseGit](https://tortoisegit.org/): git as a File Explorer extension, with overlay icons.
+ * [Fork](https://git-fork.com/), [GitKraken](https://www.gitkraken.com/), [Sourcetree](https://www.sourcetreeapp.com/) and [Git Extensions](https://gitextensions.github.io/).
+ * [lazygit](https://github.com/jesseduffield/lazygit), in a terminal.
+
+These are a file manager or a git client. Lode is both, for a folder of many repositories at once.
+
+
 ## Install
 
 Lode ships as a [dotnet tool](https://learn.microsoft.com/en-us/dotnet/core/tools/global-tools), [Lode](https://www.nuget.org/packages/Lode). It needs the .NET Desktop Runtime 11 or later.
