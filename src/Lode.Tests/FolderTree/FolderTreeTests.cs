@@ -1516,6 +1516,42 @@ public class FolderTreeTests
             string.Join(" | ", fixture.At("Source"), fixture.At("Docs")));
     }
 
+    // A folder clicked with Shift held opens in a new window, and the folder the tab shows
+    // stays selected. A second Shift+click soon after, a double click, opens another. Shift
+    // held on This PC's expander only closes it, and no tab is asked for.
+    [Test]
+    public async Task ShiftClickOpensInANewWindow()
+    {
+        const int shiftHeld = 0x0004;
+        using var fixture = Fixture.Create();
+        using var tree = Create(fixture, new() { ShowHidden = false }, fixture.At("Docs"), fixture.At("Source"));
+        tree.Size = new(400, 600);
+        tree.SelectPath(fixture.At("Archive"));
+        await Pump.Loaded(tree);
+        var archive = tree.SelectedNode;
+        var tabs = new List<string>();
+        var windows = new List<string>();
+        var selected = new List<string>();
+        tree.NewTabRequested += tabs.Add;
+        tree.NewWindowRequested += windows.Add;
+        tree.PathSelected += selected.Add;
+        var docs = tree.Nodes[0].Nodes[0];
+        var thisPC = tree.Nodes.Cast<TreeNode>().Last();
+
+        Click(tree, Centre(docs), shiftHeld);
+        DoubleClick(tree, Centre(docs), shiftHeld);
+        Click(tree, Centre(thisPC), shiftHeld);
+        var whileOpening = (selected.Count, tree.SelectedNode == archive);
+        Click(tree, Expander(tree, thisPC), shiftHeld);
+        var closed = (windows.Count, thisPC.IsExpanded);
+
+        await Assert.That(string.Join(" | ", windows)).IsEqualTo(
+            string.Join(" | ", fixture.At("Docs"), fixture.At("Docs"), Locations.ThisPC));
+        await Assert.That(tabs).IsEmpty();
+        await Assert.That(whileOpening).IsEqualTo((0, true));
+        await Assert.That(closed).IsEqualTo((3, false));
+    }
+
     static Point Centre(TreeNode node) =>
         new(node.Bounds.Left + node.Bounds.Width / 2, node.Bounds.Top + node.Bounds.Height / 2);
 

@@ -215,6 +215,25 @@ public class BreadcrumbClickTests
         await Assert.That(host.Menus).IsEmpty();
     }
 
+    // A folder clicked with Shift held opens in a new window, as one in the tree does, and the
+    // bar goes nowhere and opens no tab. Ctrl+Shift is a plain click.
+    [Test]
+    public async Task ShiftClickOpensAFolderInANewWindow()
+    {
+        using var fixture = Fixture.Create();
+        using var host = new Host(fixture.At("Source", "Deep"), new());
+
+        Click(host.Breadcrumb, host.Breadcrumb.FolderBounds(fixture.At("Source")), shiftHeld);
+        var whileOpening = host.Clicked.ToList();
+        Click(host.Breadcrumb, host.Breadcrumb.FolderBounds(fixture.Root), controlHeld | shiftHeld);
+
+        await Assert.That(host.NewWindows).IsEquivalentTo([fixture.At("Source")], CollectionOrdering.Matching);
+        await Assert.That(host.NewTabs).IsEmpty();
+        await Assert.That(whileOpening).IsEmpty();
+        await Assert.That(host.Clicked).IsEquivalentTo([fixture.Root], CollectionOrdering.Matching);
+        await Assert.That(host.Breadcrumb.Editing).IsFalse();
+    }
+
     // Right-clicked, a folder offers to copy its path, as Explorer's Copy address does, and to
     // open it in a new tab. A chevron right-clicked offers nothing.
     [Test]
@@ -437,6 +456,8 @@ public class BreadcrumbClickTests
 
         public List<string> NewTabs { get; } = [];
 
+        public List<string> NewWindows { get; } = [];
+
         public Host(string location, Settings settings, int width = 3000)
         {
             form = new QuietForm
@@ -459,6 +480,7 @@ public class BreadcrumbClickTests
             };
             Breadcrumb.PathClicked += Clicked.Add;
             Breadcrumb.NewTabRequested += NewTabs.Add;
+            Breadcrumb.NewWindowRequested += NewWindows.Add;
             form.ClientSize = Breadcrumb.Size;
             form.Controls.Add(Breadcrumb);
             form.Show();

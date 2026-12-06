@@ -37,8 +37,10 @@ sealed class AddressBar : IDisposable
     /// <param name="newTab">New tab.</param>
     /// <param name="openInNewTab">A folder of the address opened in a new tab: one middle-clicked
     /// or Ctrl+clicked, or Open in new tab on its right-click menu.</param>
+    /// <param name="openInNewWindow">A folder of the address opened in a new window: one
+    /// Shift+clicked.</param>
     /// <param name="menuCommands">What the ⋯ menu lists, as it opens. A null entry is a separator.</param>
-    public AddressBar(Form window, Settings settings, Func<FolderView?> activeView, Action reload, Action newTab, Action<string> openInNewTab, Func<IReadOnlyList<QuickMenu.Command?>> menuCommands)
+    public AddressBar(Form window, Settings settings, Func<FolderView?> activeView, Action reload, Action newTab, Action<string> openInNewTab, Action<string> openInNewWindow, Func<IReadOnlyList<QuickMenu.Command?>> menuCommands)
     {
         this.window = window;
         this.activeView = activeView;
@@ -69,6 +71,7 @@ sealed class AddressBar : IDisposable
             activeView()?.FocusList();
         };
         breadcrumb.NewTabRequested += openInNewTab;
+        breadcrumb.NewWindowRequested += openInNewWindow;
         Completion = new(settings, () => activeView()?.CurrentPath);
         Completion.Attach(addressBox);
         addressBox.KeyDown += OnAddressKeyDown;

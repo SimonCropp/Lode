@@ -47,8 +47,10 @@ sealed class Breadcrumb : Control
     // bar once the menu has gone, then leaves closed rather than opening it again.
     Part dismissed = Part.None;
 
-    // Whether Ctrl, and not Shift, was held as the left button came up, as the tree takes it.
+    // Whether Ctrl, and not Shift, or Shift, and not Ctrl, was held as the left button came up,
+    // as the tree takes them.
     bool controlClicked;
+    bool shiftClicked;
 
     /// <summary>
     /// The box for typing a path, shown while editing. Borderless and centred on the bar's text
@@ -72,6 +74,11 @@ sealed class Breadcrumb : Control
     /// from its right-click menu.
     /// </summary>
     public event Action<string>? NewTabRequested;
+
+    /// <summary>
+    /// A folder was clicked with Shift held, as a link is in a browser.
+    /// </summary>
+    public event Action<string>? NewWindowRequested;
 
     /// <param name="settings">Whether hidden folders, and Windows' own, are among those a
     /// chevron lists, as the list shows them.</param>
@@ -785,8 +792,10 @@ sealed class Breadcrumb : Control
         if (message.Msg == leftButtonUp)
         {
             var keys = (int) message.WParam;
-            controlClicked = (keys & controlHeld) != 0 &&
-                             (keys & shiftHeld) == 0;
+            var control = (keys & controlHeld) != 0;
+            var shift = (keys & shiftHeld) != 0;
+            controlClicked = control && !shift;
+            shiftClicked = shift && !control;
         }
 
         base.WndProc(ref message);
@@ -880,6 +889,12 @@ sealed class Breadcrumb : Control
         if (controlClicked)
         {
             NewTabRequested?.Invoke(location);
+            return;
+        }
+
+        if (shiftClicked)
+        {
+            NewWindowRequested?.Invoke(location);
             return;
         }
 

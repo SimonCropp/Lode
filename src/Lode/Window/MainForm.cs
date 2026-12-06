@@ -207,7 +207,7 @@ class MainForm : Form
         // Behind the tab showing, as the tree and the list open folders in new tabs. A zip on the
         // way to a folder inside it opens inside it, as the list's Open in new tab opens one: in
         // the address it is somewhere gone through, rather than a file.
-        AddressBar = new(this, settings, () => ActiveView, Reload, NewTab, _ => AddTab(_, false, intoZip: true), Commands.Menu);
+        AddressBar = new(this, settings, () => ActiveView, Reload, NewTab, _ => AddTab(_, false, intoZip: true), NewWindow, Commands.Menu);
 
         // Another file picked while the Diff tab shows: the address says which.
         DiffHost.TabRetitled += () => AddressBar.Update(ActiveView, TabCaption());

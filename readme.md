@@ -174,6 +174,7 @@ Each folder up the path is a button, as in Explorer:
 
  * Click one to go there.
  * Middle-click or Ctrl+click it to open it in a new tab.
+ * Shift+click it to open it in a new window.
  * Right-click it to **Copy address** or **Open in new tab**.
 
 Click the chevron after a folder to drop down the folders in it, hidden ones and Windows' own as the options show them. Where the bar is too narrow for the whole path, the **…** at its start drops down the folders it stands for, the nearest first. Pick one to go there, with the mouse or the arrow keys and Enter, or press Escape to close the list.
@@ -968,7 +969,7 @@ Settings are kept in `%AppData%\Lode\settings.json`: window size, tabs and optio
 
 ### Mouse
 
-Click a tab's cross or middle-click the tab to close it. Middle-click or Ctrl+click a folder in the tree or the address bar, or middle-click one in the list, to open it in a new tab, behind the one showing. The mouse back and forward buttons work too.
+Click a tab's cross or middle-click the tab to close it. Middle-click or Ctrl+click a folder in the tree or the address bar, or middle-click one in the list, to open it in a new tab, behind the one showing. Shift+click a folder in the tree or the address bar to open it in a new window. The mouse back and forward buttons work too.
 
 
 ## Icon

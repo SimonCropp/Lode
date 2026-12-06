@@ -680,8 +680,9 @@ sealed class FolderTree : TreeView
     protected override void OnItemDrag(ItemDragEventArgs args)
     {
         base.OnItemDrag(args);
-        // A press with Ctrl held that turns into a drag is no click, so opens no tab.
-        controlPressed = null;
+        // A press with Ctrl or Shift held that turns into a drag is no click, so opens no tab
+        // or window.
+        modifierPressed = null;
         if (args.Item is TreeNode node)
         {
             DragNode(node, args.Button);
@@ -2094,21 +2095,22 @@ sealed class FolderTree : TreeView
     const int controlHeld = 0x0008;
     const int shiftHeld = 0x0004;
 
-    // The row pressed with Ctrl held, while the tree works out whether the press is a click or
-    // the start of a drag. Null again once a drag starts: Ctrl held for a drag is the drag's,
-    // to copy.
-    TreeNode? controlPressed;
+    // The row pressed with Ctrl or Shift held, while the tree works out whether the press is a
+    // click or the start of a drag. Null again once a drag starts: Ctrl or Shift held for a
+    // drag is the drag's, to copy or move.
+    TreeNode? modifierPressed;
 
     // The row the middle button went down on, which opens in a new tab if the button comes up
     // over it.
     TreeNode? middlePressed;
 
-    /// <summary>
-    /// A folder clicked with the middle button, as in Explorer's pane, or with Ctrl held, as a
-    /// link is in a browser, opens in a new tab behind the one showing, which stays where it
-    /// is. Its expander still only opens and closes it. Each click opens a tab, a second soon
-    /// after the first too, which comes as a double click.
-    /// </summary>
+    // A folder clicked with the middle button, as in Explorer's pane, or with Ctrl held, as a
+    // link is in a browser, opens in a new tab behind the one showing, which stays where it
+    // is. Clicked with Shift held, as a link is in a browser, it opens in a new window. Its
+    // expander still only opens and closes it. Each click opens a tab or window, a second soon
+    // after the first too, which comes as a double click. Ctrl and Shift together is a plain
+    // click.
+
     /// <summary>
     /// The scrollbars over the tree's own. For tests.
     /// </summary>
@@ -2119,12 +2121,12 @@ sealed class FolderTree : TreeView
     {
         switch (message.Msg)
         {
-            case leftButtonDown when ControlClicked(message) is { } row:
-                PressWithControl(ref message, row);
+            case leftButtonDown when ModifierClicked(message) is { } clicked:
+                PressWithModifier(ref message, clicked.Row, clicked.InWindow);
                 return;
             // Kept from the tree, which would open or close the folder.
-            case leftButtonDoubleClick when ControlClicked(message) is { } row:
-                OpenInNewTab(row);
+            case leftButtonDoubleClick when ModifierClicked(message) is { } clicked:
+                OpenElsewhere(clicked.Row, clicked.InWindow);
                 return;
             case middleButtonDown or middleButtonDoubleClick:
                 middlePressed = NewTabRow(PointOf(message.LParam));
@@ -2140,9 +2142,9 @@ sealed class FolderTree : TreeView
 
     // The tree doesn't come back from a press until the button is up or a drag is over. A
     // click selects the row on the way, which OnBeforeSelect turns down.
-    void PressWithControl(ref Message message, TreeNode row)
+    void PressWithModifier(ref Message message, TreeNode row, bool inWindow)
     {
-        controlPressed = row;
+        modifierPressed = row;
         bool clicked;
         try
         {
@@ -2150,13 +2152,13 @@ sealed class FolderTree : TreeView
         }
         finally
         {
-            clicked = controlPressed != null;
-            controlPressed = null;
+            clicked = modifierPressed != null;
+            modifierPressed = null;
         }
 
         if (clicked)
         {
-            OpenInNewTab(row);
+            OpenElsewhere(row, inWindow);
         }
     }
 
@@ -2171,22 +2173,25 @@ sealed class FolderTree : TreeView
         }
     }
 
-    // The row a press with Ctrl held, and not Shift, is on, when that opens it in a new tab.
-    TreeNode? ControlClicked(Message message)
+    // The row a press with Ctrl or Shift held, not both, is on, when that opens it in a new tab,
+    // for Ctrl, or a new window, for Shift.
+    (TreeNode Row, bool InWindow)? ModifierClicked(Message message)
     {
         var keys = (int) message.WParam;
-        if ((keys & controlHeld) == 0 ||
-            (keys & shiftHeld) != 0)
+        var control = (keys & controlHeld) != 0;
+        var shift = (keys & shiftHeld) != 0;
+        if (control == shift ||
+            NewTabRow(PointOf(message.LParam)) is not { } row)
         {
             return null;
         }
 
-        return NewTabRow(PointOf(message.LParam));
+        return (row, shift);
     }
 
-    // The folder, or This PC, at a point, which a click there with the middle button or Ctrl
-    // held opens in a new tab. None on an expander, which only opens and closes its folder, nor
-    // a section heading, which is no folder.
+    // The folder, or This PC, at a point, which a click there with the middle button, Ctrl or
+    // Shift held opens in a new tab or window. None on an expander, which only opens and closes
+    // its folder, nor a section heading, which is no folder.
     TreeNode? NewTabRow(Point point)
     {
         var hit = HitTest(point);
@@ -2202,14 +2207,26 @@ sealed class FolderTree : TreeView
     void OpenInNewTab(TreeNode node) =>
         NewTabRequested?.Invoke((string) node.Tag!);
 
+    void OpenElsewhere(TreeNode node, bool inWindow)
+    {
+        if (inWindow)
+        {
+            NewWindowRequested?.Invoke((string) node.Tag!);
+        }
+        else
+        {
+            OpenInNewTab(node);
+        }
+    }
+
     static Point PointOf(IntPtr lParam) =>
         new((short) (lParam & 0xFFFF), (short) ((lParam >> 16) & 0xFFFF));
 
     protected override void OnBeforeSelect(TreeViewCancelEventArgs args)
     {
         base.OnBeforeSelect(args);
-        // Clicked with Ctrl held, the row opens in a new tab instead.
-        if (controlPressed != null &&
+        // Clicked with Ctrl or Shift held, the row opens in a new tab or window instead.
+        if (modifierPressed != null &&
             args.Action == TreeViewAction.ByMouse)
         {
             args.Cancel = true;
