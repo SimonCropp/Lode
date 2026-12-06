@@ -697,6 +697,13 @@ sealed class Settings
     internal Exception? LoadBug;
 
     /// <summary>
+    /// There was no settings file when Lode started: a new install, which is asked for the code
+    /// folder and the like before its first window. Not one that couldn't be read, which had
+    /// settings, nor a Debug build's first run seeded from the installed Lode's. Not saved.
+    /// </summary>
+    internal bool FirstStart;
+
+    /// <summary>
     /// A settings file that cannot be read never stops Lode starting, nor is it lost: the first
     /// save would otherwise write the defaults over every tab and option in it. A corrupt one is
     /// moved aside, Lode starts with the settings saved before it, which the save that replaced
@@ -713,11 +720,16 @@ sealed class Settings
         string? problem = null;
         Exception? bug = null;
         var savable = true;
+        var firstStart = false;
         try
         {
             if (File.Exists(path))
             {
                 settings = Read(path);
+            }
+            else
+            {
+                firstStart = true;
             }
         }
         catch (Exception exception)
@@ -771,6 +783,7 @@ sealed class Settings
 
         settings.LoadProblem = problem;
         settings.LoadBug = bug;
+        settings.FirstStart = firstStart;
 
         // Before what is carried over from older settings, which is then saved as changed.
         settings.known = settings.AsJson();

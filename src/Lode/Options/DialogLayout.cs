@@ -1,0 +1,94 @@
+/// <summary>
+/// The parts Options' pages are laid out from, and the first start's dialog, which asks for some
+/// of the same settings and so looks as they do there: a section's heading and what it is for,
+/// rows of controls, and grey notes under check boxes.
+/// </summary>
+static class DialogLayout
+{
+    // A part of a page: a heading, what it is for, then its controls, the last with the room
+    // under it before the next part.
+    public static Control[] Section(Font headingFont, string heading, string description, params Control[] controls)
+    {
+        var last = controls[^1];
+        last.Padding = last.Padding with
+        {
+            Bottom = last.Padding.Bottom + 15
+        };
+        return
+        [
+            new Label
+            {
+                Text = heading,
+                AutoSize = true,
+                Font = headingFont,
+                Padding = new(3, 0, 3, 3)
+            },
+            Description(description, new(3, 0, 3, 6)),
+            .. controls
+        ];
+    }
+
+    public static Label Description(string text, Padding padding) =>
+        new WrappingLabel
+        {
+            Text = text,
+            Padding = padding
+        };
+
+    // How far in from its padding a label draws its text: the room Windows leaves either side of
+    // text, a sixth of the font's height rounded up, which for Lode's 10.5pt Segoe UI is 4 at
+    // 100%, scaled up with the rest of the dialog. A row starts its controls this far in, so a
+    // check box, a text box or a button lines up with the text above it rather than standing out
+    // to its left.
+    public const int TextInset = 4;
+
+    // Grey text under a check box, lined up with the box's text, as far in as its row puts it.
+    public static Label Note(string text) =>
+        new WrappingLabel
+        {
+            Text = text,
+            Padding = new(TextInset + 21, 0, 3, 9),
+            ForeColor = SystemColors.GrayText
+        };
+
+    // A table row rather than a flow, so each control is centred on the row's middle and a text
+    // box lines up with the taller buttons beside it. Docked across a page, it keeps its
+    // controls their own size, at its left, where docked themselves they would be as wide as the
+    // page. Their margins count in it.
+    public static TableLayoutPanel Row(params Control[] controls)
+    {
+        var row = new TableLayoutPanel
+        {
+            AutoSize = true,
+            AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            ColumnCount = controls.Length,
+            RowCount = 1,
+            Margin = Padding.Empty,
+            Padding = new(TextInset, 0, 0, 0)
+        };
+        for (var column = 0; column < controls.Length; column++)
+        {
+            var control = controls[column];
+            if (control is Button button)
+            {
+                SizeToText(button);
+            }
+
+            control.Anchor = AnchorStyles.Left;
+            row.Controls.Add(control, column, 0);
+        }
+
+        return row;
+    }
+
+    // A button that sizes itself only ever grows, by default. By the time the dialog scales up for
+    // a screen above 100%, one in a row has sized itself to its text, and scaling makes that size
+    // larger again, around text already measured at the screen's scale: a quarter too wide and
+    // tall at 125%, where the last of a row ran past the page and was cut short. So it sizes
+    // itself to its text both ways, no smaller than a button starts out, which the dialog scales.
+    public static void SizeToText(Button button)
+    {
+        button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        button.MinimumSize = new(75, 23);
+    }
+}

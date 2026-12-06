@@ -1,3 +1,5 @@
+using static DialogLayout;
+
 /// <summary>
 /// Lode's options, a page each for General, View, Button actions, Menu actions, Search, Code,
 /// Promoted files, File Explorer, Links and Updates, picked from the list down the left, as
@@ -884,92 +886,9 @@ class OptionsForm : Form
         return true;
     }
 
-    // A part of a page: a heading, what it is for, then its controls, the last with the room
-    // under it before the next part.
-    Control[] Section(string heading, string description, params Control[] controls)
-    {
-        var last = controls[^1];
-        last.Padding = last.Padding with
-        {
-            Bottom = last.Padding.Bottom + 15
-        };
-        return
-        [
-            new Label
-            {
-                Text = heading,
-                AutoSize = true,
-                Font = sectionFont,
-                Padding = new(3, 0, 3, 3)
-            },
-            Description(description, new(3, 0, 3, 6)),
-            .. controls
-        ];
-    }
-
-    static Label Description(string text, Padding padding) =>
-        new WrappingLabel
-        {
-            Text = text,
-            Padding = padding
-        };
-
-    // How far in from its padding a label draws its text: the room Windows leaves either side of
-    // text, a sixth of the font's height rounded up, which for Lode's 10.5pt Segoe UI is 4 at
-    // 100%, scaled up with the rest of the dialog. A row starts its controls this far in, so a
-    // check box, a text box or a button lines up with the text above it rather than standing out
-    // to its left.
-    const int textInset = 4;
-
-    // Grey text under a check box, lined up with the box's text, as far in as its row puts it.
-    static Label Note(string text) =>
-        new WrappingLabel
-        {
-            Text = text,
-            Padding = new(textInset + 21, 0, 3, 9),
-            ForeColor = SystemColors.GrayText
-        };
-
-    // A table row rather than a flow, so each control is centred on the row's middle and a text
-    // box lines up with the taller buttons beside it. Docked across a page, it keeps its
-    // controls their own size, at its left, where docked themselves they would be as wide as the
-    // page. Their margins count in it.
-    static TableLayoutPanel Row(params Control[] controls)
-    {
-        var row = new TableLayoutPanel
-        {
-            AutoSize = true,
-            AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = controls.Length,
-            RowCount = 1,
-            Margin = Padding.Empty,
-            Padding = new(textInset, 0, 0, 0)
-        };
-        for (var column = 0; column < controls.Length; column++)
-        {
-            var control = controls[column];
-            if (control is Button button)
-            {
-                SizeToText(button);
-            }
-
-            control.Anchor = AnchorStyles.Left;
-            row.Controls.Add(control, column, 0);
-        }
-
-        return row;
-    }
-
-    // A button that sizes itself only ever grows, by default. By the time the dialog scales up for
-    // a screen above 100%, one in a row has sized itself to its text, and scaling makes that size
-    // larger again, around text already measured at the screen's scale: a quarter too wide and
-    // tall at 125%, where the last of a row ran past the page and was cut short. So it sizes
-    // itself to its text both ways, no smaller than a button starts out, which the dialog scales.
-    static void SizeToText(Button button)
-    {
-        button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-        button.MinimumSize = new(75, 23);
-    }
+    // A part of a page: a heading, what it is for, then its controls. See DialogLayout.Section.
+    Control[] Section(string heading, string description, params Control[] controls) =>
+        DialogLayout.Section(sectionFont, heading, description, controls);
 
     Control[] BuildGeneralPage() =>
     [
@@ -1786,7 +1705,11 @@ class OptionsForm : Form
                    "where it was.\n\n" +
                    "Before doing any of that, clear the code folder here in Options, or exit Lode.",
             Icon = TaskDialogIcon.Information,
-            Buttons = {use, TaskDialogButton.Cancel},
+            Buttons =
+            {
+                use,
+                TaskDialogButton.Cancel
+            },
             DefaultButton = use
         };
         return MessageBoxes.ShowDialog(this, page) == use;
@@ -1852,7 +1775,11 @@ class OptionsForm : Form
                    "Exclusions already under it become redundant, so they are removed. Windows " +
                    "will ask for administrator permission.",
             Icon = TaskDialogIcon.ShieldBlueBar,
-            Buttons = {exclude, TaskDialogButton.Cancel},
+            Buttons =
+            {
+                exclude,
+                TaskDialogButton.Cancel
+            },
             DefaultButton = exclude
         };
         return MessageBoxes.ShowDialog(this, page) == exclude;
@@ -2122,46 +2049,6 @@ class OptionsForm : Form
             {
                 base.OnHandleCreated(args);
                 SetWindowTheme(Handle, ExplorerStyle.ControlTheme, null);
-            }
-        }
-    }
-
-    // Text docked across a page, as tall as it is wrapped at the page's width. Docking leaves a
-    // label that sizes itself as it sizes itself, which is on one line, so this one doesn't, but
-    // takes the height its text needs at the width docking gives it, again whenever that width,
-    // or what it shows, changes.
-    sealed class WrappingLabel : Label
-    {
-        protected override void OnSizeChanged(EventArgs args)
-        {
-            base.OnSizeChanged(args);
-            Fit();
-        }
-
-        protected override void OnTextChanged(EventArgs args)
-        {
-            base.OnTextChanged(args);
-            Fit();
-        }
-
-        protected override void OnFontChanged(EventArgs args)
-        {
-            base.OnFontChanged(args);
-            Fit();
-        }
-
-        protected override void OnPaddingChanged(EventArgs args)
-        {
-            base.OnPaddingChanged(args);
-            Fit();
-        }
-
-        void Fit()
-        {
-            var height = GetPreferredSize(new(Width, 0)).Height;
-            if (Height != height)
-            {
-                Height = height;
             }
         }
     }

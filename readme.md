@@ -34,6 +34,20 @@ dotnet tool install -g Lode
 ```
 
 
+### First start
+
+The first time Lode starts, before its window opens, it asks for:
+
+ * the [code folder](#code-folder), the folder your git repositories are in,
+ * the folder new tabs open in,
+ * the theme,
+ * whether folders open in Lode instead of [File Explorer](#replacing-file-explorer).
+
+**Start** applies them. **Skip** keeps the defaults: no code folder, your user folder, the theme Windows has, and File Explorer. Each one can be changed later in **Options**.
+
+![The first start](src/Lode.Tests/Options/FirstStartFormTests.Default.verified.png)
+
+
 ### Updating
 
 Once a day Lode checks nuget.org for a newer version, prereleases included, and says so in the status bar. A local build doesn't check.

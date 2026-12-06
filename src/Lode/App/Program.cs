@@ -117,6 +117,7 @@ static class Program
         {
             return 0;
         }
+
         using var instance = new SingleInstance();
         if (!instance.IsFirst &&
             instance.TryHandOff(paths))
@@ -168,6 +169,14 @@ static class Program
         // Before the first window, which takes its colours from it.
         ExplorerStyle.Use(settings.Theme);
 
+        // A new install is asked for the code folder and the like before its first window,
+        // which opens in the default folder, shows the code folder's git, and takes on the theme
+        // chosen.
+        if (settings.FirstStart)
+        {
+            AskFirstSettings(settings);
+        }
+
         // Before anything reads a repository's site, which may be on one of them.
         RemoteSite.UseGitHubEnterprise(settings.GitHubEnterpriseHosts);
 
@@ -206,6 +215,23 @@ static class Program
         JumpList.Follow(places, settings);
         Application.Run(new WindowContext(MainForm.ForStart(paths.ToArray(), settings, places), settings, places, instance));
         return 0;
+    }
+
+    // Saved whether Start or Skip closed it, so it isn't asked again should Lode end before a
+    // window saves. A theme chosen is taken on now, as no window of Lode's is open yet.
+    static void AskFirstSettings(Settings settings)
+    {
+        var theme = settings.Theme;
+        using (var form = new FirstStartForm(settings, ExplorerReplacement.ForCurrentUser()))
+        {
+            form.ShowDialog();
+        }
+
+        settings.Save();
+        if (settings.Theme != theme)
+        {
+            ExplorerStyle.Use(settings.Theme);
+        }
     }
 
     // The clone in the code folder of each repository the links name, or the file in it a link

@@ -9,9 +9,18 @@ public class SettingsTests
         var gone = fixture.At("Gone");
 
         await Assert.That(new Settings().MissingCodeDirectory()).IsNull();
-        await Assert.That(new Settings {CodeDirectory = fixture.Root}.MissingCodeDirectory()).IsNull();
-        await Assert.That(new Settings {CodeDirectory = gone}.MissingCodeDirectory()).IsEqualTo(gone);
-        await Assert.That(new Settings {CodeDirectory = @"\\NotAServer\Share\Code"}.MissingCodeDirectory()).IsNull();
+        await Assert.That(new Settings
+        {
+            CodeDirectory = fixture.Root
+        }.MissingCodeDirectory()).IsNull();
+        await Assert.That(new Settings
+        {
+            CodeDirectory = gone
+        }.MissingCodeDirectory()).IsEqualTo(gone);
+        await Assert.That(new Settings
+        {
+            CodeDirectory = @"\\NotAServer\Share\Code"
+        }.MissingCodeDirectory()).IsNull();
     }
 
     // Which pane shows for each repository, where the two are tabs, however its path is written;
@@ -336,11 +345,11 @@ public class SettingsTests
 
         await Assert.That(Settings.Load(emptied).PurgeKeeps).IsEmpty();
         await Verify(
-            new
-            {
-                changed = Settings.Load(changed).PurgeKeeps,
-                older = Settings.Load(older).PurgeKeeps
-            })
+                new
+                {
+                    changed = Settings.Load(changed).PurgeKeeps,
+                    older = Settings.Load(older).PurgeKeeps
+                })
             .Snapshot(
                 """
                 {
@@ -371,18 +380,18 @@ public class SettingsTests
         var settings = Settings.Load(path);
 
         await Verify(
-            new
-            {
-                gitKept = settings.Actions.ContainsKey("git"),
-                actions = LodeActions.GitIds.Select(_ => new
+                new
                 {
-                    id = _,
-                    button = settings.ShowsAsButton(_),
-                    menu = settings.ShowsInMenu(_),
-                    buttonNested = settings.NestsButton(_),
-                    menuNested = settings.NestsInMenu(_)
+                    gitKept = settings.Actions.ContainsKey("git"),
+                    actions = LodeActions.GitIds.Select(_ => new
+                    {
+                        id = _,
+                        button = settings.ShowsAsButton(_),
+                        menu = settings.ShowsInMenu(_),
+                        buttonNested = settings.NestsButton(_),
+                        menuNested = settings.NestsInMenu(_)
+                    })
                 })
-            })
             .Snapshot(
                 """
                 {
@@ -499,6 +508,7 @@ public class SettingsTests
     {
         var settings = new Settings();
         settings.SetPlacement("cut", button: true, menu: true, buttonNested: true, menuNested: true);
+
         object Cut() =>
             new
             {
@@ -513,11 +523,11 @@ public class SettingsTests
         settings.SetButtonPlacement("cut", button: false, nested: false);
 
         await Verify(
-            new
-            {
-                menuPlaced,
-                buttonPlaced = Cut()
-            })
+                new
+                {
+                    menuPlaced,
+                    buttonPlaced = Cut()
+                })
             .Snapshot(
                 """
                 {
@@ -610,6 +620,26 @@ public class SettingsTests
         await Assert.That(settings.LoadBug).IsNull();
     }
 
+    /// <summary>
+    /// Only a start with no settings file is a new install's, which is asked for the code folder
+    /// and the like: not one after a save, nor one whose file is corrupt, which had settings.
+    /// </summary>
+    [Test]
+    public async Task FirstStartOnlyWithoutAFile()
+    {
+        using var fixture = Fixture.Create();
+        var path = fixture.At("settings.json");
+        var first = Settings.Load(path);
+        first.Save();
+        var saved = Settings.Load(path);
+        await File.WriteAllTextAsync(path, "{ not json");
+        var corrupt = Settings.Load(path);
+
+        await Assert.That(first.FirstStart).IsTrue();
+        await Assert.That(saved.FirstStart).IsFalse();
+        await Assert.That(corrupt.FirstStart).IsFalse();
+    }
+
     // Two copies of Lode on one file, as the one run as administrator and the one that isn't
     // are: each saves only what it has changed since it read or last wrote the file, so a theme
     // changed in one, and a code folder and pins in the other, survive each other's saves, and
@@ -637,15 +667,15 @@ public class SettingsTests
 
         var saved = Settings.Load(path);
         await Verify(
-            new
-            {
-                saved.Theme,
-                saved.TextEditor,
-                saved.CodeDirectory,
-                saved.PinnedFolders,
-                saved.Tabs,
-                saved.ShowSystem
-            })
+                new
+                {
+                    saved.Theme,
+                    saved.TextEditor,
+                    saved.CodeDirectory,
+                    saved.PinnedFolders,
+                    saved.Tabs,
+                    saved.ShowSystem
+                })
             .Snapshot(
                 """
                 {
@@ -675,17 +705,15 @@ public class SettingsTests
         using var start = new Barrier(copies.Count);
 
         await Task.WhenAll(
-            copies.Select(
-                (copy, index) => Task.Run(
-                    () =>
-                    {
-                        start.SignalAndWait();
-                        for (var save = 1; save <= 20; save++)
-                        {
-                            Change(copy, index, save);
-                            copy.Save();
-                        }
-                    })));
+            copies.Select((copy, index) => Task.Run(() =>
+            {
+                start.SignalAndWait();
+                for (var save = 1; save <= 20; save++)
+                {
+                    Change(copy, index, save);
+                    copy.Save();
+                }
+            })));
 
         var saved = Settings.Load(path);
         await Assert.That([saved.PaneWidth, saved.FindContextLines, saved.UnusedTabHours, saved.Width, saved.Height, saved.TreeWidth])
@@ -740,7 +768,13 @@ public class SettingsTests
         administrator.Width = 900;
         administrator.TreeWidth = 300;
         administrator.Theme = Theme.Dark;
-        administrator.RestartWindows = [new() { Tabs = [@"C:\Windows"] }];
+        administrator.RestartWindows =
+        [
+            new()
+            {
+                Tabs = [@"C:\Windows"]
+            }
+        ];
         administrator.Save();
         normal.Tabs = [@"C:\Work", @"D:\Code"];
         normal.Save();
@@ -748,27 +782,27 @@ public class SettingsTests
         var normalAgain = Settings.Load(path);
         var administratorAgain = Settings.Load(path, administrator: true);
         await Verify(
-            new
-            {
-                startedWith,
-                normal = new
+                new
                 {
-                    normalAgain.Tabs,
-                    normalAgain.Width,
-                    normalAgain.TreeWidth,
-                    normalAgain.Theme,
-                    restart = normalAgain.RestartWindows.Select(_ => _.Tabs)
-                },
-                administrator = new
-                {
-                    administratorAgain.Tabs,
-                    administratorAgain.Width,
-                    administratorAgain.TreeWidth,
-                    administratorAgain.Theme,
-                    restart = administratorAgain.RestartWindows.Select(_ => _.Tabs)
-                },
-                kept = Path.GetFileName(Settings.WindowPath(path))
-            })
+                    startedWith,
+                    normal = new
+                    {
+                        normalAgain.Tabs,
+                        normalAgain.Width,
+                        normalAgain.TreeWidth,
+                        normalAgain.Theme,
+                        restart = normalAgain.RestartWindows.Select(_ => _.Tabs)
+                    },
+                    administrator = new
+                    {
+                        administratorAgain.Tabs,
+                        administratorAgain.Width,
+                        administratorAgain.TreeWidth,
+                        administratorAgain.Theme,
+                        restart = administratorAgain.RestartWindows.Select(_ => _.Tabs)
+                    },
+                    kept = Path.GetFileName(Settings.WindowPath(path))
+                })
             .Snapshot(
                 """
                 {
@@ -863,21 +897,21 @@ public class SettingsTests
         await Assert.That(settings.LoadProblem).IsNull();
         // As text, as Verify leaves out a value that is its type's default.
         await Verify(
-            new
-            {
-                Theme = settings.Theme.ToString(),
-                StripLabels = settings.StripLabels.ToString(),
-                DiffPlacement = settings.DiffPlacement.ToString(),
-                PaneTabs = settings.PaneTabs.Select(_ => new
+                new
                 {
-                    _.Repo,
-                    Tab = _.Tab.ToString()
-                }),
-                settings.CodeDirectory,
-                settings.PinnedFolders,
-                cutIsAButton = settings.ShowsAsButton("cut"),
-                settings.Tabs
-            })
+                    Theme = settings.Theme.ToString(),
+                    StripLabels = settings.StripLabels.ToString(),
+                    DiffPlacement = settings.DiffPlacement.ToString(),
+                    PaneTabs = settings.PaneTabs.Select(_ => new
+                    {
+                        _.Repo,
+                        Tab = _.Tab.ToString()
+                    }),
+                    settings.CodeDirectory,
+                    settings.PinnedFolders,
+                    cutIsAButton = settings.ShowsAsButton("cut"),
+                    settings.Tabs
+                })
             .Snapshot(
                 """
                 {
