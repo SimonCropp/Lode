@@ -64,7 +64,7 @@ Files has also long used a lot of memory and CPU. It doesn't publish figures, bu
  * 1 to 2 GB in use: 1.4 GB with three tabs of about a hundred items ([#19062](https://github.com/files-community/Files/issues/19062)), over 2 GB in folders of thumbnails ([#18567](https://github.com/files-community/Files/issues/18567)), over 1 GB and 30% CPU after a day running ([#18117](https://github.com/files-community/Files/issues/18117)).
  * 60% CPU and more while searching ([#18984](https://github.com/files-community/Files/issues/18984), [#18982](https://github.com/files-community/Files/issues/18982)).
 
-Its maintainers track it in [#4180](https://github.com/files-community/Files/issues/4180), and say v4.3 and the preview builds are better.
+Its maintainers track it in [#4180](https://github.com/files-community/Files/issues/4180), and v4.3 and the preview builds have better perf.
 
 Lode, a window with a tab on a repository, open for hours, uses 53 MB (the private working set, what Task Manager shows), and no CPU while idle. That is one machine, not a side by side test, so take it as a rough guide.
 
