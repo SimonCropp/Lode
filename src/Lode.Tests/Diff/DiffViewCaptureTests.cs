@@ -143,6 +143,54 @@ public class DiffViewCaptureTests
             height: 760);
     }
 
+    // Long lines of prose wrapped onto as many lines down as they take, the numbers beside each
+    // line's first, the part of the line replaced that changed darker where it wraps.
+    [Test]
+    public Task Wrapped() =>
+        Capture(new(DiffSample.Repo, Notes, Commit()), diff: DiffParser.Parse(NotesPatch), newLines: NotesLines, wrap: true);
+
+    // Side by side, wrapped, each row as tall as the longer of its sides, the other side's below
+    // its own lines left empty; a selection on the new side, across where it wraps.
+    [Test]
+    public Task WrappedSplit() =>
+        Capture(
+            new(DiffSample.Repo, Notes, Commit()),
+            split: true,
+            arrange: _ =>
+            {
+                var row = _.Canvas.Rows.ToList().FindIndex(_ => _.Kind == DiffRowKind.Modified);
+                var second = _.Canvas.PiecesOf(row, right: true)[1].Start;
+                _.Canvas.Select(new(row, second - 12), new(row, second + 18), right: true);
+                _.ActiveControl = null;
+            },
+            diff: DiffParser.Parse(NotesPatch),
+            newLines: NotesLines,
+            wrap: true);
+
+    static Change Notes { get; } = new("docs/notes.md", null, GitChange.Modified);
+
+    const string notesBefore = "Lode now shows a file's changes in a tab of their own beside the folders, over the folder list, or in a window with the files changed down its left, as the General page of Options says, and remembers which.";
+    const string notesAfter = "Lode now shows a file's changes in a tab of their own beside the folders, over the folder list, or in a window with the files changed down its left, as the Changes setting on the General page of Options says, and remembers which.";
+    const string notesWrap = "Long lines, of prose most of all, can be wrapped onto as many lines down as they take, rather than scrolling sideways, from the button along the top of the diff.";
+
+    static string[] NotesLines { get; } = ["# Release notes", "", notesAfter, "", notesWrap, "", "## Next"];
+
+    static string NotesPatch { get; } = string.Join(
+        '\n',
+        "diff --git a/docs/notes.md b/docs/notes.md",
+        "--- a/docs/notes.md",
+        "+++ b/docs/notes.md",
+        "@@ -1,7 +1,7 @@",
+        " # Release notes",
+        " ",
+        "-" + notesBefore,
+        "+" + notesAfter,
+        " ",
+        " " + notesWrap,
+        " ",
+        " ## Next",
+        "");
+
     // The find bar under the header, every match of what it finds marked, the one gone to, the
     // second, stronger; a selection over a match beside it.
     [Test]
@@ -177,12 +225,13 @@ public class DiffViewCaptureTests
         return stream.ToArray();
     }
 
-    static async Task Capture(DiffSource source, bool split = false, Action<DiffView>? arrange = null, FileDiff? diff = null, IReadOnlyList<string>? newLines = null, int height = 420)
+    static async Task Capture(DiffSource source, bool split = false, Action<DiffView>? arrange = null, FileDiff? diff = null, IReadOnlyList<string>? newLines = null, int height = 420, bool wrap = false)
     {
         using var stub = DiffSample.Stub(diff, newLines);
         var settings = new Settings
         {
-            DiffSplit = split
+            DiffSplit = split,
+            DiffWrap = wrap
         };
         using var form = new Form();
         form.ShowInTaskbar = false;

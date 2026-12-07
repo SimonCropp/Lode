@@ -5,11 +5,12 @@
 /// hunk's @@ heading on blue, its gutter holding the arrows that show more of the file. Lines of
 /// an uncommitted change can be picked to commit by clicking or dragging down their numbers, the
 /// numbers of those picked blue; the strip beside the numbers picks a run of changes at once.
-/// Its menu discards the line right-clicked, or the lines selected, or the hunk. Rows are one
-/// height, and long lines scroll sideways, so only the rows showing are drawn, however long the
-/// diff, and of a long line only what shows of it. The text is selected as an editor's is, from a
-/// character to another, by dragging, a word by a double-click, a line by a third click, and
-/// copied with Ctrl+C. What the find bar over it finds is marked, and gone to match by match.
+/// Its menu discards the line right-clicked, or the lines selected, or the hunk. Long lines
+/// scroll sideways, or, wrapped, go on down onto as many lines as they take, a row as tall as the
+/// longer of its sides; only the rows showing are drawn, however long the diff, and of a long line
+/// only what shows of it. The text is selected as an editor's is, from a character to another, by
+/// dragging, a word by a double-click, a line by a third click, and copied with Ctrl+C. What the
+/// find bar over it finds is marked, and gone to match by match.
 /// </summary>
 sealed class DiffCanvas : Control
 {
@@ -63,6 +64,31 @@ sealed class DiffCanvas : Control
 
     // How many digits the gutter has room for, at least three.
     int numberDigits = 3;
+
+    // Whether long lines wrap, onto as many lines down as they take, rather than scrolling
+    // sideways.
+    bool wrap;
+
+    // Wrapped: the line down each row starts on, and, after the last row's, how many lines down
+    // there are; null when not wrapped, each row a line. And the pieces each row's line is wrapped
+    // into, on the left, or one above the other, and side by side on the right: null for a line
+    // that fits.
+    int[]? firstLines;
+    Piece[]?[] leftPieces = [];
+    Piece[]?[] rightPieces = [];
+
+    // What the rows were last wrapped for, and whether, wrapped, they run past the bottom, the
+    // scrollbar down the right taking room from them.
+    WrapKey? wrappedFor;
+    bool wrapsPastBottom;
+
+    // How wide what draws as one character is, other than printable ASCII in a monospaced font,
+    // measured once, for where a line wraps.
+    Dictionary<string, int> elementWidths = new(StringComparer.Ordinal);
+
+    // Printable ASCII and the tab: a line of only these, in a monospaced font, is a character's
+    // width a column.
+    static readonly SearchValues<char> plainCharacters = SearchValues.Create("\t" + string.Concat(Enumerable.Range(' ', '~' - ' ' + 1).Select(_ => (char) _)));
 
     // What the pointer is over.
     int hoverRow = -1;
@@ -148,6 +174,21 @@ sealed class DiffCanvas : Control
     readonly record struct Selected(int Start, int End, bool Newline);
 
     /// <summary>
+    /// A piece of a wrapped line, on a line down of its own: its characters from
+    /// <paramref name="Start"/> to before <paramref name="End"/>, the first starting in
+    /// <paramref name="Column"/> of the line, which its tabs are reckoned from.
+    /// </summary>
+    internal readonly record struct Piece(int Start, int End, int Column);
+
+    // What the rows are wrapped for: the rows, which side by side, the control's size, how wide
+    // each side's text is in it, and the code font's character and row.
+    readonly record struct WrapKey(List<DiffRow> Rows, bool Split, Size Size, int Left, int Right, int CharWidth, int RowHeight);
+
+    // The part of a line measured, and where across its first column is drawn: Piece for a piece
+    // of a wrapped line, whose characters alone are on its line down.
+    readonly record struct Placement(LinePart Part, int Left, bool Piece);
+
+    /// <summary>
     /// A match of what the find bar finds: the row it is on, the side, side by side, and where in
     /// its line it starts and ends. A line both sides have is matched once, on the left, and
     /// shows on both.
@@ -210,6 +251,8 @@ sealed class DiffCanvas : Control
         codeFont.Dispose();
         codeFont = ExplorerStyle.CodeFont(Font);
         Measure();
+        elementWidths.Clear();
+        wrappedFor = null;
         Arrange();
     }
 
@@ -242,6 +285,11 @@ sealed class DiffCanvas : Control
     internal long CharactersMeasured { get; private set; }
 
     /// <summary>
+    /// How wide a character of the code font is, for tests to wrap lines in so many.
+    /// </summary>
+    internal int CharWidth => charWidth;
+
+    /// <summary>
     /// How wide a line's number can be drawn in the gutter, the room either side of it taken
     /// off, for tests to see that the largest shown fits.
     /// </summary>
@@ -258,18 +306,143 @@ sealed class DiffCanvas : Control
     }
 
     /// <summary>
-    /// The first row showing.
+    /// The first row showing: wrapped, the row of the line down at the top, which may be part way
+    /// through it. Set, that row's first line down goes to the top.
     /// </summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal int TopRow
+    {
+        get => RowOfLine(vertical.Value);
+        set => vertical.Go(FirstLineOf(value));
+    }
+
+    // How far down it is scrolled, in lines down: wrapped, every line a row's line wraps onto
+    // counts; otherwise each row is one.
+    int ScrolledDown
     {
         get => vertical.Value;
         set => vertical.Go(value);
     }
 
-    int MaxTop => Math.Max(0, rows.Count - VisibleRows);
+    int MaxTop => Math.Max(0, TotalLines - VisibleLines);
 
-    int VisibleRows => Math.Max(1, TextHeight / Math.Max(1, rowHeight));
+    int VisibleLines => Math.Max(1, TextHeight / Math.Max(1, rowHeight));
+
+    // Whether the rows are wrapped, to the room the lines have now: wrapped as soon as there is
+    // room, once Wrap is on.
+    bool Wrapped => firstLines != null;
+
+    // How many lines down the rows take.
+    int TotalLines => firstLines?[^1] ?? rows.Count;
+
+    // The line down a row starts on: past the last row, how many lines down there are.
+    int FirstLineOf(int row)
+    {
+        if (firstLines == null)
+        {
+            return row;
+        }
+
+        return firstLines[Math.Clamp(row, 0, rows.Count)];
+    }
+
+    // How many lines down a row takes: the most of its sides', wrapped.
+    int LinesOf(int row)
+    {
+        if (firstLines == null ||
+            row < 0 ||
+            row >= rows.Count)
+        {
+            return 1;
+        }
+
+        return firstLines[row + 1] - firstLines[row];
+    }
+
+    // The row a line down is of, by halves, as there can be many: the last row starting at or
+    // before it.
+    int RowOfLine(int line)
+    {
+        if (firstLines == null)
+        {
+            return line;
+        }
+
+        var low = 0;
+        var high = Math.Max(0, rows.Count - 1);
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (firstLines[middle] <= line)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return low;
+    }
+
+    // The pieces a row's line on a side is wrapped into: null for one that fits, a hunk's heading,
+    // or not wrapped.
+    Piece[]? PiecesOn(int index, bool right)
+    {
+        if (firstLines == null)
+        {
+            return null;
+        }
+
+        if (split && right)
+        {
+            return rightPieces[index];
+        }
+
+        return leftPieces[index];
+    }
+
+    // Which of the pieces a row's line on a side is wrapped into a character of it is on, by
+    // halves: the last starting at or before it. 0 for a line not wrapped.
+    int PieceAt(int index, bool right, int character)
+    {
+        if (PiecesOn(index, right) is not { } pieces)
+        {
+            return 0;
+        }
+
+        var low = 0;
+        var high = pieces.Length - 1;
+        while (low < high)
+        {
+            var middle = (low + high + 1) / 2;
+            if (pieces[middle].Start <= character)
+            {
+                low = middle;
+            }
+            else
+            {
+                high = middle - 1;
+            }
+        }
+
+        return low;
+    }
+
+    /// <summary>
+    /// The pieces a row's line on a side is wrapped into, one for a line that fits. For tests.
+    /// </summary>
+    internal IReadOnlyList<Piece> PiecesOf(int index, bool right)
+    {
+        if (PiecesOn(index, right) is { } pieces)
+        {
+            return pieces;
+        }
+
+        var length = LineAt(index, right)?.Content.Length ?? 0;
+        return [new(0, length, 0)];
+    }
 
     int TextHeight
     {
@@ -335,7 +508,7 @@ sealed class DiffCanvas : Control
             return;
         }
 
-        var top = vertical.Value;
+        var top = TopRow;
         var left = horizontal.Value;
         TopLine? topLine = null;
         if (keepPlace)
@@ -424,7 +597,7 @@ sealed class DiffCanvas : Control
     // The first row with a number from the top down, or, with none below, up.
     TopLine? LineAtTop()
     {
-        var top = vertical.Value;
+        var top = TopRow;
         foreach (var old in (bool[]) [true, false])
         {
             for (var index = top; index < rows.Count; index++)
@@ -481,11 +654,44 @@ sealed class DiffCanvas : Control
                 return;
             }
 
+            var top = TopRow;
             split = value;
-            var top = vertical.Value;
             UseRows(DiffRows.Build(hunks, split), widest);
             TopRow = top;
         }
+    }
+
+    /// <summary>
+    /// Whether long lines wrap, onto as many lines down as they take, rather than scrolling
+    /// sideways, keeping the row at the top.
+    /// </summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Wrap
+    {
+        get => wrap;
+        set
+        {
+            if (wrap == value)
+            {
+                return;
+            }
+
+            var top = TopRow;
+            wrap = value;
+            Unwrap();
+            Arrange();
+            TopRow = top;
+            Invalidate();
+        }
+    }
+
+    // Each row a line down, until wrapped again, as the rows, or the room they have, changed.
+    void Unwrap()
+    {
+        firstLines = null;
+        leftPieces = [];
+        rightPieces = [];
+        wrappedFor = null;
     }
 
     /// <summary>
@@ -523,6 +729,7 @@ sealed class DiffCanvas : Control
 
         rows = shownRows;
         widest = widestLine;
+        Unwrap();
         if (finding.Length > 0)
         {
             FindMatches();
@@ -741,17 +948,19 @@ sealed class DiffCanvas : Control
         }
     }
 
-    // A match scrolled into view: its row, a third of the way down unless it shows already, and
-    // its characters, sideways, a third of the way across the side unless they show already, or
-    // back to the start where they show from there. A long line has only the part of it around
-    // what shows measured, which moves as it scrolls, so where the match is is found again once
-    // scrolled, and scrolled again should it not show yet.
+    // A match scrolled into view: its row, or, wrapped, the line down its start is on, a third of
+    // the way down unless it shows already, and its characters, sideways, a third of the way
+    // across the side unless they show already, or back to the start where they show from there.
+    // A long line has only the part of it around what shows measured, which moves as it scrolls,
+    // so where the match is is found again once scrolled, and scrolled again should it not show
+    // yet.
     void ScrollToMatch(DiffMatch match)
     {
-        if (match.Row < TopRow ||
-            match.Row >= TopRow + VisibleRows)
+        var down = FirstLineOf(match.Row) + PieceAt(match.Row, match.Right, match.Start);
+        if (down < ScrolledDown ||
+            down >= ScrolledDown + VisibleLines)
         {
-            TopRow = match.Row - VisibleRows / 3;
+            ScrolledDown = down - VisibleLines / 3;
         }
 
         if (!horizontal.Visible ||
@@ -920,6 +1129,12 @@ sealed class DiffCanvas : Control
             return;
         }
 
+        if (wrap)
+        {
+            ArrangeWrapped();
+            return;
+        }
+
         var barWidth = vertical.Width;
         var barHeight = horizontal.Height;
         var needsVertical = rows.Count * rowHeight > ClientSize.Height;
@@ -950,6 +1165,238 @@ sealed class DiffCanvas : Control
         {
             horizontal.Go(0);
         }
+    }
+
+    // Wrapped, the rows are wrapped to the room the lines have, beside the scrollbar down the
+    // right should they run past the bottom without it, and nothing runs past the side, so none
+    // goes along the bottom. Wrapped again, the row at the top stays there, as far down into it as
+    // it still goes; nothing changed, they aren't.
+    void ArrangeWrapped()
+    {
+        var barWidth = vertical.Width;
+        var whole = ColumnsFor(ClientSize.Width);
+        var key = new WrapKey(rows, split, ClientSize, whole.TextRight - whole.TextLeft, whole.RightTextRight - whole.RightTextLeft, charWidth, rowHeight);
+        int? top = null;
+        var into = 0;
+        if (key != wrappedFor)
+        {
+            if (Wrapped)
+            {
+                top = TopRow;
+                into = vertical.Value - FirstLineOf(top.Value);
+            }
+
+            WrapRows(ClientSize.Width);
+            wrapsPastBottom = TotalLines * rowHeight > ClientSize.Height;
+            if (wrapsPastBottom)
+            {
+                WrapRows(ClientSize.Width - barWidth);
+            }
+
+            wrappedFor = key;
+        }
+
+        vertical.Visible = wrapsPastBottom;
+        horizontal.Visible = false;
+        vertical.SetBounds(ClientSize.Width - barWidth, 0, barWidth, ClientSize.Height);
+        horizontal.SetBounds(0, ClientSize.Height - horizontal.Height, ClientSize.Width, horizontal.Height);
+        vertical.Fit(TotalLines, Math.Max(1, ClientSize.Height / Math.Max(1, rowHeight)));
+        horizontal.Go(0);
+        if (top is { } row)
+        {
+            vertical.Go(FirstLineOf(row) + Math.Clamp(into, 0, LinesOf(row) - 1));
+        }
+    }
+
+    // Each row's line wrapped to the room for its side's text in a width of the control, and the
+    // line down each row starts on: a row takes as many as the longer of its sides does, and a
+    // hunk's heading one.
+    void WrapRows(int width)
+    {
+        var columns = ColumnsFor(width);
+        var leftRoom = WrapRoom(columns.TextRight - columns.TextLeft);
+        var rightRoom = WrapRoom(columns.RightTextRight - columns.RightTextLeft);
+        var left = new Piece[]?[rows.Count];
+        Piece[]?[] right = [];
+        if (split)
+        {
+            right = new Piece[]?[rows.Count];
+        }
+
+        var starts = new int[rows.Count + 1];
+        var line = 0;
+        for (var index = 0; index < rows.Count; index++)
+        {
+            starts[index] = line;
+            var row = rows[index];
+            if (row.Kind == DiffRowKind.Hunk)
+            {
+                line++;
+                continue;
+            }
+
+            if (!split)
+            {
+                left[index] = Wrapping((row.After ?? row.Before)!.Content, leftRoom);
+                line += left[index]?.Length ?? 1;
+                continue;
+            }
+
+            if (row.Before is { } before)
+            {
+                left[index] = Wrapping(before.Content, leftRoom);
+            }
+
+            // A line both sides have, wrapped once where they are as wide.
+            if (row.After is { } after)
+            {
+                if (ReferenceEquals(after, row.Before) &&
+                    leftRoom == rightRoom)
+                {
+                    right[index] = left[index];
+                }
+                else
+                {
+                    right[index] = Wrapping(after.Content, rightRoom);
+                }
+            }
+
+            line += Math.Max(left[index]?.Length ?? 1, right[index]?.Length ?? 1);
+        }
+
+        starts[rows.Count] = line;
+        firstLines = starts;
+        leftPieces = left;
+        rightPieces = right;
+    }
+
+    // How wide a side's characters go, wrapped: its text but the room either side, and the +, -
+    // or space with the gap after it.
+    int WrapRoom(int sideWidth) =>
+        Math.Max(charWidth, sideWidth - LogicalToDeviceUnits(textInset) * 2 - charWidth * 2);
+
+    /// <summary>
+    /// The pieces a line wraps into, in a room so many pixels wide: on each line down as many of
+    /// its characters as fit, broken after the last space or tab there is to break after, or
+    /// else where the room ends, never through what draws as one character. Spaces and tabs past
+    /// the end stay at its end, unseen, rather than taking the word before them down. Null for
+    /// a line that fits. A tab goes to the next multiple of four columns, of the line, not the
+    /// piece, as it is drawn.
+    /// </summary>
+    internal Piece[]? Wrapping(string content, int room)
+    {
+        // Printable ASCII and tabs in a monospaced font, as code mostly is, are a character's
+        // width a column: such a line that fits isn't gone through.
+        var plain = asciiMonospaced &&
+                    !content.AsSpan().ContainsAnyExcept(plainCharacters);
+        if (plain &&
+            DiffRows.Columns(content) * charWidth <= room)
+        {
+            return null;
+        }
+
+        List<Piece>? pieces = null;
+        var start = 0;
+        var startColumn = 0;
+        var width = 0;
+        var column = 0;
+
+        // Just after the last space or tab of the piece, and how wide the piece is up to there.
+        var breakAt = -1;
+        var breakColumn = 0;
+        var breakWidth = 0;
+        var index = 0;
+        while (index < content.Length)
+        {
+            var character = content[index];
+            var length = 1;
+            var columns = 1;
+            int advance;
+            if (character == '\t')
+            {
+                columns = 4 - column % 4;
+                advance = columns * SpaceWidth();
+            }
+            else if (asciiMonospaced &&
+                     character is >= ' ' and <= '~')
+            {
+                advance = charWidth;
+            }
+            else
+            {
+                length = StringInfo.GetNextTextElementLength(content.AsSpan(index));
+                columns = length;
+                advance = ElementWidth(content.AsSpan(index, length));
+            }
+
+            var space = character is ' ' or '\t';
+            if (!space &&
+                index > start &&
+                width + advance > room)
+            {
+                pieces ??= [];
+                if (breakAt > start)
+                {
+                    pieces.Add(new(start, breakAt, startColumn));
+                    start = breakAt;
+                    startColumn = breakColumn;
+                    width -= breakWidth;
+                }
+                else
+                {
+                    pieces.Add(new(start, index, startColumn));
+                    start = index;
+                    startColumn = column;
+                    width = 0;
+                }
+
+                // What is left of the word is tried again on the next line down.
+                breakAt = -1;
+                continue;
+            }
+
+            width += advance;
+            column += columns;
+            index += length;
+            if (space)
+            {
+                breakAt = index;
+                breakColumn = column;
+                breakWidth = width;
+            }
+        }
+
+        if (pieces == null)
+        {
+            return null;
+        }
+
+        pieces.Add(new(start, content.Length, startColumn));
+        return [.. pieces];
+    }
+
+    int SpaceWidth()
+    {
+        if (asciiMonospaced)
+        {
+            return charWidth;
+        }
+
+        return ElementWidth(" ");
+    }
+
+    // How wide what draws as one character is, measured once.
+    int ElementWidth(CharSpan element)
+    {
+        var lookup = elementWidths.GetAlternateLookup<CharSpan>();
+        if (lookup.TryGetValue(element, out var known))
+        {
+            return known;
+        }
+
+        var width = Measured(null, element);
+        lookup[element] = width;
+        return width;
     }
 
     // How wide the widest line is drawn, its +, - or space and the room either side included.
@@ -1012,21 +1459,25 @@ sealed class DiffCanvas : Control
             return;
         }
 
+        // From the row the top line down is of, which, wrapped, can start above the top, each as
+        // tall as the lines down it takes.
         var columns = Current;
         var width = TextWidth;
+        var textHeight = TextHeight;
         var top = vertical.Value;
-        var visible = TextHeight / rowHeight + 1;
-        for (var offset = 0; offset < visible && top + offset < rows.Count; offset++)
+        var index = RowOfLine(top);
+        var y = (FirstLineOf(index) - top) * rowHeight;
+        for (; index < rows.Count && y <= textHeight; index++)
         {
-            var index = top + offset;
-            var bounds = new Rectangle(0, offset * rowHeight, width, rowHeight);
-            DrawRow(graphics, index, rows[index], bounds, columns);
+            var height = LinesOf(index) * rowHeight;
+            DrawRow(graphics, index, rows[index], new(0, y, width, height), columns);
+            y += height;
         }
 
         if (split)
         {
             using var pen = new Pen(DiffStyle.Border);
-            var height = Math.Min(TextHeight, (rows.Count - top) * rowHeight);
+            var height = Math.Min(textHeight, (TotalLines - top) * rowHeight);
             graphics.DrawLine(pen, columns.HandleLeft - 1, 0, columns.HandleLeft - 1, height);
         }
 
@@ -1135,15 +1586,16 @@ sealed class DiffCanvas : Control
             graphics.FillRectangle(brush, gutter);
         }
 
+        // Beside the line's first line down, wrapped.
         var padding = LogicalToDeviceUnits(numberPadding);
         if (split)
         {
-            DrawNumber(graphics, first, new(gutter.Left + padding, gutter.Top, numberWidth - padding * 2, gutter.Height), text);
+            DrawNumber(graphics, first, new(gutter.Left + padding, gutter.Top, numberWidth - padding * 2, rowHeight), text);
             return;
         }
 
-        DrawNumber(graphics, first, new(gutter.Left + padding, gutter.Top, numberWidth - padding * 2, gutter.Height), text);
-        DrawNumber(graphics, second, new(gutter.Left + numberWidth + padding, gutter.Top, numberWidth - padding * 2, gutter.Height), text);
+        DrawNumber(graphics, first, new(gutter.Left + padding, gutter.Top, numberWidth - padding * 2, rowHeight), text);
+        DrawNumber(graphics, second, new(gutter.Left + numberWidth + padding, gutter.Top, numberWidth - padding * 2, rowHeight), text);
         using var pen = new Pen(DiffStyle.Border);
         graphics.DrawLine(pen, gutter.Left + numberWidth - 1, gutter.Top, gutter.Left + numberWidth - 1, gutter.Bottom);
     }
@@ -1195,6 +1647,7 @@ sealed class DiffCanvas : Control
 
     // A line's text, the part that changed darker, and what of it is selected in the selection's
     // blue over that, its newline as a space after it; the text over them in its code's colours.
+    // Wrapped, each of its pieces on its line down, those showing.
     void DrawText(Graphics graphics, int index, DiffLine line, bool rightSide, ChangedRange? changed, Rectangle bounds, Color background, Color inner, Selected? selected)
     {
         if (bounds.Width <= 0)
@@ -1210,7 +1663,7 @@ sealed class DiffCanvas : Control
         var state = graphics.Save();
         graphics.SetClip(bounds);
         var x = bounds.Left + LogicalToDeviceUnits(textInset) - horizontal.Value;
-        var y = bounds.Top + (bounds.Height - codeFont.Height) / 2;
+        var y = bounds.Top + (rowHeight - codeFont.Height) / 2;
         var ink = DiffStyle.Text;
         if (line.Kind == DiffLineKind.Delete)
         {
@@ -1230,50 +1683,108 @@ sealed class DiffCanvas : Control
 
         var textLeft = x + charWidth * 2;
         var content = line.Content;
-        var part = PartOf(content, bounds.Width);
+        var runs = RunsOf(index, line, rightSide);
+        if (PiecesOn(index, rightSide) is not { } pieces)
+        {
+            var part = PartOf(content, bounds.Width);
+            DrawPart(graphics, index, line, rightSide, changed, part, textLeft, bounds with { Height = rowHeight }, ink, inner, selected, runs);
+        }
+        else
+        {
+            var textHeight = TextHeight;
+            for (var at = 0; at < pieces.Length; at++)
+            {
+                var strip = new Rectangle(bounds.Left, bounds.Top + at * rowHeight, bounds.Width, rowHeight);
+                if (strip.Bottom <= 0)
+                {
+                    continue;
+                }
+
+                if (strip.Top > textHeight)
+                {
+                    break;
+                }
+
+                // Its first column drawn where the side's characters start.
+                var piece = pieces[at];
+                var part = PartBetween(content, piece.Start, piece.End, piece.Column);
+                DrawPart(graphics, index, line, rightSide, changed, part, textLeft - piece.Column * charWidth, strip, ink, inner, selected, runs);
+            }
+        }
+
+        graphics.Restore(state);
+    }
+
+    // What shows on a line down of a line's characters, the part of them measured, textLeft where
+    // its column 0 is: the part that changed darker, the matches, and what is selected over
+    // them, the newline after the line's last character, and the text over them in its code's
+    // colours. Wrapped, a piece's characters alone, the rest on the lines down above and below.
+    void DrawPart(Graphics graphics, int index, DiffLine line, bool rightSide, ChangedRange? changed, LinePart part, int textLeft, Rectangle strip, Color ink, Color inner, Selected? selected, SyntaxRun[] runs)
+    {
+        var content = line.Content;
+        var y = strip.Top + (strip.Height - codeFont.Height) / 2;
+        var from = 0;
+        var to = content.Length;
+        if (Wrapped)
+        {
+            from = part.First;
+            to = part.Last;
+        }
 
         // Where the part that changed starts and ends, and across.
         (int Start, int End, int Left, int Right)? changedAt = null;
         if (changed is { } range &&
             range.Start + range.Length <= content.Length)
         {
-            var end = range.Start + range.Length;
-            changedAt = (range.Start, end, textLeft + Across(content, part, range.Start, graphics), textLeft + Across(content, part, end, graphics));
-            using var highlight = new SolidBrush(inner);
-            graphics.FillRectangle(highlight, changedAt.Value.Left, bounds.Top, Math.Max(1, changedAt.Value.Right - changedAt.Value.Left), bounds.Height);
+            var start = Math.Max(range.Start, from);
+            var end = Math.Min(range.Start + range.Length, to);
+            if (start < end)
+            {
+                changedAt = (start, end, textLeft + Across(content, part, start, graphics), textLeft + Across(content, part, end, graphics));
+                using var highlight = new SolidBrush(inner);
+                graphics.FillRectangle(highlight, changedAt.Value.Left, strip.Top, Math.Max(1, changedAt.Value.Right - changedAt.Value.Left), strip.Height);
+            }
         }
 
         if (matches.Count > 0)
         {
-            DrawMatches(graphics, index, line, rightSide, content, part, textLeft, bounds);
+            DrawMatches(graphics, index, line, rightSide, content, part, textLeft, strip, from, to);
         }
 
+        var last = to == content.Length;
         if (selected is { } chosen)
         {
-            var left = textLeft + Across(content, part, chosen.Start, graphics);
-            var right = textLeft + Across(content, part, chosen.End, graphics);
-            if (chosen.Newline)
+            var start = Math.Max(chosen.Start, from);
+            var end = Math.Min(chosen.End, to);
+            var newline = chosen.Newline && last;
+            if (start < end ||
+                newline)
             {
-                right += charWidth;
+                var left = textLeft + Across(content, part, start, graphics);
+                var right = textLeft + Across(content, part, Math.Max(start, end), graphics);
+                if (newline)
+                {
+                    right += charWidth;
+                }
+
+                using var selection = new SolidBrush(Color.FromArgb(selectionAlpha, DiffStyle.Selected));
+                graphics.FillRectangle(selection, left, strip.Top, Math.Max(1, right - left), strip.Height);
             }
-
-            using var selection = new SolidBrush(Color.FromArgb(selectionAlpha, DiffStyle.Selected));
-            graphics.FillRectangle(selection, left, bounds.Top, Math.Max(1, right - left), bounds.Height);
         }
 
-        DrawRuns(graphics, content, part, textLeft + part.Column * charWidth, y, ink, changedAt, RunsOf(index, line, rightSide));
-        if (line.NoTrailingNewline)
+        DrawRuns(graphics, content, part, textLeft + part.Column * charWidth, y, ink, changedAt, runs);
+        if (last &&
+            line.NoTrailingNewline)
         {
-            DrawNoNewline(graphics, textLeft + Across(content, part, content.Length, graphics) + charWidth, bounds);
+            DrawNoNewline(graphics, textLeft + Across(content, part, content.Length, graphics) + charWidth, strip);
         }
-
-        graphics.Restore(state);
     }
 
     // The matches of what the find bar finds on a side of a row, under the selection, the one
-    // gone to stronger; those of a long line only where they show. With high contrast on, each
-    // is outlined in the highlight, the one gone to more thickly, so the text keeps its colour.
-    void DrawMatches(Graphics graphics, int index, DiffLine line, bool right, string content, LinePart part, int textLeft, Rectangle bounds)
+    // gone to stronger; those of a long line only where they show, and, wrapped, of the part of
+    // them on a piece's line down. With high contrast on, each is outlined in the highlight, the
+    // one gone to more thickly, so the text keeps its colour.
+    void DrawMatches(Graphics graphics, int index, DiffLine line, bool right, string content, LinePart part, int textLeft, Rectangle bounds, int from, int to)
     {
         var current = default(DiffMatch?);
         if (currentMatch >= 0)
@@ -1284,14 +1795,17 @@ sealed class DiffCanvas : Control
         var outlined = ExplorerStyle.HighContrast();
         foreach (var match in MatchesOn(index, right, line))
         {
+            var start = Math.Max(match.Start, from);
+            var end = Math.Min(match.End, to);
             if (match.End < part.First ||
-                match.Start > part.Last)
+                match.Start > part.Last ||
+                start >= end)
             {
                 continue;
             }
 
-            var left = textLeft + Across(content, part, match.Start, graphics);
-            var width = Math.Max(1, textLeft + Across(content, part, match.End, graphics) - left);
+            var left = textLeft + Across(content, part, start, graphics);
+            var width = Math.Max(1, textLeft + Across(content, part, end, graphics) - left);
             var isCurrent = match == current;
             if (outlined)
             {
@@ -1683,12 +2197,36 @@ sealed class DiffCanvas : Control
         return PartOf(content, sideRight - left);
     }
 
+    // The part of a row's line measured on a side, and where across its column 0 is: wrapped,
+    // that of one of the pieces it is wrapped into, whose first column is where the side's
+    // characters start, the last for a line down past the side's last; otherwise the part around
+    // what shows, as scrolled.
+    Placement Placed(int index, string content, bool right, int piece)
+    {
+        if (PiecesOn(index, right) is { } pieces)
+        {
+            var on = pieces[Math.Clamp(piece, 0, pieces.Length - 1)];
+            return new(PartBetween(content, on.Start, on.End, on.Column), CharactersLeft(right) - on.Column * charWidth, true);
+        }
+
+        return new(PartOn(content, right), CharactersLeft(right), false);
+    }
+
     // The character of a line a point across is over, as measured, not counted, so a wide one
     // or a tab is found too, in the part of the line measured; the line's length past its end, 0
-    // before its start.
-    int CharacterAt(DiffLine line, int x, bool right)
+    // before its start. Of a piece of a wrapped line, its first character before it, and after
+    // its last, where it ends.
+    int CharacterAt(string content, Placement placed, int x)
     {
-        var offset = x - CharactersLeft(right);
+        var part = placed.Part;
+        var offset = x - placed.Left;
+        var start = part.Column * charWidth;
+        if (placed.Piece &&
+            offset <= start)
+        {
+            return part.First;
+        }
+
         if (offset <= 0)
         {
             return 0;
@@ -1696,9 +2234,6 @@ sealed class DiffCanvas : Control
 
         // Before the part of a long line measured, or after it, as drawn, a character's width a
         // column.
-        var content = line.Content;
-        var part = PartOn(content, right);
-        var start = part.Column * charWidth;
         if (offset < start)
         {
             return CharacterAtColumn(content, offset / charWidth, 0, 0).Index;
@@ -1709,6 +2244,11 @@ sealed class DiffCanvas : Control
             var end = start + Measured(null, part.Text);
             if (offset >= end)
             {
+                if (placed.Piece)
+                {
+                    return part.Last;
+                }
+
                 return CharacterAtColumn(content, part.EndColumn + (offset - end) / charWidth, part.Last, part.EndColumn).Index;
             }
         }
@@ -1733,20 +2273,19 @@ sealed class DiffCanvas : Control
     }
 
     // The place between characters of a line nearest a point across: where a click there puts
-    // the selection's end.
-    int ColumnAt(DiffLine line, int x, bool right)
+    // the selection's end. Of a piece of a wrapped line, one of its own, its end after its last.
+    int ColumnAt(string content, Placement placed, int x)
     {
-        var character = CharacterAt(line, x, right);
-        var content = line.Content;
-        if (character >= content.Length)
+        var character = CharacterAt(content, placed, x);
+        if (character >= content.Length ||
+            (placed.Piece && character >= placed.Part.Last))
         {
             return character;
         }
 
-        var part = PartOn(content, right);
-        var offset = x - CharactersLeft(right);
-        var before = Across(content, part, character, null);
-        var after = Across(content, part, character + 1, null);
+        var offset = x - placed.Left;
+        var before = Across(content, placed.Part, character, null);
+        var after = Across(content, placed.Part, character + 1, null);
         if (offset - before > after - offset)
         {
             return character + 1;
@@ -1755,53 +2294,62 @@ sealed class DiffCanvas : Control
         return character;
     }
 
-    // The row a point down is on, kept to those showing, for a drag past the top or the bottom.
-    int RowAt(int y)
+    // The row a point down is on, and, wrapped, which of its lines down, kept to those showing,
+    // for a drag past the top or the bottom.
+    (int Row, int Piece) RowAt(int y)
     {
         var top = vertical.Value;
-        var last = Math.Min(rows.Count - 1, top + Math.Max(0, TextHeight - 1) / rowHeight);
-        return Math.Clamp(top + (int) Math.Floor(y / (double) rowHeight), top, Math.Max(top, last));
+        var last = Math.Min(TotalLines - 1, top + Math.Max(0, TextHeight - 1) / rowHeight);
+        var line = Math.Clamp(top + (int) Math.Floor(y / (double) rowHeight), top, Math.Max(top, last));
+        var row = RowOfLine(line);
+        return (row, line - FirstLineOf(row));
     }
 
-    // The place in the text on a side nearest a point: past the last row, the end of its line.
+    // The place in the text on a side nearest a point: past the last row, the end of its line,
+    // as, wrapped, below the side's last line down where the other side's goes on further.
     TextPlace PlaceAt(Point point, bool right)
     {
-        var row = RowAt(point.Y);
+        var (row, piece) = RowAt(point.Y);
         if (LineAt(row, right) is not { } line)
         {
             return new(row, 0);
         }
 
-        var below = (row - vertical.Value + 1) * rowHeight <= point.Y;
-        if (below &&
-            row == rows.Count - 1)
+        var content = line.Content;
+        var below = (FirstLineOf(row) + LinesOf(row) - vertical.Value) * rowHeight <= point.Y;
+        var pieces = PiecesOn(row, right)?.Length ?? 1;
+        if ((below && row == rows.Count - 1) ||
+            piece >= pieces)
         {
-            return new(row, line.Content.Length);
+            return new(row, content.Length);
         }
 
-        return new(row, ColumnAt(line, point.X, right));
+        return new(row, ColumnAt(content, Placed(row, content, right, piece), point.X));
     }
 
     /// <summary>
-    /// Where in the control a place in the text on a side is: in the middle of its row, just
-    /// after the gap before the character. For tests.
+    /// Where in the control a place in the text on a side is: in the middle of its row, or,
+    /// wrapped, of the line down it is on, just after the gap before the character. For tests.
     /// </summary>
     internal Point PointOf(TextPlace place, bool right)
     {
         var content = LineAt(place.Row, right)!.Content;
-        var x = CharactersLeft(right) + Across(content, PartOn(content, right), Math.Min(place.Column, content.Length), null);
-        return new(x + 1, (place.Row - vertical.Value) * rowHeight + rowHeight / 2);
+        var column = Math.Min(place.Column, content.Length);
+        var piece = PieceAt(place.Row, right, column);
+        var placed = Placed(place.Row, content, right, piece);
+        var x = placed.Left + Across(content, placed.Part, column, null);
+        return new(x + 1, (FirstLineOf(place.Row) + piece - vertical.Value) * rowHeight + rowHeight / 2);
     }
 
     /// <summary>
     /// Where in the control the strip beside a row's numbers is, which picks the row's run of
-    /// changes: in the middle of it. For tests and benchmarks.
+    /// changes: in the middle of its first line down. For tests and benchmarks.
     /// </summary>
     internal Point StripPointOf(int row)
     {
         var columns = Current;
         var strip = split ? columns.RightNumberLeft : columns.TextLeft;
-        return new((columns.HandleLeft + strip) / 2, (row - vertical.Value) * rowHeight + rowHeight / 2);
+        return new((columns.HandleLeft + strip) / 2, (FirstLineOf(row) - vertical.Value) * rowHeight + rowHeight / 2);
     }
 
     /// <summary>
@@ -1873,12 +2421,13 @@ sealed class DiffCanvas : Control
             return (-1, Part.None, false);
         }
 
-        var index = vertical.Value + point.Y / rowHeight;
-        if (index >= rows.Count)
+        var line = vertical.Value + point.Y / rowHeight;
+        if (line >= TotalLines)
         {
             return (-1, Part.None, false);
         }
 
+        var index = RowOfLine(line);
         var row = rows[index];
         var columns = Current;
         if (row.Kind == DiffRowKind.Hunk)
@@ -2101,12 +2650,12 @@ sealed class DiffCanvas : Control
     {
         if (point.Y < 0)
         {
-            return TopRow > 0;
+            return ScrolledDown > 0;
         }
 
         if (point.Y >= TextHeight)
         {
-            return TopRow < MaxTop;
+            return ScrolledDown < MaxTop;
         }
 
         var (left, right) = SideText(selectRight);
@@ -2133,11 +2682,11 @@ sealed class DiffCanvas : Control
         var (left, right) = SideText(selectRight);
         if (selectPoint.Y < 0)
         {
-            TopRow--;
+            ScrolledDown--;
         }
         else if (selectPoint.Y >= TextHeight)
         {
-            TopRow++;
+            ScrolledDown++;
         }
         else if (selectPoint.X < left)
         {
@@ -2174,7 +2723,7 @@ sealed class DiffCanvas : Control
         {
             doubleClickedAt = Environment.TickCount64;
             doubleClickPoint = args.Location;
-            SelectWord(place.Row, args.Location.X);
+            SelectWord(args.Location);
             return;
         }
 
@@ -2205,15 +2754,18 @@ sealed class DiffCanvas : Control
                Math.Abs(point.Y - doubleClickPoint.Y) <= size.Height / 2;
     }
 
-    // The word under a point across on a row selected, on the side the selection is on.
-    void SelectWord(int row, int x)
+    // The word under a point selected, on the side the selection is on: wrapped, on the piece of
+    // the row's line on the line down pressed.
+    void SelectWord(Point point)
     {
+        var (row, piece) = RowAt(point.Y);
         if (LineAt(row, selectRight) is not { } line)
         {
             return;
         }
 
-        var (start, end) = WordAt(line.Content, CharacterAt(line, x, selectRight));
+        var content = line.Content;
+        var (start, end) = WordAt(content, CharacterAt(content, Placed(row, content, selectRight, piece), point.X));
         anchor = new(row, start);
         active = new(row, end);
         Invalidate();
@@ -2451,7 +3003,7 @@ sealed class DiffCanvas : Control
             return;
         }
 
-        var top = vertical.Value;
+        var top = TopRow;
         hunks = expanded;
         BuildRows();
         TopRow = top;
@@ -2681,24 +3233,24 @@ sealed class DiffCanvas : Control
         switch (args.KeyData)
         {
             case Keys.Up:
-                TopRow--;
+                ScrolledDown--;
                 break;
             case Keys.Down:
-                TopRow++;
+                ScrolledDown++;
                 break;
             case Keys.PageUp:
-                TopRow -= VisibleRows;
+                ScrolledDown -= VisibleLines;
                 break;
             case Keys.PageDown:
-                TopRow += VisibleRows;
+                ScrolledDown += VisibleLines;
                 break;
             case Keys.Home:
             case Keys.Control | Keys.Home:
-                TopRow = 0;
+                ScrolledDown = 0;
                 break;
             case Keys.End:
             case Keys.Control | Keys.End:
-                TopRow = MaxTop;
+                ScrolledDown = MaxTop;
                 break;
             case Keys.Left:
                 ScrollSideways(-horizontal.SmallChange);
@@ -2747,7 +3299,7 @@ sealed class DiffCanvas : Control
         var turned = Turned(ref wheelRows, args.Delta, lines);
         if (turned != 0)
         {
-            TopRow -= turned;
+            ScrolledDown -= turned;
         }
     }
 

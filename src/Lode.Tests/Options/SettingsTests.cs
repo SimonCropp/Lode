@@ -154,6 +154,7 @@ public class SettingsTests
                   "DiffPlacement": "Tab",
                   "DiffSplit": false,
                   "DiffHideWhitespace": false,
+                  "DiffWrap": false,
                   "AzureDevOpsOrganizations": [],
                   "GitHubEnterpriseHosts": [
                     "github.contoso.com"
@@ -279,6 +280,7 @@ public class SettingsTests
                   ],
                   DiffSplit: false,
                   DiffHideWhitespace: false,
+                  DiffWrap: false,
                   GitHubEnterpriseHosts: [
                     github.contoso.com
                   ],
@@ -569,6 +571,7 @@ public class SettingsTests
                   AgeColumn: false,
                   DiffSplit: false,
                   DiffHideWhitespace: false,
+                  DiffWrap: false,
                   NuGetIntegration: true,
                   NpmIntegration: true,
                   PurgePermanently: false,

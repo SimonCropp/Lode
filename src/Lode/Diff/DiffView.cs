@@ -2,9 +2,10 @@
 /// A file's diff, wherever it shows: in the Diff tab, over the folder list, or in the diff
 /// window. Along its top, the file, a renamed one's old name with an arrow, how many lines were
 /// added and deleted, what happened to it, and the button for GitHub Desktop's diff options:
-/// hiding whitespace changes, and the old file beside the new or one above the other. Beneath,
-/// the lines, the images, or what there is to say instead: a binary file, an empty one, one only
-/// renamed, or a diff too big to show straight away, with the button that shows it anyway.
+/// hiding whitespace changes, and the old file beside the new or one above the other; and for
+/// wrapping long lines. Beneath, the lines, the images, or what there is to say instead: a binary
+/// file, an empty one, one only renamed, or a diff too big to show straight away, with the button
+/// that shows it anyway.
 /// </summary>
 sealed class DiffView : UserControl
 {
@@ -290,6 +291,9 @@ sealed class DiffView : UserControl
         {
             var (picks, hint) = PicksFor(file, layout.Diff, hideWhitespace);
             canvas.Discardable = CanDiscard(file, layout.Diff, hideWhitespace);
+
+            // As wrapping was last set, from this diff's options or another's.
+            canvas.Wrap = settings.DiffWrap;
             canvas.Show(layout, settings.DiffSplit, picks, hint, keepPlace);
             ShowOnly(canvas);
             return;
@@ -607,6 +611,10 @@ sealed class DiffView : UserControl
             {
                 Checked = settings.DiffHideWhitespace
             },
+            new("Wrap long lines", () => SetWrap(!settings.DiffWrap))
+            {
+                Checked = settings.DiffWrap
+            },
             null,
             new("Unified", () => SetSplit(false))
             {
@@ -639,6 +647,17 @@ sealed class DiffView : UserControl
         settings.DiffSplit = split;
         settings.Save();
         canvas.Split = split;
+    }
+
+    /// <summary>
+    /// Wraps long lines onto as many lines down as they take, or has them scroll sideways, for
+    /// every diff from then on.
+    /// </summary>
+    internal void SetWrap(bool wrap)
+    {
+        settings.DiffWrap = wrap;
+        settings.Save();
+        canvas.Wrap = wrap;
     }
 
     // The diff's own keys, wherever in it the focus is, before the window's: Ctrl+F and F3 find
@@ -720,7 +739,7 @@ sealed class DiffView : UserControl
             Padding = new(0, 2, 4, 3);
             options.Click += (_, _) => OptionsClicked?.Invoke(options);
             close.Click += (_, _) => CloseClicked?.Invoke();
-            tip.SetToolTip(options, "Diff options: whitespace, unified or split");
+            tip.SetToolTip(options, "Diff options: whitespace, wrapping, unified or split");
             tip.SetToolTip(close, "Close the diff (Esc)");
             Controls.Add(options);
             Controls.Add(close);

@@ -379,9 +379,11 @@ sealed class Settings
     public DiffPlacement DiffPlacement { get; set; }
 
     // How a diff is shown, as GitHub Desktop's diff options set it: the old file beside the new
-    // rather than one above the other, and whitespace changes left out.
+    // rather than one above the other, and whitespace changes left out. And, from the same
+    // options, long lines wrapped rather than scrolling sideways.
     public bool DiffSplit { get; set; }
     public bool DiffHideWhitespace { get; set; }
+    public bool DiffWrap { get; set; }
 
     // The Azure DevOps organizations added in Clone, to list the repositories of beside those of
     // the organizations the code folder has clones from.

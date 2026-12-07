@@ -827,7 +827,9 @@ The Diff tab, Changes beside it:
 
 #### Layout
 
-One above the other, the old and new line numbers side by side, or the old file beside the new, and **Hide whitespace changes**, from the button along its top, kept for every diff. Where a run of changes deletes as many lines as it adds, the part of each line that changed is darker, as on github.com.
+One above the other, the old and new line numbers side by side, or the old file beside the new, **Hide whitespace changes**, and **Wrap long lines**, from the button along its top, kept for every diff. Where a run of changes deletes as many lines as it adds, the part of each line that changed is darker, as on github.com.
+
+Wrapped, a long line goes on down onto as many lines as it takes, broken after a space where there is one, rather than scrolling sideways, its numbers beside its first. Side by side, a row is as tall as the longer of its sides.
 
 The arrows in a hunk's heading show 20 more lines of the file above or below it, or all of a short gap at once. Right-click for **Expand whole file** or **Collapse expanded lines**.
 
@@ -836,6 +838,10 @@ A picture shows as it was beside as it is. A binary file, an empty one, one only
 The old file beside the new:
 
 ![Split](src/Lode.Tests/Diff/DiffViewCaptureTests.Split.verified.png)
+
+Long lines wrapped:
+
+![Wrapped](src/Lode.Tests/Diff/DiffViewCaptureTests.Wrapped.verified.png)
 
 
 #### Colours

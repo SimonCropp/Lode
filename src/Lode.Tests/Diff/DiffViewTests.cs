@@ -806,6 +806,178 @@ public class DiffViewTests
         await Assert.That(canvas.ScrolledAcross).IsEqualTo(across - notch);
     }
 
+    // Where a line wraps, in a room ten characters wide: after the last space or tab that fits,
+    // or, in a word longer than the room, where it ends; spaces past the end staying there,
+    // unseen, rather than taking the word before them down; a tab to the next multiple of four
+    // columns of the line, which a piece after it starts in; and never through what draws as one
+    // character.
+    [Test]
+    public async Task WhereLinesWrap()
+    {
+        using var canvas = new DiffCanvas();
+        var room = canvas.CharWidth * 10;
+
+        List<(int, int, int)>? Pieces(string content) =>
+            canvas.Wrapping(content, room)?.Select(_ => (_.Start, _.End, _.Column)).ToList();
+
+        await Assert.That(Pieces("short")).IsNull();
+        await Assert.That(Pieces("ten chars!")).IsNull();
+        await Assert.That(Pieces("aaaa bbbb cccc")).IsEquivalentTo([(0, 10, 0), (10, 14, 10)], CollectionOrdering.Matching);
+        await Assert.That(Pieces("abcdefghijklmnop")).IsEquivalentTo([(0, 10, 0), (10, 16, 10)], CollectionOrdering.Matching);
+        await Assert.That(Pieces("ab abcdefghijklmno")).IsEquivalentTo([(0, 3, 0), (3, 13, 3), (13, 18, 13)], CollectionOrdering.Matching);
+        await Assert.That(Pieces("aaaaaaaaaa     bb")).IsEquivalentTo([(0, 15, 0), (15, 17, 15)], CollectionOrdering.Matching);
+        await Assert.That(Pieces("\taaaaaa bbb")).IsEquivalentTo([(0, 8, 0), (8, 11, 11)], CollectionOrdering.Matching);
+
+        var emoji = string.Concat(Enumerable.Repeat("😀", 30));
+        var pieces = canvas.Wrapping(emoji, room)!;
+        await Assert.That(pieces.Length).IsGreaterThan(1);
+        foreach (var piece in pieces)
+        {
+            await Assert.That(char.IsLowSurrogate(emoji[piece.Start])).IsFalse();
+        }
+    }
+
+    // Wrapped, a long line goes on down onto as many lines as it takes, each broken after a
+    // space and fitting beside the numbers, rather than scrolling sideways, the row after it
+    // below them all. Dragged from one of its lines down to another, the text between them is
+    // selected; double-clicked on one, the word there. Kept for every diff after, and undone.
+    [Test]
+    public async Task WrapsLongLines()
+    {
+        var prose = string.Join(' ', Enumerable.Repeat("The quick brown fox jumps over the lazy dog.", 20));
+        var diff = (TextDiff) DiffParser.Parse($"--- a/notes.md\n+++ b/notes.md\n@@ -1,2 +1,2 @@\n-x\n+{prose}\n after\n");
+        using var stub = DiffSample.Stub(diff, [prose, "after"]);
+        var settings = new Settings();
+        using var view = await Shown(new(Unique(), new("notes.md", null, GitChange.Modified)), settings);
+        var canvas = view.Canvas;
+        var row = Row(canvas, prose);
+        var after = Row(canvas, "after");
+        await Assert.That(canvas.PiecesOf(row, right: false).Count).IsEqualTo(1);
+
+        view.SetWrap(true);
+
+        await Assert.That(settings.DiffWrap).IsTrue();
+        var pieces = canvas.PiecesOf(row, right: false);
+        await Assert.That(pieces.Count).IsGreaterThan(3);
+        var top = canvas.PointOf(new(row, 0), right: false).Y;
+        var lineHeight = canvas.PointOf(new(row, pieces[1].Start), right: false).Y - top;
+        await Assert.That(lineHeight).IsGreaterThan(0);
+        await Assert.That(canvas.PointOf(new(after, 0), right: false).Y - top).IsEqualTo(lineHeight * pieces.Count);
+        for (var index = 0; index < pieces.Count; index++)
+        {
+            var piece = pieces[index];
+            var last = prose.AsSpan(0, piece.End).TrimEnd(' ').Length - 1;
+            var right = canvas.PointOf(new(row, last), right: false).X + canvas.CharWidth;
+            await Assert.That(right).IsLessThanOrEqualTo(canvas.ClientSize.Width);
+            await Assert.That(canvas.PointOf(new(row, piece.Start), right: false).Y).IsEqualTo(top + lineHeight * index);
+            if (index < pieces.Count - 1)
+            {
+                await Assert.That(prose[piece.End - 1]).IsEqualTo(' ');
+                await Assert.That(pieces[index + 1].Start).IsEqualTo(piece.End);
+            }
+        }
+
+        canvas.ScrolledAcross = 100;
+        await Assert.That(canvas.ScrolledAcross).IsEqualTo(0);
+
+        var from = pieces[1].Start + 4;
+        var to = pieces[2].Start + 9;
+        Press(canvas, leftButtonDown, canvas.PointOf(new(row, from), right: false));
+        Press(canvas, mouseMove, canvas.PointOf(new(row, to), right: false));
+        Press(canvas, leftButtonUp, canvas.PointOf(new(row, to), right: false));
+        await Assert.That(canvas.SelectedText()).IsEqualTo(prose[from..to]);
+
+        var inWord = canvas.PointOf(new(row, pieces[2].Start + 1), right: false);
+        Press(canvas, leftButtonDown, inWord);
+        Press(canvas, leftButtonUp, inWord);
+        Press(canvas, leftButtonDoubleClick, inWord);
+        Press(canvas, leftButtonUp, inWord);
+        var (start, end) = DiffCanvas.WordAt(prose, pieces[2].Start + 1);
+        await Assert.That(canvas.SelectedText()).IsEqualTo(prose[start..end]);
+
+        view.SetWrap(false);
+
+        await Assert.That(settings.DiffWrap).IsFalse();
+        await Assert.That(canvas.PiecesOf(row, right: false).Count).IsEqualTo(1);
+        canvas.ScrolledAcross = 100;
+        await Assert.That(canvas.ScrolledAcross).IsEqualTo(100);
+    }
+
+    // Wrapped side by side, a row is as tall as the longer of its sides: the old line short, the
+    // new one long, the row after is below all of the new one's lines down. Pressed below the
+    // short side's line, beside the long one's, the end of the short line.
+    [Test]
+    public async Task WrappedSideBySideTakesTheLongerSide()
+    {
+        var prose = string.Join(' ', Enumerable.Repeat("The quick brown fox jumps over the lazy dog.", 20));
+        var diff = (TextDiff) DiffParser.Parse($"--- a/notes.md\n+++ b/notes.md\n@@ -1,2 +1,2 @@\n-short\n+{prose}\n after\n");
+        using var stub = DiffSample.Stub(diff, [prose, "after"]);
+        using var view = await Shown(new(Unique(), new("notes.md", null, GitChange.Modified)), new() { DiffSplit = true, DiffWrap = true });
+        var canvas = view.Canvas;
+        var row = canvas.Rows.ToList().FindIndex(_ => _.Kind == DiffRowKind.Modified);
+        var after = canvas.Rows.ToList().FindIndex(_ => _.After?.Content == "after");
+        var pieces = canvas.PiecesOf(row, right: true);
+
+        await Assert.That(canvas.PiecesOf(row, right: false).Count).IsEqualTo(1);
+        await Assert.That(pieces.Count).IsGreaterThan(3);
+        var top = canvas.PointOf(new(row, 0), right: true).Y;
+        var lineHeight = canvas.PointOf(new(row, pieces[1].Start), right: true).Y - top;
+        await Assert.That(canvas.PointOf(new(after, 0), right: false).Y - top).IsEqualTo(lineHeight * pieces.Count);
+
+        var below = canvas.PointOf(new(row, 2), right: false) with
+        {
+            Y = top + lineHeight * 2
+        };
+        Press(canvas, leftButtonDown, canvas.PointOf(new(row, 1), right: false));
+        Press(canvas, mouseMove, below);
+        Press(canvas, leftButtonUp, below);
+        await Assert.That(canvas.SelectedText()).IsEqualTo("hort");
+    }
+
+    // Wrapped or not, and wrapped again narrower, the same row stays at the top.
+    [Test]
+    public async Task WrappingKeepsTheTopRow()
+    {
+        using var stub = DiffSample.Stub();
+        using var view = await Shown(new(Unique(), DiffSample.File));
+        view.Width = 300;
+        var canvas = view.Canvas;
+        canvas.ExpandWhole();
+        canvas.TopRow = 50;
+
+        view.SetWrap(true);
+        await Assert.That(canvas.TopRow).IsEqualTo(50);
+        await Assert.That(Enumerable.Range(0, canvas.Rows.Count).Any(_ => canvas.PiecesOf(_, right: false).Count > 1)).IsTrue();
+
+        view.Width = 240;
+        await Assert.That(canvas.TopRow).IsEqualTo(50);
+
+        view.SetWrap(false);
+        await Assert.That(canvas.TopRow).IsEqualTo(50);
+    }
+
+    // Wrapped, a match on a line down far into a long line is scrolled to, that line down
+    // showing, though the line's first is above the top.
+    [Test]
+    public async Task FindsIntoAWrappedLine()
+    {
+        var prose = string.Join(' ', Enumerable.Repeat("The quick brown fox jumps over the lazy dog.", 40)) + " zebra";
+        var diff = (TextDiff) DiffParser.Parse($"--- a/notes.md\n+++ b/notes.md\n@@ -1,2 +1,2 @@\n-x\n+{prose}\n after\n");
+        using var stub = DiffSample.Stub(diff, [prose, "after"]);
+        using var view = await Shown(new(Unique(), new("notes.md", null, GitChange.Modified)), new() { DiffWrap = true });
+        view.Height = 160;
+        var canvas = view.Canvas;
+        var row = Row(canvas, prose);
+
+        canvas.Find("zebra", matchCase: false);
+
+        var match = canvas.Matches.Single();
+        var point = canvas.PointOf(new(row, match.Start), right: false);
+        await Assert.That(point.Y).IsGreaterThanOrEqualTo(0);
+        await Assert.That(point.Y).IsLessThan(canvas.ClientSize.Height);
+        await Assert.That(canvas.PointOf(new(row, 0), right: false).Y).IsLessThan(0);
+    }
+
     static IEnumerable<Control> Descendants(Control control) =>
         control.Controls
             .Cast<Control>()
