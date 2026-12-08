@@ -693,6 +693,12 @@ sealed class FolderView : UserControl
     /// </summary>
     internal Func<string, bool> IsRemote = Locations.IsRemote;
 
+    /// <summary>
+    /// What is at somewhere on the network, asked off the UI thread. Replaced in tests, to hold
+    /// the answer back as a slow share would.
+    /// </summary>
+    internal Func<string, Found> FindAt = Find;
+
     // Somewhere on the network being asked after, off the UI thread, and which asking that is:
     // one overtaken, by going somewhere else meanwhile, is not acted on.
     string? looking;
@@ -702,7 +708,7 @@ sealed class FolderView : UserControl
     // shown with it selected.
     bool revealIfFile;
 
-    enum Found
+    internal enum Found
     {
         Folder,
         File,
@@ -988,7 +994,7 @@ sealed class FolderView : UserControl
         var asking = ++finding;
         looking = normalized;
         QueueStatusChanged();
-        var found = await Task.Run(() => Find(normalized));
+        var found = await Task.Run(() => FindAt(normalized));
 
         // Gone somewhere else meanwhile.
         if (asking != finding ||
@@ -1046,7 +1052,7 @@ sealed class FolderView : UserControl
     async Task FindWhetherFile(string path)
     {
         var asking = finding;
-        var found = await Task.Run(() => Find(path));
+        var found = await Task.Run(() => FindAt(path));
         if (asking != finding ||
             IsDisposed ||
             showing ||
@@ -1071,7 +1077,7 @@ sealed class FolderView : UserControl
         var path = CurrentPath;
         looking = path;
         QueueStatusChanged();
-        var found = await Task.Run(() => Find(path));
+        var found = await Task.Run(() => FindAt(path));
         if (asking != finding ||
             IsDisposed)
         {
@@ -7106,11 +7112,13 @@ sealed class FolderView : UserControl
     static bool MeansGone(Exception exception) =>
         exception is FileNotFoundException or DirectoryNotFoundException or DriveNotFoundException;
 
-    // The folder changed. False while reading it again has to wait: for the read under way, or
-    // for the name being edited.
+    // The folder changed. False while reading it again has to wait: for the read under way, for
+    // the name being edited, or for somewhere on the network being asked after, which would go
+    // there: read meanwhile, the folder being left would take Loading from the going, and
+    // whoever awaits it would hear the view had loaded while it was still where it was.
     bool OnChanged()
     {
-        if (loading || editing)
+        if (loading || editing || looking != null)
         {
             return false;
         }

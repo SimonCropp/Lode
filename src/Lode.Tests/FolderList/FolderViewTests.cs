@@ -2297,6 +2297,40 @@ public class FolderViewTests
         await Assert.That(Names(view)).Contains("main.aleph");
     }
 
+    // The folder being left changes while somewhere on the network is still being asked after:
+    // it isn't read again meanwhile, which would put its read in Loading in place of the going,
+    // and have whoever awaits Loading hear the view had loaded while it was still where it was.
+    [Test]
+    public async Task AChangeToTheFolderLeftWaitsForSomewhereBeingAskedAfter()
+    {
+        using var fixture = Fixture.Create();
+        using var view = await Open(fixture.Root);
+        using var held = new ManualResetEventSlim();
+        view.IsRemote = _ => true;
+        var find = view.FindAt;
+        view.FindAt = _ =>
+        {
+            held.Wait(TimeSpan.FromSeconds(30));
+            return find(_);
+        };
+
+        try
+        {
+            view.Navigate(fixture.At("Source"));
+            await File.WriteAllTextAsync(fixture.At("changed.aleph"), "");
+            await Pump.For(TimeSpan.FromSeconds(1));
+            await Assert.That(view.Loading.IsCompleted).IsFalse();
+        }
+        finally
+        {
+            held.Set();
+        }
+
+        await Pump.Loaded(view);
+        await Assert.That(view.CurrentPath).IsEqualTo(fixture.At("Source"));
+        await Assert.That(Names(view)).Contains("main.aleph");
+    }
+
     // Going somewhere else while somewhere on the network is still being asked after leaves
     // the view where it went, whatever is then heard.
     [Test]
