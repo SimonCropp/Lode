@@ -101,7 +101,7 @@ sealed class DiffWindow : Form
 
     static string Title(GitCommit? commit, string repo)
     {
-        var name = Path.GetFileName(repo.TrimEnd('\\'));
+        var name = RepoName(repo);
         if (commit == null)
         {
             return $"Uncommitted changes – {name}";
@@ -109,6 +109,12 @@ sealed class DiffWindow : Form
 
         return $"{commit.Subject} – {name}";
     }
+
+    /// <summary>
+    /// What a diff calls the repository it is of, wherever it shows: the folder's name.
+    /// </summary>
+    internal static string RepoName(string repo) =>
+        Path.GetFileName(repo.TrimEnd('\\'));
 
     // A file picked down the left: its diff, of the same change as the one asked for.
     void ShowPicked()
@@ -221,7 +227,7 @@ sealed class DiffWindow : Form
 
         public void Show(GitCommit? shown, string shownRepo, int files)
         {
-            var name = Path.GetFileName(shownRepo.TrimEnd('\\'));
+            var name = RepoName(shownRepo);
             subject.Text = "Uncommitted changes";
             var said = name;
             if (shown != null)

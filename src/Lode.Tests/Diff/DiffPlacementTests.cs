@@ -25,7 +25,8 @@ public class DiffPlacementTests
         await host.TabView!.Reading;
         await Assert.That(host.TabShowing).IsTrue();
         await Assert.That(host.TabView.Source!.File).IsEqualTo(PaneStubs.Files[0]);
-        await Assert.That(host.Page!.Text).IsEqualTo("Diff: guide.aleph");
+        await Assert.That(host.Page!.Text).IsEqualTo("Projects: guide.aleph");
+        await Assert.That(host.Page.ToolTipText).IsEqualTo(fixture.At("Docs", "guide.aleph"));
         await Assert.That(form.ActiveView).IsNull();
         await Assert.That(form.GitPanes.Repo).IsEqualTo(fixture.Root);
         await Assert.That(form.GitPanes.ChangesPane.Visible).IsTrue();
@@ -50,11 +51,12 @@ public class DiffPlacementTests
         await Assert.That(host.TabShowing).IsTrue();
     }
 
-    // The Diff tab has no folder: the address says what the tab is, the file's name with it, in
-    // place of the folder the tab before it showed, and follows the file picked while it shows.
-    // The folder's tab, showing again, has its folder back.
+    // The Diff tab has no folder: the address says what the tab is, the file's name and its
+    // repository's with it, in place of the folder the tab before it showed, and the window's
+    // title says the file and the repository, so they read with the folders' tabs closed. Both
+    // follow the file picked while it shows. The folder's tab, showing again, has its folder back.
     [Test]
-    public async Task TheAddressSaysDiffAndTheFile()
+    public async Task TheAddressAndTitleSayTheFileAndRepository()
     {
         using var stubs = new PaneStubs();
         using var diff = DiffSample.Stub();
@@ -72,15 +74,18 @@ public class DiffPlacementTests
         await Pick(form, 5);
         await Pump.Until(() => host.TabView?.Source?.File == PaneStubs.Files[5]);
         var second = breadcrumb.Reads;
+        var secondTitle = form.Text;
         form.Tabs.SelectedIndex = 0;
         var backOnTheFolder = breadcrumb.Reads;
         form.Tabs.SelectedTab = host.Page;
 
         await Assert.That(folder).EndsWith(" › Projects");
-        await Assert.That(first).IsEqualTo("Diff: guide.aleph");
-        await Assert.That(second).IsEqualTo("Diff: main.aleph");
+        await Assert.That(first).IsEqualTo("Diff: guide.aleph – Projects");
+        await Assert.That(second).IsEqualTo("Diff: main.aleph – Projects");
+        await Assert.That(secondTitle).IsEqualTo("main.aleph – Projects" + MainForm.TitleSuffix);
         await Assert.That(backOnTheFolder).IsEqualTo(folder);
-        await Assert.That(breadcrumb.Reads).IsEqualTo("Diff: main.aleph");
+        await Assert.That(breadcrumb.Reads).IsEqualTo("Diff: main.aleph – Projects");
+        await Assert.That(form.Text).IsEqualTo("main.aleph – Projects" + MainForm.TitleSuffix);
     }
 
     // A folder picked in the tree while the Diff tab shows, which has no folder: the folder's tab

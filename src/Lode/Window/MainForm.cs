@@ -209,8 +209,7 @@ class MainForm : Form
         // the address it is somewhere gone through, rather than a file.
         AddressBar = new(this, settings, () => ActiveView, Reload, NewTab, _ => AddTab(_, false, intoZip: true), NewWindow, Commands.Menu);
 
-        // Another file picked while the Diff tab shows: the address says which.
-        DiffHost.TabRetitled += () => AddressBar.Update(ActiveView, TabCaption());
+        DiffHost.TabRetitled += DiffRetitled;
         ActionsBar = new(this, settings, () => ActiveView, () => DiffHost.ShowingRepo, ShowOptions, ApplySettingsToAllWindows);
         StatusBar = new(this, settings, updates, () => ActiveView, ShowOptions, url => OpenSite(url), folder => AddTab(folder, true));
         DiffTabRepo = new(ShowDiffRepo);
@@ -1215,7 +1214,7 @@ class MainForm : Form
                 }
 
                 GitPanes.ShowRepo(diffRepo, state);
-                Text = "Diff" + TitleSuffix;
+                Text = DiffHost.TabTitle + TitleSuffix;
                 ActionsBar.Update();
                 return;
             }
@@ -1241,13 +1240,13 @@ class MainForm : Form
         UpdateStatus(view);
     }
 
-    // What the address bar says for the tab showing when it has no folder: what the tab is, as
-    // the tab itself says, the Diff tab with its file's name, which the tab may cut short.
+    // What the address bar says for the tab showing when it has no folder: what the tab is, the
+    // Diff tab with its file's name and its repository's, which the tab may cut short.
     (char? Glyph, string Text)? TabCaption()
     {
-        if (DiffHost is {TabShowing: true, Page: { } page})
+        if (DiffHost is {TabShowing: true, TabAddress: { } address})
         {
-            return (Icons.Document, page.Text);
+            return (Icons.Document, address);
         }
 
         if (FindHost.ResultsShowing)
@@ -1256,6 +1255,17 @@ class MainForm : Form
         }
 
         return null;
+    }
+
+    // Another file picked while the Diff tab shows: the address and the title say which, and
+    // of which repository.
+    void DiffRetitled()
+    {
+        AddressBar.Update(ActiveView, TabCaption());
+        if (DiffHost.ShowingRepo != null)
+        {
+            Text = DiffHost.TabTitle + TitleSuffix;
+        }
     }
 
     // The Diff tab's repository as it was read, for all that says something of it, as

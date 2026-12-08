@@ -62,8 +62,20 @@ sealed class DiffHost : IDisposable
     }
 
     /// <summary>
-    /// The Diff tab shows a file, and says which, for the address bar to say too: the tab is
-    /// already showing when another file is picked, so its showing isn't news.
+    /// What the address bar says while the Diff tab shows: the file and its repository, which
+    /// the tab may cut short, or what a preview of a replace is of.
+    /// </summary>
+    public string? TabAddress { get; private set; }
+
+    /// <summary>
+    /// What the window's title says while the Diff tab shows a diff of a repository: the file
+    /// and the repository, so the taskbar says which with the folders' tabs closed.
+    /// </summary>
+    public string? TabTitle { get; private set; }
+
+    /// <summary>
+    /// The Diff tab shows a file, and says which, for the address bar and the window's title to
+    /// say too: the tab is already showing when another file is picked, so its showing isn't news.
     /// </summary>
     public event Action? TabRetitled;
 
@@ -98,11 +110,16 @@ sealed class DiffHost : IDisposable
     {
         if (request.Source is { } source)
         {
+            // Before the tab is picked, which has the window say what it is straight away.
+            var name = Path.GetFileName(source.File.Path);
+            var repoName = DiffWindow.RepoName(source.Repo);
             TabRepo = source.Repo;
+            TabTitle = $"{name} – {repoName}";
+            TabAddress = $"Diff: {TabTitle}";
             var view = ShowTab();
             view.Show(source);
-            page!.Text = $"Diff: {Path.GetFileName(source.File.Path)}";
-            page.ToolTipText = source.File.Path;
+            page!.Text = $"{repoName}: {name}";
+            page.ToolTipText = Path.Combine(source.Repo, source.File.Path.Replace('/', '\\'));
             TabRetitled?.Invoke();
             return;
         }
@@ -122,9 +139,11 @@ sealed class DiffHost : IDisposable
     public void Preview(DiffSource source)
     {
         TabRepo = null;
+        TabTitle = null;
+        TabAddress = $"Preview: {source.File.Path}";
         var view = ShowTab();
         view.Show(source);
-        page!.Text = $"Preview: {source.File.Path}";
+        page!.Text = TabAddress;
         page.ToolTipText = Path.Combine(source.Repo, source.File.Path);
     }
 
@@ -326,6 +345,8 @@ sealed class DiffHost : IDisposable
             page = null;
             tabView = null;
             TabRepo = null;
+            TabTitle = null;
+            TabAddress = null;
         }
     }
 

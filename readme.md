@@ -268,7 +268,7 @@ As you type, it suggests:
 
 Pick one with the arrow keys or the mouse. A share slow to answer holds up the suggestions, never the typing.
 
-Over Find Results and the Diff tab, which have no folder, it says what the tab is, the Diff tab's file with it.
+Over Find Results and the Diff tab, which have no folder, it says what the tab is, the Diff tab's file and repository with it.
 
 
 ### Actions bar
@@ -813,7 +813,7 @@ History comparing the branch with develop:
 
 Pick a file in Changes or History for its changes, drawn as GitHub Desktop draws them, from git's own diff. As **Changes** on the **General** page of **Options** says, they show:
 
- * In a **Diff** tab beside the folders' tabs, the panes staying beside it.
+ * In a **Diff** tab beside the folders' tabs, the panes staying beside it. The tab, the address bar and the window's title name the repository with the file, so it reads which with the folders' tabs closed.
  * Over the folder list, Esc or the × putting it away.
  * In a window of their own, with the files changed down its left.
  * In the text editor, as before.
