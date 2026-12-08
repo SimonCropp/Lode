@@ -33,7 +33,8 @@ static class InProcessState
             var state = new GitState(repository.Branch, repository.Head?.ToString(), 0, 0, files)
             {
                 UpstreamName = upstreamRef == null ? null : ShortName(repository, upstreamRef),
-                UpstreamGone = upstreamRef != null
+                UpstreamGone = upstreamRef != null,
+                Worktrees = GitWorktrees.CountIn(repository.CommonDir)
             };
             if (repository.Head is not { } head)
             {

@@ -213,6 +213,7 @@ flowchart TD
 - A worktree's index and HEAD are its own alone.
 - Branches and config are shared by all worktrees, so each is stale when one moves.
 - A submodule's HEAD is also the commit its parent has it at, so the parent is stale too.
+- A worktree's own git folder made or deleted, `.git/worktrees/<name>` itself, is a worktree added or removed. Each worktree's state counts how many there are, which the status bar shows them by, so the repository and every worktree of it is stale, whatever else the change is. Only that folder's time changing, as its index or HEAD is written, is no such change.
 
 This works only where the main repository is in the code folder as well, with its git folder in a `.git`. A worktree whose main repository is outside the code folder, or is a bare repository, and a repository cloned with `--separate-git-dir` to outside it, or to a folder not in a `.git`, have their index and HEAD where nothing heard is taken as a change to them: a commit made in a terminal changes none of their files. So `TryGet` never counts one fresh, and it is read whenever its folder is, and when its tab or window comes back to the front, as where the code folder can't be watched.
 

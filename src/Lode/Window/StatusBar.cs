@@ -1,13 +1,15 @@
 /// <summary>
 /// A window's status bar, along its bottom: what the tab showing has, or has selected, or what
-/// Find Results has found, then a newer Lode when there is one, the state of the repository the
-/// folder is in, the site its origin is on, and the free space. Each part acts on what it says.
+/// Find Results has found, then a newer Lode when there is one, the worktree and the state of the
+/// repository the folder is in, the site its origin is on, and the free space. Each part acts on
+/// what it says.
 /// </summary>
 sealed class StatusBar : IDisposable
 {
     Form window;
     Settings settings;
     Action<string> openTab;
+    Action<string> goTo;
     Action<string> openSite;
 
     // The instance the bar listens to, so it stops listening to that one when the window closes.
@@ -43,6 +45,17 @@ sealed class StatusBar : IDisposable
     ToolStripStatusLabel room = new()
     {
         Spring = true
+    };
+
+    // Before the branch, where the repository has worktrees added to it, or is one: the
+    // worktree the folder is in, by its folder's name, which opens the worktrees above it, to go
+    // to, as GitHub Desktop's Current worktree has them.
+    ChevronDropDownButton worktreeButton = new("", Icons.ChevronUp)
+    {
+        Name = "worktree",
+        Margin = new(0, 1, 0, 0),
+        ToolTipText = "Switch worktree",
+        Visible = false
     };
 
     // Before the free space: the state of the repository the folder is in, a part for each of
@@ -124,6 +137,10 @@ sealed class StatusBar : IDisposable
     // would open them again.
     long branchesClosedAt = long.MinValue / 2;
 
+    // As for the branch, the worktree.
+    MouseButtons worktreePressed;
+    long worktreesClosedAt = long.MinValue / 2;
+
     // The scale the bar's sizes are for, as a DPI: its window's as it is made, then the
     // monitor's it is on.
     int dpi;
@@ -134,12 +151,14 @@ sealed class StatusBar : IDisposable
     /// <param name="showOptions">Opens Options at the page named.</param>
     /// <param name="openSite">Opens a repository's page on its site, in the browser.</param>
     /// <param name="openTab">Opens a folder in a tab, for a branch's commands.</param>
-    public StatusBar(Form window, Settings settings, Updates updates, Func<FolderView?> activeView, Action<string> showOptions, Action<string> openSite, Action<string> openTab)
+    /// <param name="goTo">Opens a folder in the tab showing, for a worktree picked.</param>
+    public StatusBar(Form window, Settings settings, Updates updates, Func<FolderView?> activeView, Action<string> showOptions, Action<string> openSite, Action<string> openTab, Action<string> goTo)
     {
         this.window = window;
         this.settings = settings;
         this.updates = updates;
         this.openTab = openTab;
+        this.goTo = goTo;
         this.openSite = openSite;
         Tell = (caption, text) => MessageBoxes.Show(window, text, caption, MessageBoxButtons.OK, MessageBoxIcon.Information);
 
@@ -161,6 +180,7 @@ sealed class StatusBar : IDisposable
         Strip.Items.Add(searchInsideLabel);
         Strip.Items.Add(room);
         Strip.Items.Add(updateLabel);
+        Strip.Items.Add(worktreeButton);
         Strip.Items.Add(gitButton);
         Strip.Items.Add(tagDot);
         Strip.Items.Add(tagLabel);
@@ -180,7 +200,10 @@ sealed class StatusBar : IDisposable
         Strip.Items.Add(siteLabel);
         Strip.Items.Add(spaceLabel);
 
-        // A branch before the name, as GitHub Desktop has, and a tag before the tag.
+        // A branch before the name, as GitHub Desktop has, and a tag before the tag, and a folder
+        // before the worktree.
+        worktreeButton.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
+        worktreeButton.TextImageRelation = TextImageRelation.ImageBeforeText;
         gitButton.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
         gitButton.TextImageRelation = TextImageRelation.ImageBeforeText;
         tagLabel.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;
@@ -204,6 +227,17 @@ sealed class StatusBar : IDisposable
             }
         };
         gitButton.MouseUp += (_, args) => ShowItemMenu(gitButton, args);
+        worktreeButton.MouseDown += (_, args) => worktreePressed = args.Button;
+        worktreeButton.Click += (_, _) =>
+        {
+            var pressed = worktreePressed;
+            worktreePressed = MouseButtons.None;
+            if (pressed != MouseButtons.Right)
+            {
+                ShowWorktrees();
+            }
+        };
+        worktreeButton.MouseUp += (_, args) => ShowItemMenu(worktreeButton, args);
         tagLabel.MouseUp += (_, args) => ShowItemMenu(tagLabel, args);
         versionLabel.MouseUp += (_, args) => ShowItemMenu(versionLabel, args);
         updateLabel.Click += (_, _) => showOptions("Updates");
@@ -260,6 +294,8 @@ sealed class StatusBar : IDisposable
         Strip.Padding = new(Scaled(10), Scaled(2), Scaled(10), Scaled(2));
         gitButton.Padding = new(0, 0, gitButton.ChevronWidth, 0);
         gitButton.Image = Icons.Bitmap(Icons.Branch, Scaled(16), SystemColors.ControlText, Scaled(4));
+        worktreeButton.Padding = new(0, 0, worktreeButton.ChevronWidth, 0);
+        worktreeButton.Image = Icons.Bitmap(Icons.Folder, Scaled(16), SystemColors.ControlText, Scaled(4));
         tagLabel.Image = Icons.Bitmap(Icons.Tag, Scaled(16), SystemColors.ControlText, Scaled(4));
     }
 
@@ -365,7 +401,8 @@ sealed class StatusBar : IDisposable
     /// request too, where it is viewed there, and, asking to push it first, where it tracks none:
     /// see <see cref="PullRequest"/>. Then the branch or the commit has the Git menu's entries
     /// about the branch, Switch branch… and Merge into current branch… say: see
-    /// <see cref="CodeMenu.BranchActions"/>. None for anything else, or with no repository shown.
+    /// <see cref="CodeMenu.BranchActions"/>. The worktree has New worktree… and its own: see
+    /// <see cref="WorktreeCommands"/>. None for anything else, or with no repository shown.
     /// </summary>
     internal List<QuickMenu.Command?> CommandsFor(ToolStripItem item)
     {
@@ -388,6 +425,11 @@ sealed class StatusBar : IDisposable
             state.Version is { } version)
         {
             return [Copy("Copy version", version), null, new("Hide version", HideVersion)];
+        }
+
+        if (item == worktreeButton)
+        {
+            return WorktreeCommands();
         }
 
         if (item != gitButton)
@@ -455,6 +497,58 @@ sealed class StatusBar : IDisposable
                 }
             ];
         }
+    }
+
+    /// <summary>
+    /// The worktree's right-click entries, as GitHub Desktop's Current worktree has them: New
+    /// worktree…, then those of the worktree the bar is about, read from the files git keeps so
+    /// the menu opens at once: see <see cref="WorktreeMenu.Commands"/>. None where the bar shows
+    /// no worktree.
+    /// </summary>
+    List<QuickMenu.Command?> WorktreeCommands()
+    {
+        if (gitRepo is not { } repo ||
+            gitState is not { Worktrees: > 1 } state)
+        {
+            return [];
+        }
+
+        List<QuickMenu.Command?> commands =
+        [
+            NewWorktreeCommand(repo),
+            null
+        ];
+        commands.AddRange(WorktreeMenu.Commands(window, repo, GitWorktrees.MainFolder(repo), GitWorktrees.Of(repo, state), goTo, openTab));
+        return commands;
+    }
+
+    QuickMenu.Command NewWorktreeCommand(string repo) =>
+        new("New worktree…", () => WorktreeMenu.New(window, repo, "", goTo))
+        {
+            Glyph = Icons.New
+        };
+
+    /// <summary>
+    /// Whether the bar shows the worktree, the repository having others, for the command
+    /// palette to offer Switch worktree.
+    /// </summary>
+    internal bool ShowsWorktrees =>
+        gitRepo != null &&
+        gitState is { Worktrees: > 1 };
+
+    /// <summary>
+    /// New worktree…, for the repository the bar shows, for the command palette. Null outside a
+    /// repository.
+    /// </summary>
+    internal QuickMenu.Command? NewWorktree()
+    {
+        if (gitRepo is not { } repo ||
+            gitState == null)
+        {
+            return null;
+        }
+
+        return NewWorktreeCommand(repo);
     }
 
     /// <summary>
@@ -675,6 +769,14 @@ sealed class StatusBar : IDisposable
             last = versionLabel;
         }
 
+        string? worktree = null;
+        if (repo != null &&
+            state is { Worktrees: > 1 })
+        {
+            worktree = Path.GetFileName(repo);
+        }
+
+        Show(worktreeButton, worktree);
         Show(gitButton, texts.GetValueOrDefault(GitState.PartKind.Branch));
         tagDot.Visible = tag != null;
         Show(tagLabel, tag);
@@ -709,6 +811,7 @@ sealed class StatusBar : IDisposable
 
             // The chevron sits closer to the branch's right edge than text does to a part's, so
             // the dot after it gets the difference.
+            // The worktree is spaced from the branch, which has its own icon, rather than a dot.
             var right = 0;
             if (item == last)
             {
@@ -717,6 +820,10 @@ sealed class StatusBar : IDisposable
             else if (item == gitButton)
             {
                 right = Scaled(4);
+            }
+            else if (item == worktreeButton)
+            {
+                right = Scaled(10);
             }
 
             item.Margin = item.Margin with
@@ -745,10 +852,50 @@ sealed class StatusBar : IDisposable
             window,
             gitButton.Owner.RectangleToScreen(gitButton.Bounds),
             Task.Run(() => GitBranches.Read(repo, Cancel.None)),
-            branch => CodeMenu.SwitchBranch(window, repo, state, branch),
+            branch => WorktreeMenu.SwitchBranch(window, repo, state, branch, goTo),
             name => CodeMenu.NewBranch(window, repo, name),
             (listing, branch) => CodeMenu.BranchCommands(window, repo, listing, branch, openTab));
         picker.FormClosed += (_, _) => branchesClosedAt = Environment.TickCount64;
+    }
+
+    /// <summary>
+    /// The worktree clicked, or Switch worktree in the command palette: the worktrees of the
+    /// repository the bar shows, above the worktree, found as they open, and what each has to
+    /// commit, push and pull as each is read. Outside a repository with others, nothing.
+    /// </summary>
+    public void ShowWorktrees()
+    {
+        if (!worktreeButton.Visible ||
+            worktreeButton.Owner == null ||
+            gitRepo is not { } repo ||
+            Environment.TickCount64 - worktreesClosedAt < 500)
+        {
+            return;
+        }
+
+        var worktrees = Task.Run(() => GitWorktrees.Read(repo, Cancel.None));
+        var picker = WorktreePicker.Show(
+            window,
+            worktreeButton.Owner.RectangleToScreen(worktreeButton.Bounds),
+            repo,
+            worktrees,
+            WorktreeMenu.StateOf,
+            worktree => WorktreeMenu.GoTo(window, MainOf(worktree), worktree, goTo),
+            name => WorktreeMenu.New(window, repo, name, goTo),
+            (listing, worktree) => WorktreeMenu.Commands(window, repo, listing.Main?.Path ?? repo, worktree, goTo, openTab));
+        picker.FormClosed += (_, _) => worktreesClosedAt = Environment.TickCount64;
+
+        // The main worktree, as git listed it, which is found by the time one is picked.
+        string MainOf(GitWorktrees.Worktree picked)
+        {
+            if (worktrees.IsCompletedSuccessfully &&
+                worktrees.Result.Main is { } main)
+            {
+                return main.Path;
+            }
+
+            return GitWorktrees.MainFolder(repo);
+        }
     }
 
     void OnUpdatesChanged()

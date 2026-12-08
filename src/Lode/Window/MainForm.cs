@@ -211,7 +211,7 @@ class MainForm : Form
 
         DiffHost.TabRetitled += DiffRetitled;
         ActionsBar = new(this, settings, () => ActiveView, () => DiffHost.ShowingRepo, ShowOptions, ApplySettingsToAllWindows);
-        StatusBar = new(this, settings, updates, () => ActiveView, ShowOptions, url => OpenSite(url), folder => AddTab(folder, true));
+        StatusBar = new(this, settings, updates, () => ActiveView, ShowOptions, url => OpenSite(url), folder => AddTab(folder, true), folder => GoFromTree(folder));
         DiffTabRepo = new(ShowDiffRepo);
         GitPanes.RepoStale += DiffTabRepo.Read;
         FindHost.ProgressChanged += () => StatusBar.ShowProgress(FindHost.Progress);

@@ -122,6 +122,19 @@ public class BranchPickerTests
                 }
                 """);
 
+    // A branch another worktree has checked out says which, first, as picking it goes there.
+    [Test]
+    public async Task ABranchInAnotherWorktreeSaysWhich()
+    {
+        var branch = Branch("agent", 5, stashed: true) with
+        {
+            Worktree = @"C:\Code\Lode\.claude\worktrees\agent-e9f80e"
+        };
+
+        await Assert.That(BranchPicker.Note(branch, now)).IsEqualTo("in worktree agent-e9f80e · stashed changes · 5 hours");
+        await Assert.That(BranchPicker.Note(branch, now, ago: false)).IsEqualTo("in worktree agent-e9f80e · stashed changes");
+    }
+
     [Test]
     public async Task SuggestedNameJoinsWordsWithDashes()
     {

@@ -220,6 +220,13 @@ sealed class Commands
             Add(pullRequest.Text, pullRequest.Action, "Ctrl+R");
         }
 
+        // The worktrees of the repository the status bar is about, as its worktree has them.
+        Add("Switch worktree", window.StatusBar.ShowWorktrees, enabled: window.StatusBar.ShowsWorktrees);
+        if (window.StatusBar.NewWorktree() is { } newWorktree)
+        {
+            Add(newWorktree.Text, newWorktree.Action);
+        }
+
         if (page != null)
         {
             if (view != null)

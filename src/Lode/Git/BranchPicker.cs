@@ -668,28 +668,30 @@ sealed class BranchPicker : Form
     const string stashedNote = "stashed changes";
 
     /// <summary>
-    /// What is said after a branch's name: that it has changes stashed, waiting for it, and how
-    /// long ago it was committed to.
+    /// What is said after a branch's name: the worktree that has it checked out, where another
+    /// has, which picking it goes to, that it has changes stashed, waiting for it, and how long
+    /// ago it was committed to, unless <paramref name="ago"/> is false.
     /// </summary>
-    internal static string Note(GitBranches.Branch branch, DateTimeOffset now)
+    internal static string Note(GitBranches.Branch branch, DateTimeOffset now, bool ago = true)
     {
-        if (branch.Committed is not { } committed)
+        var parts = new List<string>(3);
+        if (branch.Worktree is { } worktree)
         {
-            if (branch.Stashed)
-            {
-                return stashedNote;
-            }
-
-            return "";
+            parts.Add($"in worktree {Path.GetFileName(worktree)}");
         }
 
-        var ago = GitBranches.Ago(committed, now);
         if (branch.Stashed)
         {
-            return $"{stashedNote} · {ago}";
+            parts.Add(stashedNote);
         }
 
-        return ago;
+        if (ago &&
+            branch.Committed is { } committed)
+        {
+            parts.Add(GitBranches.Ago(committed, now));
+        }
+
+        return string.Join(" · ", parts);
     }
 
     const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
@@ -705,7 +707,8 @@ sealed class BranchPicker : Form
     /// right, as GitHub Desktop has how long ago, and the name in the room it leaves, cut short
     /// with an ellipsis where it hasn't enough, <paramref name="NameCut"/>, when hovering it
     /// shows it whole. Short of room for the name beside the whole note, how long ago goes
-    /// before that changes are stashed. A note wider than half the row is cut short too.
+    /// before that changes are stashed, or the worktree it is in. A note wider than half the
+    /// row is cut short too.
     /// </summary>
     internal readonly record struct RowLayout(Rectangle Name, bool NameCut, Rectangle Note, string NoteText);
 
@@ -719,10 +722,10 @@ sealed class BranchPicker : Form
         var space = bounds.Width - tick;
         var nameWidth = Measure(graphics, branch.Name);
         var note = Note(branch, Time.GetUtcNow());
-        if (branch.Stashed &&
+        if ((branch.Stashed || branch.Worktree != null) &&
             nameWidth + gap + Measure(graphics, note) > space)
         {
-            note = stashedNote;
+            note = Note(branch, Time.GetUtcNow(), ago: false);
         }
 
         var nameRight = bounds.Right;

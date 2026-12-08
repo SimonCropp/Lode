@@ -876,7 +876,7 @@ static class CodeMenu
             .ThenBy(_ => _.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    static IEnumerable<GitBranches.Branch> AllBranches(GitBranches.Listing listing)
+    internal static IEnumerable<GitBranches.Branch> AllBranches(GitBranches.Listing listing)
     {
         if (listing.Default != null)
         {
@@ -1028,7 +1028,7 @@ static class CodeMenu
     // In the Actions panel, off the UI thread. The repository is marked stale before the entry
     // ends, which has the windows read the states again: the watch may not have heard of the
     // change yet, and the state would still be fresh.
-    static Task<ActionLog.Entry> RunOnBranch(string title, string repo, Func<Cancel, CodeCommands.RepoResult> work, bool stays = false) =>
+    internal static Task<ActionLog.Entry> RunOnBranch(string title, string repo, Func<Cancel, CodeCommands.RepoResult> work, bool stays = false) =>
         ActionLog.Run(
             title,
             [repo],
@@ -1154,8 +1154,9 @@ static class CodeMenu
 
     /// <summary>
     /// The right-click entries for a branch in the status bar's branches, as GitHub Desktop's:
-    /// Rename… for a local one, Copy branch name, Checkout in new worktree… for any but the one
-    /// checked out here, which git won't check out twice, then Delete…. Another branch has Merge,
+    /// Rename… for a local one, Copy branch name, Checkout in new worktree… for any but one
+    /// checked out, here or in another worktree, which git won't check out twice, then Delete…,
+    /// but for one checked out in another worktree, which git won't delete. Another branch has Merge,
     /// Squash and merge, Rebase and Compare with the one checked out; the one checked out has the
     /// Git menu's entries about it (see <see cref="BranchActions"/>). Once made, the worktree is
     /// opened with <paramref name="openFolder"/>.
@@ -1168,7 +1169,7 @@ static class CodeMenu
         [
             new("Rename…", () => RenameBranch(owner, repo, branch), Enabled: !branch.Remote),
             new("Copy branch name", () => FolderView.SetClipboardText(branch.Name)),
-            new("Checkout in new worktree…", () => AddWorktree(owner, repo, branch, openFolder), Enabled: !current)
+            new("Checkout in new worktree…", () => AddWorktree(owner, repo, branch, openFolder), Enabled: !current && branch.Worktree == null)
         ];
 
         // Another branch, with one checked out to bring it into, or compare it with.
@@ -1212,7 +1213,7 @@ static class CodeMenu
         }
 
         commands.Add(null);
-        commands.Add(new("Delete…", () => DeleteBranch(owner, repo, listing, branch)));
+        commands.Add(new("Delete…", () => DeleteBranch(owner, repo, listing, branch), Enabled: branch.Worktree == null));
         return commands;
     }
 

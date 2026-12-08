@@ -90,6 +90,14 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
     public string? Version { get; init; }
 
     /// <summary>
+    /// How many worktrees the repository is one of, itself and the main one counted, as git
+    /// worktree list lists them, a missing one among them: 1 where none has been added. The
+    /// status bar shows them where there is more than one, as GitHub Desktop shows its worktree
+    /// list. Not one of the parts, which the Git column says too.
+    /// </summary>
+    public int Worktrees { get; init; } = 1;
+
+    /// <summary>
     /// Whether Git push would have nothing to do: no change, staged or not, for it to commit,
     /// new files included, which it adds, and no commit the branch it tracks hasn't got. Never
     /// without a branch tracked, as the push could be what makes it.
@@ -112,6 +120,7 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
         ForkBehind == other.ForkBehind &&
         Tag == other.Tag &&
         Version == other.Version &&
+        Worktrees == other.Worktrees &&
         Files.SequenceEqual(other.Files);
 
     public override int GetHashCode() =>
@@ -221,6 +230,10 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
             return null;
         }
 
+        state = state with
+        {
+            Worktrees = GitWorktrees.Count(repo)
+        };
         if (state.Commit == null)
         {
             return state;

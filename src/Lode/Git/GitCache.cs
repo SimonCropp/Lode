@@ -985,6 +985,13 @@ static class GitCache
             // may be in the git folder of a worktree or a submodule, which is then the one
             // changed, or be a branch or the config that worktrees share with what they are of.
             var now = Environment.TickCount64;
+            if (inGit &&
+                change != WatcherChangeTypes.Changed &&
+                IsWorktreesOwn(inside))
+            {
+                MarkWorktreesOf(path.AsSpan(0, path.Length - inside.Length - 1), now);
+            }
+
             var repos = known.GetAlternateLookup<CharSpan>();
             var gits = gitFolders.GetAlternateLookup<CharSpan>();
             var shared = sharing.GetAlternateLookup<CharSpan>();
@@ -1128,6 +1135,36 @@ static class GitCache
         }
 
         return path[folder.Length..].TrimStart(Path.DirectorySeparatorChar);
+    }
+
+    // Whether inside, a path in a .git, is a worktree's own git folder itself, in its worktrees
+    // folder: worktrees\feature, not what is in it. Made, deleted or renamed, it is a worktree
+    // added, removed or moved, which every worktree of the repository counts.
+    static bool IsWorktreesOwn(CharSpan inside)
+    {
+        const string worktrees = @"worktrees\";
+        return inside.Length > worktrees.Length &&
+               inside.StartsWith(worktrees, StringComparison.OrdinalIgnoreCase) &&
+               inside[worktrees.Length..].IndexOf(Path.DirectorySeparatorChar) < 0;
+    }
+
+    // A worktree added to or removed from the repository whose .git is git, or moved: the
+    // repository and every worktree of it known count one more or one fewer. Their history is
+    // as it was. Under the gate.
+    static void MarkWorktreesOf(CharSpan git, long now)
+    {
+        if (Path.GetDirectoryName(git) is { IsEmpty: false } main)
+        {
+            Mark(main.ToString(), inGit: true, ofHistory: false, now);
+        }
+
+        if (sharing.GetAlternateLookup<CharSpan>().TryGetValue(git, out var worktrees))
+        {
+            foreach (var worktree in worktrees)
+            {
+                Mark(worktree, inGit: true, ofHistory: false, now);
+            }
+        }
     }
 
     // Whether what changed in a git folder is what its worktrees have of it too: the branches,

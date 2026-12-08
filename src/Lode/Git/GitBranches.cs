@@ -10,8 +10,11 @@ static class GitBranches
     /// that no local branch tracks. <paramref name="Committed"/> is when its last commit was
     /// made. <paramref name="Stashed"/> when changes left on it are stashed, waiting for it.
     /// <paramref name="Upstream"/> is the remote branch a local one tracks, origin/feature say.
+    /// <paramref name="Worktree"/> is the folder of another worktree of the repository that has
+    /// it checked out, where one has: git won't check a branch out in two at once, so switching
+    /// to it goes there instead, as GitHub Desktop does.
     /// </summary>
-    public sealed record Branch(string Name, bool Remote, DateTimeOffset? Committed, bool Stashed, string? Upstream = null);
+    public sealed record Branch(string Name, bool Remote, DateTimeOffset? Committed, bool Stashed, string? Upstream = null, string? Worktree = null);
 
     /// <summary>
     /// The branches, grouped as GitHub Desktop groups them: origin's default branch, those
@@ -53,7 +56,7 @@ static class GitBranches
             cancel,
             network: false,
             "for-each-ref",
-            "--format=%(HEAD)%00%(refname)%00%(upstream)%00%(committerdate:unix)",
+            "--format=%(HEAD)%00%(refname)%00%(upstream)%00%(committerdate:unix)%00%(worktreepath)",
             "refs/heads",
             "refs/remotes");
         if (!refs.Succeeded)
@@ -85,7 +88,8 @@ static class GitBranches
     /// <summary>
     /// The branches, from what git said:
     /// <paramref name="refs"/>, a line for each branch, local and remote, from for-each-ref,
-    /// "*" for the one checked out, its ref, its upstream, and its last commit's time, each
+    /// "*" for the one checked out, its ref, its upstream, its last commit's time, and the
+    /// folder of the worktree that has it checked out, this one or another, empty for none, each
     /// after a NUL;
     /// <paramref name="recordedDefault"/>, the branch origin's HEAD names, as clone recorded it;
     /// <paramref name="reflog"/>, HEAD's reflog subjects, newest first;
@@ -96,7 +100,7 @@ static class GitBranches
         const string localPrefix = "refs/heads/";
         const string remotePrefix = "refs/remotes/";
         string? current = null;
-        var locals = new List<(string Name, DateTimeOffset? Committed, string? Upstream)>();
+        var locals = new List<(string Name, DateTimeOffset? Committed, string? Upstream, string? Worktree)>();
         var remotes = new List<(string Name, DateTimeOffset? Committed)>();
         var tracked = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in refs.Split('\n', StringSplitOptions.RemoveEmptyEntries))
@@ -112,9 +116,17 @@ static class GitBranches
             if (refName.StartsWith(localPrefix, StringComparison.Ordinal))
             {
                 var name = refName[localPrefix.Length..];
+
+                // Checked out in a worktree that isn't this one.
+                string? worktree = null;
                 if (fields[0] == "*")
                 {
                     current = name;
+                }
+                else if (fields.Length > 4 &&
+                         fields[4].Length > 0)
+                {
+                    worktree = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fields[4]));
                 }
 
                 string? upstream = null;
@@ -124,7 +136,7 @@ static class GitBranches
                     tracked.Add(upstream);
                 }
 
-                locals.Add((name, committed, upstream));
+                locals.Add((name, committed, upstream, worktree));
                 continue;
             }
 
@@ -141,7 +153,7 @@ static class GitBranches
 
         // A remote branch a local one tracks is that branch, so is listed once, as the local one.
         var branches = locals
-            .Select(_ => new Branch(_.Name, false, _.Committed, stashed.Contains(_.Name), _.Upstream))
+            .Select(_ => new Branch(_.Name, false, _.Committed, stashed.Contains(_.Name), _.Upstream, _.Worktree))
             .Concat(
                 remotes
                     .Where(_ => !tracked.Contains(_.Name))
@@ -727,13 +739,11 @@ static class GitBranches
 
     /// <summary>
     /// Where a worktree of <paramref name="branch"/> goes unless told otherwise, as GitHub
-    /// Desktop names it: beside the repository, its name and the branch's, Lode-feature say.
+    /// Desktop names it: beside the repository's main worktree, its name and the branch's,
+    /// Lode-feature say, from the main worktree or any other.
     /// </summary>
-    internal static string WorktreeFolder(string repo, Branch branch)
-    {
-        var name = $"{Path.GetFileName(repo)}-{LocalName(branch).Replace('/', '-')}";
-        return Path.Combine(Path.GetDirectoryName(repo) ?? repo, name);
-    }
+    internal static string WorktreeFolder(string repo, Branch branch) =>
+        GitWorktrees.FolderFor(GitWorktrees.MainFolder(repo), LocalName(branch));
 
     /// <summary>
     /// How long ago <paramref name="when"/> was, as GitHub Desktop says it: "15 hours".

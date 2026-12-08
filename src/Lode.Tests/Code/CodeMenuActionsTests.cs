@@ -495,6 +495,203 @@ public class CodeMenuActionsTests
         await Assert.That(Current(folder)).IsEqualTo("feature");
     }
 
+    // New worktree… asks for the branch and the folder, which follows the branch, beside the
+    // repository. A name no branch has is made one, at the commit checked out, and the worktree
+    // is gone to once made.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task NewWorktreeMakesABranchAndGoesThere()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        using var owner = new Control();
+        string? offered = null;
+        string? said = null;
+        using var answers = new Answers
+        {
+            Form = form =>
+            {
+                var dialog = (WorktreeMenu.NewForm) form;
+                dialog.BranchBox.Text = "fix the login";
+                offered = dialog.FolderBox.Text;
+                said = dialog.BranchNote;
+                return Task.FromResult(DialogResult.OK);
+            }
+        };
+        var went = new List<string>();
+
+        WorktreeMenu.New(owner, repo, "", went.Add);
+        var entry = await Ended();
+        await Pump.Until(() => went.Count > 0);
+
+        var folder = code.At("Repo-fix-the-login");
+        await Assert.That(answers.Asked).IsEquivalentTo(["New worktree"]);
+        await Assert.That(offered).IsEqualTo(folder);
+        await Assert.That(said).IsEqualTo("Will make fix-the-login at the commit checked out, as a branch's name can't be fix the login.");
+        await Assert.That(Said(entry)).IsEqualTo("Git worktree for fix-the-login: Succeeded");
+        await Assert.That(went).IsEquivalentTo([folder]);
+        await Assert.That(Current(folder)).IsEqualTo("fix-the-login");
+    }
+
+    // One there is is checked out, in the folder typed, which no longer follows the branch.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task NewWorktreeChecksOutABranchThereIs()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "branch", "feature");
+        using var owner = new Control();
+        var folder = code.At("Elsewhere");
+        using var answers = new Answers
+        {
+            Form = form =>
+            {
+                var dialog = (WorktreeMenu.NewForm) form;
+                dialog.FolderBox.Text = folder;
+                dialog.BranchBox.Text = "feature";
+                return Task.FromResult(DialogResult.OK);
+            }
+        };
+        var went = new List<string>();
+
+        WorktreeMenu.New(owner, repo, "", went.Add);
+        var entry = await Ended();
+        await Pump.Until(() => went.Count > 0);
+
+        await Assert.That(Said(entry)).IsEqualTo("Git worktree for feature: Succeeded");
+        await Assert.That(went).IsEquivalentTo([folder]);
+        await Assert.That(Current(folder)).IsEqualTo("feature");
+    }
+
+    // Delete… says what it has not committed is lost, and, answered, deletes it all the same,
+    // going first to the main worktree from the worktree shown. Its branch stays.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task DeleteWorktreeSaysWhatIsLostThenDeletesIt()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var tree = code.At("Tree");
+        Scratch.Git(repo, "worktree", "add", "-b", "feature", tree);
+        await File.WriteAllTextAsync(Path.Combine(tree, "new.txt"), "new");
+        using var owner = new Control();
+        string? text = null;
+        using var answers = new Answers
+        {
+            Button = "Delete"
+        };
+        var showingDialog = MessageBoxes.ShowingDialog;
+        MessageBoxes.ShowingDialog = (window, page, location) =>
+        {
+            text = page.Text;
+            return showingDialog(window, page, location);
+        };
+        var went = new List<string>();
+        var worktree = GitWorktrees.Read(repo, Cancel.None).At(tree)!;
+
+        WorktreeMenu.Commands(owner, tree, repo, worktree, went.Add, _ => { })
+            .Single(_ => _?.Text == "Delete…")!
+            .Action();
+        var entry = await Ended();
+
+        await Assert.That(answers.Asked).IsEquivalentTo(["Delete worktree: Delete the worktree Tree?"]);
+        await Assert.That(text).IsEqualTo($"Its folder, {tree}, is deleted. It has 1 change not committed, which are lost. This can't be undone. Its branch, feature, is kept, with what is committed on it.");
+        await Assert.That(went).IsEquivalentTo([repo]);
+        await Assert.That(Said(entry)).IsEqualTo("Git delete worktree Tree: Succeeded");
+        await Assert.That(Directory.Exists(tree)).IsFalse();
+        await Assert.That(Scratch.Git(repo, "branch", "--list", "feature")).IsNotEmpty();
+    }
+
+    // Rename… moves its folder, beside where it was. The tab showing it goes to the main
+    // worktree while it does, then follows it.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task RenameWorktreeMovesItAndFollowsIt()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var tree = code.At("Tree");
+        Scratch.Git(repo, "worktree", "add", "-b", "feature", tree);
+        using var owner = new Control();
+        using var answers = new Answers
+        {
+            Form = Type("Renamed")
+        };
+        var went = new List<string>();
+        var worktree = GitWorktrees.Read(repo, Cancel.None).At(tree)!;
+
+        WorktreeMenu.Commands(owner, tree, repo, worktree, went.Add, _ => { })
+            .Single(_ => _?.Text == "Rename…")!
+            .Action();
+        var entry = await Ended();
+        await Pump.Until(() => went.Count > 1);
+
+        var renamed = code.At("Renamed");
+        await Assert.That(Said(entry)).IsEqualTo("Git rename worktree Tree to Renamed: Succeeded");
+        await Assert.That(went).IsEquivalentTo([repo, renamed], CollectionOrdering.Matching);
+        await Assert.That(Current(renamed)).IsEqualTo("feature");
+        await Assert.That(Directory.Exists(tree)).IsFalse();
+    }
+
+    // A branch another worktree has checked out is gone to, there, as GitHub Desktop does, git
+    // not checking a branch out twice. Nothing is switched.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task SwitchingToABranchInAnotherWorktreeGoesThere()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var tree = code.At("Tree");
+        Scratch.Git(repo, "worktree", "add", "-b", "feature", tree);
+        var listing = GitBranches.Read(repo, Cancel.None);
+        using var owner = new Control();
+        using var answers = new Answers();
+        var went = new List<string>();
+
+        WorktreeMenu.SwitchBranch(owner, repo, GitState.FromGit(repo, Cancel.None), Branch(listing, "feature"), went.Add);
+
+        await Assert.That(went.Select(code.Relative)).IsEquivalentTo(["Tree"]);
+        await Assert.That(answers.Asked).IsEmpty();
+        await Assert.That(ActionLog.Entries).IsEmpty();
+        await Assert.That(Current(repo)).IsEqualTo("main");
+    }
+
+    // One whose folder has gone still holds the branch, so it asks to remove that worktree,
+    // then switches to the branch here.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task ABranchAMissingWorktreeHoldsIsSwitchedToOnceItIsRemoved()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var tree = code.At("Tree");
+        Scratch.Git(repo, "worktree", "add", "-b", "feature", tree);
+        Directory.Delete(tree, recursive: true);
+        var listing = GitBranches.Read(repo, Cancel.None);
+        using var owner = new Control();
+        using var answers = new Answers
+        {
+            Button = "Remove"
+        };
+        var went = new List<string>();
+
+        WorktreeMenu.SwitchBranch(owner, repo, GitState.FromGit(repo, Cancel.None), Branch(listing, "feature"), went.Add);
+        await Pump.Until(() => ActionLog.Entries.Count == 2 &&
+                               ActionLog.Entries.All(_ => _.State != ActionLog.State.Running));
+
+        await Assert.That(answers.Asked).IsEquivalentTo(["Remove missing worktree: Remove the missing worktree Tree?"]);
+        await Assert.That(ActionLog.Entries.Select(Said)).IsEquivalentTo(["Git remove worktree Tree: Succeeded", "Git switch to feature: Succeeded"], CollectionOrdering.Matching);
+        await Assert.That(went).IsEmpty();
+        await Assert.That(Current(repo)).IsEqualTo("feature");
+    }
+
     // Git tag… asks for the tag, then tags the commit checked out and pushes the tag.
     [Test]
     [WindowThread]

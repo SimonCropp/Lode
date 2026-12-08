@@ -260,6 +260,25 @@ public partial class MenuTests
         }
     }
 
+    // The worktree drop-up, as OfficeHost had it: the main worktree, and one a coding agent added
+    // inside it with a change and commits yet to be published, then others beside it.
+    [Test]
+    public async Task WorktreePickerTest()
+    {
+        using var picker = new WorktreePicker(WorktreePickerTests.Main)
+        {
+            Location = new(-20000, -20000)
+        };
+        picker.Show();
+        await picker.Fill(Task.FromResult(WorktreePickerTests.Listing));
+        picker.ShowState(WorktreePickerTests.Main, new("main", "ddb0cf9", 0, 0, []));
+        picker.ShowState(WorktreePickerTests.Agent, WorktreePickerTests.AgentState);
+        picker.ShowState(@"C:\Code\OfficeHost-sharepoint", WorktreePickerTests.SharepointState);
+        Application.DoEvents();
+
+        await Verify(picker);
+    }
+
     static async Task<FolderView> Open(string path, Settings settings)
     {
         var view = new FolderView(settings, noPlaces);

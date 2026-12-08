@@ -5025,6 +5025,34 @@ public class FolderViewTests
         await Assert.That(theWorktrees).IsEqualTo((false, true));
     }
 
+    // A worktree's git folder made or deleted is a worktree added or removed, which the
+    // repository and every worktree of it count: a change to each. Only its time changed, as
+    // its index or HEAD is written, is a change to it alone.
+    [Test]
+    public async Task AWorktreeAddedOrRemovedIsAChangeToEveryWorktreeOfIt()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var main = code.At("Main");
+        var tree = code.At("Tree");
+        var own = Path.Combine(main, ".git", "worktrees", "Tree");
+        var other = Path.Combine(main, ".git", "worktrees", "Other");
+        Directory.CreateDirectory(own);
+        Directory.CreateDirectory(tree);
+        await File.WriteAllTextAsync(Path.Combine(own, "commondir"), "../..");
+        await File.WriteAllTextAsync(Path.Combine(tree, ".git"), $"gitdir: {own.Replace('\\', '/')}");
+        GitCache.Watch(code.Root);
+
+        var added = await ChangeAt(other, main, tree, WatcherChangeTypes.Created);
+        var removed = await ChangeAt(other, main, tree, WatcherChangeTypes.Deleted);
+        var itself = await ChangeAt(own, main, tree, WatcherChangeTypes.Deleted);
+        var itsTime = await ChangeAt(own, main, tree);
+
+        await Assert.That(added).IsEqualTo((true, true));
+        await Assert.That(removed).IsEqualTo((true, true));
+        await Assert.That(itself).IsEqualTo((true, true));
+        await Assert.That(itsTime).IsEqualTo((false, true));
+    }
+
     // A repository that ignores bin and obj, with nothing to commit.
     static string IgnoringOutput(CodeCommandsTests.Scratch code)
     {

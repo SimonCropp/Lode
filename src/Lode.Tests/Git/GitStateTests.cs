@@ -485,7 +485,7 @@ public class GitStateTests
     }
 
     // A worktree has a .git file pointing at the repository's, and a branch of its own, yet to be
-    // published, as origin is the repository's.
+    // published, as origin is the repository's. It is one of two, with the repository.
     [Test]
     public async Task ReadsAWorktree()
     {
@@ -497,7 +497,7 @@ public class GitStateTests
 
         var state = await Read(tree);
 
-        await Assert.That(state).IsEqualTo(new GitState("feature", Head(tree), 0, 0, [new("tracked.txt", GitChange.Modified)]) with { Unpublished = true });
+        await Assert.That(state).IsEqualTo(new GitState("feature", Head(tree), 0, 0, [new("tracked.txt", GitChange.Modified)]) with { Unpublished = true, Worktrees = 2 });
     }
 
     // Names with spaces and letters beyond ASCII come through as they are, from both.

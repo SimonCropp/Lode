@@ -1,0 +1,345 @@
+/// <summary>
+/// The worktrees of a repository, as GitHub Desktop lists them: the main one, the folder the
+/// repository was cloned or made in, then those added to it, each a folder of its own sharing
+/// its commits and branches, with a branch of its own checked out. Runs the git the user has
+/// installed, as <see cref="CodeCommands"/> does.
+/// </summary>
+static class GitWorktrees
+{
+    /// <summary>
+    /// A worktree: its folder, the commit checked out, null before the first, and the branch,
+    /// null when detached. <paramref name="Main"/> for the repository's own folder, which git
+    /// lists first, and which can't be moved or removed. <paramref name="Locked"/> where git
+    /// won't move or remove it till it is unlocked, as one on a drive not always there is.
+    /// <paramref name="Missing"/> where its folder has gone, deleted by hand say, which git still
+    /// counts, its branch as checked out, till it is removed or pruned.
+    /// </summary>
+    public sealed record Worktree(string Path, string? Commit, string? Branch, bool Main, bool Locked = false, bool Missing = false)
+    {
+        /// <summary>
+        /// The worktree's name, as GitHub Desktop names one: its folder's.
+        /// </summary>
+        public string Name => System.IO.Path.GetFileName(Path);
+
+        /// <summary>
+        /// What it has checked out, as GitHub Desktop says it: the branch, or the commit, short,
+        /// when detached. Empty before the first commit, detached at none.
+        /// </summary>
+        public string CheckedOut
+        {
+            get
+            {
+                if (Branch != null)
+                {
+                    return Branch;
+                }
+
+                if (Commit is { Length: >= 7 } commit)
+                {
+                    return $"Detached at {commit[..7]}";
+                }
+
+                return "";
+            }
+        }
+    }
+
+    /// <summary>
+    /// The worktrees, the main one first, then those added, as git lists them.
+    /// <paramref name="Error"/> says why there are none, when git failed.
+    /// </summary>
+    public sealed record Listing(IReadOnlyList<Worktree> Worktrees, string? Error = null)
+    {
+        public Worktree? Main => Worktrees.FirstOrDefault(_ => _.Main);
+
+        /// <summary>
+        /// The worktree whose folder is <paramref name="folder"/>, or null where none is.
+        /// </summary>
+        public Worktree? At(string folder) =>
+            Worktrees.FirstOrDefault(_ => SameFolder(_.Path, folder));
+    }
+
+    /// <summary>
+    /// The repository's worktrees, as git has them now: the one at <paramref name="repo"/> and
+    /// every other it shares its commits with.
+    /// </summary>
+    public static Listing Read(string repo, Cancel cancel)
+    {
+        var result = CodeCommands.Git(repo, cancel, network: false, "worktree", "list", "--porcelain", "-z");
+        if (!result.Succeeded)
+        {
+            return new([], result.Output);
+        }
+
+        return new(Parse(result.Output));
+    }
+
+    /// <summary>
+    /// The worktrees in what git worktree list --porcelain -z said: for each, a line naming its
+    /// folder, then lines for its HEAD, its branch or that it is detached, and whether it is
+    /// bare, locked or prunable, each ending in a NUL, and another NUL after its last. The main
+    /// worktree first, which for a bare repository is its git folder. After the last, a line
+    /// break and whatever git warned of, which CodeCommands.Git adds. A worktree whose folder
+    /// has gone is missing, as git says it is prunable, or as it isn't there.
+    /// </summary>
+    internal static List<Worktree> Parse(string output)
+    {
+        var worktrees = new List<Worktree>();
+        string? path = null;
+        string? commit = null;
+        string? branch = null;
+        var bare = false;
+        var locked = false;
+        var prunable = false;
+        foreach (var line in output.Split('\0'))
+        {
+            if (line.StartsWith("worktree ", StringComparison.Ordinal))
+            {
+                Add();
+                path = line["worktree ".Length..];
+                continue;
+            }
+
+            if (path == null)
+            {
+                continue;
+            }
+
+            if (line.StartsWith("HEAD ", StringComparison.Ordinal))
+            {
+                var head = line["HEAD ".Length..];
+                if (head.Any(_ => _ != '0'))
+                {
+                    commit = head;
+                }
+
+                continue;
+            }
+
+            if (line.StartsWith("branch ", StringComparison.Ordinal))
+            {
+                branch = line["branch ".Length..];
+                const string localPrefix = "refs/heads/";
+                if (branch.StartsWith(localPrefix, StringComparison.Ordinal))
+                {
+                    branch = branch[localPrefix.Length..];
+                }
+
+                continue;
+            }
+
+            if (line == "bare")
+            {
+                bare = true;
+                continue;
+            }
+
+            if (line == "locked" ||
+                line.StartsWith("locked ", StringComparison.Ordinal))
+            {
+                locked = true;
+                continue;
+            }
+
+            if (line == "prunable" ||
+                line.StartsWith("prunable ", StringComparison.Ordinal))
+            {
+                prunable = true;
+            }
+        }
+
+        Add();
+        return worktrees;
+
+        void Add()
+        {
+            if (path != null)
+            {
+                var folder = Normalize(path);
+                var main = worktrees.Count == 0;
+                var missing = prunable ||
+                              (!bare && !Directory.Exists(folder));
+                worktrees.Add(new(folder, commit, branch, main, locked, missing));
+            }
+
+            path = null;
+            commit = null;
+            branch = null;
+            bare = false;
+            locked = false;
+            prunable = false;
+        }
+    }
+
+    // Git for Windows writes a folder with forward slashes, c:/Code/Lode, which is made the
+    // folder Windows has, as the rest of Lode has it.
+    static string Normalize(string path)
+    {
+        try
+        {
+            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        }
+        catch (Exception exception)
+            when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return path;
+        }
+    }
+
+    internal static bool SameFolder(string first, string second) =>
+        string.Equals(Normalize(first), Normalize(second), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// How many worktrees the repository at <paramref name="repo"/> is one of, the main one
+    /// counted: 1 where none has been added, or where it can't be told. Read from the files git
+    /// keeps, without running git, for the status bar to know whether to show them.
+    /// </summary>
+    public static int Count(string repo)
+    {
+        try
+        {
+            if (CodeCommands.GitDirectory(repo) is not { } git)
+            {
+                return 1;
+            }
+
+            return CountIn(CodeCommands.CommonDirectory(git));
+        }
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// How many worktrees the repository whose shared git folder is <paramref name="common"/>
+    /// has, the main one counted: one more for each git folder in its worktrees folder that
+    /// names its worktree, there or missing, as git worktree list lists them.
+    /// </summary>
+    public static int CountIn(string common)
+    {
+        var folder = Path.Combine(common, "worktrees");
+        try
+        {
+            if (!Directory.Exists(folder))
+            {
+                return 1;
+            }
+
+            var count = 1;
+            foreach (var own in Directory.EnumerateDirectories(folder))
+            {
+                if (File.Exists(Path.Combine(own, "gitdir")))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException)
+        {
+            return 1;
+        }
+    }
+
+    /// <summary>
+    /// Adds a worktree at <paramref name="folder"/> with a new branch, <paramref name="branch"/>,
+    /// made at the commit checked out in <paramref name="repo"/>, as GitHub Desktop's Add
+    /// worktree makes one for a name no branch has. What is uncommitted stays where it is.
+    /// </summary>
+    public static CodeCommands.RepoResult AddWithNewBranch(string repo, string branch, string folder, Cancel cancel) =>
+        CodeCommands.GitToItsEnd(repo, cancel, "worktree", "add", "-b", branch, "--", folder);
+
+    /// <summary>
+    /// Moves a worktree from <paramref name="from"/> to <paramref name="to"/>, renaming it,
+    /// with git run in <paramref name="from"/>'s main worktree: Windows won't rename a folder
+    /// a process, git itself, has as its working folder. Its branch and changes go with it.
+    /// </summary>
+    public static CodeCommands.RepoResult Move(string main, string from, string to, Cancel cancel) =>
+        CodeCommands.GitToItsEnd(main, cancel, "worktree", "move", "--", from, to);
+
+    /// <summary>
+    /// Removes the worktree at <paramref name="folder"/>, its folder deleted and its branch
+    /// left, with git run in the main worktree, <paramref name="main"/>, as Move is. Git
+    /// refuses one with changes not committed, or files it doesn't track, unless
+    /// <paramref name="force"/>, which loses them. One whose folder has gone is forgotten.
+    /// </summary>
+    public static CodeCommands.RepoResult Remove(string main, string folder, bool force, Cancel cancel)
+    {
+        if (force)
+        {
+            return CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--force", "--", folder);
+        }
+
+        return CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--", folder);
+    }
+
+    /// <summary>
+    /// Where a new worktree for <paramref name="branch"/>, a local branch's name, goes unless
+    /// told otherwise: beside the main worktree, <paramref name="main"/>, named for it and the
+    /// branch, as <see cref="GitBranches.WorktreeFolder"/> names one, Lode-feature say.
+    /// </summary>
+    internal static string FolderFor(string main, string branch)
+    {
+        var name = $"{Path.GetFileName(main)}-{branch.Replace('/', '-')}";
+        return Path.Combine(Path.GetDirectoryName(main) ?? main, name);
+    }
+
+    /// <summary>
+    /// The worktree at <paramref name="repo"/>, with what <paramref name="state"/> says it has
+    /// checked out, from the files git keeps, without running git: for the status bar's
+    /// right-click menu, which opens at once. Locked where its git folder has git's lock in it.
+    /// </summary>
+    internal static Worktree Of(string repo, GitState? state)
+    {
+        var main = SameFolder(MainFolder(repo), repo);
+        var locked = false;
+        if (!main)
+        {
+            try
+            {
+                locked = CodeCommands.GitDirectory(repo) is { } git &&
+                         File.Exists(Path.Combine(git, "locked"));
+            }
+            catch (Exception exception)
+                when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+            {
+            }
+        }
+
+        return new(Normalize(repo), state?.Commit, state?.Branch, main, locked);
+    }
+
+    /// <summary>
+    /// The main worktree of the repository at <paramref name="repo"/>, without running git: the
+    /// folder its shared .git is in. <paramref name="repo"/> itself where that is it, where the
+    /// shared git folder isn't a .git, a bare repository's say, or where it can't be read.
+    /// </summary>
+    internal static string MainFolder(string repo)
+    {
+        try
+        {
+            if (CodeCommands.GitDirectory(repo) is not { } git)
+            {
+                return repo;
+            }
+
+            var common = Path.TrimEndingDirectorySeparator(CodeCommands.CommonDirectory(git));
+            if (!Path.GetFileName(common).Equals(".git", StringComparison.OrdinalIgnoreCase) ||
+                Path.GetDirectoryName(common) is not { } main)
+            {
+                return repo;
+            }
+
+            return main;
+        }
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return repo;
+        }
+    }
+}

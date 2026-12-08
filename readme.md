@@ -13,6 +13,7 @@ Alternative to Windows Explorer with a built in Git client and package manager.
  * [A right-click menu that opens at once](#right-click-menu), touching no shell extension, with the full Windows menu a click away.
  * [Git on the folder](#code-folder): fetch, pull, push, tag, discard and purge every repository under it, bring in the default branch, merge, squash and merge, or rebase onto another branch, and sync every fork with the repository it was made from, from the right-click menu, the actions bar or the command palette.
  * [The state of each repository and file](#git-state) in a Git column, in changed files' names, and in the status bar, kept current by [fetching in the background](#background-fetch), with [Create pull request](#create-pull-request) (Ctrl+R) for the branch.
+ * [Worktrees](#worktrees), as GitHub Desktop has them: each one's branch and changes, gone to, made, renamed and deleted from the status bar.
  * [Changes and History panes](#changes-and-history) on the right edge, as GitHub Desktop's tabs: pick the files to commit, stash changes and restore them, and see the commits and what each changed, with GitHub Desktop's [diff](#diff), [lines picked to commit](#pick-lines), [lines and hunks discarded](#discard-lines) and all.
  * [Clone](#clone) a repository from GitHub, Azure DevOps or a url, signed in as git signs in.
  * [Coding agents](#coding-agent) and [Claude](#open-in-claude) started in the folder.
@@ -700,6 +701,24 @@ Click the branch in the status bar, or press Ctrl+B, for the repository's branch
 Uncommitted changes can be left on the branch, stashed, or brought along; those left wait in [Stashed changes](#stashes). Should git stash them but not clear them from the folder, over a file another program has open, nothing is switched, and the changes are as they were, with no stash left over.
 
 It also makes, renames and deletes branches, copies a branch's name, and checks one out in a new worktree. Right-click the branch checked out for what the Git menu does with it: switch to or update from the default branch, merge, squash and merge, rebase, and tag.
+
+A branch another [worktree](#worktrees) has checked out, which git won't check out twice, says which after its name, and picking it goes to that worktree instead, as GitHub Desktop does. Where that worktree's folder has gone, it asks to remove the worktree, then switches.
+
+
+### Worktrees
+
+A repository with worktrees added to it, by **Checkout in new worktree…**, a coding agent, or `git worktree add`, has the worktree the folder is in before the branch in the status bar, by its folder's name, as GitHub Desktop's Current worktree. A worktree added inside the repository, as Claude's in `.claude\worktrees`, is easy to forget is there: this says so from the repository's own folder.
+
+![The worktree in the status bar](src/Lode.Tests/Window/StatusBarWorktreeTests.Capture.verified.png)
+
+Click it for the repository's worktrees: the main one, then those added, each with the branch it has checked out and, once read, what it has to commit, publish, push and pull. Type to filter, by name or branch; Enter, or a click, goes to one's folder in the tab showing. One whose folder has gone is marked missing, and picking it asks to remove it, which frees its branch.
+
+![The worktrees](src/Lode.Tests/Menus/MenuTests.WorktreePickerTest.verified.png)
+
+ * **New worktree** asks for the branch, one there is or a new one made at the commit checked out, and the folder, beside the main worktree unless changed, then makes it and goes there.
+ * Right-click one to open it in a new tab, copy its name or folder, **Rename…** its folder, or **Delete…** it, its folder with it. Its branch stays. Delete says how many changes it has not committed, which are lost with it. Going from the worktree shown, the tab goes to the main worktree first. The main worktree is neither renamed nor deleted, nor is one git has locked.
+ * Right-click the worktree in the status bar for **New worktree…** and the same.
+ * **Switch worktree** and **New worktree…** are in the command palette.
 
 
 ### Changes and History
