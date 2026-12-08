@@ -40,8 +40,9 @@ public class ActionsStripTests
         await Assert.That(clicked).IsEmpty();
     }
 
-    // So too in a parent's drop-down, open, where a right-click on an action greyed out is the
-    // list's to say, and a right-click on one that isn't doesn't run it.
+    // In a drop-down that takes right-clicks, as a parent's on the bar does, an entry given one
+    // of its own runs it, greyed out or not, and closes the drop-down, rather than clicking the
+    // entry. One without is left as it was.
     [Test]
     public async Task RightClickInADropDown()
     {
@@ -53,7 +54,7 @@ public class ActionsStripTests
             ClientSize = new(400, 100)
         };
         var strip = new ActionsStrip();
-        using var list = new ActionsDropDown();
+        using var list = new RightClickDropDown();
         var git = new ToolStripDropDownButton("Git")
         {
             DropDown = list
@@ -63,22 +64,36 @@ public class ActionsStripTests
         {
             Enabled = false
         };
-        git.DropDownItems.AddRange(pull, push);
+        var help = new ToolStripMenuItem("Help");
+        git.DropDownItems.AddRange(pull, push, help);
         strip.Items.Add(git);
         form.Controls.Add(strip);
         form.Show();
         var clicked = new List<string>();
         pull.Click += (_, _) => clicked.Add("Pull");
-        var requested = new List<string>();
-        list.MenuRequested += screen => requested.Add(list.GetItemAt(list.PointToClient(screen))?.Text ?? "nothing");
-        git.ShowDropDown();
+        help.Click += (_, _) => clicked.Add("Help");
+        var rightClicked = new List<string>();
+        RightClickDropDown.OnRightClick(pull, () => rightClicked.Add("Pull"));
+        RightClickDropDown.OnRightClick(push, () => rightClicked.Add("Push"));
+        var closed = new List<bool>();
 
-        RightClick(list, push);
-        RightClick(list, pull);
+        foreach (var item in new[]
+                 {
+                     push,
+                     pull,
+                     help
+                 })
+        {
+            git.ShowDropDown();
+            RightClick(list, item);
+            closed.Add(!list.Visible);
+        }
+
         git.HideDropDown();
 
-        await Assert.That(requested).IsEquivalentTo(["Push", "Pull"], CollectionOrdering.Matching);
+        await Assert.That(rightClicked).IsEquivalentTo(["Push", "Pull"], CollectionOrdering.Matching);
         await Assert.That(clicked).IsEmpty();
+        await Assert.That(closed).IsEquivalentTo([true, true, false], CollectionOrdering.Matching);
     }
 
     static void RightClick(ToolStrip strip, ToolStripItem item)

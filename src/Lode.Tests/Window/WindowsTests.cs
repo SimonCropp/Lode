@@ -16,18 +16,18 @@ public class WindowsTests
         using var target = await Show(fixture, fixture.Root);
         var moved = source.Views.Last();
 
-        source.MoveTab((TabPage)moved.Parent!, target);
+        source.MoveTab((TabPage) moved.Parent!, target);
 
         // Still tied to the window it came from, this would retitle that one instead.
         moved.Navigate(fixture.At("Source", "Deep"));
         await Pump.Loaded(moved);
 
         await Verify(
-            new
-            {
-                source = Describe(source),
-                target = Describe(target)
-            })
+                new
+                {
+                    source = Describe(source),
+                    target = Describe(target)
+                })
             .Snapshot(
                 """
                 {
@@ -58,7 +58,7 @@ public class WindowsTests
         using var source = await Show(fixture, fixture.At("Source"), fixture.At("Docs"));
         using var target = await Show(fixture, fixture.Root, fixture.At("Archive"));
 
-        source.MoveTab((TabPage)source.Views.Last().Parent!, target, 1);
+        source.MoveTab((TabPage) source.Views.Last().Parent!, target, 1);
 
         await Assert.That(Titles(target)).IsEquivalentTo(["Projects", "Docs", "Archive"], CollectionOrdering.Matching);
         await Assert.That(target.ActiveView!.CurrentPath).IsEqualTo(fixture.At("Docs"));
@@ -75,9 +75,10 @@ public class WindowsTests
         using var fixture = Fixture.Create();
         var settings = new Settings();
         using var form = await Show(fixture, settings, fixture.Root, fixture.At("Docs"), fixture.At("Source"));
-        var tabs = (ClosableTabControl)form.ActiveView!.Parent!.Parent!;
+        var tabs = (ClosableTabControl) form.ActiveView!.Parent!.Parent!;
         var source = tabs.GetTabRect(2);
         var middle = source.Top + source.Height / 2;
+
         void Send(int message, int left) =>
             NativeMethods.SendMessage(tabs.Handle, message, 1, (middle << 16) | (left & 0xFFFF));
 
@@ -121,7 +122,7 @@ public class WindowsTests
     }
 
     static List<string> Titles(MainForm form) =>
-        form.Views.Select(_ => ((TabPage)_.Parent!).Text).ToList();
+        form.Views.Select(_ => ((TabPage) _.Parent!).Text).ToList();
 
     [Test]
     public async Task MovingTheLastTabClosesItsWindow()
@@ -130,15 +131,15 @@ public class WindowsTests
         var source = await Show(fixture, fixture.At("Docs"));
         using var target = await Show(fixture, fixture.Root);
 
-        source.MoveTab((TabPage)source.Views.Single().Parent!, target);
+        source.MoveTab((TabPage) source.Views.Single().Parent!, target);
         Application.DoEvents();
 
         await Verify(
-            new
-            {
-                sourceClosed = source.IsDisposed,
-                target = Describe(target)
-            })
+                new
+                {
+                    sourceClosed = source.IsDisposed,
+                    target = Describe(target)
+                })
             .Snapshot(
                 """
                 {
@@ -172,7 +173,7 @@ public class WindowsTests
         var fromTheOther = settings.Tabs.ToList();
         second.SaveTabs();
         var fromTheOneUsedLast = settings.Tabs.Select(_ => Path.GetFileName(_)).ToList();
-        first.MoveTab((TabPage)first.Views.Single().Parent!, second);
+        first.MoveTab((TabPage) first.Views.Single().Parent!, second);
         Application.DoEvents();
 
         await Assert.That(fromTheOther).IsEmpty();
@@ -200,11 +201,20 @@ public class WindowsTests
         first.Tabs.SelectedIndex = 0;
         second.Location = new(-20000, -19000);
         inTray.Hide();
-        var bounds = new[] { first.Bounds, second.Bounds };
+        var bounds = new[]
+        {
+            first.Bounds,
+            second.Bounds
+        };
 
         // As Update and restart does, with the window used last first, then closing them.
         WindowContext.SaveForRestart([second, inTray, first], settings);
-        foreach (var window in new[] { first, inTray, second })
+        foreach (var window in new[]
+                 {
+                     first,
+                     inTray,
+                     second
+                 })
         {
             window.Close();
         }
@@ -235,12 +245,12 @@ public class WindowsTests
 
         await Assert.That(saved).IsEquivalentTo(bounds, CollectionOrdering.Matching);
         await Verify(
-            new
-            {
-                opened,
-                forgotten = restarted.RestartWindows.Count == 0,
-                openedNext
-            })
+                new
+                {
+                    opened,
+                    forgotten = restarted.RestartWindows.Count == 0,
+                    openedNext
+                })
             .Snapshot(
                 """
                 {
@@ -336,11 +346,15 @@ public class WindowsTests
         form.FindHost.Panel.FindBox.Text = "alpha";
         form.FindHost.Find();
         await form.FindHost.ResultsView!.Searching;
+
         DragEventArgs Over(int index)
         {
             var tab = form.Tabs.GetTabRect(index);
             var screen = form.Tabs.PointToScreen(new(tab.Left + 10, tab.Top + tab.Height / 2));
-            return new(new DataObject(DataFormats.FileDrop, new[] { fixture.At("Archive", "dragged.txt") }), controlHeld, screen.X, screen.Y, DragDropEffects.Copy | DragDropEffects.Move, DragDropEffects.None);
+            return new(new DataObject(DataFormats.FileDrop, new[]
+            {
+                fixture.At("Archive", "dragged.txt")
+            }), controlHeld, screen.X, screen.Y, DragDropEffects.Copy | DragDropEffects.Move, DragDropEffects.None);
         }
 
         var overResults = Over(2);
@@ -385,16 +399,16 @@ public class WindowsTests
         MainForm.WindowOpened += opened.Add;
         try
         {
-            using var window = source.MoveTabToNewWindow((TabPage)source.Views.Last().Parent!, new(-20000, -20000));
+            using var window = source.MoveTabToNewWindow((TabPage) source.Views.Last().Parent!, new(-20000, -20000));
             Application.DoEvents();
 
             await Verify(
-                new
-                {
-                    source = Describe(source),
-                    window = Describe(window),
-                    announced = opened.SequenceEqual([window])
-                })
+                    new
+                    {
+                        source = Describe(source),
+                        window = Describe(window),
+                        announced = opened.SequenceEqual([window])
+                    })
                 .Snapshot(
                     """
                     {
@@ -435,7 +449,7 @@ public class WindowsTests
         {
             source.NewWindow(fixture.At("Docs"));
             using var window = opened.Single();
-            var address = (Breadcrumb)window.Controls.Find("address", true)[0].Parent!;
+            var address = (Breadcrumb) window.Controls.Find("address", true)[0].Parent!;
 
             await Assert.That(window.ActiveView!.CurrentPath).IsEqualTo(fixture.At("Docs"));
             await Assert.That(window.Text).IsEqualTo(source.Text);
@@ -458,7 +472,7 @@ public class WindowsTests
         const int middleButton = 0x0010;
         using var fixture = Fixture.Create();
         using var form = await Show(fixture, fixture.At("Source", "Deep"));
-        var address = (Breadcrumb)form.Controls.Find("address", true)[0].Parent!;
+        var address = (Breadcrumb) form.Controls.Find("address", true)[0].Parent!;
         var source = address.FolderBounds(fixture.At("Source"));
         var point = ((source.Top + source.Height / 2) << 16) | (source.Left + source.Width / 2);
 
@@ -533,18 +547,18 @@ public class WindowsTests
     {
         using var fixture = Fixture.Create();
         using var form = await Show(fixture, fixture.Root, fixture.At("Docs"), fixture.At("Source"), fixture.At("Archive"), fixture.At("Source", "Deep"));
-        var middle = (TabPage)form.Views.ElementAt(2).Parent!;
+        var middle = (TabPage) form.Views.ElementAt(2).Parent!;
 
         form.CloseTabsToTheRight(middle);
         var afterRight = Describe(form);
         form.CloseTabsToTheLeft(middle);
 
         await Verify(
-            new
-            {
-                afterRight,
-                afterLeft = Describe(form)
-            })
+                new
+                {
+                    afterRight,
+                    afterLeft = Describe(form)
+                })
             .Snapshot(
                 """
                 {
@@ -580,7 +594,7 @@ public class WindowsTests
         var twoTabs = Describe(first);
 
         using var second = await Show(fixture, fixture.Root);
-        var moved = (TabPage)first.Views.Last().Parent!;
+        var moved = (TabPage) first.Views.Last().Parent!;
         first.MoveTab(moved, second);
         var twoWindows = new
         {
@@ -595,17 +609,17 @@ public class WindowsTests
         await Pump.Loaded(first.ActiveView);
         var navigatedAway = Describe(first);
 
-        first.CloseTabsToTheRight((TabPage)first.Views.First().Parent!);
+        first.CloseTabsToTheRight((TabPage) first.Views.First().Parent!);
 
         await Verify(
-            new
-            {
-                twoTabs,
-                twoWindows,
-                movedBack,
-                navigatedAway,
-                oneTab = Describe(first)
-            })
+                new
+                {
+                    twoTabs,
+                    twoWindows,
+                    movedBack,
+                    navigatedAway,
+                    oneTab = Describe(first)
+                })
             .Snapshot(
                 """
                 {
@@ -667,7 +681,7 @@ public class WindowsTests
     {
         using var fixture = Fixture.Create();
         using var form = await Show(fixture, fixture.Root, fixture.At("Docs"), fixture.At("Source"));
-        form.CloseOtherTabs((TabPage)form.Views.First().Parent!);
+        form.CloseOtherTabs((TabPage) form.Views.First().Parent!);
         var afterClose = Describe(form);
 
         form.ReopenClosedTab();
@@ -677,13 +691,13 @@ public class WindowsTests
         await Pump.Loaded(form.ActiveView!);
 
         await Verify(
-            new
-            {
-                afterClose,
-                reopenedOnce,
-                reopenedTwice = Describe(form),
-                nothingLeft = !form.CanReopenClosedTab
-            })
+                new
+                {
+                    afterClose,
+                    reopenedOnce,
+                    reopenedTwice = Describe(form),
+                    nothingLeft = !form.CanReopenClosedTab
+                })
             .Snapshot(
                 """
                 {
@@ -723,7 +737,7 @@ public class WindowsTests
     {
         using var fixture = Fixture.Create();
         using var form = await Show(fixture, fixture.Root, fixture.At("Source", "Deep"));
-        form.CloseOtherTabs((TabPage)form.Views.First().Parent!);
+        form.CloseOtherTabs((TabPage) form.Views.First().Parent!);
         Directory.Delete(fixture.At("Source"), true);
 
         form.ReopenClosedTab();
@@ -884,13 +898,13 @@ public class WindowsTests
             form.CloseUnusedTabs();
 
             await Verify(
-                new
-                {
-                    off,
-                    on,
-                    reopened,
-                    archiveToo = Describe(form)
-                })
+                    new
+                    {
+                        off,
+                        on,
+                        reopened,
+                        archiveToo = Describe(form)
+                    })
                 .Snapshot(
                     """
                     {
@@ -971,14 +985,14 @@ public class WindowsTests
             form.CloseUnusedTabs();
             var closed = Describe(form);
 
-            form.CloseTab((TabPage)form.FindHost.ResultsView!.Parent!);
+            form.CloseTab((TabPage) form.FindHost.ResultsView!.Parent!);
 
             await Verify(
-                new
-                {
-                    closed,
-                    findResultsClosed = Describe(form)
-                })
+                    new
+                    {
+                        closed,
+                        findResultsClosed = Describe(form)
+                    })
                 .Snapshot(
                     """
                     {
@@ -1032,13 +1046,13 @@ public class WindowsTests
             form.Close();
 
             await Verify(
-                new
-                {
-                    restored,
-                    saved = settings.Tabs
-                        .Select(Path.GetFileName)
-                        .Zip(settings.TabsLastShown, (tab, shown) => $"{tab} {shown:HH:mm}")
-                })
+                    new
+                    {
+                        restored,
+                        saved = settings.Tabs
+                            .Select(Path.GetFileName)
+                            .Zip(settings.TabsLastShown, (tab, shown) => $"{tab} {shown:HH:mm}")
+                    })
                 .Snapshot(
                     """
                     {
@@ -1084,12 +1098,12 @@ public class WindowsTests
         await Pump.Loaded(recent.ActiveView!);
 
         await Verify(
-            new
-            {
-                front = front == recent ? "recent" : "older",
-                recent = Describe(recent),
-                older = Describe(older)
-            })
+                new
+                {
+                    front = front == recent ? "recent" : "older",
+                    recent = Describe(recent),
+                    older = Describe(older)
+                })
             .Snapshot(
                 """
                 {
@@ -1128,14 +1142,14 @@ public class WindowsTests
         await Pump.Loaded(older.ActiveView!);
 
         await Verify(
-            new
-            {
-                front = front == recent ? "recent" : "older",
-                recent = Describe(recent),
-                older = Describe(older),
-                selected = older.ActiveView!.SelectedEntries().Select(_ => _.Name).ToList(),
-                canGoBack = older.ActiveView.CanGoBack
-            })
+                new
+                {
+                    front = front == recent ? "recent" : "older",
+                    recent = Describe(recent),
+                    older = Describe(older),
+                    selected = older.ActiveView!.SelectedEntries().Select(_ => _.Name).ToList(),
+                    canGoBack = older.ActiveView.CanGoBack
+                })
             .Snapshot(
                 """
                 {
@@ -1172,7 +1186,7 @@ public class WindowsTests
         using var form = await Show(fixture, fixture.At("Source"), fixture.Root);
         var restored = form.Views.First();
         var opened = form.AddTab(fixture.At("Docs"), false);
-        var titles = form.Views.Select(_ => ((TabPage)_.Parent!).Text).ToList();
+        var titles = form.Views.Select(_ => ((TabPage) _.Parent!).Text).ToList();
         var readInBackground = restored.Entries.Count + opened.Entries.Count;
 
         Pick(restored);
@@ -1188,8 +1202,8 @@ public class WindowsTests
 
     static void Pick(FolderView view)
     {
-        var page = (TabPage)view.Parent!;
-        ((TabControl)page.Parent!).SelectedTab = page;
+        var page = (TabPage) view.Parent!;
+        ((TabControl) page.Parent!).SelectedTab = page;
     }
 
     // In the tray, the tabs nobody was looking at let go of their folders. The one that was
@@ -1259,11 +1273,11 @@ public class WindowsTests
         form.ActionsBar.Update();
 
         await Verify(
-            new
-            {
-                nothingSelected,
-                fileSelected = form.ActionsBar.Describe().ToList()
-            })
+                new
+                {
+                    nothingSelected,
+                    fileSelected = form.ActionsBar.Describe().ToList()
+                })
             .Snapshot(
                 """
                 {
@@ -1330,7 +1344,16 @@ public class WindowsTests
         using var form = await Show(fixture, fixture.Root);
 
         await Verify(
-                new[] { "New", "Open with", "AI", "Git", "Copy", "Terminal", "See more" }
+                new[]
+                    {
+                        "New",
+                        "Open with",
+                        "AI",
+                        "Git",
+                        "Copy",
+                        "Terminal",
+                        "See more"
+                    }
                     .Select(_ => $"{_}: {form.ActionsBar.Item(_).ToolTipText ?? "none"}"))
             .Snapshot(
                 """
@@ -1354,12 +1377,21 @@ public class WindowsTests
         using var fixture = Fixture.Create();
         var settings = new Settings();
         using var form = await Show(fixture, settings, fixture.Root);
+
         List<string> Buttons() =>
         [
-            .. new[] { "New", "Copy", "Terminal", "Properties", "See more" }
+            .. new[]
+                {
+                    "New",
+                    "Copy",
+                    "Terminal",
+                    "Properties",
+                    "See more"
+                }
                 .Select(_ => form.ActionsBar.Item(_))
                 .Select(_ => $"{_.Text}: {_.DisplayStyle}, tooltip {_.ToolTipText ?? "none"}")
         ];
+
         var before = Buttons();
         var width = form.ActionsBar.Item("Copy").Width;
 
@@ -1402,7 +1434,11 @@ public class WindowsTests
             settings.SetButtonPlacement(id, button: true, nested: false);
         }
 
-        var bar = new ActionsBar(window, settings, () => null, () => null, _ => { }, _ => { });
+        var bar = new ActionsBar(window, settings, () => null, () => null, _ =>
+        {
+        }, _ =>
+        {
+        });
         window.Controls.Add(bar.Strip);
         var whole = bar.Item("Git push").ToolTipText;
         settings.ShowButtonText = true;
@@ -1444,16 +1480,16 @@ public class WindowsTests
         using var fixture = Fixture.Create();
         using var form = await Show(fixture, fixture.Root);
         form.Scale(new SizeF(1.25f, 1.25f));
-        var address = (TextBox)form.Controls.Find("address", true)[0];
-        ((Breadcrumb)address.Parent!).BeginEdit();
+        var address = (TextBox) form.Controls.Find("address", true)[0];
+        ((Breadcrumb) address.Parent!).BeginEdit();
         Application.DoEvents();
 
         await Verify(
-            new
-            {
-                filter = Placement((TextBox)form.Controls.Find("filter", true)[0]),
-                address = Placement(address)
-            })
+                new
+                {
+                    filter = Placement((TextBox) form.Controls.Find("filter", true)[0]),
+                    address = Placement(address)
+                })
             .Snapshot(
                 """
                 {
@@ -1504,11 +1540,11 @@ public class WindowsTests
         await Pump.Loaded(form.Views.Last());
 
         await Verify(
-            new
-            {
-                buttons,
-                tabs = form.Views.Select(_ => ((TabPage)_.Parent!).Text).ToList()
-            })
+                new
+                {
+                    buttons,
+                    tabs = form.Views.Select(_ => ((TabPage) _.Parent!).Text).ToList()
+                })
             .Snapshot(
                 """
                 {
@@ -1554,7 +1590,12 @@ public class WindowsTests
     {
         using var fixture = Fixture.Create();
         var settings = new Settings();
-        foreach (var id in new[] { "cut", "copy", "copyAsPath" })
+        foreach (var id in new[]
+                 {
+                     "cut",
+                     "copy",
+                     "copyAsPath"
+                 })
         {
             settings.SetPlacement(id, button: true, menu: true, buttonNested: true);
         }
@@ -1565,11 +1606,11 @@ public class WindowsTests
         form.ActionsBar.Update();
 
         await Verify(
-            new
-            {
-                buttons = form.ActionsBar.Describe().ToList(),
-                clipboard = form.ActionsBar.ParentEntries("Clipboard").Select(DescribeCommand).ToList()
-            })
+                new
+                {
+                    buttons = form.ActionsBar.Describe().ToList(),
+                    clipboard = form.ActionsBar.ParentEntries("Clipboard").Select(DescribeCommand).ToList()
+                })
             .Snapshot(
                 """
                 {
@@ -1626,11 +1667,11 @@ public class WindowsTests
         form.ActionsBar.Update();
 
         await Verify(
-            new
-            {
-                buttons = form.ActionsBar.Describe().ToList(),
-                git = form.ActionsBar.ParentEntries("Git").Select(DescribeCommand).ToList()
-            })
+                new
+                {
+                    buttons = form.ActionsBar.Describe().ToList(),
+                    git = form.ActionsBar.ParentEntries("Git").Select(DescribeCommand).ToList()
+                })
             .Snapshot(
                 """
                 {
@@ -1679,11 +1720,13 @@ public class WindowsTests
                 """);
     }
 
-    // Right-clicking an action's button nests it under its parent, in a drop-down where it was,
-    // which takes in the next nested, or hides it, under See more. Where it is in the right-click
-    // menu stays as it was. Compress, File's too and in a later group, is before the drop-down.
+    // Right-clicking an action's button opens its options, saying where it is now: OK with
+    // Nested ticked nests it under its parent, in a drop-down where it was, which takes in the
+    // next nested, and with Show unticked hides it, under See more. Where it is in the
+    // right-click menu stays as it was, unless changed there too, and Cancel changes nothing.
+    // Compress, File's too and in a later group, is before the drop-down.
     [Test]
-    public async Task RightClickingAButtonNestsOrHidesIt()
+    public async Task RightClickingAButtonOpensItsOptions()
     {
         using var fixture = Fixture.Create();
         var settings = new Settings();
@@ -1691,38 +1734,79 @@ public class WindowsTests
         form.ActiveView!.Reveal(fixture.At("notes.aleph"));
         await Pump.Loaded(form.ActiveView);
         form.ActionsBar.Update();
-        var renameMenu = form.ActionsBar.MenuCommands("Rename").Select(DescribeCommand).ToList();
+        using var dialogs = new OptionsDialogs();
 
-        Choose(form.ActionsBar.MenuCommands("Rename"), "Nest under File");
-        var fileMenu = form.ActionsBar.MenuCommands("File").Select(DescribeCommand).ToList();
-        Choose(form.ActionsBar.MenuCommands("Delete"), "Nest under File");
-        Choose(form.ActionsBar.MenuCommands("Copy"), "Hide button");
+        await RightClickButton(form, "Rename", dialogs, _ => _.Tick("buttonNested").Checked = true);
+        await RightClickButton(form, "Delete", dialogs, _ => _.Tick("buttonNested").Checked = true);
+        await RightClickButton(
+            form,
+            "Copy",
+            dialogs,
+            _ =>
+            {
+                _.Tick("button").Checked = false;
+                _.Tick("menuNested").Checked = true;
+            });
+        await RightClickButton(form, "Properties", dialogs, _ => _.Tick("button").Checked = false, DialogResult.Cancel);
 
         await Verify(
                 new
                 {
-                    renameMenu,
-                    fileMenu,
+                    opened = dialogs.Opened,
                     buttons = form.ActionsBar.Describe().ToList(),
                     file = form.ActionsBar.ParentEntries("File").Select(DescribeCommand).ToList(),
                     copyUnderSeeMore = form.ActionsBar.OverflowCommands(Point.Empty).Any(_ => _?.Text == "Copy"),
                     copyInMenu = settings.ShowsInMenu("copy"),
-                    renameNestedInMenu = settings.NestsInMenu("rename")
+                    copyNestedInMenu = settings.NestsInMenu("copy"),
+                    renameNestedInMenu = settings.NestsInMenu("rename"),
+                    propertiesButton = settings.ShowsAsButton("properties")
                 })
             .Snapshot(
                 """
                 {
-                  renameMenu: [
-                    Hide button,
-                    Nest under File,
-                    ----,
-                    Customize buttons…
-                  ],
-                  fileMenu: [
-                    Hide button,
-                    Un-nest,
-                    ----,
-                    Customize buttons…
+                  opened: [
+                    {
+                      Title: Rename,
+                      Said: [
+                        Button options,
+                        [x] Show,
+                        [ ] Nested under File,
+                        Menu options,
+                        [x] Show,
+                        [ ] Nested under File
+                      ]
+                    },
+                    {
+                      Title: Delete,
+                      Said: [
+                        Button options,
+                        [x] Show,
+                        [ ] Nested under File,
+                        Menu options,
+                        [x] Show,
+                        [ ] Nested under File
+                      ]
+                    },
+                    {
+                      Title: Copy,
+                      Said: [
+                        Button options,
+                        [x] Show,
+                        [ ] Nested under Clipboard,
+                        Menu options,
+                        [x] Show,
+                        [ ] Nested under Clipboard
+                      ]
+                    },
+                    {
+                      Title: Properties,
+                      Said: [
+                        Button options,
+                        [x] Show,
+                        Menu options,
+                        [x] Show
+                      ]
+                    }
                   ],
                   buttons: [
                     New,
@@ -1753,10 +1837,50 @@ public class WindowsTests
                   ],
                   copyUnderSeeMore: true,
                   copyInMenu: true,
-                  renameNestedInMenu: false
+                  copyNestedInMenu: true,
+                  renameNestedInMenu: false,
+                  propertiesButton: true
                 }
                 """);
     }
+
+    // Right-clicks the button <paramref name="text"/> on the bar, as the user does, and answers
+    // the options it opens: ticked by <paramref name="tick"/>, then closed with
+    // <paramref name="result"/>.
+    static async Task RightClickButton(MainForm form, string text, OptionsDialogs dialogs, Action<ActionOptionsForm> tick, DialogResult result = DialogResult.OK)
+    {
+        var opened = dialogs.Opened.Count;
+        dialogs.Answer = dialog =>
+        {
+            tick(dialog);
+            return result;
+        };
+        RightClick(form.ActionsBar.Strip, form.ActionsBar.Item(text));
+        await Pump.Until(() => dialogs.Opened.Count > opened);
+    }
+
+    // The options dialogs right-clicking actions opens, each as it said when it opened, answered
+    // by <see cref="Answer"/>. What answered them before is put back as it is disposed.
+    sealed class OptionsDialogs : IDisposable
+    {
+        Func<ActionOptionsForm, IWin32Window?, DialogResult> showing = ActionOptionsForm.Showing;
+
+        public List<OpenedDialog> Opened { get; } = [];
+
+        public Func<ActionOptionsForm, DialogResult> Answer { get; set; } = _ => DialogResult.Cancel;
+
+        public OptionsDialogs() =>
+            ActionOptionsForm.Showing = (form, _) =>
+            {
+                Opened.Add(new(form.Text, form.Describe().ToList()));
+                return Answer(form);
+            };
+
+        public void Dispose() =>
+            ActionOptionsForm.Showing = showing;
+    }
+
+    public record OpenedDialog(string Title, List<string> Said);
 
     // Right-clicking a parent's drop-down un-nests one of what is in it, a button of its own
     // before the drop-down, or hides the drop-down, the rest going under See more, still nested
@@ -1929,7 +2053,11 @@ public class WindowsTests
     {
         using var fixture = Fixture.Create();
         var settings = new Settings();
-        foreach (var id in new[] { "cut", "copy" })
+        foreach (var id in new[]
+                 {
+                     "cut",
+                     "copy"
+                 })
         {
             settings.SetPlacement(id, button: true, menu: true, buttonNested: true);
         }
@@ -1970,44 +2098,73 @@ public class WindowsTests
                 """);
     }
 
-    // Right-clicking an action in its parent's drop-down un-nests it, a button of its own before
-    // the drop-down, or hides it, under See more, still nested there for when it is a button
-    // again. With Fetch hidden, the drop-down stands where Sync fork does, after Pull.
-    // Outside the code folder none of them applies, and greyed out they are still called what
-    // the Git submenu calls them.
+    // Right-clicking an action in its parent's drop-down closes it and opens the action's
+    // options, rather than running the action: un-nested, a button of its own before the
+    // drop-down, or hidden, under See more, still nested there for when it is a button again.
+    // With Fetch hidden, the drop-down stands where Sync fork does, after Pull. Outside the code
+    // folder none of them applies, greyed out, which can still be right-clicked, and greyed out
+    // they are still called what the Git submenu calls them.
     [Test]
-    public async Task RightClickingANestedActionUnnestsOrHidesIt()
+    public async Task RightClickingANestedActionOpensItsOptions()
     {
         using var fixture = Fixture.Create();
         var settings = new Settings();
         // Room for the button un-nested, so it doesn't go under See more.
         settings.SetPlacement("openWith", button: false, menu: true);
         using var form = await Show(fixture, settings, fixture.Root);
-        var pullMenu = form.ActionsBar.NestedMenuCommands("gitPull").Select(DescribeCommand).ToList();
+        using var dialogs = new OptionsDialogs();
 
-        Choose(form.ActionsBar.NestedMenuCommands("gitPull"), "Un-nest");
-        Choose(form.ActionsBar.NestedMenuCommands("gitFetch"), "Hide button");
+        var pullOpen = await RightClickInDropDown(form, "Git", "Pull", dialogs, _ => _.Tick("buttonNested").Checked = false);
+        var fetchOpen = await RightClickInDropDown(form, "Git", "Fetch", dialogs, _ => _.Tick("button").Checked = false);
 
         await Verify(
                 new
                 {
-                    pullMenu,
+                    opened = dialogs.Opened,
+                    dropDownOpen = new[]
+                    {
+                        pullOpen,
+                        fetchOpen
+                    },
                     buttons = form.ActionsBar.Describe().SkipWhile(_ => _ != "Properties").ToList(),
                     git = form.ActionsBar.ParentEntries("Git").Select(_ => _!.Text).ToList(),
                     fetch = new
                     {
                         button = settings.ShowsAsButton("gitFetch"),
-                        nested = settings.NestsButton("gitFetch")
+                        nested = settings.NestsButton("gitFetch"),
+                        nestedInMenu = settings.NestsInMenu("gitFetch")
                     }
                 })
             .Snapshot(
                 """
                 {
-                  pullMenu: [
-                    Hide button,
-                    Un-nest,
-                    ----,
-                    Customize buttons…
+                  opened: [
+                    {
+                      Title: Git pull,
+                      Said: [
+                        Button options,
+                        [x] Show,
+                        [x] Nested under Git,
+                        Menu options,
+                        [x] Show,
+                        [x] Nested under Git
+                      ]
+                    },
+                    {
+                      Title: Git fetch,
+                      Said: [
+                        Button options,
+                        [x] Show,
+                        [x] Nested under Git,
+                        Menu options,
+                        [x] Show,
+                        [x] Nested under Git
+                      ]
+                    }
+                  ],
+                  dropDownOpen: [
+                    false,
+                    false
                   ],
                   buttons: [
                     Properties,
@@ -2033,65 +2190,52 @@ public class WindowsTests
                   ],
                   fetch: {
                     button: false,
-                    nested: true
+                    nested: true,
+                    nestedInMenu: true
                   }
                 }
                 """);
     }
 
-    // An action's menu in its parent's drop-down opens where it was right-clicked, as a submenu
-    // of the drop-down, which stays open beneath it, as Windows' menus do, and Escape closes
-    // only the menu. Once it has closed the drop-down lists what it did.
+    // An action in See more, Sort by, never a button, right-clicked, opens its options there too,
+    // and OK with Show ticked makes it a button.
     [Test]
-    public async Task RightClickingANestedActionKeepsTheDropDownOpen()
+    public async Task RightClickingAnActionInSeeMoreOpensItsOptions()
     {
         using var fixture = Fixture.Create();
-        using var form = await Show(fixture, fixture.Root);
-        var git = (ToolStripDropDownItem)form.ActionsBar.Item("Git");
-        git.ShowDropDown();
+        var settings = new Settings();
+        using var form = await Show(fixture, settings, fixture.Root);
+        using var dialogs = new OptionsDialogs();
+
+        var open = await RightClickInDropDown(form, "See more", "Sort by", dialogs, _ => _.Tick("button").Checked = true);
+
+        await Assert.That(dialogs.Opened.Single().Title).IsEqualTo("Sort by");
+        await Assert.That(open).IsFalse();
+        await Assert.That(settings.ShowsAsButton("sortBy")).IsTrue();
+        await Assert.That(form.ActionsBar.Describe()).Contains("Sort by");
+    }
+
+    // Right-clicks the entry <paramref name="entry"/> in the bar's drop-down
+    // <paramref name="dropDown"/>, opened for it, as the user does, then ticks the options that
+    // opens with <paramref name="tick"/> and presses OK. Whether the drop-down was still open as
+    // they opened.
+    static async Task<bool> RightClickInDropDown(MainForm form, string dropDown, string entry, OptionsDialogs dialogs, Action<ActionOptionsForm> tick)
+    {
+        var button = (ToolStripDropDownItem) form.ActionsBar.Item(dropDown);
+        button.ShowDropDown();
         Application.DoEvents();
-        var listed = git.DropDownItems.Cast<ToolStripItem>().Select(_ => _.Text).ToList();
-        var pull = git.DropDownItems.Cast<ToolStripItem>().Single(_ => _.Text == "Pull");
-
-        var pointer = RightClick(git.DropDown, pull);
-        var menu = form.ActionsBar.MenuShowing;
-        var whileOpen = new
+        var item = button.DropDownItems.Cast<ToolStripItem>().Single(_ => _.Text == entry);
+        var opened = dialogs.Opened.Count;
+        var stillOpen = true;
+        dialogs.Answer = dialog =>
         {
-            gitOpen = git.DropDown.Visible,
-            menuOpen = menu?.Visible,
-            atPointer = menu?.Bounds.Location == git.DropDown.PointToScreen(pointer),
-            entries = menu?.Items.Cast<ToolStripItem>().Select(_ => _.Text).ToList()
+            stillOpen = button.DropDown.Visible;
+            tick(dialog);
+            return DialogResult.OK;
         };
-        menu!.Close(ToolStripDropDownCloseReason.Keyboard);
-        var openAfterEscape = git.DropDown.Visible;
-        await Pump.Until(() => form.ActionsBar.MenuShowing == null);
-        var listedAfter = git.DropDownItems.Cast<ToolStripItem>().Select(_ => _.Text).ToList();
-        git.HideDropDown();
-
-        await Assert.That(listedAfter).IsEquivalentTo(listed, CollectionOrdering.Matching);
-        await Verify(
-                new
-                {
-                    whileOpen,
-                    openAfterEscape
-                })
-            .Snapshot(
-                """
-                {
-                  whileOpen: {
-                    gitOpen: true,
-                    menuOpen: true,
-                    atPointer: true,
-                    entries: [
-                      Hide button,
-                      Un-nest,
-                      ,
-                      Customize buttons…
-                    ]
-                  },
-                  openAfterEscape: true
-                }
-                """);
+        RightClick(button.DropDown, item);
+        await Pump.Until(() => dialogs.Opened.Count > opened);
+        return stillOpen;
     }
 
     // Right-clicks the item, returning where, in the strip.
@@ -2230,7 +2374,9 @@ public class WindowsTests
                 pages.Add(page);
                 bar!.Rebuild();
             },
-            _ => { });
+            _ =>
+            {
+            });
         window.Controls.Add(bar.Strip);
         _ = window.Handle;
         _ = bar.Strip.Handle;
@@ -2266,11 +2412,11 @@ public class WindowsTests
 
         await Assert.That(form.ActionsBar.Describe().ToList()).IsEquivalentTo(wide);
         await Verify(
-            new
-            {
-                buttons,
-                seeMore
-            })
+                new
+                {
+                    buttons,
+                    seeMore
+                })
             .Snapshot(
                 """
                 {
@@ -2410,7 +2556,13 @@ public class WindowsTests
                 form.ActiveView!.Reveal(fixture.At(selected));
                 await Pump.Loaded(form.ActiveView);
                 var commands = form.Commands.Palette();
-                foreach (var name in new[] { "Terminal", "Terminal (admin)", "Open in Claude", "Coding agent: Agent" })
+                foreach (var name in new[]
+                         {
+                             "Terminal",
+                             "Terminal (admin)",
+                             "Open in Claude",
+                             "Coding agent: Agent"
+                         })
                 {
                     commands.Single(_ => _.Name == name).Action();
                 }
@@ -2424,11 +2576,11 @@ public class WindowsTests
             var file = await Run("notes.txt");
 
             await Verify(
-                new
-                {
-                    folder,
-                    file
-                })
+                    new
+                    {
+                        folder,
+                        file
+                    })
                 .Snapshot(
                     """
                     {
@@ -2543,7 +2695,7 @@ public class WindowsTests
         try
         {
             form.Commands.Menu().Single(_ => _?.Text == "Purge NuGet cache")!.Action();
-            await Pump.Until(() => ActionLog.Entries is [{ State: not ActionLog.State.Running }]);
+            await Pump.Until(() => ActionLog.Entries is [{State: not ActionLog.State.Running}]);
 
             var entry = ActionLog.Entries.Single();
             await Assert.That(entry.Title).IsEqualTo("Purge NuGet cache");
@@ -2661,14 +2813,14 @@ public class WindowsTests
     {
         using var fixture = Fixture.Create();
         using var form = await Show(fixture, fixture.Root, fixture.At("Docs"));
-        var pages = form.Views.Select(_ => (TabPage)_.Parent!).ToList();
+        var pages = form.Views.Select(_ => (TabPage) _.Parent!).ToList();
 
         await Verify(
-            new
-            {
-                pinned = DescribeMenu(form.TabMenu(pages[0])),
-                notPinned = DescribeMenu(form.TabMenu(pages[1]))
-            })
+                new
+                {
+                    pinned = DescribeMenu(form.TabMenu(pages[0])),
+                    notPinned = DescribeMenu(form.TabMenu(pages[1]))
+                })
             .Snapshot(
                 """
                 {
@@ -2840,8 +2992,9 @@ public class WindowsTests
         using var form = await Show(fixture, fixture.At("Archive"), fixture.At("Docs"), fixture.At("Source"), fixture.At("Cache"));
         var synced = new List<string>();
         form.Synced += _ => synced.Add(Path.GetFileName(_.CurrentPath));
+
         TabPage Page(int index) =>
-            (TabPage)form.Views.ElementAt(index).Parent!;
+            (TabPage) form.Views.ElementAt(index).Parent!;
 
         // Cache, the last, selected.
         form.CloseTab(Page(3));
@@ -2849,7 +3002,7 @@ public class WindowsTests
         synced.Clear();
 
         // Docs selected, and closed with Source by Close tabs to the right of Archive.
-        ((TabControl)Page(1).Parent!).SelectedTab = Page(1);
+        ((TabControl) Page(1).Parent!).SelectedTab = Page(1);
         synced.Clear();
         form.CloseTabsToTheRight(Page(0));
         var closingOthers = synced.ToList();
@@ -2867,7 +3020,10 @@ public class WindowsTests
     {
         using var fixture = Fixture.Create();
         var drive = Path.GetDirectoryName(fixture.Root)!;
-        var drives = new List<string> { drive };
+        var drives = new List<string>
+        {
+            drive
+        };
         var places = new Places([], [], ShowComputer: true, _ => "", drives);
         using var form = new QuietForm([fixture.Root], new(), places)
         {
@@ -2877,8 +3033,10 @@ public class WindowsTests
         };
         form.Show();
         await Pump.Loaded(form.ActiveView!);
+
         List<string> Drives() =>
-            form.Tree.Nodes.Cast<TreeNode>().Last().Nodes.Cast<TreeNode>().Select(_ => (string)_.Tag!).ToList();
+            form.Tree.Nodes.Cast<TreeNode>().Last().Nodes.Cast<TreeNode>().Select(_ => (string) _.Tag!).ToList();
+
         void Tell(int change, int deviceType)
         {
             // DEV_BROADCAST_VOLUME: size, device type, reserved, unit mask, flags.
@@ -2926,8 +3084,9 @@ public class WindowsTests
     public async Task CtrlAndANumberGoToTheTabThere()
     {
         using var fixture = Fixture.Create();
-        using var form = (QuietForm)await Show(fixture, fixture.At("Archive"), fixture.At("Docs"), fixture.At("Source"), fixture.At("Cache"));
+        using var form = (QuietForm) await Show(fixture, fixture.At("Archive"), fixture.At("Docs"), fixture.At("Source"), fixture.At("Cache"));
         var shown = new List<string>();
+
         void Press(Keys keys)
         {
             form.Press(keys);
@@ -2990,11 +3149,11 @@ public class WindowsTests
         await Pump.Loaded(form.ActiveView!);
 
         await Verify(
-            new
-            {
-                before,
-                after = Describe(form)
-            })
+                new
+                {
+                    before,
+                    after = Describe(form)
+                })
             .Snapshot(
                 """
                 {
@@ -3048,6 +3207,7 @@ public class WindowsTests
     {
         using var fixture = Fixture.Create();
         using var form = await Show(fixture, fixture.Root);
+
         static IEnumerable<Control> All(Control control) =>
             control.Controls.Cast<Control>().SelectMany(_ => All(_).Prepend(_));
 
@@ -3090,7 +3250,10 @@ public class WindowsTests
         CloneDialog.Forget();
         try
         {
-            using var form = await Show(fixture, new Settings { CodeDirectory = fixture.Root }, fixture.Root);
+            using var form = await Show(fixture, new Settings
+            {
+                CodeDirectory = fixture.Root
+            }, fixture.Root);
             form.Commands.ShowCloneDialog = dialog =>
             {
                 dialog.ShowInTaskbar = false;
@@ -3115,7 +3278,11 @@ public class WindowsTests
             await Pump.Until(() => form.Views.Count() == 2);
 
             await Assert.That(Directory.Exists(Path.Combine(destination, ".git"))).IsTrue();
-            await Assert.That(form.Views.Select(_ => _.CurrentPath).ToList()).IsEquivalentTo(new List<string> { fixture.Root, destination }, CollectionOrdering.Matching);
+            await Assert.That(form.Views.Select(_ => _.CurrentPath).ToList()).IsEquivalentTo(new List<string>
+            {
+                fixture.Root,
+                destination
+            }, CollectionOrdering.Matching);
             await Assert.That(form.ActiveView!.CurrentPath).IsEqualTo(destination);
         }
         finally
@@ -3148,7 +3315,10 @@ public class WindowsTests
         ActionLog.Reset();
         try
         {
-            using var form = await Show(fixture, new Settings { CodeDirectory = fixture.Root }, fixture.Root);
+            using var form = await Show(fixture, new Settings
+            {
+                CodeDirectory = fixture.Root
+            }, fixture.Root);
             form.Commands.ShowCloneDialog = dialog =>
             {
                 dialog.ShowInTaskbar = false;
@@ -3222,7 +3392,10 @@ public class WindowsTests
         ActionLog.Reset();
         try
         {
-            using var form = await Show(fixture, new Settings { CodeDirectory = fixture.Root }, fixture.Root);
+            using var form = await Show(fixture, new Settings
+            {
+                CodeDirectory = fixture.Root
+            }, fixture.Root);
             form.Commands.ShowCloneDialog = dialog =>
             {
                 dialog.ShowInTaskbar = false;
@@ -3548,16 +3721,16 @@ public class WindowsTests
         try
         {
             await Verify(
-                new
-                {
-                    main = await Run("main"),
-                    sameName = await Run("feature/x"),
-                    otherName = await Run("fix"),
-                    local = await Run("local"),
-                    otherRemote = await Run("synced"),
-                    unpushed = await Run("unpushed"),
-                    gone = await Run("merged")
-                })
+                    new
+                    {
+                        main = await Run("main"),
+                        sameName = await Run("feature/x"),
+                        otherName = await Run("fix"),
+                        local = await Run("local"),
+                        otherRemote = await Run("synced"),
+                        unpushed = await Run("unpushed"),
+                        gone = await Run("merged")
+                    })
                 .Snapshot(
                     """
                     {
@@ -3663,7 +3836,9 @@ public class WindowsTests
             MainForm.OpenFolders,
             new Clock(DateTimeOffset.UtcNow),
             () => [],
-            _ => { },
+            _ =>
+            {
+            },
             (repo, _) =>
             {
                 lock (fetched)
@@ -3692,7 +3867,10 @@ public class WindowsTests
         CodeCommandsTests.Scratch.Git(repo, "config", $"url.{code.Origin("Repo").Replace('\\', '/')}.insteadOf", "https://github.com/octo/Repo.git");
         CodeCommandsTests.Scratch.Git(repo, "switch", "-c", "feature");
         using var fixture = Fixture.Create();
-        using var form = await Show(fixture, new Settings { CodeDirectory = code.Root }, repo);
+        using var form = await Show(fixture, new Settings
+        {
+            CodeDirectory = code.Root
+        }, repo);
         await Pump.Until(() => form.StatusBar.PullRequestCommand() != null);
         var opened = new List<string>();
         form.OpenSite = opened.Add;
@@ -3721,10 +3899,10 @@ public class WindowsTests
 
         await Assert.That(declined).IsEmpty();
         await Assert.That(asked).IsEquivalentTo(
-            [
-                "feature isn't on origin yet: Push, then create the pull request",
-                "feature isn't on origin yet: Push, then create the pull request"
-            ]);
+        [
+            "feature isn't on origin yet: Push, then create the pull request",
+            "feature isn't on origin yet: Push, then create the pull request"
+        ]);
         await Assert.That(opened).IsEquivalentTo(["https://github.com/octo/Repo/compare/feature?expand=1"]);
         await Assert.That(CodeCommandsTests.Scratch.Git(repo, "ls-remote", "--heads", "origin", "feature")).EndsWith("refs/heads/feature");
         await Assert.That(CodeCommandsTests.Scratch.Git(repo, "rev-parse", "--abbrev-ref", "feature@{upstream}")).IsEqualTo("origin/feature");
@@ -3763,7 +3941,7 @@ public class WindowsTests
         new
         {
             title = form.Text,
-            tabs = form.Views.Select(_ => ((TabPage)_.Parent!).Text).ToList(),
+            tabs = form.Views.Select(_ => ((TabPage) _.Parent!).Text).ToList(),
             active = form.ActiveView?.CurrentPath
         };
 

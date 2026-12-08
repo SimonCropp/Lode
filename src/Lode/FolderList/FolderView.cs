@@ -4299,7 +4299,10 @@ sealed class FolderView : UserControl
         if (entry.IsDrive)
         {
             var (driveCells, driveIcon) = DescribeDrive(entry);
-            var drive = new ListViewItem(ShownCells(driveCells), RowImage(entry, driveIcon, 0)) {Tag = entry};
+            var drive = new ListViewItem(ShownCells(driveCells), RowImage(entry, driveIcon, 0))
+            {
+                Tag = entry
+            };
             ColorDetails(drive, ExplorerStyle.SecondaryText);
             return drive;
         }
@@ -4317,7 +4320,10 @@ sealed class FolderView : UserControl
             Cell(entry, sizeColumn)
         ];
         var (shellIcon, overlay) = IconOf(entry, FileIconKnown);
-        var item = new ListViewItem(ShownCells(cells), RowImage(entry, shellIcon, overlay)) {Tag = entry};
+        var item = new ListViewItem(ShownCells(cells), RowImage(entry, shellIcon, overlay))
+        {
+            Tag = entry
+        };
         if (entry.IsHidden)
         {
             item.ForeColor = SystemColors.GrayText;
@@ -5760,7 +5766,13 @@ sealed class FolderView : UserControl
             },
             settings.ShowsInMenu(LodeActions.More) &&
             !InArchive &&
-            !selection.Any(_ => _.Promoted));
+            !selection.Any(_ => _.Promoted),
+            ShowActionOptions);
+
+    // Right-clicking an action in the right-click menu: whether it shows there, and as a button,
+    // and nested under its parent in each, for every window.
+    void ShowActionOptions(string id) =>
+        ActionOptionsForm.Open(FindForm(), settings, id, MainForm.ApplySettingsToAllWindows);
 
     /// <summary>
     /// The fixed right-click menu for selected items. A null entry is a separator.
@@ -5927,7 +5939,8 @@ sealed class FolderView : UserControl
                 using var menu = new ShellContextMenu();
                 ShowBackgroundMenu(menu, location);
             },
-            settings.ShowsInMenu(LodeActions.More) && !InArchive);
+            settings.ShowsInMenu(LodeActions.More) && !InArchive,
+            ShowActionOptions);
 
     /// <summary>
     /// The full Windows menu, as Windows Explorer menu opens it, for the selection, or for the

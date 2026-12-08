@@ -28,18 +28,122 @@ public class QuickMenuTests
         QuickMenu.AddItems(
             menu.Items,
             [
-                new("Snip & Sketch", () => { })
+                new("Snip & Sketch", () =>
                 {
-                    Children = [new("R&D", () => { })]
+                })
+                {
+                    Children =
+                    [
+                        new("R&D", () =>
+                        {
+                        })
+                    ]
                 }
             ],
-            _ => { },
+            _ =>
+            {
+            },
             16,
             []);
-        var item = (ToolStripMenuItem)menu.Items[0];
+        var item = (ToolStripMenuItem) menu.Items[0];
 
         await Assert.That(item.Text).IsEqualTo("Snip && Sketch");
         await Assert.That(item.DropDownItems[0].Text).IsEqualTo("R&&D");
+    }
+
+    // Given options, a right-click menu's actions, greyed out or not, nested in a submenu or not,
+    // and Windows Explorer menu, right-clicked, hand their id to the options and close the
+    // menu, rather than running, as a right-click on a menu's entry otherwise does, which an
+    // entry that is no action still does.
+    [Test]
+    public async Task RightClickingAnActionHandsItToTheOptions()
+    {
+        using var owner = new QuietOwner
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new(-20000, -20000)
+        };
+        owner.Show();
+        var ran = new List<string>();
+        var options = new List<string>();
+        using var menu = QuickMenu.Build(
+            [
+                LodeActions.Command("cut", () => ran.Add("cut")),
+                LodeActions.Command("rename", () => ran.Add("rename"), enabled: false),
+                new("Refresh", () => ran.Add("refresh")),
+                QuickMenu.Submenu("Git", [LodeActions.Nested(LodeActions.Command("gitPull", () => ran.Add("gitPull")))])
+            ],
+            () => ran.Add("more"),
+            _ => _(),
+            options.Add);
+        var closed = new List<bool>();
+
+        foreach (var text in new[]
+                 {
+                     "Cut",
+                     "Rename",
+                     "Windows Explorer menu",
+                     "Refresh"
+                 })
+        {
+            menu.Show(owner, Point.Empty);
+            RightClick(menu, menu.Items.Cast<ToolStripItem>().Single(_ => _.Text == text));
+            closed.Add(!menu.Visible);
+        }
+
+        menu.Show(owner, Point.Empty);
+        var git = (ToolStripMenuItem) menu.Items.Cast<ToolStripItem>().Single(_ => _.Text == "Git");
+        git.ShowDropDown();
+        RightClick(git.DropDown, git.DropDownItems[0]);
+        closed.Add(!menu.Visible && !git.DropDown.Visible);
+
+        await Verify(
+                new
+                {
+                    options,
+                    ran,
+                    closed
+                })
+            .Snapshot(
+                """
+                {
+                  options: [
+                    cut,
+                    rename,
+                    more,
+                    gitPull
+                  ],
+                  ran: [
+                    refresh
+                  ],
+                  closed: [
+                    true,
+                    true,
+                    true,
+                    true,
+                    true
+                  ]
+                }
+                """);
+    }
+
+    static void RightClick(ToolStrip strip, ToolStripItem item)
+    {
+        const int mouseMove = 0x0200;
+        const int rightButtonDown = 0x0204;
+        const int rightButtonUp = 0x0205;
+        var point = new Point(item.Bounds.Left + 10, item.Bounds.Top + 5);
+        var packed = (point.Y << 16) | (point.X & 0xFFFF);
+        NativeMethods.SendMessage(strip.Handle, mouseMove, 0, packed);
+        NativeMethods.SendMessage(strip.Handle, rightButtonDown, 2, packed);
+        NativeMethods.SendMessage(strip.Handle, rightButtonUp, 0, packed);
+        Application.DoEvents();
+    }
+
+    sealed class QuietOwner : Form
+    {
+        protected override bool ShowWithoutActivation => true;
     }
 
     [Test]
@@ -80,15 +184,19 @@ public class QuickMenuTests
         using var fixture = Fixture.Create();
         Directory.CreateDirectory(fixture.At(".git"));
         File.SetAttributes(fixture.At(".git"), FileAttributes.Directory | FileAttributes.Hidden);
-        using var view = await Open(fixture.Root, new() {ShowHidden = false, PromotedFiles = ["main.aleph"]});
+        using var view = await Open(fixture.Root, new()
+        {
+            ShowHidden = false,
+            PromotedFiles = ["main.aleph"]
+        });
         var promoted = view.Entries.Single(_ => _.Promoted);
 
         await Verify(
-            new
-            {
-                alone = Describe(view.ItemCommands([promoted])),
-                withAnother = Describe(view.ItemCommands([promoted, Entry(view, "notes.aleph")]))
-            })
+                new
+                {
+                    alone = Describe(view.ItemCommands([promoted])),
+                    withAnother = Describe(view.ItemCommands([promoted, Entry(view, "notes.aleph")]))
+                })
             .Snapshot(
                 """
                 {
@@ -168,7 +276,11 @@ public class QuickMenuTests
     public async Task ScriptMenu()
     {
         using var fixture = Fixture.Create();
-        foreach (var name in new[] {"build.ps1", "clean.PS1"})
+        foreach (var name in new[]
+                 {
+                     "build.ps1",
+                     "clean.PS1"
+                 })
         {
             await File.WriteAllTextAsync(fixture.At(name), "");
         }
@@ -176,12 +288,12 @@ public class QuickMenuTests
         using var view = await Open(fixture.Root);
 
         await Verify(
-            new
-            {
-                script = Describe(view.ItemCommands([Entry(view, "build.ps1")])),
-                scripts = Describe(view.ItemCommands([Entry(view, "build.ps1"), Entry(view, "clean.PS1")])),
-                scriptAndFile = Describe(view.ItemCommands([Entry(view, "build.ps1"), Entry(view, "notes.aleph")]))
-            })
+                new
+                {
+                    script = Describe(view.ItemCommands([Entry(view, "build.ps1")])),
+                    scripts = Describe(view.ItemCommands([Entry(view, "build.ps1"), Entry(view, "clean.PS1")])),
+                    scriptAndFile = Describe(view.ItemCommands([Entry(view, "build.ps1"), Entry(view, "notes.aleph")]))
+                })
             .Snapshot(
                 """
                 {
@@ -256,7 +368,9 @@ public class QuickMenuTests
             return [new("Firefox", @"C:\Firefox\firefox.exe", 0)];
         };
 
-        using var strip = QuickMenu.Build(view.ItemCommands([Entry(view, "report2.beta")]), null, _ => { });
+        using var strip = QuickMenu.Build(view.ItemCommands([Entry(view, "report2.beta")]), null, _ =>
+        {
+        });
         var built = asked;
         var openWith = strip.Items.OfType<ToolStripMenuItem>().Single(_ => _.Text == "Open with");
         openWith.ShowDropDown();
@@ -275,7 +389,12 @@ public class QuickMenuTests
     public async Task OpenWithMenu()
     {
         using var fixture = Fixture.Create();
-        foreach (var name in new[] {"todo.aleph", "setup.exe", "Notepad.lnk"})
+        foreach (var name in new[]
+                 {
+                     "todo.aleph",
+                     "setup.exe",
+                     "Notepad.lnk"
+                 })
         {
             await File.WriteAllTextAsync(fixture.At(name), "");
         }
@@ -306,16 +425,16 @@ public class QuickMenuTests
         }
 
         await Verify(
-            new
-            {
-                oneFile = OpenWithEntries("report2.beta"),
-                twoFiles = OpenWithEntries("report2.beta", "report10.beta"),
-                twoFilesNoApps = OpenWithEntries("notes.aleph", "todo.aleph"),
-                oneFileNoApps = OpenWithEntries("notes.aleph"),
-                differentTypes = OpenWithEntries("notes.aleph", "report2.beta"),
-                program = OpenWithEntries("setup.exe"),
-                shortcut = OpenWithEntries("Notepad.lnk")
-            })
+                new
+                {
+                    oneFile = OpenWithEntries("report2.beta"),
+                    twoFiles = OpenWithEntries("report2.beta", "report10.beta"),
+                    twoFilesNoApps = OpenWithEntries("notes.aleph", "todo.aleph"),
+                    oneFileNoApps = OpenWithEntries("notes.aleph"),
+                    differentTypes = OpenWithEntries("notes.aleph", "report2.beta"),
+                    program = OpenWithEntries("setup.exe"),
+                    shortcut = OpenWithEntries("Notepad.lnk")
+                })
             .Snapshot(
                 """
                 {
@@ -392,17 +511,21 @@ public class QuickMenuTests
     public async Task FolderUnderTheCodeFolderMenu()
     {
         using var fixture = Fixture.Create();
-        using var view = await Open(fixture.Root, new() {ShowHidden = false, CodeDirectory = fixture.Root});
+        using var view = await Open(fixture.Root, new()
+        {
+            ShowHidden = false,
+            CodeDirectory = fixture.Root
+        });
 
         await Verify(
-            new
-            {
-                folder = Describe(view.ItemCommands([Entry(view, "Docs")])),
-                folders = Describe(view.ItemCommands([Entry(view, "Archive"), Entry(view, "Docs")])),
-                file = Describe(view.ItemCommands([Entry(view, "notes.aleph")])),
-                folderAndFile = Describe(view.ItemCommands([Entry(view, "Docs"), Entry(view, "notes.aleph")])),
-                background = Describe(view.BackgroundCommands(canPaste: false, newTypes))
-            })
+                new
+                {
+                    folder = Describe(view.ItemCommands([Entry(view, "Docs")])),
+                    folders = Describe(view.ItemCommands([Entry(view, "Archive"), Entry(view, "Docs")])),
+                    file = Describe(view.ItemCommands([Entry(view, "notes.aleph")])),
+                    folderAndFile = Describe(view.ItemCommands([Entry(view, "Docs"), Entry(view, "notes.aleph")])),
+                    background = Describe(view.BackgroundCommands(canPaste: false, newTypes))
+                })
             .Snapshot(
                 """
                 {
@@ -723,8 +846,21 @@ public class QuickMenuTests
     public async Task MenuLeavesOutWhatOptionsHides()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false};
-        foreach (var id in new[] {"cut", "copy", "rename", "delete", "properties", "createShortcut", "compress", "copyAsPath"})
+        var settings = new Settings
+        {
+            ShowHidden = false
+        };
+        foreach (var id in new[]
+                 {
+                     "cut",
+                     "copy",
+                     "rename",
+                     "delete",
+                     "properties",
+                     "createShortcut",
+                     "compress",
+                     "copyAsPath"
+                 })
         {
             settings.SetPlacement(id, button: false, menu: false);
         }
@@ -750,15 +886,19 @@ public class QuickMenuTests
     public async Task NestedByDefault()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false, CodeDirectory = fixture.Root};
+        var settings = new Settings
+        {
+            ShowHidden = false,
+            CodeDirectory = fixture.Root
+        };
         using var view = await Open(fixture.Root, settings);
 
         await Verify(
-            new
-            {
-                folder = Describe(LodeActions.ForMenu(view.ItemCommands([Entry(view, "Docs")]), settings)),
-                background = Describe(LodeActions.ForMenu(view.BackgroundCommands(canPaste: false, newTypes), settings))
-            })
+                new
+                {
+                    folder = Describe(LodeActions.ForMenu(view.ItemCommands([Entry(view, "Docs")]), settings)),
+                    background = Describe(LodeActions.ForMenu(view.BackgroundCommands(canPaste: false, newTypes), settings))
+                })
             .Snapshot(
                 """
                 {
@@ -866,13 +1006,29 @@ public class QuickMenuTests
     public async Task NestingFollowsOptions()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false};
-        foreach (var id in new[] {"cut", "copy", "copyAsPath", "rename", "delete", "pin", "createShortcut"})
+        var settings = new Settings
+        {
+            ShowHidden = false
+        };
+        foreach (var id in new[]
+                 {
+                     "cut",
+                     "copy",
+                     "copyAsPath",
+                     "rename",
+                     "delete",
+                     "pin",
+                     "createShortcut"
+                 })
         {
             settings.SetPlacement(id, settings.ShowsAsButton(id), menu: true, menuNested: true);
         }
 
-        foreach (var id in new[] {"terminal", "terminalAdmin"})
+        foreach (var id in new[]
+                 {
+                     "terminal",
+                     "terminalAdmin"
+                 })
         {
             settings.SetPlacement(id, settings.ShowsAsButton(id), menu: true, menuNested: false);
         }
@@ -917,7 +1073,11 @@ public class QuickMenuTests
     public async Task GitActionsUnnested()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false, CodeDirectory = fixture.Root};
+        var settings = new Settings
+        {
+            ShowHidden = false,
+            CodeDirectory = fixture.Root
+        };
         foreach (var id in LodeActions.GitIds)
         {
             settings.SetPlacement(id, settings.ShowsAsButton(id), menu: true, menuNested: false);
@@ -978,7 +1138,12 @@ public class QuickMenuTests
     public async Task PackagesFollowIntegration()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false, CodeDirectory = fixture.Root, NuGetIntegration = false};
+        var settings = new Settings
+        {
+            ShowHidden = false,
+            CodeDirectory = fixture.Root,
+            NuGetIntegration = false
+        };
         foreach (var id in LodeActions.GitIds)
         {
             settings.SetPlacement(id, settings.ShowsAsButton(id), menu: true, menuNested: false);
@@ -1341,6 +1506,7 @@ public class QuickMenuTests
             return Task.CompletedTask;
         };
         var archive = tree.Nodes[0].Nodes[1];
+
         Point At(int y) =>
             tree.PointToScreen(new(archive.Bounds.Left + 10, y));
 
@@ -1366,8 +1532,12 @@ public class QuickMenuTests
         using var fixture = Fixture.Create();
         using var tree = CreateTree([fixture.At("Docs"), fixture.At("Archive")], []);
         var archive = tree.Nodes[0].Nodes[1];
+
         DragEventArgs Drag(Point screen) =>
-            new(new DataObject(DataFormats.FileDrop, new[] { fixture.At("Source") }), 0, screen.X, screen.Y, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link, DragDropEffects.None);
+            new(new DataObject(DataFormats.FileDrop, new[]
+            {
+                fixture.At("Source")
+            }), 0, screen.X, screen.Y, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link, DragDropEffects.None);
 
         var intoEffect = tree.DropEffect(Drag(Over(tree, archive)));
         var into = tree.DropHighlighted;
@@ -1393,6 +1563,7 @@ public class QuickMenuTests
         DataObject? pinnedFolder = null;
         tree.StartDrag = (data, _) => pinnedFolder = data;
         tree.DragNode(tree.Nodes[0].Nodes[0], MouseButtons.Left);
+
         string Said(DataObject data, Point screen)
         {
             var args = new DragEventArgs(data, 0, screen.X, screen.Y, DragDropEffects.Copy | DragDropEffects.Move | DragDropEffects.Link, DragDropEffects.None);
@@ -1400,7 +1571,10 @@ public class QuickMenuTests
             return $"{args.DropImageType}: {args.Message?.Replace("%1", args.MessageReplacementToken)}";
         }
 
-        var folder = new DataObject(DataFormats.FileDrop, new[] { fixture.At("Source") });
+        var folder = new DataObject(DataFormats.FileDrop, new[]
+        {
+            fixture.At("Source")
+        });
 
         await Assert.That(Said(folder, Over(tree, archive))).IsEqualTo("Move: Move to Archive");
         await Assert.That(Said(folder, aboveArchive)).IsEqualTo("Link: Pin to Quick access");
@@ -1421,6 +1595,7 @@ public class QuickMenuTests
         tree.SetPinned = (_, _) => throw new("Removing does not pin or unpin");
         var recentNode = tree.Nodes[1].Nodes[0];
         var pinnedNode = tree.Nodes[0].Nodes[0];
+
         List<string> Offered(string path, TreeNode? node) =>
             tree.NodeCommands(path, node: node)
                 .Where(_ => _?.Id == "pin")
@@ -1475,7 +1650,10 @@ public class QuickMenuTests
 
     static async Task<FolderView> Open(string path, Settings? settings = null)
     {
-        var view = new FolderView(settings ?? new() {ShowHidden = false}, noPlaces)
+        var view = new FolderView(settings ?? new()
+        {
+            ShowHidden = false
+        }, noPlaces)
         {
             // What Open with lists depends on what is installed.
             FindApps = _ => []

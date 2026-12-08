@@ -33,11 +33,15 @@ sealed class FolderTree : TreeView
         static Lock gate = new();
         static HashSet<int> shown = [];
         static Dictionary<int, Set> sets = [];
-        static int systemDpi = (int)GetDpiForSystem();
+        static int systemDpi = (int) GetDpiForSystem();
 
         sealed class Set
         {
-            ImageList images = new() { ColorDepth = ColorDepth.Depth32Bit };
+            ImageList images = new()
+            {
+                ColorDepth = ColorDepth.Depth32Bit
+            };
+
             Bitmap blank;
 
             public Set(int iconSize)
@@ -647,7 +651,10 @@ sealed class FolderTree : TreeView
 
         if (permanent)
         {
-            return command with {Action = () => DeleteFolder(path, true)};
+            return command with
+            {
+                Action = () => DeleteFolder(path, true)
+            };
         }
 
         // New's first entry is Folder.
@@ -722,7 +729,10 @@ sealed class FolderTree : TreeView
             allowed = DragDropEffects.Link;
         }
 
-        var data = new DataObject(DataFormats.FileDrop, new[] { path });
+        var data = new DataObject(DataFormats.FileDrop, new[]
+        {
+            path
+        });
         DragImage.Set(data, [(node.ImageIndex, 0)], 1, DeviceDpi);
         StartDrag(data, allowed);
         ClearInsertMark();
@@ -975,7 +985,10 @@ sealed class FolderTree : TreeView
         // before they are read. The real children load on first expand.
         if (expandable)
         {
-            node.Nodes.Add(new TreeNode {Tag = placeholder});
+            node.Nodes.Add(new TreeNode
+            {
+                Tag = placeholder
+            });
         }
 
         return node;
@@ -1441,7 +1454,10 @@ sealed class FolderTree : TreeView
         {
             if (node.Nodes.Count == 0)
             {
-                node.Nodes.Add(new TreeNode {Tag = placeholder});
+                node.Nodes.Add(new TreeNode
+                {
+                    Tag = placeholder
+                });
             }
 
             return;
@@ -2000,7 +2016,10 @@ sealed class FolderTree : TreeView
                     {
                         // This folder, and each one below it on the way, none of which has a
                         // node yet: the last is the parent of the folder being selected.
-                        var unread = new List<string> {currentPath};
+                        var unread = new List<string>
+                        {
+                            currentPath
+                        };
                         for (var below = index; below < segments.Length - 1; below++)
                         {
                             unread.Add(Path.Join(unread[^1], segments[below]));
@@ -2082,7 +2101,8 @@ sealed class FolderTree : TreeView
             location,
             LodeActions.ForMenu(commands, settings),
             async () => await ShowMoreOptions(owner, path, location, quickAccess, node),
-            settings.ShowsInMenu(LodeActions.More));
+            settings.ShowsInMenu(LodeActions.More),
+            id => ActionOptionsForm.Open(FindForm(), settings, id, MainForm.ApplySettingsToAllWindows));
     }
 
     // WM_LBUTTONDOWN and the other presses that open a folder in a new tab, and the MK_CONTROL
@@ -2115,6 +2135,7 @@ sealed class FolderTree : TreeView
     /// The scrollbars over the tree's own. For tests.
     /// </summary>
     internal TreeScrollBar VerticalBar { get; }
+
     internal TreeScrollBar HorizontalBar { get; }
 
     protected override void WndProc(ref Message message)
@@ -2323,7 +2344,10 @@ sealed class FolderTree : TreeView
             .. ClaudeDesktop.Commands(this, [path]),
             .. CodingAgents.Commands([path]),
             null,
-            LodeActions.Submenu("new", newCommands) with {Enabled = !Locations.IsServer(path)},
+            LodeActions.Submenu("new", newCommands) with
+            {
+                Enabled = !Locations.IsServer(path)
+            },
             LodeActions.Command("cut", () => FileOperations.CopyToClipboard([path], true), !isDrive),
             LodeActions.Command("copy", () => FileOperations.CopyToClipboard([path], false)),
             LodeActions.Command("paste", () => PasteInto(path), canPaste),
@@ -3016,7 +3040,7 @@ sealed class FolderTree : TreeView
             return;
         }
 
-        if (node is { IsExpanded: false, Nodes.Count: > 0 } &&
+        if (node is {IsExpanded: false, Nodes.Count: > 0} &&
             now - heldSince >= openAfter)
         {
             node.Expand();

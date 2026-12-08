@@ -281,11 +281,13 @@ Which actions show where:
  * On the **Menu actions** page, choose which are in the right-click menus, and which are nested under their parent in a submenu.
  * The rest are under **See more** (⋯), as are the buttons a narrow window has no room for. **Customize buttons…**, at its top, opens the Button actions page.
 
-Right-click on the bar:
+Right-click an action for its options: its button, its entry in a drop-down or See more, or its entry in a right-click menu, greyed out or not. **Button options** and **Menu options** each have **Show** and, for an action with a parent, **Nested** under it. A button not shown is under See more. OK changes every window, as a tick in Options does.
 
- * A button, to hide it, which puts it under See more, or nest it under its parent.
+![An action's options](src/Lode.Tests/Options/ActionOptionsFormTests.NestedAction.verified.png)
+
+Right-click elsewhere on the bar:
+
  * A parent's drop-down, to hide it, or un-nest what is in it, all of it or one.
- * An action in the drop-down, to hide or un-nest just that one.
  * **Customize buttons…**, on the same menu, opens the Button actions page.
 
 A drop-down has its name beside its icon, and the rest have theirs as a tooltip. Tick **Show text beside the buttons' icons** on the Button actions page for every button to have its name beside its icon, a git action's without the Git: **Pull**, with **Git pull** as its tooltip.
@@ -423,6 +425,7 @@ It opens at once: Open, Terminal, Terminal (admin), Cut, Copy, Rename, Delete, C
  * **Open with** lists the apps Windows recommends.
  * **New** on empty space makes a folder, or a file of a type Windows offers.
  * **Windows Explorer menu**, or Shift+right-click, opens the classic Windows menu, with installed shell extensions. Its Delete, Create shortcut and New are done by Lode, so Ctrl+Z undoes them.
+ * Right-click an entry for [its options](#actions-bar): whether it shows in the menus and as a button, and nested under its parent in each.
 
 The right-click menu on a folder:
 

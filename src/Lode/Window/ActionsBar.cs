@@ -4,7 +4,8 @@
 /// those Options nests under a parent in that parent's drop-down, and the rest of that parent's
 /// before it, then See more for the actions that are not buttons and those whose buttons don't
 /// fit. Each acts on the window's active view, or, while the Diff tab shows, which has none, the
-/// git and NuGet ones on its diff's repository.
+/// git and NuGet ones on its diff's repository. Right-clicking an action, its button, or its
+/// entry in a drop-down or See more, opens its options.
 /// </summary>
 sealed class ActionsBar
 {
@@ -108,115 +109,65 @@ sealed class ActionsBar
 
     // A size at 100%, in pixels at the bar's scale, as LogicalToDeviceUnits gives it.
     int Scaled(int logical) =>
-        (int)Math.Round(dpi / 96.0 * logical);
+        (int) Math.Round(dpi / 96.0 * logical);
 
-    void ShowMenu(Point screen) =>
-        ShowMenu(screen, MenuCommands(strip.GetItemAt(strip.PointToClient(screen))));
+    // Right-clicking an action's own button opens its options; anywhere else on the bar, the
+    // bar's menu.
+    void ShowMenu(Point screen)
+    {
+        var item = strip.GetItemAt(strip.PointToClient(screen));
+        if (ActionId(item) is { } id)
+        {
+            ShowActionOptionsLater(id);
+            return;
+        }
 
-    // The menu of an entry in a drop-down, <paramref name="dropDown"/>, is owned by an item of
-    // that drop-down, as a submenu is, so the drop-down stays open beneath it, as Windows' menus
-    // do: Escape closes only the menu, and choosing from it closes both. Not the entry itself:
-    // owned by a menu entry, a menu goes where that entry's own submenu would, which for one
-    // without is the top left of the screen. So the owner is a button, hidden, there only while
-    // the menu is open.
-    void ShowMenu(Point screen, IReadOnlyList<QuickMenu.Command?> commands, ToolStripDropDown? dropDown = null)
+        ShowMenu(screen, MenuCommands(item));
+    }
+
+    void ShowMenu(Point screen, IReadOnlyList<QuickMenu.Command?> commands)
     {
         Action? chosen = null;
         var menu = QuickMenu.Build(commands, null, _ => chosen = _);
-        MenuShowing = menu;
-        ToolStripButton? owner = null;
         // Run the choice once the menu has closed: the bar is made again, and Customize opens a
         // dialog.
-        menu.Closed += (_, _) => menu.BeginInvoke(
-            () =>
-            {
-                if (MenuShowing == menu)
-                {
-                    MenuShowing = null;
-                }
-
-                if (owner != null)
-                {
-                    owner.Owner?.Items.Remove(owner);
-                    owner.Dispose();
-                }
-
-                menu.Dispose();
-                chosen?.Invoke();
-            });
-        if (dropDown == null)
+        menu.Closed += (_, _) => menu.BeginInvoke(() =>
         {
-            menu.Show(strip, strip.PointToClient(screen));
-            return;
-        }
-
-        owner = new()
-        {
-            Available = false
-        };
-        dropDown.Items.Add(owner);
-        menu.OwnerItem = owner;
-        menu.Show(screen);
+            menu.Dispose();
+            chosen?.Invoke();
+        });
+        menu.Show(strip, strip.PointToClient(screen));
     }
 
-    /// <summary>
-    /// The bar's right-click menu, or an action's in a drop-down, while it is open, for tests.
-    /// </summary>
-    internal ContextMenuStrip? MenuShowing { get; private set; }
+    // The action <paramref name="item"/> is the own button of, or null for any other item.
+    string? ActionId(ToolStripItem? item) =>
+        actionButtons
+            .Where(_ => _.Value == item)
+            .Select(_ => _.Key)
+            .FirstOrDefault();
 
-    // Right-clicking an action in a parent's drop-down, which lists them in their order, one
-    // each: what can be done to it.
-    void ShowNestedMenu(ChevronDropDownButton dropDown, IReadOnlyList<LodeActions.Definition> nested, Point screen)
-    {
-        if (dropDown.DropDown.GetItemAt(dropDown.DropDown.PointToClient(screen)) is not { } item ||
-            dropDown.DropDownItems.IndexOf(item) is not (var index and >= 0) ||
-            index >= nested.Count)
-        {
-            return;
-        }
+    // The options of the action <paramref name="id"/>, as right-clicking it on the bar, in a
+    // drop-down there, or in See more opens them: whether it is a button, and nested under its
+    // parent there, and the same for the right-click menus. OK changes every window, as a tick
+    // in Options does.
+    void ShowActionOptions(string id) =>
+        ActionOptionsForm.Open(window, settings, id, applyToAllWindows);
 
-        ShowMenu(screen, NestedMenuCommands(nested[index].Id), dropDown.DropDown);
-    }
-
-    /// <summary>
-    /// What right-clicking the action <paramref name="id"/> in its parent's drop-down offers:
-    /// hide it, which puts it under See more, still nested there for when it is a button again,
-    /// and un-nest it, a button of its own before the drop-down.
-    /// </summary>
-    internal List<QuickMenu.Command?> NestedMenuCommands(string id) =>
-    [
-        new("Hide button", () => PlaceButtons([id], shown: false, nested: true)),
-        new("Un-nest", () => PlaceButtons([id], shown: true, nested: false)),
-        null,
-        new("Customize buttons…", () => showOptions("Button actions"))
-    ];
+    // Once the right-click is done with, and the drop-down it was in has closed: OK makes the bar
+    // again.
+    void ShowActionOptionsLater(string id) =>
+        strip.BeginInvoke(() => ShowActionOptions(id));
 
     /// <summary>
-    /// What right-clicking <paramref name="item"/> on the bar offers. For an action's own button:
-    /// hide it, which puts it under See more, and nest it under its parent. For a parent's
-    /// drop-down: hide it, and un-nest what is in it, all or one, each a button of its own before
-    /// the drop-down.
+    /// What right-clicking <paramref name="item"/> on the bar offers, where it is not an action's
+    /// own button, which opens that action's options. For a parent's drop-down: hide it, and
+    /// un-nest what is in it, all or one, each a button of its own before the drop-down.
     /// Then, wherever the bar is right-clicked, the Button actions page of Options, for the rest
     /// and to show again what was hidden. Each changes every window, as a tick on that page does.
     /// </summary>
     internal List<QuickMenu.Command?> MenuCommands(ToolStripItem? item)
     {
         var commands = new List<QuickMenu.Command?>();
-        var id = actionButtons
-            .Where(_ => _.Value == item)
-            .Select(_ => _.Key)
-            .FirstOrDefault();
-        if (id != null)
-        {
-            commands.Add(new("Hide button", () => PlaceButtons([id], shown: false, nested: false)));
-            if (LodeActions.Find(id)?.Parent is { } parent)
-            {
-                commands.Add(new($"Nest under {parent.Text}", () => PlaceButtons([id], shown: true, nested: true)));
-            }
-
-            commands.Add(null);
-        }
-
         foreach (var (button, members) in parentButtons.Values)
         {
             if (button != item)
@@ -328,7 +279,7 @@ sealed class ActionsBar
             if (parent != null)
             {
                 List<LodeActions.Definition> members = [action];
-                var dropDown = CreateDropDown(parent.Text, parent.Glyph, null, iconSize, () => ParentEntries(members), members);
+                var dropDown = CreateDropDown(parent.Text, parent.Glyph, null, iconSize, () => ParentEntries(members));
                 parentButtons[parent] = (dropDown, members);
                 barItems.Add(dropDown);
                 continue;
@@ -446,6 +397,7 @@ sealed class ActionsBar
             Padding = new(Scaled(8), Scaled(5), Scaled(8), Scaled(5)),
             Margin = new(Scaled(2), 0, Scaled(2), 0)
         };
+        TakeRightClicks(button);
         // Without an item it would not open; filled with the real ones as it opens.
         button.DropDownItems.Add("See more");
         button.DropDownOpening += (_, _) => FillOverflow(button);
@@ -465,7 +417,7 @@ sealed class ActionsBar
         var iconSize = Scaled(16);
         button.DropDown.ImageScalingSize = new(iconSize, iconSize);
         var below = strip.PointToScreen(new(button.Bounds.Left, button.Bounds.Bottom));
-        QuickMenu.AddItems(button.DropDownItems, OverflowCommands(below), RunOnList, iconSize, dropDownImages);
+        QuickMenu.AddItems(button.DropDownItems, OverflowCommands(below), RunOnList, iconSize, dropDownImages, ShowActionOptionsLater);
     }
 
     /// <summary>
@@ -558,7 +510,9 @@ sealed class ActionsBar
             return command;
         }
 
-        return LodeActions.Command(action.Id, () => { }, enabled: false);
+        return LodeActions.Command(action.Id, () =>
+        {
+        }, enabled: false);
     }
 
     // What a parent's drop-down on the bar lists: each action nested in it, as See more would,
@@ -650,10 +604,9 @@ sealed class ActionsBar
 
     // A drop-down on the bar, for a submenu action (New, Open with) or a parent of nested
     // buttons: its name beside its icon, then a chevron, filled with <paramref name="entries"/>
-    // as it opens. A parent's lists <paramref name="nested"/>, each of which can be
-    // right-clicked there. Without a <paramref name="toolTip"/> it has none, rather than its
-    // name again.
-    ChevronDropDownButton CreateDropDown(string text, char glyph, string? toolTip, int iconSize, Func<IReadOnlyList<QuickMenu.Command?>> entries, IReadOnlyList<LodeActions.Definition>? nested = null)
+    // as it opens. A parent's lists its actions, each of which can be right-clicked there.
+    // Without a <paramref name="toolTip"/> it has none, rather than its name again.
+    ChevronDropDownButton CreateDropDown(string text, char glyph, string? toolTip, int iconSize, Func<IReadOnlyList<QuickMenu.Command?>> entries)
     {
         var dropDown = new ChevronDropDownButton(text)
         {
@@ -661,15 +614,7 @@ sealed class ActionsBar
             AutoToolTip = false
         };
         ShowText(dropDown, glyph, iconSize);
-        if (nested != null)
-        {
-            var list = new ActionsDropDown();
-            list.MenuRequested += screen => ShowNestedMenu(dropDown, nested, screen);
-            dropDown.DropDown = list;
-            // A drop-down given its list leaves it to be disposed by whoever gave it.
-            dropDown.Disposed += (_, _) => list.Dispose();
-        }
-
+        TakeRightClicks(dropDown);
         // Without an item it would not open; filled with the real ones as it opens.
         dropDown.DropDownItems.Add(text);
         dropDown.DropDownOpening += (_, _) => FillDropDown(dropDown, entries());
@@ -680,6 +625,15 @@ sealed class ActionsBar
             Right = dropDown.Padding.Right + dropDown.ChevronWidth
         };
         return dropDown;
+    }
+
+    // A list for the drop-down that takes right-clicks on the actions in it, which open their
+    // options. A drop-down given its list leaves it to be disposed by whoever gave it.
+    static void TakeRightClicks(ToolStripDropDownItem dropDown)
+    {
+        var list = new RightClickDropDown();
+        dropDown.DropDown = list;
+        dropDown.Disposed += (_, _) => list.Dispose();
     }
 
     ToolStripSeparator Separator() =>
@@ -711,7 +665,7 @@ sealed class ActionsBar
         dropDown.DropDownItems.Clear();
         var iconSize = Scaled(16);
         dropDown.DropDown.ImageScalingSize = new(iconSize, iconSize);
-        QuickMenu.AddItems(dropDown.DropDownItems, entries, RunOnList, iconSize, dropDownImages);
+        QuickMenu.AddItems(dropDown.DropDownItems, entries, RunOnList, iconSize, dropDownImages, ShowActionOptionsLater);
     }
 
     // Back on the list first, so Rename has an item to edit and what the action opens has the
@@ -741,7 +695,7 @@ sealed class ActionsBar
         }
 
         if (ContextCommands().TryGetValue(id, out var command) &&
-            command is { Enabled: true, Children: null })
+            command is {Enabled: true, Children: null})
         {
             RunOnList(command.Action);
         }
@@ -756,7 +710,7 @@ sealed class ActionsBar
         var result = new Dictionary<string, QuickMenu.Command>();
         foreach (var command in ApplicableCommands(selection))
         {
-            if (command is { Id: { } id })
+            if (command is {Id: { } id})
             {
                 result.TryAdd(id, command);
             }
@@ -860,7 +814,7 @@ sealed class ActionsBar
         command.Enabled &&
         (command.Children == null ||
          QuickMenu.NotFoundYet(command.Children) ||
-         command.Children.Any(_ => _ is { Enabled: true }));
+         command.Children.Any(_ => _ is {Enabled: true}));
 
     /// <summary>
     /// The bar's buttons that fit on it and whether each is enabled, for tests.

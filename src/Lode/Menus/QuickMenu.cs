@@ -51,7 +51,9 @@ static class QuickMenu
     /// An entry that opens a submenu of <paramref name="children"/>.
     /// </summary>
     public static Command Submenu(string text, IReadOnlyList<Command?> children) =>
-        new(text, () => { })
+        new(text, () =>
+        {
+        })
         {
             Children = children
         };
@@ -69,7 +71,7 @@ static class QuickMenu
     /// yet: taken to have some until then.
     /// </summary>
     public static bool NotFoundYet(IReadOnlyList<Command?> commands) =>
-        commands is DeferredCommands { Found: false };
+        commands is DeferredCommands {Found: false};
 
     sealed class DeferredCommands(Func<IReadOnlyList<Command?>> find) : IReadOnlyList<Command?>
     {
@@ -93,9 +95,10 @@ static class QuickMenu
     /// <paramref name="owner"/> so it closes when that window loses focus or hides. Unowned, it
     /// could be left on screen. A null entry is a separator. Shift+right-click runs
     /// <paramref name="showMore"/> straight away, even when <paramref name="offerMore"/> keeps
-    /// it off the menu.
+    /// it off the menu. Right-clicking an action's entry, Windows Explorer menu's among them,
+    /// closes the menu and runs <paramref name="options"/> for it, where given.
     /// </summary>
-    public static void Show(Control owner, Point location, IReadOnlyList<Command?> commands, Action showMore, bool offerMore = true)
+    public static void Show(Control owner, Point location, IReadOnlyList<Command?> commands, Action showMore, bool offerMore = true, Action<string>? options = null)
     {
         if (Control.ModifierKeys.HasFlag(Keys.Shift))
         {
@@ -104,16 +107,21 @@ static class QuickMenu
         }
 
         Action? chosen = null;
-        var strip = Build(commands, offerMore ? showMore : null, _ => chosen = _);
+        Action<string>? optionsChosen = null;
+        if (options != null)
+        {
+            optionsChosen = id => chosen = () => options(id);
+        }
+
+        var strip = Build(commands, offerMore ? showMore : null, _ => chosen = _, optionsChosen);
 
         // Run the choice once the strip has closed, so a shell menu or dialog it opens is not
         // fighting the strip for focus.
-        strip.Closed += (_, _) => strip.BeginInvoke(
-            () =>
-            {
-                strip.Dispose();
-                chosen?.Invoke();
-            });
+        strip.Closed += (_, _) => strip.BeginInvoke(() =>
+        {
+            strip.Dispose();
+            chosen?.Invoke();
+        });
         strip.Show(owner, owner.PointToClient(location));
 
         // After it shows, which is at once: the shell's menu is readied behind it.
@@ -123,15 +131,16 @@ static class QuickMenu
     /// <summary>
     /// The strip for the commands, with "Windows Explorer menu" last unless
     /// <paramref name="showMore"/> is null. Clicking an item hands its action to
-    /// <paramref name="choose"/> rather than running it.
+    /// <paramref name="choose"/> rather than running it. Right-clicking an action's item hands
+    /// its id to <paramref name="options"/>, where given, as the strip closes.
     /// </summary>
-    internal static ContextMenuStrip Build(IReadOnlyList<Command?> commands, Action? showMore, Action<Action> choose)
+    internal static ContextMenuStrip Build(IReadOnlyList<Command?> commands, Action? showMore, Action<Action> choose, Action<string>? options = null)
     {
         var strip = new ExplorerMenu();
         var iconSize = strip.LogicalToDeviceUnits(16);
         strip.ImageScalingSize = new(iconSize, iconSize);
         var images = new List<Image>();
-        AddItems(strip.Items, commands, choose, iconSize, images);
+        AddItems(strip.Items, commands, choose, iconSize, images, options);
 
         if (showMore != null)
         {
@@ -145,6 +154,11 @@ static class QuickMenu
                 Image = Icons.Bitmap(Icons.MoreOptions, iconSize, SystemColors.MenuText)
             };
             more.Click += (_, _) => choose(showMore);
+            if (options != null)
+            {
+                RightClickDropDown.OnRightClick(more, () => options(LodeActions.More));
+            }
+
             strip.Items.Add(more);
         }
 
@@ -162,9 +176,12 @@ static class QuickMenu
     /// <summary>
     /// Menu items for the commands, with their icons, into <paramref name="items"/>.
     /// <paramref name="images"/> collects the icons drawn for these items alone, for the caller
-    /// to dispose once the items are gone.
+    /// to dispose once the items are gone. Where <paramref name="options"/> is given, an
+    /// action's item right-clicked hands it the action's id, in a drop-down that takes
+    /// right-clicks, as <see cref="RightClickDropDown"/> and <see cref="ExplorerMenu"/> do, and
+    /// as the submenus made here then do.
     /// </summary>
-    internal static void AddItems(ToolStripItemCollection items, IReadOnlyList<Command?> commands, Action<Action> choose, int iconSize, List<Image> images)
+    internal static void AddItems(ToolStripItemCollection items, IReadOnlyList<Command?> commands, Action<Action> choose, int iconSize, List<Image> images, Action<string>? options = null)
     {
         foreach (var command in commands)
         {
@@ -183,6 +200,19 @@ static class QuickMenu
                 ShortcutKeyDisplayString = command.Shortcut,
                 Checked = command.Checked
             };
+            if (options != null)
+            {
+                if (command.Id is { } id)
+                {
+                    RightClickDropDown.OnRightClick(item, () => options(id));
+                }
+
+                if (command.Children != null)
+                {
+                    TakeRightClicks(item, iconSize);
+                }
+            }
+
             if (command.Children == null)
             {
                 item.Click += (_, _) => choose(command.Action);
@@ -193,7 +223,10 @@ static class QuickMenu
                 // Until then it holds a stand-in, without which it would not open.
                 var children = command.Children;
                 var filled = false;
-                item.DropDownItems.Add(new ToolStripMenuItem("Finding…") { Enabled = false });
+                item.DropDownItems.Add(new ToolStripMenuItem("Finding…")
+                {
+                    Enabled = false
+                });
                 item.DropDownOpening += (_, _) =>
                 {
                     if (filled)
@@ -203,10 +236,13 @@ static class QuickMenu
 
                     filled = true;
                     item.DropDownItems.Clear();
-                    AddItems(item.DropDownItems, children, choose, iconSize, images);
+                    AddItems(item.DropDownItems, children, choose, iconSize, images, options);
                     if (item.DropDownItems.Count == 0)
                     {
-                        item.DropDownItems.Add(new ToolStripMenuItem("None") { Enabled = false });
+                        item.DropDownItems.Add(new ToolStripMenuItem("None")
+                        {
+                            Enabled = false
+                        });
                     }
                 };
             }
@@ -214,13 +250,25 @@ static class QuickMenu
             {
                 // Clicking a submenu's own entry only opens it. One with nothing in it has
                 // nothing to open.
-                AddItems(item.DropDownItems, command.Children, choose, iconSize, images);
+                AddItems(item.DropDownItems, command.Children, choose, iconSize, images, options);
                 item.Enabled = command.Enabled &&
                                command.Children.Count > 0;
             }
 
             items.Add(item);
         }
+    }
+
+    // A submenu that takes right-clicks, for the actions nested in it, at the size of the menu
+    // it is in. One given to an entry is left by it to be disposed by whoever gave it.
+    static void TakeRightClicks(ToolStripMenuItem item, int iconSize)
+    {
+        var submenu = new RightClickDropDown
+        {
+            ImageScalingSize = new(iconSize, iconSize)
+        };
+        item.DropDown = submenu;
+        item.Disposed += (_, _) => submenu.Dispose();
     }
 
     static Image? Image(Command command, int size, List<Image> images)
