@@ -40,6 +40,15 @@ static class InProcessState
                 return state;
             }
 
+            if (upstreamRef == null &&
+                repository.Branch is { } branch)
+            {
+                state = state with
+                {
+                    Unpublished = GitState.IsUnpublished(_ => repository.Config.Get(_) is { Length: > 0 }, branch)
+                };
+            }
+
             var commits = new Commits(repository);
             var headNode = commits.Node(head);
             if (upstreamRef != null &&

@@ -88,7 +88,10 @@ public class GitStatusActionsTests
                 forkBehindDetached = AskInFork(GitState.PartKind.ForkBehind, State(branch: null) with { ForkBehind = 3 }),
                 // A fork's fetch learns what upstream has too.
                 behindInAFork = AskInFork(GitState.PartKind.Behind, State(behind: 2)),
-                nothingBehindUpstream = AskInFork(GitState.PartKind.ForkBehind, State())
+                nothingBehindUpstream = AskInFork(GitState.PartKind.ForkBehind, State()),
+                unpublished = Ask(GitState.PartKind.Unpublished, Unpublished(modified: 0)),
+                unpublishedWithChanges = Ask(GitState.PartKind.Unpublished, Unpublished(modified: 2)),
+                published = Ask(GitState.PartKind.Unpublished, State())
             })
             .Snapshot(
                 """
@@ -176,9 +179,25 @@ public class GitStatusActionsTests
                 As of the last fetch.
                   -> Pull: Fetch, then bring origin/main into main: the 2 commits known now, and any since.
                   -> Fetch: See what origin and upstream have now, without changing main.,
-                  nothingBehindUpstream: (nothing to ask)
+                  nothingBehindUpstream: (nothing to ask),
+                  unpublished:
+                [Git push] feature isn't published yet
+                Origin hasn't got it, nor does it track a branch there.
+                  -> Publish: Push feature to origin, as origin/feature, which it tracks from then on.,
+                  unpublishedWithChanges:
+                [Git push] feature isn't published yet
+                Origin hasn't got it, nor does it track a branch there. Uncommitted changes aren't pushed: commit them first.
+                  -> Publish: Push feature to origin, as origin/feature, which it tracks from then on.,
+                  published: (nothing to ask)
                 }
                 """);
+
+    static GitState Unpublished(int modified) =>
+        State(modified: modified, branch: "feature") with
+        {
+            UpstreamName = null,
+            Unpublished = true
+        };
 
     static string AskMerging(GitState state) =>
         Describe(GitStatusActions.QuestionFor(GitState.PartKind.Changes, state, "origin/main", merging: true));

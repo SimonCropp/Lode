@@ -13,6 +13,7 @@ static class GitStatusActions
         PullThenPush,
         Fetch,
         Push,
+        Publish,
         CommitAndPush,
         Discard,
         SyncFork,
@@ -134,6 +135,7 @@ static class GitStatusActions
             GitState.PartKind.Behind when state.Behind > 0 => BehindQuestion(state, branch, upstream, fork),
             GitState.PartKind.Ahead when state.Ahead > 0 => AheadQuestion(state, branch, upstream, fork),
             GitState.PartKind.Changes when state.Changes > 0 => ChangesQuestion(state, branch, merging),
+            GitState.PartKind.Unpublished when state is {Unpublished: true, Branch: not null} => PublishQuestion(state, branch),
             GitState.PartKind.ForkBehind when state.ForkBehind > 0 => ForkQuestion(state, branch, fork ?? "upstream"),
             _ => null
         };
@@ -227,6 +229,23 @@ static class GitStatusActions
             uncommitted,
             [new(Choice.Push, "Push", $"Send the {commits} to {upstream}.")],
             CheckBox: PushWithoutAsking);
+    }
+
+    // Always asked, Push without asking or not: it makes a branch on origin, not only sends
+    // commits to one there already.
+    static Question PublishQuestion(GitState state, string branch)
+    {
+        var text = "Origin hasn't got it, nor does it track a branch there.";
+        if (state.Changes > 0)
+        {
+            text += " Uncommitted changes aren't pushed: commit them first.";
+        }
+
+        return new(
+            "Git push",
+            $"{branch} isn't published yet",
+            text,
+            [new(Choice.Publish, "Publish", $"Push {branch} to origin, as origin/{branch}, which it tracks from then on.")]);
     }
 
     static Question ChangesQuestion(GitState state, string branch, bool merging)
@@ -399,6 +418,9 @@ static class GitStatusActions
                 return Start("Git fetch", repo, CodeCommands.Fetch);
             case Choice.Push:
                 return Start("Git push", repo, CodeCommands.PushCommits);
+            case Choice.Publish:
+                // Push with nothing to commit publishes a branch tracking none.
+                return Start("Git push", repo, (repos, progress, cancel) => CodeCommands.Push(repos, null, progress, cancel));
             case Choice.CommitAndPush:
                 return CodeMenu.Push(owner, [repo], settings);
             case Choice.Discard:

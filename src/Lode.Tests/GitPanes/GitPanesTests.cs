@@ -690,6 +690,7 @@ public class GitPanesTests
         await Assert.That(Suggested(State(2, 0))).IsEqualTo("Push… Ahead: 2 commits not pushed yet.");
         await Assert.That(Suggested(State(0, 3))).IsEqualTo("Pull… Behind: 3 commits to pull, as of the last fetch.");
         await Assert.That(Suggested(State(1, 3))).IsEqualTo("Pull… Behind: 3 commits to pull, and 1 commit here to push after them, as of the last fetch.");
+        await Assert.That(Suggested(State(0, 0) with { Branch = "feature", UpstreamName = null, Unpublished = true })).IsEqualTo("Publish… Unpublished: feature isn't on origin yet.");
         await Assert.That(Suggested(State(0, 0, 4))).IsEqualTo("Sync fork… ForkBehind: 4 commits on the repository this was forked from to bring in, as of the last fetch.");
     }
 

@@ -4806,9 +4806,9 @@ public class FolderViewTests
         var before = GitCells(view);
 
         CodeCommandsTests.Scratch.Git(tree, "commit", "-am", "Change");
-        await Pump.Until(() => GitCells(view).Contains("Tree: tree"));
+        await Pump.Until(() => GitCells(view).Contains("Tree: tree · not published"));
 
-        await Assert.That(before).Contains("Tree: tree · 1 change");
+        await Assert.That(before).Contains("Tree: tree · 1 change · not published");
     }
 
     // A commit writes the index and HEAD in the repository's git folder, and none of its files.
@@ -4857,9 +4857,9 @@ public class FolderViewTests
         await GitRead(view);
 
         await Assert.That(before)
-            .IsEquivalentTo(["Bare.git: ", "Plain: ", "Separate: main · 1 change", "Tree: tree · 1 change", "Work: work · 1 change"], CollectionOrdering.Matching);
+            .IsEquivalentTo(["Bare.git: ", "Plain: ", "Separate: main · 1 change", "Tree: tree · 1 change · not published", "Work: work · 1 change · not published"], CollectionOrdering.Matching);
         await Assert.That(GitCells(view))
-            .IsEquivalentTo(["Bare.git: ", "Plain: ", "Separate: main · 1 ahead", "Tree: tree", "Work: work"], CollectionOrdering.Matching);
+            .IsEquivalentTo(["Bare.git: ", "Plain: ", "Separate: main · 1 ahead", "Tree: tree · not published", "Work: work · not published"], CollectionOrdering.Matching);
     }
 
     static bool IsFresh(string repo)

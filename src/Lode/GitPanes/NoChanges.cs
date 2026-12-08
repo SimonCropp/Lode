@@ -188,6 +188,12 @@ sealed class NoChanges : Panel
             return new($"{GitState.CountOf(state.Ahead, "commit")} not pushed yet.", "Push…", GitState.PartKind.Ahead);
         }
 
+        // Tracking none, it is neither ahead nor behind.
+        if (state is {Unpublished: true, Branch: { } branch})
+        {
+            return new($"{branch} isn't on origin yet.", "Publish…", GitState.PartKind.Unpublished);
+        }
+
         if (state.ForkBehind > 0)
         {
             return new(

@@ -172,6 +172,7 @@ public class GitStateTests
         await Assert.That((State("main", 0, 1, 0) with { ForkBehind = 12 }).Describe()).IsEqualTo("main · 1 ahead · 12 behind upstream");
         await Assert.That(State(null, 2, 0, 0).Describe()).IsEqualTo("Detached at 0123456 · 2 changes");
         await Assert.That(new GitState("main", null, 0, 0, []).Describe()).IsEqualTo("main · no commits yet");
+        await Assert.That((State("feature", 1, 0, 0) with { Unpublished = true }).Describe()).IsEqualTo("feature · 1 change · not published");
     }
 
     // The status bar shows each part on its own, to act on: the same text as Describe, part by
@@ -310,6 +311,34 @@ public class GitStateTests
         CodeCommandsTests.Scratch.Git(repo, "fetch");
 
         await Assert.That(await Read(repo)).IsEqualTo(new GitState("main", Head(repo), 1, 1, []) with { UpstreamName = "origin/main" });
+    }
+
+    // A branch made here tracks none, so is yet to be published, until Push publishes it. Not in
+    // a repository with no origin to publish it to, nor a branch with a remote set, which Push
+    // pushes as git would, nor before the first commit.
+    [Test]
+    public async Task ReadsUnpublished()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        CodeCommandsTests.Scratch.Git(repo, "switch", "-c", "feature");
+
+        await Assert.That(await Read(repo)).IsEqualTo(new GitState("feature", Head(repo), 0, 0, []) with { Unpublished = true });
+
+        var pushed = await CodeCommands.Push([repo], null);
+
+        await Assert.That(pushed[0].Succeeded).IsTrue();
+        await Assert.That(await Read(repo)).IsEqualTo(new GitState("feature", Head(repo), 0, 0, []) with { UpstreamName = "origin/feature" });
+
+        CodeCommandsTests.Scratch.Git(repo, "switch", "-c", "elsewhere");
+        CodeCommandsTests.Scratch.Git(repo, "config", "branch.elsewhere.remote", "origin");
+
+        await Assert.That((await Read(repo)).Unpublished).IsFalse();
+
+        CodeCommandsTests.Scratch.Git(repo, "switch", "-c", "local");
+        CodeCommandsTests.Scratch.Git(repo, "remote", "remove", "origin");
+
+        await Assert.That((await Read(repo)).Unpublished).IsFalse();
     }
 
     // In a fork, how many commits upstream's HEAD has that the one checked out hasn't, as of the
@@ -455,7 +484,8 @@ public class GitStateTests
         await Assert.That(state).IsEqualTo(new("main", null, 0, 0, [new("first.txt", GitChange.Untracked)]));
     }
 
-    // A worktree has a .git file pointing at the repository's, and a branch of its own.
+    // A worktree has a .git file pointing at the repository's, and a branch of its own, yet to be
+    // published, as origin is the repository's.
     [Test]
     public async Task ReadsAWorktree()
     {
@@ -467,7 +497,7 @@ public class GitStateTests
 
         var state = await Read(tree);
 
-        await Assert.That(state).IsEqualTo(new("feature", Head(tree), 0, 0, [new("tracked.txt", GitChange.Modified)]));
+        await Assert.That(state).IsEqualTo(new GitState("feature", Head(tree), 0, 0, [new("tracked.txt", GitChange.Modified)]) with { Unpublished = true });
     }
 
     // Names with spaces and letters beyond ASCII come through as they are, from both.

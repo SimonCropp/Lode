@@ -38,6 +38,13 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
     public bool UpstreamGone { get; init; }
 
     /// <summary>
+    /// Whether the branch checked out is yet to be published: it has commits, tracks no branch,
+    /// none set at all, as a branch made here has, and there is an origin to publish it to. Push
+    /// publishes such a branch to one of its own name on origin, which it tracks from then on.
+    /// </summary>
+    public bool Unpublished { get; init; }
+
+    /// <summary>
     /// The branch's name on origin, where it tracks one there that is there still, as of the
     /// last fetch: origin's feature/x for origin/feature/x, whatever the branch is called here.
     /// Null where it tracks none, one gone, a branch of the repository's own, or one of another
@@ -98,6 +105,7 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
         Branch == other.Branch &&
         UpstreamName == other.UpstreamName &&
         UpstreamGone == other.UpstreamGone &&
+        Unpublished == other.Unpublished &&
         Commit == other.Commit &&
         Ahead == other.Ahead &&
         Behind == other.Behind &&
@@ -119,14 +127,15 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
 
     /// <summary>
     /// What a part of <see cref="Describe"/> says: the branch, or the commit when detached, that
-    /// there are no commits yet, and what is to commit, push and pull, and, in a fork, to bring
-    /// in from the repository it was made from. The status bar acts on each when clicked.
+    /// there are no commits yet, and what is to commit, publish, push and pull, and, in a fork, to
+    /// bring in from the repository it was made from. The status bar acts on each when clicked.
     /// </summary>
     public enum PartKind
     {
         Branch,
         NoCommits,
         Changes,
+        Unpublished,
         Ahead,
         Behind,
         ForkBehind
@@ -159,6 +168,11 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
         if (Changes > 0)
         {
             parts.Add(new(PartKind.Changes, CountOf(Changes, "change")));
+        }
+
+        if (Unpublished)
+        {
+            parts.Add(new(PartKind.Unpublished, "not published"));
         }
 
         if (Ahead > 0)
@@ -212,6 +226,16 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
             return state;
         }
 
+        if (state is {Branch: { } branch, Upstream: false})
+        {
+            state = state with
+            {
+                Unpublished = IsUnpublished(
+                    _ => CodeCommands.GitOutput(repo, cancel, ["--no-optional-locks", "config", "--get", _]) is {Succeeded: true, Output.Length: > 0},
+                    branch)
+            };
+        }
+
         var tag = TagFromGit(repo, cancel, []);
         state = state with
         {
@@ -236,6 +260,15 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
             ForkBehind = behind
         };
     }
+
+    /// <summary>
+    /// Whether <paramref name="branch"/>, tracking none it can count against, is one Push would
+    /// publish: one with no remote set, where the repository has an origin. One with a remote set
+    /// but nothing it fetches, Push pushes as git would, so it isn't.
+    /// </summary>
+    internal static bool IsUnpublished(Func<string, bool> isSet, string branch) =>
+        !isSet($"branch.{branch}.remote") &&
+        isSet("remote.origin.url");
 
     // The most recent tag the commit checked out has in its history, as git describe --tags
     // --abbrev=0 gives it: the tag alone, without how far on the commit is. Null where it has

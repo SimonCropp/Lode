@@ -173,6 +173,7 @@ sealed class StatusBar : IDisposable
                 Margin = new(0, 3, 0, 2)
             });
         AddGitPart(GitState.PartKind.Changes, GitPartButton("Commit or discard them", GitState.PartKind.Changes));
+        AddGitPart(GitState.PartKind.Unpublished, GitPartButton("Publish it to origin", GitState.PartKind.Unpublished));
         AddGitPart(GitState.PartKind.Ahead, GitPartButton("Push them", GitState.PartKind.Ahead));
         AddGitPart(GitState.PartKind.Behind, GitPartButton("Pull them", GitState.PartKind.Behind));
         AddGitPart(GitState.PartKind.ForkBehind, GitPartButton("Sync the fork with upstream", GitState.PartKind.ForkBehind));
