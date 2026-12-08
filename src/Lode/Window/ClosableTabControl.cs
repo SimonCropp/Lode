@@ -161,10 +161,18 @@ sealed class ClosableTabControl : TabControl
     // The font Windows has, as made from Font, kept for as long as Windows has it.
     IntPtr windowFont;
 
+    // The scale Windows started at, which TextRenderer sizes fonts at.
+    static int systemDpi = (int) GetDpiForSystem();
+
     // Windows Forms gives a window its font only where the control doesn't paint itself, so
     // Windows measured each name, to lay its tab out, in the system's old bitmap font: some
     // wider, some narrower, than drawn here in Font. Given Font, it measures them as they are
     // drawn.
+    // As high as TextRenderer draws it, its size in pixels rounded up at the scale Windows
+    // started at, rather than as Font.ToHfont makes it, rounded to the nearest pixel: at 125%,
+    // 10.5pt is 17.5 pixels, drawn 18 high and measured 17. Each name was then measured short,
+    // by more the longer it was, and the room every tab had was what the longest needed, so the
+    // others widened and narrowed as the Diff tab's file changed.
     void SetWindowFont()
     {
         if (!IsHandleCreated)
@@ -173,7 +181,12 @@ sealed class ClosableTabControl : TabControl
         }
 
         var previous = windowFont;
-        windowFont = Font.ToHfont();
+        var pixels = (int) Math.Ceiling(systemDpi * Font.SizeInPoints / 72);
+        using (var drawn = new Font(Font.Name, pixels, Font.Style, GraphicsUnit.Pixel, Font.GdiCharSet))
+        {
+            windowFont = drawn.ToHfont();
+        }
+
         SendMessage(Handle, setFontMessage, windowFont, IntPtr.Zero);
         if (previous != IntPtr.Zero)
         {

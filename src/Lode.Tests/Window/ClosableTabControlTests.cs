@@ -230,6 +230,25 @@ public class ClosableTabControlTests
     public async Task EachTabIsAsWideAsItsName()
     {
         using var tabs = Create(out _);
+        await AssertEachTabIsAsWideAsItsName(tabs);
+    }
+
+    // So too in a font whose size in pixels isn't whole, as 10.5pt is at 125%, which is drawn
+    // rounded up: Windows, laying the tabs out, measures the names as high as they are drawn,
+    // rather than a pixel lower, each short by more the longer it is, every tab then given the
+    // room the longest is short by.
+    [Test]
+    public async Task EachTabIsAsWideAsItsNameInAFontOfPartPixels()
+    {
+        // A third of a pixel over a whole one, at the scale Windows started at.
+        using var font = new Font("Segoe UI", (13 + 1 / 3f) * 72 / NativeMethods.GetDpiForSystem());
+        using var tabs = Create(out _);
+        tabs.Font = font;
+        await AssertEachTabIsAsWideAsItsName(tabs);
+    }
+
+    static async Task AssertEachTabIsAsWideAsItsName(ClosableTabControl tabs)
+    {
         Application.DoEvents();
         var first = tabs.GetTabRect(0).Width;
         tabs.TabPages.Add("Diff: src/Excelsior.Benchmarks/BookReaderBenchmark.cs");
