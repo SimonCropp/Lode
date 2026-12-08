@@ -1847,7 +1847,7 @@ public class WindowsTests
     // Right-clicks the button <paramref name="text"/> on the bar, as the user does, and answers
     // the options it opens: ticked by <paramref name="tick"/>, then closed with
     // <paramref name="result"/>.
-    static async Task RightClickButton(MainForm form, string text, OptionsDialogs dialogs, Action<ActionOptionsForm> tick, DialogResult result = DialogResult.OK)
+    static Task RightClickButton(MainForm form, string text, OptionsDialogs dialogs, Action<ActionOptionsForm> tick, DialogResult result = DialogResult.OK)
     {
         var opened = dialogs.Opened.Count;
         dialogs.Answer = dialog =>
@@ -1856,7 +1856,7 @@ public class WindowsTests
             return result;
         };
         RightClick(form.ActionsBar.Strip, form.ActionsBar.Item(text));
-        await Pump.Until(() => dialogs.Opened.Count > opened);
+        return Pump.Until(() => dialogs.Opened.Count > opened);
     }
 
     // The options dialogs right-clicking actions opens, each as it said when it opened, answered
@@ -2546,7 +2546,7 @@ public class WindowsTests
         ClaudeDesktop.IsInstalled = () => true;
         CodingAgents.Installed = () => [new("Agent", @"C:\Tools\agent.exe")];
         FileOperations.StartTerminal = (tabs, admin) =>
-            opened.AddRange(tabs.Select(_ => $"{(admin ? "admin " : "")}terminal {fixture.Relative(_.Directory)} {string.Join(" ", _.Command)}".TrimEnd()));
+            opened.AddRange(tabs.Select(_ => $"{(admin ? "admin " : "")}terminal {fixture.Relative(_.Directory)} {string.Join(' ', _.Command)}".TrimEnd()));
         ClaudeDesktop.StartLink = opened.Add;
         try
         {
@@ -2688,7 +2688,7 @@ public class WindowsTests
         BuildProcesses.Find = () => [];
         NuGetCache.Run = startInfo =>
         {
-            started.Add(string.Join(" ", startInfo.ArgumentList));
+            started.Add(string.Join(' ', startInfo.ArgumentList));
             return (0, "Local resources cleared.");
         };
         ActionLog.Reset();

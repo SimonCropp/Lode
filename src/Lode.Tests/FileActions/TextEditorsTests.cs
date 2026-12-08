@@ -141,7 +141,7 @@ public class TextEditorsTests
                     @"C:\Windows\notepad.exe",
                     @"C:\Tools\Other.exe"
                 }
-                .ToDictionary(_ => Path.GetFileName(_), _ => string.Join(" ", TextEditors.AtLine(_, @"C:\Code\App.cs", 12, 5))))
+                .ToDictionary(_ => Path.GetFileName(_), _ => string.Join(' ', TextEditors.AtLine(_, @"C:\Code\App.cs", 12, 5))))
                 .Snapshot(
                     """
                     {
