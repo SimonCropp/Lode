@@ -60,11 +60,9 @@ sealed class UndoHistory(UndoHistory.IFileActions actions)
     /// </summary>
     public static UndoHistory Instance
     {
-        get => scoped.Value ?? shared;
-        internal set => shared = value;
-    }
-
-    static UndoHistory shared = new(new ShellFileActions());
+        get => scoped.Value ?? field;
+        internal set;
+    } = new(new ShellFileActions());
 
     static AsyncLocal<UndoHistory?> scoped = new();
 

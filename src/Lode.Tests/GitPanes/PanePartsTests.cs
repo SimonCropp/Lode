@@ -302,7 +302,7 @@ public class PanePartsTests
 
         PaneMenu.Show(owner, location, [], told.Add, more.Add);
         var empty = told.ToList();
-        PaneMenu.Show(owner, location, [new QuickMenu.Command("Something", () => { })], told.Add, more.Add);
+        PaneMenu.Show(owner, location, [new("Something", () => { })], told.Add, more.Add);
         var menu = ShownMenu();
         var items = menu!.Items.OfType<ToolStripMenuItem>().Select(_ => _.Text!).ToList();
         menu.Items.OfType<ToolStripMenuItem>().Single(_ => _.Text == "Windows Explorer menu").PerformClick();
