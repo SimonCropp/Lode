@@ -106,6 +106,7 @@ static class LodeActions
         new("gitPurge", "Git purge", Icons.Purge, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Purge…"),
         new("updateNugets", "Update NuGets", Icons.Package, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new("updateNugetsAndBuild", "Update NuGets and build", Icons.Build, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
+        new("previewNugets", "Preview NuGet updates", Icons.Preview, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new("updateNpm", "Update npm packages", Icons.Package, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new("updateNpmAndBuild", "Update npm packages and build", Icons.Build, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new(More, "Windows Explorer menu", Icons.MoreOptions, 5, Button: false, Menu: true)
@@ -207,7 +208,7 @@ static class LodeActions
         QuickMenu.Submenu(parent.Text, children) with
         {
             Glyph = parent.Glyph,
-            Enabled = children.Any(_ => _ is { Enabled: true })
+            Enabled = children.Any(_ => _ is {Enabled: true})
         };
 
     /// <summary>

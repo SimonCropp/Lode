@@ -51,6 +51,17 @@ static class DialogLayout
             ForeColor = SystemColors.GrayText
         };
 
+    // A row of what goes with the check box above it, lined up with the box's text, as a note
+    // under it is.
+    public static TableLayoutPanel UnderTick(TableLayoutPanel row)
+    {
+        row.Padding = row.Padding with
+        {
+            Left = TextInset + 21
+        };
+        return row;
+    }
+
     // A table row rather than a flow, so each control is centred on the row's middle and a text
     // box lines up with the taller buttons beside it. Docked across a page, it keeps its
     // controls their own size, at its left, where docked themselves they would be as wide as the

@@ -1061,6 +1061,54 @@ public class OptionsFormTests
                 """);
     }
 
+    // Preview NuGet updates' minimum publish age, where nuget.config sets none, is 7 days by
+    // default. Another picked is kept, and with NuGet integration unticked, it is greyed out.
+    [Test]
+    public async Task PickingAMinimumPublishAgeChangesTheSetting()
+    {
+        using var scratch = new RegistryScratch();
+        var settings = new Settings();
+        using var form = Show(scratch.Replacement(), settings);
+        var integration = (CheckBox) form.Controls.Find("nuGetIntegration", true)[0];
+        var age = (ComboBox) form.Controls.Find("nuGetMinPublishAge", true)[0];
+        var before = new
+        {
+            settings.NuGetMinPublishAgeHours,
+            shown = age.Text,
+            ageEnabled = age.Enabled
+        };
+
+        age.SelectedIndex = NugetPreviewForm.MinPublishAgeChoices.ToList().IndexOf(72);
+        integration.Checked = false;
+
+        await Verify(
+                new
+                {
+                    before,
+                    after = new
+                    {
+                        settings.NuGetMinPublishAgeHours,
+                        shown = age.Text,
+                        ageEnabled = age.Enabled
+                    }
+                })
+            .Snapshot(
+                """
+                {
+                  before: {
+                    NuGetMinPublishAgeHours: 168,
+                    shown: 7 days,
+                    ageEnabled: true
+                  },
+                  after: {
+                    NuGetMinPublishAgeHours: 72,
+                    shown: 3 days,
+                    ageEnabled: false
+                  }
+                }
+                """);
+    }
+
     // Same as Windows by default. Picking another is kept for the next start, which is when it
     // takes effect.
     [Test]

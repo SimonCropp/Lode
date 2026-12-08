@@ -528,7 +528,7 @@ Choose the folder your git repositories are in, on the **Code** page of Options.
  * **Exclude from Defender…** stops Defender scanning it, which speeds up builds and git. Rider keeps asking to exclude each project from Defender, as it can't see the code folder is excluded: turn its notification off for all projects, from **More** on it.
  * **GitHub Enterprise** takes the hosts of the GitHub Enterprise servers you use, a space between them. Each is then GitHub to Lode: its repositories listed in [Clone](#clone), its **Open with GitHub Desktop** links found or cloned in the code folder, and **View on** and [Create pull request](#create-pull-request) going to its pages, as for github.com.
 
-Folders in it get a **Git** submenu, **Update NuGets** and **Update npm packages** (each also with a build). Each acts on the repository the folder is in, or every repository up to two levels down, six at a time, a repository and its worktrees one after another, as they share one set of branches. Each runs in the [Actions panel](#actions-panel).
+Folders in it get a **Git** submenu, **Update NuGets** and **Update npm packages** (each also with a build), and [Preview NuGet updates…](#preview-nuget-updates). Each acts on the repository the folder is in, or every repository up to two levels down, six at a time, a repository and its worktrees one after another, as they share one set of branches. Each runs in the [Actions panel](#actions-panel).
 
 The **Code** page of **Options**:
 
@@ -921,6 +921,19 @@ A fork on GitHub gets the repository it was made from as its `upstream` remote, 
 ## Packages
 
 
+### Preview NuGet updates
+
+**Preview NuGet updates…** finds every update **Update NuGets** would make, making none, then lists them, each under the file it is in, with the version it is at, the version it would move to, how long ago that was published, and the [minimum publish age](https://learn.microsoft.com/nuget/consume-packages/minimum-package-publish-age) it is held to. **Update** makes those ticked, at the versions listed, even where a newer one has come out since, and with **Build afterwards** ticked, builds each solution whose packages changed. It all runs in one entry of the [Actions panel](#actions-panel).
+
+ * Where `nuget.config` sets a minimum publish age for a source, with `minPublishAgeHours`, it decides. A version that hasn't reached it isn't offered at all, as restore wouldn't take it either, and the rest start ticked. So does a package `minPublishAgeExceptions` exempts.
+ * Elsewhere, each starts ticked but those to a version that hasn't reached the dialog's **Minimum publish age**, 7 days at first, as a version only just out is the likeliest to be pulled again, or to have been published by someone who shouldn't have. Pick another, from none to 30 days, and the list is ticked again by it. The one picked is kept for next time, whether **Update** is pressed or not, and can be changed on the **Code** page of [Options](#options) too. Where `nuget.config` sets one for every update listed, it is greyed out.
+ * A version whose feed doesn't say when it was published starts unticked, as NuGet never takes one to have reached a minimum publish age.
+ * A package changed in its file since it was listed is left as it is, and so is one whose version hasn't reached the minimum publish age `nuget.config` now sets.
+ * Nothing to update, nothing is asked.
+
+![Preview NuGet updates](src/Lode.Tests/Code/NugetPreviewTests.Dialog.verified.png)
+
+
 ### Update npm packages
 
 **Update npm packages** raises each dependency in every `package.json` to the newest version on registry.npmjs.org, its `latest` tag, keeping its `^` or `~`. It does so in `dependencies`, `devDependencies` and `optionalDependencies`, but not `peerDependencies`, and changes nothing else in the file.
@@ -944,7 +957,7 @@ In the ⋯ menu. Changes apply straight away.
  * **Button actions**: the bar's buttons, whether they have text beside their icons, and **Reset** to put them back as they were at first.
  * **Menu actions**: the right-click menus' entries, and **Reset** to put them back as they were at first.
  * **Search**: whether the search box searches what git ignores, Find in Files' context lines, and turning Windows Search off, or on again, which Lode doesn't use.
- * **Code**: the code folder, fetching in the background, pushing without asking, what Git purge keeps and how it deletes, excluding the code folder from Defender.
+ * **Code**: the code folder, fetching in the background, pushing without asking, NuGet and npm integration, [Preview NuGet updates](#preview-nuget-updates)' minimum publish age, what Git purge keeps and how it deletes, excluding the code folder from Defender.
  * **Promoted files**: [the files just below a repository's root listed there too](#promoted-files).
  * **File Explorer**: replace it, or restore it.
  * **Links**: [Repository links](#repository-links).

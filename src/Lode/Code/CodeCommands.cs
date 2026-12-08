@@ -2288,40 +2288,65 @@ static class CodeCommands
     /// PackageUpdateLib. Only solutions using central package management are updated. With
     /// build, each solution is built after its update.
     /// </summary>
-    public static async Task<ActionLog.Outcome> UpdateNugets(string folder, IProgress<string>? progress = null, bool build = false)
+    public static Task<ActionLog.Outcome> UpdateNugets(string folder, IProgress<string>? progress = null, bool build = false) =>
+        UpdateNugets([folder], progress, build);
+
+    /// <summary>
+    /// Updates every one of <paramref name="folders"/> in turn, as one update, as
+    /// <see cref="EachNugetFolder"/> goes through them.
+    /// </summary>
+    public static Task<ActionLog.Outcome> UpdateNugets(IReadOnlyList<string> folders, IProgress<string>? progress = null, bool build = false) =>
+        RunNugets(folders, progress, (folder, forward, several) => PackageUpdater.Run(folder, null, build, forward, null, several));
+
+    /// <summary>
+    /// What updating every one of <paramref name="folders"/> would change, written to none of
+    /// them, each change saying when the version it moves to was published, then what would be
+    /// skipped or fail, for Preview NuGet updates to pick from. As <see cref="EachNugetFolder"/>
+    /// goes through them.
+    /// </summary>
+    public static Task<NugetRun> PreviewNugets(IReadOnlyList<string> folders, IProgress<string>? progress = null) =>
+        EachNugetFolder(folders, progress, (folder, forward, several) => PackageUpdater.Preview(folder, null, forward, null, several));
+
+    /// <summary>
+    /// Makes the changes <paramref name="picked"/> from what <see cref="PreviewNugets"/> found in
+    /// the same folders, each to the version it found, and nothing else: one moved on by hand
+    /// since is left as it is. With build, each solution is built after its update.
+    /// </summary>
+    public static Task<ActionLog.Outcome> ApplyNugets(IReadOnlyList<string> folders, IReadOnlyList<PackageChange> picked, IProgress<string>? progress = null, bool build = false) =>
+        RunNugets(folders, progress, (folder, forward, several) => PackageUpdater.Apply(folder, picked, build, forward, null, several));
+
+    // What running over the folders did, as an outcome. One folder alone that can't be run over
+    // fails the whole of it.
+    static async Task<ActionLog.Outcome> RunNugets(IReadOnlyList<string> folders, IProgress<string>? progress, Func<string, IProgress<UpdateProgress>?, bool, Task<UpdateResult>> run)
     {
-        await NugetGate.WaitAsync();
-        UpdateResult result;
+        NugetRun result;
         try
         {
-            result = await Task.Run(() => PackageUpdater.Run(folder, null, build, ForwardProgress(progress, "")));
+            result = await EachNugetFolder(folders, progress, run);
         }
         catch (Exception exception)
         {
             return new(false, "Failed", exception.Message);
         }
-        finally
-        {
-            NugetGate.Release();
-        }
 
-        return NugetOutcome(folder, result.Changes, result.Problems);
+        return NugetOutcome(result.Folder, result.Changes, result.Problems);
     }
 
     /// <summary>
-    /// Updates every one of <paramref name="folders"/> in turn, as one update. One inside
-    /// another is left out, as updating that one updates it too. A folder that can't be updated
-    /// is a problem, and the rest are still updated. A fork among them is skipped, as being one of
-    /// several is not targeting it. One selected alone is updated, by the single folder overload.
+    /// What PackageUpdateLib changed, or would change, in one or more folders, and what it met,
+    /// with the folder its files are shown relative to: the one folder, or that holding them all.
     /// </summary>
-    public static async Task<ActionLog.Outcome> UpdateNugets(IReadOnlyList<string> folders, IProgress<string>? progress = null, bool build = false)
+    internal sealed record NugetRun(string Folder, IReadOnlyList<PackageChange> Changes, IReadOnlyList<UpdateProblem> Problems);
+
+    // Runs run over every one of the folders in turn, as one, under NugetGate. One inside another
+    // is left out, as running over that one runs over it too. One alone is run over as targeted,
+    // a fork included, and what it throws is thrown. Of several, each is told it is one of several,
+    // so a fork among them is skipped, as being one of several is not targeting it, and one that
+    // throws is a problem, the rest still being run over.
+    static async Task<NugetRun> EachNugetFolder(IReadOnlyList<string> folders, IProgress<string>? progress, Func<string, IProgress<UpdateProgress>?, bool, Task<UpdateResult>> run)
     {
         folders = Outermost(folders);
-        if (folders is [var only])
-        {
-            return await UpdateNugets(only, progress, build);
-        }
-
+        var several = folders.Count > 1;
         var changes = new List<PackageChange>();
         var problems = new List<UpdateProblem>();
         await NugetGate.WaitAsync();
@@ -2330,14 +2355,20 @@ static class CodeCommands
             for (var index = 0; index < folders.Count; index++)
             {
                 var folder = folders[index];
-                var updateProgress = ForwardProgress(progress, $"{index + 1} of {folders.Count}: ");
+                var prefix = "";
+                if (several)
+                {
+                    prefix = $"{index + 1} of {folders.Count}: ";
+                }
+
+                var forward = ForwardProgress(progress, prefix);
                 try
                 {
-                    var result = await Task.Run(() => PackageUpdater.Run(folder, null, build, updateProgress, null, alwaysSkipForks: true));
+                    var result = await Task.Run(() => run(folder, forward, several));
                     changes.AddRange(result.Changes);
                     problems.AddRange(result.Problems);
                 }
-                catch (Exception exception)
+                catch (Exception exception) when (several)
                 {
                     problems.Add(new(UpdateProblemKind.Failed, folder, exception.Message));
                 }
@@ -2348,7 +2379,12 @@ static class CodeCommands
             NugetGate.Release();
         }
 
-        return NugetOutcome(CommonFolder(folders), changes, problems);
+        if (several)
+        {
+            return new(CommonFolder(folders), changes, problems);
+        }
+
+        return new(folders[0], changes, problems);
     }
 
     static IProgress<UpdateProgress>? ForwardProgress(IProgress<string>? progress, string prefix)

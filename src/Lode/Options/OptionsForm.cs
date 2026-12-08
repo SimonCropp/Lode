@@ -261,6 +261,20 @@ class OptionsForm : Form
         AutoSize = true
     };
 
+    Label nuGetMinPublishAgeLabel = new()
+    {
+        Text = "Minimum publish age:",
+        AutoSize = true
+    };
+
+    ComboBox nuGetMinPublishAge = new()
+    {
+        Name = "nuGetMinPublishAge",
+        AccessibleName = "Minimum publish age of Preview NuGet updates",
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Width = 100
+    };
+
     CheckBox npmIntegration = new()
     {
         Name = "npmIntegration",
@@ -635,8 +649,15 @@ class OptionsForm : Form
         nuGetIntegration.CheckedChanged += (_, _) =>
         {
             settings.NuGetIntegration = nuGetIntegration.Checked;
+            nuGetMinPublishAge.Enabled = nuGetIntegration.Checked;
             SettingsChanged?.Invoke(SettingsChange.Actions);
         };
+        var minPublishAgeHours = Math.Max(0, settings.NuGetMinPublishAgeHours);
+        var nuGetMinPublishAges = NugetPreviewForm.MinPublishAges(minPublishAgeHours);
+        nuGetMinPublishAge.Items.AddRange([.. nuGetMinPublishAges.Select(NugetPreviewForm.AgeText)]);
+        nuGetMinPublishAge.SelectedIndex = nuGetMinPublishAges.IndexOf(minPublishAgeHours);
+        nuGetMinPublishAge.Enabled = settings.NuGetIntegration;
+        nuGetMinPublishAge.SelectedIndexChanged += (_, _) => settings.NuGetMinPublishAgeHours = nuGetMinPublishAges[nuGetMinPublishAge.SelectedIndex];
         npmIntegration.Checked = settings.NpmIntegration;
         npmIntegration.CheckedChanged += (_, _) =>
         {
@@ -1016,6 +1037,8 @@ class OptionsForm : Form
             "Unticked, Lode leaves that package manager out: its Update and Update and build on " +
             "the Packages menu, and Open and Purge its cache in the ⋯ menu and the command palette.",
             Row(nuGetIntegration),
+            UnderTick(Row(nuGetMinPublishAgeLabel, nuGetMinPublishAge)),
+            Note("Where nuget.config sets none, Preview NuGet updates starts an update to a version that hasn't reached it unticked, as one only just out is the likeliest to be pulled again."),
             Row(npmIntegration)),
         .. Section(
             "Git purge",

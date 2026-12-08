@@ -418,17 +418,25 @@ sealed class Settings
     public string? CodeDirectory { get; set; }
 
     // Off, Lode leaves NuGet or npm out: Update NuGets and Update npm packages, with and without
-    // build, are off the menus and the actions bar, and Open and Purge its cache off the ⋯ menu
-    // and the command palette. See Offers.
+    // build, and Preview NuGet updates, are off the menus and the actions bar, and Open and Purge
+    // its cache off the ⋯ menu and the command palette. See Offers.
     public bool NuGetIntegration { get; set; } = true;
     public bool NpmIntegration { get; set; } = true;
+
+    // The minimum publish age, in whole hours as nuget.config's minPublishAgeHours is, that Preview
+    // NuGet updates holds an update to where nuget.config sets none for the source its version was
+    // found in: one to a version that hasn't reached it starts unticked, as a version only just out
+    // is the likeliest to be pulled, or to have been published by someone who shouldn't have. Where
+    // nuget.config sets one, it decides instead. Picked in the dialog or on Options' Code page. 0
+    // ticks every update. See NugetPreviewForm.
+    public int NuGetMinPublishAgeHours { get; set; } = 168;
 
     /// <summary>
     /// Whether the action is offered, as NuGetIntegration and NpmIntegration have it.
     /// </summary>
     public bool Offers(string id)
     {
-        if (id is "updateNugets" or "updateNugetsAndBuild")
+        if (id is "updateNugets" or "updateNugetsAndBuild" or "previewNugets")
         {
             return NuGetIntegration;
         }

@@ -1,9 +1,9 @@
 /// <summary>
 /// The right-click entries for folders under the code folder: git fetch, pull, sync fork, switch
 /// branch, switch to the default branch, update from it, merge, merge current branch into another, squash and merge, rebase, push, tag, discard and purge across their repositories, Update NuGets and Update npm packages (optionally
-/// then building). With several folders selected, each command takes in all of them at once,
+/// then building), and Preview NuGet updates. With several folders selected, each command takes in all of them at once,
 /// as one entry in the actions panel. Each runs in the background and shows in the actions panel under the tree, without
-/// holding up the rest of Lode. Push, discard and purge ask first.
+/// holding up the rest of Lode. Push, discard and purge ask first, and Preview NuGet updates asks which to make.
 /// </summary>
 static class CodeMenu
 {
@@ -122,6 +122,7 @@ static class CodeMenu
             Once("gitPurge", folders, () => Purge(owner, settings, folders), "Git purge…"),
             LodeActions.Command("updateNugets", () => UpdateNugets(folders)),
             LodeActions.Command("updateNugetsAndBuild", () => UpdateNugetsAndBuild(folders)),
+            Once("previewNugets", folders, () => PreviewNugets(owner, settings, folders), "Preview NuGet updates…"),
             LodeActions.Command("updateNpm", () => UpdateNpm(folders)),
             LodeActions.Command("updateNpmAndBuild", () => UpdateNpmAndBuild(folders))
         ]);
@@ -2133,6 +2134,62 @@ static class CodeMenu
 
     static void UpdateNugetsAndBuild(IReadOnlyList<string> folders) =>
         _ = ActionLog.Run("Update NuGets and build", folders, progress => CodeCommands.UpdateNugets(folders, progress, build: true));
+
+    /// <summary>
+    /// Finds, in the Actions panel, every update Update NuGets would make, making none, then asks
+    /// which to make, and makes those ticked, at the versions found, building afterwards where asked
+    /// to. Those to a version that hasn't reached the minimum publish age start unticked: nuget.config's
+    /// where it sets one, which holds them back before they are found, the settings' elsewhere. The
+    /// minimum publish age picked is kept for next time, cancelled or not. Nothing found, nothing is
+    /// asked.
+    /// </summary>
+    internal static Task<ActionLog.Entry> PreviewNugets(Control owner, Settings settings, IReadOnlyList<string> folders) =>
+        ActionLog.Run(
+            "Update NuGets",
+            folders,
+            async progress =>
+            {
+                var preview = await CodeCommands.PreviewNugets(folders, progress);
+                if (preview.Changes.Count == 0)
+                {
+                    return CodeCommands.NugetOutcome(preview.Folder, [], preview.Problems);
+                }
+
+                if (StillOpen(owner) is not { } over)
+                {
+                    return new(false, "Cancelled", "");
+                }
+
+                progress.Report("Asking which to make");
+                using var form = new NugetPreviewForm(preview.Folder, preview.Changes, settings.NuGetMinPublishAgeHours, ActionLog.Time.GetUtcNow());
+                var answer = await ShowingForm(form, over);
+                if (form.MinPublishAgeHours != settings.NuGetMinPublishAgeHours)
+                {
+                    settings.NuGetMinPublishAgeHours = form.MinPublishAgeHours;
+                    settings.Save();
+                }
+
+                if (answer != DialogResult.OK)
+                {
+                    return new(false, "Cancelled", "");
+                }
+
+                return await CodeCommands.ApplyNugets(folders, form.Picked, progress, form.Build);
+            });
+
+    // The window to ask over: the one clicked in, or, closed while what to ask was found, another
+    // still open. None once every one has closed.
+    static Control? StillOpen(Control owner)
+    {
+        if (!owner.IsDisposed)
+        {
+            return owner;
+        }
+
+        return Application.OpenForms
+            .Cast<Form>()
+            .FirstOrDefault(_ => !_.IsDisposed && _.Visible);
+    }
 
     static void UpdateNpm(IReadOnlyList<string> folders) =>
         _ = ActionLog.Run("Update npm packages", folders, progress => NpmUpdate.Update(folders, progress));

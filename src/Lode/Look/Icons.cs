@@ -113,6 +113,9 @@ static class Icons
     public const char Purge = '\uEA99';
     public const char Package = '\uE7B8';
     public const char Build = '\uE9F5';
+
+    // A checklist: the updates found, to tick those to make.
+    public const char Preview = '\uE9D5';
     public const char More = '\uE712';
     public const char NewTab = '\uE710';
     public const char NewWindow = '\uE737';
