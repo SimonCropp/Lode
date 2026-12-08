@@ -7,7 +7,7 @@
 // Swaps how a call is cancelled, and how long the guard waits, which a menu built meanwhile by
 // another test would use.
 [NotInParallel("windows")]
-public class ShellExtensionGuardTests
+public partial class ShellExtensionGuardTests
 {
     [Test]
     public async Task RefusesWhatWasStartingWhenACallWasCancelled()
@@ -246,9 +246,9 @@ public class ShellExtensionGuardTests
     // WM_INITMENUPOPUP.
     const int initMenuPopup = 0x117;
 
-    [DllImport("user32.dll")]
-    static extern int GetMenuItemCount(IntPtr menu);
+    [LibraryImport("user32.dll")]
+    private static partial int GetMenuItemCount(IntPtr menu);
 
-    [DllImport("user32.dll")]
-    static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static partial IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 }

@@ -4,7 +4,7 @@
 /// </summary>
 [WindowThread]
 [NotInParallel("windows")]
-public class DiffPlacementTests
+public partial class DiffPlacementTests
 {
     // Picked in Changes: the Diff tab, made and shown, the panes staying beside it, on the
     // repository, as the other tabs come and go.
@@ -873,8 +873,9 @@ public class DiffPlacementTests
         Application.DoEvents();
     }
 
-    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
-    static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     // Lines discarded in the Diff tab: the Changes pane reads the repository again, and the diff
     // its file, as after Discard changes in Changes.

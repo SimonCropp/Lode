@@ -213,15 +213,17 @@ public class DiffFindTests
 /// in and then its window's, with Ctrl, Shift and Alt held as the key says: held for this thread
 /// alone, as Windows keeps the keyboard's state for each, so nothing else running sees them.
 /// </summary>
-static class Keystroke
+static partial class Keystroke
 {
     const int keyDown = 0x0100;
 
-    [DllImport("user32.dll")]
-    static extern bool GetKeyboardState(byte[] state);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetKeyboardState([Out] byte[] state);
 
-    [DllImport("user32.dll")]
-    static extern bool SetKeyboardState(byte[] state);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetKeyboardState(byte[] state);
 
     /// <summary>
     /// Whether anything did something with the key.

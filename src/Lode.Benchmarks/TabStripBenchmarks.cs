@@ -8,7 +8,7 @@ using System.Runtime.InteropServices;
 /// so the strip paints into a bitmap of its own, made once, clipped to what was left to paint.
 /// </summary>
 [MemoryDiagnoser]
-public class TabStripBenchmarks
+public partial class TabStripBenchmarks
 {
     const int tabCount = 30;
     const int mouseMove = 0x0200;
@@ -107,38 +107,53 @@ public class TabStripBenchmarks
         NativeMethods.SendMessage(tabs.Handle, printClient, context, printClientArea);
     }
 
-    [DllImport("user32.dll")]
-    static extern bool GetUpdateRect(IntPtr window, out NativeMethods.NativeRect rect, bool erase);
+    // RECT, declared here, as LibraryImport hands over as it is only a struct of this project's
+    // own, not the app's NativeMethods.NativeRect.
+    [StructLayout(LayoutKind.Sequential)]
+    struct Rect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 
-    [DllImport("user32.dll")]
-    static extern bool ValidateRect(IntPtr window, IntPtr rect);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetUpdateRect(IntPtr window, out Rect rect, [MarshalAs(UnmanagedType.Bool)] bool erase);
 
-    [DllImport("user32.dll")]
-    static extern IntPtr GetDC(IntPtr window);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ValidateRect(IntPtr window, IntPtr rect);
 
-    [DllImport("user32.dll")]
-    static extern int ReleaseDC(IntPtr window, IntPtr context);
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetDC(IntPtr window);
 
-    [DllImport("gdi32.dll")]
-    static extern IntPtr CreateCompatibleDC(IntPtr context);
+    [LibraryImport("user32.dll")]
+    private static partial int ReleaseDC(IntPtr window, IntPtr context);
 
-    [DllImport("gdi32.dll")]
-    static extern IntPtr CreateCompatibleBitmap(IntPtr context, int width, int height);
+    [LibraryImport("gdi32.dll")]
+    private static partial IntPtr CreateCompatibleDC(IntPtr context);
 
-    [DllImport("gdi32.dll")]
-    static extern IntPtr SelectObject(IntPtr context, IntPtr gdiObject);
+    [LibraryImport("gdi32.dll")]
+    private static partial IntPtr CreateCompatibleBitmap(IntPtr context, int width, int height);
 
-    [DllImport("gdi32.dll")]
-    static extern bool DeleteObject(IntPtr gdiObject);
+    [LibraryImport("gdi32.dll")]
+    private static partial IntPtr SelectObject(IntPtr context, IntPtr gdiObject);
 
-    [DllImport("gdi32.dll")]
-    static extern bool DeleteDC(IntPtr context);
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeleteObject(IntPtr gdiObject);
 
-    [DllImport("gdi32.dll")]
-    static extern int SelectClipRgn(IntPtr context, IntPtr region);
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeleteDC(IntPtr context);
 
-    [DllImport("gdi32.dll")]
-    static extern int IntersectClipRect(IntPtr context, int left, int top, int right, int bottom);
+    [LibraryImport("gdi32.dll")]
+    private static partial int SelectClipRgn(IntPtr context, IntPtr region);
+
+    [LibraryImport("gdi32.dll")]
+    private static partial int IntersectClipRect(IntPtr context, int left, int top, int right, int bottom);
 
     sealed class QuietForm : Form
     {

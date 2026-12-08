@@ -6,7 +6,7 @@
 /// through its proxy, as the guard on shell extensions can cancel. It can be made to stick in
 /// one of them, as a hung extension does, till the test is done with it.
 /// </summary>
-sealed class StandInMenu : IDisposable
+sealed partial class StandInMenu : IDisposable
 {
     /// <summary>
     /// The calls into an extension Lode makes once the menu is built.
@@ -252,18 +252,20 @@ sealed class StandInMenu : IDisposable
         }
     }
 
-    [DllImport("ole32.dll")]
-    static extern int CoMarshalInterThreadInterfaceInStream(ref Guid interfaceId, IntPtr unknown, out IntPtr stream);
+    [LibraryImport("ole32.dll")]
+    private static partial int CoMarshalInterThreadInterfaceInStream(ref Guid interfaceId, IntPtr unknown, out IntPtr stream);
 
-    [DllImport("ole32.dll")]
-    static extern int CoGetInterfaceAndReleaseStream(IntPtr stream, ref Guid interfaceId, out IntPtr result);
+    [LibraryImport("ole32.dll")]
+    private static partial int CoGetInterfaceAndReleaseStream(IntPtr stream, ref Guid interfaceId, out IntPtr result);
 
-    [DllImport("kernel32.dll")]
-    static extern uint GetCurrentThreadId();
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetCurrentThreadId();
 
-    [DllImport("user32.dll")]
-    static extern bool PostThreadMessage(uint threadId, uint message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "PostThreadMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostThreadMessage(uint threadId, uint message, IntPtr wParam, IntPtr lParam);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    static extern bool AppendMenu(IntPtr menu, uint flags, UIntPtr id, string? text);
+    [LibraryImport("user32.dll", EntryPoint = "AppendMenuW", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AppendMenu(IntPtr menu, uint flags, UIntPtr id, string? text);
 }

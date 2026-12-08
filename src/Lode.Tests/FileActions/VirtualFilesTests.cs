@@ -5,7 +5,7 @@ using ComDataObject = System.Runtime.InteropServices.ComTypes.IDataObject;
 /// given as FileGroupDescriptorW and FileContents: what a drop writes, and where.
 /// </summary>
 [WindowThread]
-public class VirtualFilesTests
+public partial class VirtualFilesTests
 {
     static readonly DateTime created = new(2021, 5, 6, 7, 8, 9, DateTimeKind.Utc);
     static readonly DateTime written = new(2022, 6, 7, 8, 9, 10, DateTimeKind.Utc);
@@ -307,7 +307,9 @@ public class VirtualFilesTests
     static string Body(string path)
     {
         const uint shareExclusive = 0x10;
-        Marshal.ThrowExceptionForHR(StgOpenStorage(path, IntPtr.Zero, shareExclusive, IntPtr.Zero, 0, out var storage));
+        Marshal.ThrowExceptionForHR(StgOpenStorage(path, IntPtr.Zero, shareExclusive, IntPtr.Zero, 0, out var pointer));
+        var storage = (VirtualFiles.IStorage) Marshal.GetObjectForIUnknown(pointer);
+        Marshal.Release(pointer);
         try
         {
             storage.OpenStream("Body", IntPtr.Zero, shareExclusive, 0, out var stream);
@@ -336,15 +338,15 @@ public class VirtualFilesTests
         }
     }
 
-    [DllImport("ole32.dll", CharSet = CharSet.Unicode)]
-    static extern int StgOpenStorage(string name, IntPtr priority, uint mode, IntPtr exclude, uint reserved, out VirtualFiles.IStorage storage);
+    [LibraryImport("ole32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int StgOpenStorage(string name, IntPtr priority, uint mode, IntPtr exclude, uint reserved, out IntPtr storage);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetPropW")]
-    static extern IntPtr GetProp(IntPtr window, string name);
+    [LibraryImport("user32.dll", EntryPoint = "GetPropW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial IntPtr GetProp(IntPtr window, string name);
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    static extern int SHParseDisplayName(string name, IntPtr bindContext, out IntPtr identifier, uint attributesIn, out uint attributesOut);
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHParseDisplayName(string name, IntPtr bindContext, out IntPtr identifier, uint attributesIn, out uint attributesOut);
 
-    [DllImport("shell32.dll")]
-    static extern int SHBindToObject(IntPtr parent, IntPtr identifier, IntPtr bindContext, ref Guid interfaceId, out IntPtr result);
+    [LibraryImport("shell32.dll")]
+    private static partial int SHBindToObject(IntPtr parent, IntPtr identifier, IntPtr bindContext, ref Guid interfaceId, out IntPtr result);
 }

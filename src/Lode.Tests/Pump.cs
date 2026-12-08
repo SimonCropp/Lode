@@ -3,7 +3,7 @@
 /// work: it dispatches window messages (timers, posted callbacks) and yields so awaited
 /// continuations can run.
 /// </summary>
-static class Pump
+static partial class Pump
 {
     // As often as Windows' timer ticks, which is every millisecond once asked to, for as long as
     // the process runs. Otherwise it ticks 64 times a second, and a wait of 15 ms, which takes
@@ -13,8 +13,8 @@ static class Pump
     static Pump() =>
         timeBeginPeriod(poll);
 
-    [DllImport("winmm.dll")]
-    static extern int timeBeginPeriod(int milliseconds);
+    [LibraryImport("winmm.dll")]
+    private static partial int timeBeginPeriod(int milliseconds);
 
     public static async Task Until(Func<bool> condition, [CallerArgumentExpression(nameof(condition))] string description = "")
     {

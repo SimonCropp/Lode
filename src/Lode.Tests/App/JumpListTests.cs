@@ -1,4 +1,4 @@
-public class JumpListTests
+public partial class JumpListTests
 {
     static readonly string[] pinned = [@"C:\Users\Simon\Desktop", @"D:\Code", @"D:\Other\src", @"\\server\video"];
 
@@ -325,9 +325,9 @@ public class JumpListTests
         }
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    static extern IntPtr CommandLineToArgvW(string commandLine, out int count);
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial IntPtr CommandLineToArgvW(string commandLine, out int count);
 
-    [DllImport("kernel32.dll")]
-    static extern IntPtr LocalFree(IntPtr memory);
+    [LibraryImport("kernel32.dll")]
+    private static partial IntPtr LocalFree(IntPtr memory);
 }

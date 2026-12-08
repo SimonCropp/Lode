@@ -6,6 +6,8 @@
     <NoWarn>$(NoWarn);CA1416;WFO1000</NoWarn>
     <!-- The app's manifest, so long path tests run with the long path support Lode has. -->
     <ApplicationManifest>../Lode/app.manifest</ApplicationManifest>
+    <!-- LibraryImport generates unsafe marshalling code. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="TUnit" />

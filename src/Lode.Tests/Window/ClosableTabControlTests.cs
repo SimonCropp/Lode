@@ -2,7 +2,7 @@
 // WinForms keeps one unlocked table of every window it creates, so windows made on two
 // threads at once can corrupt it. Every test that makes windows takes turns.
 [NotInParallel("windows")]
-public class ClosableTabControlTests
+public partial class ClosableTabControlTests
 {
     const int leftButtonDown = 0x0201;
     const int leftButtonUp = 0x0202;
@@ -472,11 +472,24 @@ public class ClosableTabControlTests
         await Assert.That(tabs.SelectedIndex).IsEqualTo(2);
     }
 
-    [DllImport("user32.dll")]
-    static extern bool GetUpdateRect(IntPtr window, out NativeMethods.NativeRect rect, bool erase);
+    // RECT, declared here, as LibraryImport hands over as it is only a struct of this project's
+    // own, not the app's NativeMethods.NativeRect.
+    [StructLayout(LayoutKind.Sequential)]
+    struct Rect
+    {
+        public int Left;
+        public int Top;
+        public int Right;
+        public int Bottom;
+    }
 
-    [DllImport("user32.dll")]
-    static extern bool ValidateRect(IntPtr window, IntPtr rect);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetUpdateRect(IntPtr window, out Rect rect, [MarshalAs(UnmanagedType.Bool)] bool erase);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ValidateRect(IntPtr window, IntPtr rect);
 
     // In a window, off screen, so it is painted.
     static Form Shown(ClosableTabControl tabs)

@@ -2,7 +2,7 @@
 // WinForms keeps one unlocked table of every window it creates, so windows made on two
 // threads at once can corrupt it. Every test that makes windows takes turns.
 [NotInParallel("windows")]
-public class ShellListViewTests
+public partial class ShellListViewTests
 {
     // Every list shows the one set of padded icons. A list that closes, as a tab does, must
     // leave it for the rest.
@@ -188,15 +188,17 @@ public class ShellListViewTests
         }
     }
 
-    [DllImport("comctl32.dll")]
-    static extern int ImageList_GetImageCount(IntPtr imageList);
+    [LibraryImport("comctl32.dll")]
+    private static partial int ImageList_GetImageCount(IntPtr imageList);
 
     static int ImageCount(IntPtr imageList) =>
         ImageList_GetImageCount(imageList);
 
-    [DllImport("comctl32.dll")]
-    static extern bool ImageList_GetIconSize(IntPtr imageList, out int width, out int height);
+    [LibraryImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ImageList_GetIconSize(IntPtr imageList, out int width, out int height);
 
-    [DllImport("comctl32.dll")]
-    static extern bool ImageList_Draw(IntPtr imageList, int index, IntPtr context, int x, int y, int style);
+    [LibraryImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ImageList_Draw(IntPtr imageList, int index, IntPtr context, int x, int y, int style);
 }

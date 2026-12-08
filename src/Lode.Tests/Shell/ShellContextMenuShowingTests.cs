@@ -9,7 +9,7 @@
 // WinForms keeps one unlocked table of every window it creates, so windows made on two
 // threads at once can corrupt it. Every test that makes windows takes turns.
 [NotInParallel("windows")]
-public class ShellContextMenuShowingTests
+public partial class ShellContextMenuShowingTests
 {
     // A folder's empty area has Lode's own entries first, then a separator, then the shell's.
     // Chosen, Lode's runs, once the menu is gone.
@@ -214,9 +214,9 @@ public class ShellContextMenuShowingTests
         var entries = new List<string>();
         for (var position = 0; position < GetMenuItemCount(menu); position++)
         {
-            var name = new StringBuilder(256);
-            GetMenuString(menu, (uint)position, name, name.Capacity, byPosition);
-            var text = name.ToString().Replace("&", "");
+            var name = new char[256];
+            var length = GetMenuString(menu, (uint) position, name, name.Length, byPosition);
+            var text = new string(name, 0, length).Replace("&", "");
             if (text.Length == 0 &&
                 GetSubMenu(menu, position) == IntPtr.Zero)
             {
@@ -232,15 +232,15 @@ public class ShellContextMenuShowingTests
     const uint byPosition = 0x400;
     const int initMenuPopup = 0x117;
 
-    [DllImport("user32.dll")]
-    static extern int GetMenuItemCount(IntPtr menu);
+    [LibraryImport("user32.dll")]
+    private static partial int GetMenuItemCount(IntPtr menu);
 
-    [DllImport("user32.dll")]
-    static extern IntPtr GetSubMenu(IntPtr menu, int position);
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr GetSubMenu(IntPtr menu, int position);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMenuStringW")]
-    static extern int GetMenuString(IntPtr menu, uint item, StringBuilder text, int max, uint flags);
+    [LibraryImport("user32.dll", EntryPoint = "GetMenuStringW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetMenuString(IntPtr menu, uint item, [Out] char[] text, int max, uint flags);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")]
-    static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static partial IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 }

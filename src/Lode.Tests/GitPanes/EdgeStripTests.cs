@@ -5,7 +5,7 @@
 /// </summary>
 [WindowThread]
 [NotInParallel("windows")]
-public class EdgeStripTests
+public partial class EdgeStripTests
 {
     // Coming onto a tab says so, once however far the pointer moves on it; onto the other says
     // so again; off them, onto the strip below, or out of the strip, says it has left. Leaving
@@ -189,9 +189,9 @@ public class EdgeStripTests
     static ToolStripDropDown? ShownMenu()
     {
         ToolStripDropDown? found = null;
-        EnumThreadWindows(
+        ThreadWindows.Visit(
             GetCurrentThreadId(),
-            (window, _) =>
+            window =>
             {
                 if (Control.FromHandle(window) is ToolStripDropDown { Visible: true } menu)
                 {
@@ -200,8 +200,7 @@ public class EdgeStripTests
                 }
 
                 return true;
-            },
-            IntPtr.Zero);
+            });
         return found;
     }
 
@@ -228,11 +227,6 @@ public class EdgeStripTests
         protected override bool ShowWithoutActivation => true;
     }
 
-    delegate bool WindowVisitor(IntPtr window, IntPtr parameter);
-
-    [DllImport("kernel32.dll")]
-    static extern uint GetCurrentThreadId();
-
-    [DllImport("user32.dll")]
-    static extern bool EnumThreadWindows(uint thread, WindowVisitor visit, IntPtr parameter);
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetCurrentThreadId();
 }

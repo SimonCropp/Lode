@@ -6,7 +6,7 @@
 // WinForms keeps one unlocked table of every window it creates, so windows made on two
 // threads at once can corrupt it. Every test that makes windows takes turns.
 [NotInParallel("windows")]
-public class FolderTreeTests
+public partial class FolderTreeTests
 {
     [Test]
     public async Task PinnedFoldersHaveNoChildren()
@@ -1606,8 +1606,9 @@ public class FolderTreeTests
     static IntPtr Packed(Point point) =>
         (point.Y << 16) | (point.X & 0xFFFF);
 
-    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
-    static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     static List<string> Names(TreeNode node) =>
         node.Nodes.Cast<TreeNode>().Select(_ => _.Text).ToList();

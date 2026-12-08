@@ -5,7 +5,7 @@
 /// </summary>
 [WindowThread]
 [NotInParallel("windows")]
-public class PanePartsTests
+public partial class PanePartsTests
 {
     // Tabbed, the other pane's tab is shaded under the pointer, and a left click on it shows
     // that pane. The pane's own tab is neither, nor is a right click; untabbed, nothing is.
@@ -415,9 +415,9 @@ public class PanePartsTests
     static ToolStripDropDown? ShownMenu()
     {
         ToolStripDropDown? found = null;
-        EnumThreadWindows(
+        ThreadWindows.Visit(
             GetCurrentThreadId(),
-            (window, _) =>
+            window =>
             {
                 if (Control.FromHandle(window) is ToolStripDropDown { Visible: true } menu)
                 {
@@ -426,8 +426,7 @@ public class PanePartsTests
                 }
 
                 return true;
-            },
-            IntPtr.Zero);
+            });
         return found;
     }
 
@@ -445,11 +444,6 @@ public class PanePartsTests
         protected override bool ShowWithoutActivation => true;
     }
 
-    delegate bool WindowVisitor(IntPtr window, IntPtr parameter);
-
-    [DllImport("kernel32.dll")]
-    static extern uint GetCurrentThreadId();
-
-    [DllImport("user32.dll")]
-    static extern bool EnumThreadWindows(uint thread, WindowVisitor visit, IntPtr parameter);
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetCurrentThreadId();
 }

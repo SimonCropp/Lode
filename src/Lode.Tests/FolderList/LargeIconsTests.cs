@@ -7,7 +7,7 @@
 // WinForms keeps one unlocked table of every window it creates, so windows made on two
 // threads at once can corrupt it. Every test that makes windows takes turns.
 [NotInParallel("windows")]
-public class LargeIconsTests
+public partial class LargeIconsTests
 {
     const int keyDown = 0x0100;
     const int mouseWheel = 0x020A;
@@ -459,8 +459,8 @@ public class LargeIconsTests
         public uint Flags;
     }
 
-    [DllImport("shell32.dll")]
-    static extern void SHGetSetSettings(out ShellState state, uint mask, [MarshalAs(UnmanagedType.Bool)] bool set);
+    [LibraryImport("shell32.dll")]
+    private static partial void SHGetSetSettings(out ShellState state, uint mask, [MarshalAs(UnmanagedType.Bool)] bool set);
 
     // Whether the shell makes a thumbnail of the file, asked for that alone, so that where it
     // can't it fails, rather than giving the file's icon in its place as it does for
@@ -468,11 +468,13 @@ public class LargeIconsTests
     static bool ShellMakesAThumbnail(string path, int size)
     {
         var interfaceId = typeof(IShellItemImageFactory).GUID;
-        if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref interfaceId, out var factory) < 0)
+        if (SHCreateItemFromParsingName(path, IntPtr.Zero, ref interfaceId, out var pointer) < 0)
         {
             return false;
         }
 
+        var factory = (IShellItemImageFactory) Marshal.GetObjectForIUnknown(pointer);
+        Marshal.Release(pointer);
         try
         {
             if (factory.GetImage(new(size, size), thumbnailOnly, out var bitmap) < 0 ||
@@ -502,9 +504,10 @@ public class LargeIconsTests
         int GetImage(Size size, int flags, out IntPtr bitmap);
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    static extern int SHCreateItemFromParsingName(string path, IntPtr bindContext, ref Guid interfaceId, [MarshalAs(UnmanagedType.Interface)] out IShellItemImageFactory factory);
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHCreateItemFromParsingName(string path, IntPtr bindContext, ref Guid interfaceId, out IntPtr factory);
 
-    [DllImport("gdi32.dll")]
-    static extern bool DeleteObject(IntPtr handle);
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeleteObject(IntPtr handle);
 }

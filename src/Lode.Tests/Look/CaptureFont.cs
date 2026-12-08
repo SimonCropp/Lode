@@ -4,7 +4,7 @@
 /// name, and which of the two the name gives varies, on one machine, from a day to the next. They
 /// draw a few letters differently, so captures approved with one failed with the other.
 /// </summary>
-static class CaptureFont
+static partial class CaptureFont
 {
     // Each as long as the name it is put in place of, so the font is otherwise as it was.
     const string familyName = "Lode Captures";
@@ -50,6 +50,6 @@ static class CaptureFont
         }
     }
 
-    [DllImport("gdi32.dll")]
-    static extern IntPtr AddFontMemResourceEx(IntPtr data, int size, IntPtr reserved, out int count);
+    [LibraryImport("gdi32.dll")]
+    private static partial IntPtr AddFontMemResourceEx(IntPtr data, int size, IntPtr reserved, out int count);
 }

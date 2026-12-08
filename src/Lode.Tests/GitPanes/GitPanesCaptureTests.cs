@@ -6,7 +6,7 @@
 /// </summary>
 [WindowThread]
 [NotInParallel("windows")]
-public class GitPanesCaptureTests
+public partial class GitPanesCaptureTests
 {
     // No room beside the list: the strip down the right edge, with a tab for each.
     [Test]
@@ -148,8 +148,9 @@ public class GitPanesCaptureTests
         Application.DoEvents();
     }
 
-    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
-    static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     // Compare to branch: the commits behind the branch compared with, how many each way, and
     // the button merging them in.

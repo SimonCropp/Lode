@@ -4,7 +4,7 @@
 /// </summary>
 [WindowThread]
 [NotInParallel("windows")]
-public class GitPanesTests
+public partial class GitPanesTests
 {
     // Slides back only once nothing keeps it out: the pointer, the focus, a menu of its own, a
     // button held down, or a window in front, the Discard question say.
@@ -2688,8 +2688,9 @@ public class GitPanesTests
         }
     }
 
-    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
-    static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     const int mouseMove = 0x0200;
     const int leftButtonDown = 0x0201;

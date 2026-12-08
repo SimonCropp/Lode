@@ -3,7 +3,7 @@
 /// a click nobody gives, and the run with it. Run through WindowThread's executor, so that the
 /// failing is what is tested.
 /// </summary>
-public class MessageBoxesTests
+public partial class MessageBoxesTests
 {
     // The box that held a run, once another run deleted the folder a test was showing: going
     // somewhere that isn't there.
@@ -110,14 +110,13 @@ public class MessageBoxesTests
         if (await Task.WhenAny(run, Task.Delay(TimeSpan.FromSeconds(30))) != run)
         {
             const int close = 0x10;
-            EnumThreadWindows(
+            ThreadWindows.Visit(
                 thread,
-                (window, _) =>
+                window =>
                 {
                     PostMessage(window, close, IntPtr.Zero, IntPtr.Zero);
                     return true;
-                },
-                IntPtr.Zero);
+                });
             Assert.Fail("A box came up");
         }
 
@@ -134,14 +133,10 @@ public class MessageBoxesTests
             .ToList();
     }
 
-    delegate bool WindowVisitor(IntPtr window, IntPtr parameter);
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetCurrentThreadId();
 
-    [DllImport("kernel32.dll")]
-    static extern uint GetCurrentThreadId();
-
-    [DllImport("user32.dll")]
-    static extern bool EnumThreadWindows(uint thread, WindowVisitor visit, IntPtr parameter);
-
-    [DllImport("user32.dll")]
-    static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 }

@@ -8,7 +8,7 @@
 /// </summary>
 [WindowThread]
 [NotInParallel("windows")]
-public class FindResultsViewTests
+public partial class FindResultsViewTests
 {
     // The rows of Made: the heading and a blank, then
     //   a.txt: its row, 1 matching, 2 context, a gap, 9 matching, a blank;
@@ -524,9 +524,9 @@ public class FindResultsViewTests
     static ToolStripDropDown? ShownMenu()
     {
         ToolStripDropDown? found = null;
-        EnumThreadWindows(
+        ThreadWindows.Visit(
             GetCurrentThreadId(),
-            (window, _) =>
+            window =>
             {
                 if (Control.FromHandle(window) is ToolStripDropDown { Visible: true } menu)
                 {
@@ -535,8 +535,7 @@ public class FindResultsViewTests
                 }
 
                 return true;
-            },
-            IntPtr.Zero);
+            });
         return found;
     }
 
@@ -614,11 +613,6 @@ public class FindResultsViewTests
         protected override bool ShowWithoutActivation => true;
     }
 
-    delegate bool WindowVisitor(IntPtr window, IntPtr parameter);
-
-    [DllImport("kernel32.dll")]
-    static extern uint GetCurrentThreadId();
-
-    [DllImport("user32.dll")]
-    static extern bool EnumThreadWindows(uint thread, WindowVisitor visit, IntPtr parameter);
+    [LibraryImport("kernel32.dll")]
+    private static partial uint GetCurrentThreadId();
 }

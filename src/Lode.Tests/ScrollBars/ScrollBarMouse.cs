@@ -3,7 +3,7 @@ using PlatformHeads;
 /// <summary>
 /// The mouse on a scrollbar, at places along it.
 /// </summary>
-static class ScrollBarMouse
+static partial class ScrollBarMouse
 {
     const int move = 0x0200;
     const int down = 0x0201;
@@ -35,11 +35,13 @@ static class ScrollBarMouse
         }
     }
 
-    [DllImport("user32.dll")]
-    static extern bool GetKeyboardState(byte[] state);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool GetKeyboardState([Out] byte[] state);
 
-    [DllImport("user32.dll")]
-    static extern bool SetKeyboardState(byte[] state);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetKeyboardState(byte[] state);
 
     public static void Drag(PaletteScrollBar bar, int from, int to)
     {

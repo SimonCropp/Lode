@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 /// list's, those past its end blank, which costs as much to hold.
 /// </summary>
 [MemoryDiagnoser]
-public class PaddedIconsBenchmarks
+public partial class PaddedIconsBenchmarks
 {
     const int seen = 5_000;
     const int distinct = 20_000;
@@ -98,9 +98,10 @@ public class PaddedIconsBenchmarks
         icons.Dispose();
     }
 
-    [DllImport("comctl32.dll")]
-    static extern int ImageList_GetImageCount(IntPtr imageList);
+    [LibraryImport("comctl32.dll")]
+    private static partial int ImageList_GetImageCount(IntPtr imageList);
 
-    [DllImport("comctl32.dll")]
-    static extern bool ImageList_GetIconSize(IntPtr imageList, out int width, out int height);
+    [LibraryImport("comctl32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool ImageList_GetIconSize(IntPtr imageList, out int width, out int height);
 }

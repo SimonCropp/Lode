@@ -1,7 +1,7 @@
 /// <summary>
 /// The family the tests draw code in is the one drawn with, rather than one put in its place.
 /// </summary>
-public class CaptureFontTests
+public partial class CaptureFontTests
 {
     // GDI, which draws the text, takes the font by its name, and has another drawn where it has
     // none of that name.
@@ -41,12 +41,13 @@ public class CaptureFontTests
         }
     }
 
-    [DllImport("gdi32.dll")]
-    static extern IntPtr SelectObject(IntPtr context, IntPtr item);
+    [LibraryImport("gdi32.dll")]
+    private static partial IntPtr SelectObject(IntPtr context, IntPtr item);
 
-    [DllImport("gdi32.dll")]
-    static extern bool DeleteObject(IntPtr item);
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DeleteObject(IntPtr item);
 
-    [DllImport("gdi32.dll", EntryPoint = "GetTextFaceW", CharSet = CharSet.Unicode)]
-    static extern int GetTextFace(IntPtr context, int count, [Out] char[] name);
+    [LibraryImport("gdi32.dll", EntryPoint = "GetTextFaceW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetTextFace(IntPtr context, int count, [Out] char[] name);
 }

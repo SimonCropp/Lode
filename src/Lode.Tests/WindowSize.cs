@@ -4,7 +4,7 @@
 /// wide by its Size would be 1044, where the panes have no room beside the list. Windows goes by
 /// the maximum size, so a window that has one big enough is as wide as asked.
 /// </summary>
-static class WindowSize
+static partial class WindowSize
 {
     /// <summary>
     /// <paramref name="width"/> and <paramref name="height"/> are in the window's own pixels.
@@ -18,6 +18,7 @@ static class WindowSize
         SetWindowPos(form.Handle, IntPtr.Zero, 0, 0, width, height, noMove | noZOrder | noActivate);
     }
 
-    [DllImport("user32.dll")]
-    static extern bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool SetWindowPos(IntPtr window, IntPtr insertAfter, int x, int y, int width, int height, uint flags);
 }

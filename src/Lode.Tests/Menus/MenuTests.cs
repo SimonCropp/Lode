@@ -1,4 +1,6 @@
 #if DEBUG
+using System.Runtime.CompilerServices;
+
 /// <summary>
 /// The menus and the command palette, drawn: the readme shows these. Pixels depend on the
 /// Windows version, theme and fonts of the machine that captured them, so, as with
@@ -8,7 +10,7 @@
 // WinForms keeps one unlocked table of every window it creates, so windows made on two
 // threads at once can corrupt it. Every test that makes windows takes turns.
 [NotInParallel("windows")]
-public class MenuTests
+public partial class MenuTests
 {
     static readonly Places noPlaces = new([], [], ShowComputer: false, _ => "");
 
@@ -105,19 +107,25 @@ public class MenuTests
         return info.SystemImageIndex;
     }
 
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    // SHSTOCKICONINFO. The path is a fixed buffer of UTF-16 units, so the struct is blittable.
+    [StructLayout(LayoutKind.Sequential)]
     struct StockIconInfo
     {
         public uint Size;
         public IntPtr Icon;
         public int SystemImageIndex;
         public int IconIndex;
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
-        public string Path;
+        public PathBuffer Path;
+
+        [InlineArray(260)]
+        public struct PathBuffer
+        {
+            ushort first;
+        }
     }
 
-    [DllImport("shell32.dll")]
-    static extern int SHGetStockIconInfo(uint id, uint flags, ref StockIconInfo info);
+    [LibraryImport("shell32.dll")]
+    private static partial int SHGetStockIconInfo(uint id, uint flags, ref StockIconInfo info);
 
     // This PC's right-click menu in the folder tree: Explorer's entries for it, less Delete and
     // Rename.

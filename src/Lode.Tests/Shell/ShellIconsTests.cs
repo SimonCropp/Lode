@@ -7,7 +7,7 @@
 // icons.
 [WindowThread]
 [NotInParallel("windows")]
-public class ShellIconsTests
+public partial class ShellIconsTests
 {
     // A program's or shortcut's own icon is read off the thread that asks: until it is known, the
     // row has the icon every shortcut has, and is told once it is, when asking again gives it.
@@ -184,8 +184,8 @@ public class ShellIconsTests
         return count;
     }
 
-    [DllImport("shell32.dll")]
-    static extern int SHGetIconOverlayIndex(IntPtr iconPath, int iconIndex);
+    [LibraryImport("shell32.dll", EntryPoint = "SHGetIconOverlayIndexW")]
+    private static partial int SHGetIconOverlayIndex(IntPtr iconPath, int iconIndex);
 
     // A type nothing is registered for is named after its extension, in lower case rather than
     // the capitals Windows gives it. One that is registered, or a file with no extension, is as

@@ -4,7 +4,7 @@
 /// </summary>
 [WindowThread]
 [NotInParallel("windows")]
-public class BreadcrumbClickTests
+public partial class BreadcrumbClickTests
 {
     const int mouseMove = 0x0200;
     const int leftButtonDown = 0x0201;
@@ -372,8 +372,9 @@ public class BreadcrumbClickTests
     static IntPtr Packed(Point point) =>
         (point.Y << 16) | (point.X & 0xFFFF);
 
-    [DllImport("user32.dll", EntryPoint = "PostMessageW")]
-    static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "PostMessageW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     // Dropped on a folder of the bar, files go into it, as dropped on it in the list: copied,
     // with Ctrl held, and said so beside the drag's picture. This PC holds no files, so takes

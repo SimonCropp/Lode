@@ -2,7 +2,7 @@
 /// What the address bar suggests as a path is typed into it: the folders of the folder the text
 /// is in, taken from the folder open, and the shell's names.
 /// </summary>
-public class AddressCompletionTests
+public partial class AddressCompletionTests
 {
     // Text that isn't a full path is taken from the folder open, as Enter takes it: the folders
     // in the folder the text is in, as the text names them, and not its files.
@@ -252,8 +252,8 @@ public class AddressCompletionTests
         SendMessage(box.Handle, keyUp, (int) key, 1);
     }
 
-    [DllImport("user32.dll", EntryPoint = "SendMessageW")]
-    static extern IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
+    [LibraryImport("user32.dll", EntryPoint = "SendMessageW")]
+    private static partial IntPtr SendMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
 
     sealed class QuietForm(string[] arguments, Settings settings, Places places) :
         MainForm(arguments, settings, places)

@@ -361,6 +361,7 @@ sealed class VirtualSource(params VirtualSource.Entry[] entries) :
             };
     }
 
+    // Not LibraryImport, which can't hand over STGMEDIUM's object.
     [DllImport("ole32.dll")]
     static extern void ReleaseStgMedium(ref ComMedium medium);
 }

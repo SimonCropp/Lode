@@ -7,7 +7,7 @@
 // WinForms keeps one unlocked table of every window it creates, so windows made on two
 // threads at once can corrupt it. Every test that makes windows takes turns.
 [NotInParallel("windows")]
-public class ShellContextMenuTests
+public partial class ShellContextMenuTests
 {
     // What a verb starts works in the folder of the item it was run on, as from Explorer, so a
     // script's relative paths are its folder's, not those of Lode's own, System32.
@@ -226,9 +226,9 @@ public class ShellContextMenuTests
             var entries = new List<string>();
             for (var position = 0; position < GetMenuItemCount(menu); position++)
             {
-                var name = new StringBuilder(64);
-                GetMenuString(menu, (uint)position, name, name.Capacity, byPosition);
-                entries.Add(name.Length == 0 ? "----" : name.ToString());
+                var name = new char[64];
+                var length = GetMenuString(menu, (uint) position, name, name.Length, byPosition);
+                entries.Add(length == 0 ? "----" : new string(name, 0, length));
             }
 
             await Assert.That(entries).IsEquivalentTo(
@@ -257,20 +257,22 @@ public class ShellContextMenuTests
     const uint popup = 0x10;
     const uint byPosition = 0x400;
 
-    [DllImport("user32.dll")]
-    static extern IntPtr CreatePopupMenu();
+    [LibraryImport("user32.dll")]
+    private static partial IntPtr CreatePopupMenu();
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    static extern bool AppendMenu(IntPtr menu, uint flags, UIntPtr id, string? text);
+    [LibraryImport("user32.dll", EntryPoint = "AppendMenuW", StringMarshalling = StringMarshalling.Utf16)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool AppendMenu(IntPtr menu, uint flags, UIntPtr id, string? text);
 
-    [DllImport("user32.dll")]
-    static extern int GetMenuItemCount(IntPtr menu);
+    [LibraryImport("user32.dll")]
+    private static partial int GetMenuItemCount(IntPtr menu);
 
-    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetMenuStringW")]
-    static extern int GetMenuString(IntPtr menu, uint item, StringBuilder text, int max, uint flags);
+    [LibraryImport("user32.dll", EntryPoint = "GetMenuStringW", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int GetMenuString(IntPtr menu, uint item, [Out] char[] text, int max, uint flags);
 
-    [DllImport("user32.dll")]
-    static extern bool DestroyMenu(IntPtr menu);
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool DestroyMenu(IntPtr menu);
 
     // Takes the caller's name so each test gets its own fixture folder and they can run side by side.
     static async Task VerifyAbsences(Func<Fixture, string> pathFor, [CallerMemberName] string member = "")

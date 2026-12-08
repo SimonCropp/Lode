@@ -5,7 +5,7 @@
 /// </summary>
 [WindowThread]
 [NotInParallel("windows")]
-public class ShellWindowsTests
+public partial class ShellWindowsTests
 {
     // SVSIF: what SHOpenFolderAndSelectItems passes to SelectItem, for the first item and for
     // each after it.
@@ -416,18 +416,18 @@ public class ShellWindowsTests
                 """);
     }
 
-    [DllImport("oleaut32.dll")]
-    static extern int RegisterActiveObject(IntPtr unknown, ref Guid classId, int flags, out int registration);
+    [LibraryImport("oleaut32.dll")]
+    private static partial int RegisterActiveObject(IntPtr unknown, ref Guid classId, int flags, out int registration);
 
-    [DllImport("oleaut32.dll")]
-    static extern int RevokeActiveObject(int registration, IntPtr reserved);
+    [LibraryImport("oleaut32.dll")]
+    private static partial int RevokeActiveObject(int registration, IntPtr reserved);
 
     /// <summary>
     /// IDispatch called as a script calls it: a name looked up, then its value got, through the
     /// interface's own methods, as another process's calls arrive, rather than through .NET,
     /// which, handed one of Lode's own objects, would call it as .NET.
     /// </summary>
-    static class LateBound
+    static partial class LateBound
     {
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         delegate int GetTypeInfoMethod(IntPtr self, int index, int locale, out IntPtr typeInfo);
@@ -528,8 +528,8 @@ public class ShellWindowsTests
             }
         }
 
-        [DllImport("oleaut32.dll")]
-        static extern int VariantClear(IntPtr variant);
+        [LibraryImport("oleaut32.dll")]
+        private static partial int VariantClear(IntPtr variant);
     }
 
     // An object a script was handed, released once it is done with it.
@@ -739,12 +739,12 @@ public class ShellWindowsTests
         }
     }
 
-    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    static extern int SHParseDisplayName(string name, IntPtr bindContext, out IntPtr pidl, uint attributesIn, out uint attributesOut);
+    [LibraryImport("shell32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    private static partial int SHParseDisplayName(string name, IntPtr bindContext, out IntPtr pidl, uint attributesIn, out uint attributesOut);
 
-    [DllImport("shell32.dll")]
-    static extern IntPtr ILFindLastID(IntPtr pidl);
+    [LibraryImport("shell32.dll")]
+    private static partial IntPtr ILFindLastID(IntPtr pidl);
 
-    [DllImport("shell32.dll")]
-    static extern int SHGetNameFromIDList(IntPtr pidl, uint form, out IntPtr name);
+    [LibraryImport("shell32.dll")]
+    private static partial int SHGetNameFromIDList(IntPtr pidl, uint form, out IntPtr name);
 }
