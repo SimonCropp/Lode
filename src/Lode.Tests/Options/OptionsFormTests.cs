@@ -1061,7 +1061,7 @@ public class OptionsFormTests
                 """);
     }
 
-    // Preview NuGet updates' minimum publish age, where nuget.config sets none, is 7 days by
+    // Preview NuGet updates' minimum publish age, where nuget.config sets none, is 1 day by
     // default. Another picked is kept, and with NuGet integration unticked, it is greyed out.
     [Test]
     public async Task PickingAMinimumPublishAgeChangesTheSetting()
@@ -1096,8 +1096,8 @@ public class OptionsFormTests
                 """
                 {
                   before: {
-                    NuGetMinPublishAgeHours: 168,
-                    shown: 7 days,
+                    NuGetMinPublishAgeHours: 24,
+                    shown: 1 day,
                     ageEnabled: true
                   },
                   after: {

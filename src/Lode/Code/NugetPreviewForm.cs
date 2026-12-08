@@ -6,8 +6,9 @@
 /// nuget.config sets a minimum publish age for the source a version was found in, or exempts the
 /// package from it, nuget.config decides: the version has already reached it, so the update is
 /// ticked. Elsewhere the minimum publish age picked here holds it, which ticks them again by it, and
-/// is kept in the settings for next time. Update makes those ticked, then builds where Build
-/// afterwards is ticked.
+/// is kept in the settings for next time. Under the list, how many are ticked has a box that ticks
+/// every one, whatever its age, or unticks them all where every one is ticked. Update makes those
+/// ticked, then builds where Build afterwards is ticked.
 /// </summary>
 class NugetPreviewForm : Form
 {
@@ -37,7 +38,7 @@ class NugetPreviewForm : Form
     List<int> minPublishAges;
     ComboBox minPublishAge;
     ListView list;
-    Label count;
+    CheckBox count;
     CheckBox build;
     Button accept;
 
@@ -139,13 +140,17 @@ class NugetPreviewForm : Form
             }
         }
 
+        // How many are ticked, as a box that ticks them all, as the list's own are ticked by hand
         count = new()
         {
             Name = "count",
+            AccessibleDescription = "Ticks every update, or unticks them all where every one is ticked",
             AutoSize = true,
+            AutoCheck = false,
             Anchor = AnchorStyles.Left,
             Margin = new(3, 3, 3, 3)
         };
+        count.Click += (_, _) => TickAll(count.CheckState != CheckState.Checked);
         build = new()
         {
             Name = "build",
@@ -258,11 +263,39 @@ class NugetPreviewForm : Form
         Count();
     }
 
-    // How many are ticked, and Update only while any are.
+    // Every update ticked, or every one unticked, whatever its age, as ticking how many are ticks
+    // them, unticking them where every one is.
+    void TickAll(bool tick)
+    {
+        list.BeginUpdate();
+        foreach (ListViewItem item in list.Items)
+        {
+            item.Checked = tick;
+        }
+
+        list.EndUpdate();
+        Count();
+    }
+
+    // How many are ticked, its box ticked where every one is, part ticked where some are, and
+    // Update only while any are.
     void Count()
     {
         var ticked = list.CheckedItems.Count;
         count.Text = $"{ticked} of {list.Items.Count} ticked";
+        if (ticked == 0)
+        {
+            count.CheckState = CheckState.Unchecked;
+        }
+        else if (ticked == list.Items.Count)
+        {
+            count.CheckState = CheckState.Checked;
+        }
+        else
+        {
+            count.CheckState = CheckState.Indeterminate;
+        }
+
         accept.Enabled = ticked > 0;
     }
 
@@ -418,7 +451,8 @@ class NugetPreviewForm : Form
 
     /// <summary>
     /// What the dialog shows, for tests: the minimum publish age, greyed out or not, each file and
-    /// its updates, ticked or not, then how many are ticked and whether it builds afterwards.
+    /// its updates, ticked or not, then how many are ticked, its box ticked, part ticked or not,
+    /// and whether it builds afterwards.
     /// </summary>
     internal IEnumerable<string> Describe()
     {
@@ -447,7 +481,13 @@ class NugetPreviewForm : Form
             }
         }
 
-        yield return count.Text;
+        var all = count.CheckState switch
+        {
+            CheckState.Checked => "x",
+            CheckState.Indeterminate => "-",
+            _ => " "
+        };
+        yield return $"[{all}] {count.Text}";
         var builds = " ";
         if (build.Checked)
         {
@@ -458,12 +498,14 @@ class NugetPreviewForm : Form
     }
 
     /// <summary>
-    /// The minimum publish age drop-down, the list of updates and Build afterwards, for tests to
-    /// pick as someone would.
+    /// The minimum publish age drop-down, the list of updates, how many are ticked and Build
+    /// afterwards, for tests to pick as someone would.
     /// </summary>
     internal ComboBox MinPublishAge => minPublishAge;
 
     internal ListView Updates => list;
+
+    internal CheckBox CountBox => count;
 
     internal CheckBox BuildBox => build;
 }

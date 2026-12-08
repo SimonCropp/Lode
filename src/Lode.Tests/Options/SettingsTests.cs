@@ -168,7 +168,7 @@ public class SettingsTests
                   "CodeDirectory": null,
                   "NuGetIntegration": true,
                   "NpmIntegration": true,
-                  "NuGetMinPublishAgeHours": 168,
+                  "NuGetMinPublishAgeHours": 24,
                   "PurgePermanently": false,
                   "PurgeKeeps": [
                     ".env",
@@ -287,7 +287,7 @@ public class SettingsTests
                   ],
                   NuGetIntegration: true,
                   NpmIntegration: true,
-                  NuGetMinPublishAgeHours: 168,
+                  NuGetMinPublishAgeHours: 24,
                   PurgePermanently: false,
                   PurgeKeeps: [
                     .env,
@@ -576,7 +576,7 @@ public class SettingsTests
                   DiffWrap: false,
                   NuGetIntegration: true,
                   NpmIntegration: true,
-                  NuGetMinPublishAgeHours: 168,
+                  NuGetMinPublishAgeHours: 24,
                   PurgePermanently: false,
                   PurgeKeeps: [
                     .env,

@@ -66,7 +66,7 @@ public class NugetPreviewTests
                   [x] NUnit | 3.13.0 | 4.3.2 | 1 month ago | 7 days
                 .config\dotnet-tools.json
                   [ ] dotnet-ef | 9.0.0 | 10.0.0 | Unknown | 7 days
-                5 of 7 ticked
+                [-] 5 of 7 ticked
                 [ ] Build afterwards
                 """);
     }
@@ -95,6 +95,46 @@ public class NugetPreviewTests
         await Assert.That(((Button) tooNew.AcceptButton!).Enabled).IsFalse();
     }
 
+    // How many are ticked has a box, part ticked while some are. Clicked, it ticks every one, those
+    // short of the minimum publish age too; clicked again, with every one ticked, it unticks them
+    // all, and Update can't be pressed. Ticked one by one, the box follows.
+    [Test]
+    public async Task TheCountTicksThemAll()
+    {
+        using var form = new NugetPreviewForm(folder, changes, 168, now);
+        // A list says an item was ticked only once it has a window, as it has shown
+        _ = form.Updates.Handle;
+        var accept = (Button) form.AcceptButton!;
+        var box = form.CountBox;
+        var part = box.CheckState;
+
+        Click(box, EventArgs.Empty);
+        var all = (form.Picked.Count, box.CheckState, accept.Enabled, box.Text);
+        Click(box, EventArgs.Empty);
+        var none = (form.Picked.Count, box.CheckState, accept.Enabled, box.Text);
+        form.Updates.Items[0].Checked = true;
+        var one = box.CheckState;
+        foreach (ListViewItem item in form.Updates.Items)
+        {
+            item.Checked = true;
+        }
+
+        await Assert.That(part).IsEqualTo(CheckState.Indeterminate);
+        await Assert.That(all).IsEqualTo((7, CheckState.Checked, true, "7 of 7 ticked"));
+        await Assert.That(none).IsEqualTo((0, CheckState.Unchecked, false, "0 of 7 ticked"));
+        await Assert.That(one).IsEqualTo(CheckState.Indeterminate);
+        await Assert.That(box.CheckState).IsEqualTo(CheckState.Checked);
+
+        using var tooNew = new NugetPreviewForm(folder, [changes[0]], 168, now);
+        await Assert.That(tooNew.CountBox.CheckState).IsEqualTo(CheckState.Unchecked);
+        Click(tooNew.CountBox, EventArgs.Empty);
+        await Assert.That(tooNew.Picked.Select(_ => _.Package)).IsEquivalentTo(["Verify"]);
+    }
+
+    // A box clicked, as clicking it does, without its dialog shown.
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OnClick")]
+    static extern void Click(Control control, EventArgs e);
+
     // Where nuget.config decides for every update, the minimum publish age is greyed out, and its
     // note says why.
     [Test]
@@ -109,7 +149,7 @@ public class NugetPreviewTests
                 src\Directory.Packages.props
                   [x] Humanizer.Core | 2.14.1 | 3.0.1 | 3 days ago | 3 days in nuget.config
                   [x] Contoso.Core | 1.0.0 | 1.1.0 | 1 day ago | Exempt in nuget.config
-                2 of 2 ticked
+                [x] 2 of 2 ticked
                 [ ] Build afterwards
                 nuget.config sets it for every update here.
                 """);
@@ -180,8 +220,8 @@ public class NugetPreviewTests
         await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[5], 720, now)).IsTrue();
     }
 
-    // Alpha's update, 10 days old, is ticked, and Beta's, a day old, isn't, under the 7 day minimum
-    // publish age, so Update makes Alpha's alone, and Beta is left as it was.
+    // Alpha's update, 10 days old, is ticked, and Beta's, 6 hours old, isn't, under the 1 day minimum
+    // publish age there is at first, so Update makes Alpha's alone, and Beta is left as it was.
     [Test]
     public async Task UpdatesWhatIsTicked()
     {
@@ -201,11 +241,11 @@ public class NugetPreviewTests
 
         await Assert.That(Shown).IsEquivalentTo(
             [
-                "Minimum publish age: 7 days",
+                "Minimum publish age: 1 day",
                 "Directory.Packages.props",
-                "  [x] Alpha | 1.0.0 | 2.0.0 | 10 days ago | 7 days",
-                "  [ ] Beta | 1.0.0 | 1.1.0 | 1 day ago | 7 days",
-                "1 of 2 ticked",
+                "  [x] Alpha | 1.0.0 | 2.0.0 | 10 days ago | 1 day",
+                "  [ ] Beta | 1.0.0 | 1.1.0 | 6 hours ago | 1 day",
+                "[-] 1 of 2 ticked",
                 "[ ] Build afterwards"
             ],
             CollectionOrdering.Matching);
@@ -216,7 +256,7 @@ public class NugetPreviewTests
         await Assert.That(props).Contains("""<PackageVersion Include="Beta" Version="1.0.0" />""");
     }
 
-    // nuget.config holds the feed to 48 hours, so Beta's 1.1.0, a day old, isn't offered at all, and
+    // nuget.config holds the feed to 48 hours, so Beta's 1.1.0, 6 hours old, isn't offered at all, and
     // decides for Alpha's 2.0.0, 10 days old, which is ticked though the settings hold updates to 30
     // days. The settings' minimum publish age, deciding for none, is greyed out.
     [Test]
@@ -242,7 +282,7 @@ public class NugetPreviewTests
                 "Minimum publish age: 30 days (disabled)",
                 "Directory.Packages.props",
                 "  [x] Alpha | 1.0.0 | 2.0.0 | 10 days ago | 2 days in nuget.config",
-                "1 of 1 ticked",
+                "[x] 1 of 1 ticked",
                 "[ ] Build afterwards"
             ],
             CollectionOrdering.Matching);
@@ -296,12 +336,12 @@ public class NugetPreviewTests
     }
 
 #if DEBUG
-    // As the readme shows it: what was found in CountryData, under the 7 day minimum publish age,
-    // and nuget.config's where it sets one.
+    // As the readme shows it: what was found in CountryData, under the 1 day minimum publish age
+    // there is at first, and nuget.config's where it sets one.
     [Test]
     public async Task Dialog()
     {
-        using var form = new QuietForm(folder, changes, 168, now);
+        using var form = new QuietForm(folder, changes, 24, now);
         form.Show();
         Application.DoEvents();
         form.ActiveControl = null;
@@ -349,7 +389,7 @@ public class NugetPreviewTests
     }
 
     // A repository with a solution using central packages, Alpha and Beta, each a version behind
-    // a local feed: Alpha's newest 10 days old, Beta's a day old. With minPublishAgeHours,
+    // a local feed: Alpha's newest 10 days old, Beta's 6 hours old. With minPublishAgeHours,
     // nuget.config holds the feed to it.
     static async Task<string> Solution(Scratch code, int? minPublishAgeHours = null)
     {
@@ -359,7 +399,7 @@ public class NugetPreviewTests
         WritePackage(feed, "Alpha", "1.0.0", old);
         WritePackage(feed, "Alpha", "2.0.0", DateTime.UtcNow.AddDays(-10));
         WritePackage(feed, "Beta", "1.0.0", old);
-        WritePackage(feed, "Beta", "1.1.0", DateTime.UtcNow.AddDays(-1));
+        WritePackage(feed, "Beta", "1.1.0", DateTime.UtcNow.AddHours(-6));
 
         var repo = code.At("Repo");
         Directory.CreateDirectory(repo);

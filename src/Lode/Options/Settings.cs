@@ -428,8 +428,8 @@ sealed class Settings
     // found in: one to a version that hasn't reached it starts unticked, as a version only just out
     // is the likeliest to be pulled, or to have been published by someone who shouldn't have. Where
     // nuget.config sets one, it decides instead. Picked in the dialog or on Options' Code page. 0
-    // ticks every update. See NugetPreviewForm.
-    public int NuGetMinPublishAgeHours { get; set; } = 168;
+    // ticks every update. A day at first. See NugetPreviewForm.
+    public int NuGetMinPublishAgeHours { get; set; } = 24;
 
     /// <summary>
     /// Whether the action is offered, as NuGetIntegration and NpmIntegration have it.
