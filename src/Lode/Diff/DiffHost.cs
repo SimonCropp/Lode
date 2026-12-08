@@ -162,11 +162,35 @@ sealed class DiffHost : IDisposable
                 Text = "Diff"
             };
             page.Controls.Add(tabView);
-            tabs.TabPages.Add(page);
         }
 
-        if (tabs.SelectedTab != page)
+        // Beside the tab that asked, rather than after every tab, so a diff stays by the folder
+        // it is of, moving there when another tab asks.
+        var opener = tabs.SelectedTab;
+        if (opener != page)
         {
+            var index = opener == null ? tabs.TabCount : tabs.TabPages.IndexOf(opener) + 1;
+            if (!tabs.TabPages.Contains(page))
+            {
+                if (index < tabs.TabCount)
+                {
+                    tabs.TabPages.Insert(index, page);
+                }
+                else
+                {
+                    tabs.TabPages.Add(page);
+                }
+            }
+            else
+            {
+                if (tabs.TabPages.IndexOf(page) < index)
+                {
+                    index--;
+                }
+
+                tabs.MoveTab(page, index);
+            }
+
             tabs.SelectedTab = page;
         }
 

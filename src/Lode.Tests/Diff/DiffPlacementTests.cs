@@ -51,6 +51,35 @@ public class DiffPlacementTests
         await Assert.That(host.TabShowing).IsTrue();
     }
 
+    // The Diff tab goes beside the folder's tab that asked for it, not after every tab, and moves
+    // beside another when that one asks.
+    [Test]
+    public async Task TheTabGoesBesideTheTabThatAsked()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.Root, settings);
+        var docs = (TabPage) form.AddTab(fixture.At("Docs"), false).Parent!;
+        var source = (TabPage) form.AddTab(fixture.At("Source"), false).Parent!;
+        await PaneStubs.Settled(form);
+        var host = form.DiffHost;
+
+        await Pick(form, 0);
+        await Pump.Until(() => host.TabShowing);
+        await Assert.That(form.Tabs.TabPages.IndexOf(host.Page!)).IsEqualTo(1);
+        await Assert.That(form.Tabs.TabPages.IndexOf(docs)).IsEqualTo(2);
+
+        form.Tabs.SelectedTab = source;
+        await PaneStubs.Settled(form);
+        await Pick(form, 1);
+        await Pump.Until(() => host.TabShowing);
+        await Assert.That(form.Tabs.TabPages.IndexOf(source)).IsEqualTo(2);
+        await Assert.That(form.Tabs.TabPages.IndexOf(host.Page!)).IsEqualTo(3);
+    }
+
     // The Diff tab has no folder: the address says what the tab is, the file's name and its
     // repository's with it, in place of the folder the tab before it showed, and the window's
     // title says the file and the repository, so they read with the folders' tabs closed. Both
