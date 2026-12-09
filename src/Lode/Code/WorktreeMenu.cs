@@ -393,7 +393,7 @@ static class WorktreeMenu
             return new("", null, "", false);
         }
 
-        var branches = CodeMenu.AllBranches(listing).ToList();
+        var branches = listing.All.ToList();
         var name = RefName.Sanitized(typed);
         var existing = branches.FirstOrDefault(_ => _.Name == typed) ??
                        branches.FirstOrDefault(_ => !_.Remote && _.Name == name);
@@ -569,7 +569,7 @@ static class WorktreeMenu
             // Those it can check out: not one checked out already, here or in another.
             branchBox.Items.AddRange(
             [
-                .. CodeMenu.AllBranches(listing)
+                .. listing.All
                     .Where(_ => _.Remote || (_.Name != listing.Current && _.Worktree == null))
                     .Select(_ => _.Name)
             ]);

@@ -15,11 +15,11 @@ public class SwitchBranchesTests
 
         var first = new CodeMenu.SwitchRead(
             "First",
-            new("main", Branch("main", 1), [], [Branch("feature", 20), Branch("older", 2), Branch("spike", 25), Branch("origin/feature", 20, remote: true)]),
+            new("main", Branch("main", 1), [], [], [Branch("feature", 20), Branch("older", 2), Branch("spike", 25), Branch("origin/feature", 20, remote: true)]),
             null);
         var second = new CodeMenu.SwitchRead(
             "Second",
-            new("main", Branch("main", 1), [], [Branch("older", 3), Branch("origin/feature", 22, remote: true)]),
+            new("main", Branch("main", 1), [], [], [Branch("older", 3), Branch("origin/feature", 22, remote: true)]),
             null);
 
         var names = CodeMenu.SwitchChoices([first, second])
@@ -27,6 +27,28 @@ public class SwitchBranchesTests
             .ToList();
 
         await Assert.That(names).IsEquivalentTo(["feature", "older"], CollectionOrdering.Matching);
+    }
+
+    // As the status bar's list starts: develop, the default of both, first, though its last
+    // commit is the oldest; then those long-lived by name, master before trunk; then the rest,
+    // newest commit first. Both are on feature, so it isn't offered.
+    [Test]
+    public async Task ChoicesStartWithTheDefaultThenTheLongLived()
+    {
+        static GitBranches.Branch Branch(string name, int day) =>
+            new(name, false, new DateTimeOffset(2026, 11, day, 0, 0, 0, TimeSpan.Zero), false);
+
+        CodeMenu.SwitchRead Read(string repo, int newest) =>
+            new(
+                repo,
+                new("feature", Branch("develop", 1), [Branch("master", 2), Branch("trunk", 3)], [Branch("feature", 27)], [Branch("newest", newest), Branch("older", 4)]),
+                null);
+
+        var names = CodeMenu.SwitchChoices([Read("First", 25), Read("Second", 26)])
+            .Select(_ => _.Name)
+            .ToList();
+
+        await Assert.That(names).IsEquivalentTo(["develop", "master", "trunk", "newest", "older"], CollectionOrdering.Matching);
     }
 
     // Two clones of one origin: Has with feature of its own, Fetched with only origin's. Has

@@ -47,7 +47,7 @@ public partial class MenuTests
         static GitBranches.Branch Branch(string name) =>
             new(name, false, null, false);
         var feature = Branch("feature/pin-network-folders");
-        var listing = new GitBranches.Listing("main", Branch("main"), [feature], []);
+        var listing = new GitBranches.Listing("main", Branch("main"), [], [feature], []);
 
         await Verify(QuickMenu.Build(CodeMenu.BranchCommands(owner, @"C:\Code\Lode", listing, feature, _ => { }), null, _ => { }));
     }

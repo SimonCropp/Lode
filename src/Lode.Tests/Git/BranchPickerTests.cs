@@ -16,6 +16,7 @@ public class BranchPickerTests
     internal static readonly GitBranches.Listing Listing = new(
         "asyncinterfaces-pin-netfx",
         Branch("main", 15),
+        [],
         [
             Branch("asyncinterfaces-pin-netfx", 5),
             Branch("DiffEngine-21.2.0", 50, stashed: true),
@@ -34,6 +35,7 @@ public class BranchPickerTests
     internal static readonly GitBranches.Listing LongNames = new(
         "main",
         Branch("main", 15),
+        [],
         [],
         [
             Branch("short", 2),
@@ -79,8 +81,16 @@ public class BranchPickerTests
                 filtered = Describe(BranchPicker.RowsFor(Listing, "u")),
                 twoWords = Describe(BranchPicker.RowsFor(Listing, "pin net")),
                 noMatch = Describe(BranchPicker.RowsFor(Listing, "zzz")),
-                none = Describe(BranchPicker.RowsFor(new(null, null, [], []), "")),
-                failed = Describe(BranchPicker.RowsFor(new(null, null, [], [], "fatal: not a git repository\nmore"), ""))
+                none = Describe(BranchPicker.RowsFor(new(null, null, [], [], []), "")),
+                failed = Describe(BranchPicker.RowsFor(new(null, null, [], [], [], "fatal: not a git repository\nmore"), "")),
+                // Those long-lived by name, after the default, before those switched to recently.
+                longLived = Describe(
+                    BranchPicker.RowsFor(
+                        Listing with
+                        {
+                            LongLived = [Branch("develop", 30), Branch("origin/master", 24 * 9, remote: true)]
+                        },
+                        ""))
             })
             .Snapshot(
                 """
@@ -132,6 +142,21 @@ public class BranchPickerTests
                   ],
                   failed: [
                     Couldn't read the branches: fatal: not a git repository
+                  ],
+                  longLived: [
+                    DEFAULT BRANCH,
+                        main  [15 hours],
+                    LONG-LIVED BRANCHES,
+                        develop  [1 day],
+                        origin/master  [9 days],
+                    RECENT BRANCHES,
+                      ✓ asyncinterfaces-pin-netfx  [5 hours],
+                        DiffEngine-21.2.0  [stashed changes · 2 days],
+                        Update-to-TUnit-1.86.6  [3 days],
+                    OTHER BRANCHES,
+                        cleanup  [1 month],
+                        feature/sign-in-with-the-new-provider  [stashed changes · 6 days],
+                        origin/feature-on-origin  [3 days]
                   ]
                 }
                 """);

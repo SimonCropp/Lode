@@ -1002,14 +1002,7 @@ public class CodeMenuActionsTests
         GitHistory.Read(repo, range, 0, 1, Cancel.None)!.Single();
 
     static GitBranches.Branch Branch(GitBranches.Listing listing, string name) =>
-        new[]
-            {
-                listing.Default
-            }
-            .Concat(listing.Recent)
-            .Concat(listing.Other)
-            .OfType<GitBranches.Branch>()
-            .First(_ => _.Name == name);
+        listing.All.First(_ => _.Name == name);
 
     static string Current(string repo) =>
         Scratch.Git(repo, "branch", "--show-current");

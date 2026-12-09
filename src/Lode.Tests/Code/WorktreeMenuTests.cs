@@ -12,7 +12,8 @@ public class WorktreeMenuTests
     static readonly GitBranches.Listing listing = new(
         "main",
         Branch("main"),
-        [Branch("feature"), Branch("agent", worktree: @"C:\Code\Lode\.claude\worktrees\agent")],
+        [],
+        [Branch("feature"),Branch("agent", worktree: @"C:\Code\Lode\.claude\worktrees\agent")],
         [Branch("origin/remote-only", remote: true)]);
 
     // What New worktree would do with what is typed, as it says under the branch.
