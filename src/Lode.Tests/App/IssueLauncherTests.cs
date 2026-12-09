@@ -114,6 +114,115 @@ public class IssueLauncherTests
             ]);
     }
 
+    /// <summary>
+    /// An update of .NET, while Lode ran, removed the version Lode started on, and the first
+    /// assembly of it Lode then used couldn't be loaded. Nothing in Lode to open an issue for: it
+    /// says to restart instead, once a run, however much more then fails to load, a type's
+    /// initializer's included.
+    /// </summary>
+    [Test]
+    // MessageBoxes and Declined are swapped, which every window test's error relies on.
+    [NotInParallel("windows")]
+    public async Task A_load_failure_with_dotnet_removed_says_to_restart_once_a_run()
+    {
+        var removed = Path.Combine(Path.GetTempPath(), "LodeTests", $"Removed.{Guid.NewGuid():N}", "11.0.0");
+        IReadOnlyList<string> frameworks = [Path.GetTempPath(), removed];
+        var (told, asked) = Answering(() =>
+        {
+            IssueLauncher.LaunchForException(
+                "Could not load file or assembly 'System.Text.RegularExpressions'",
+                new FileNotFoundException("Could not load file or assembly 'System.Text.RegularExpressions'", "System.Text.RegularExpressions"),
+                frameworks);
+            IssueLauncher.LaunchForException(
+                "The type initializer for 'Zip' threw an exception.",
+                new TypeInitializationException("Zip", new FileLoadException("Could not load file or assembly 'System.IO.Compression'")),
+                frameworks);
+        });
+
+        await Assert.That(asked).IsEmpty();
+        await Assert.That(told).IsEquivalentTo(
+        [
+            ("Lode", MessageBoxButtons.OK, MessageBoxIcon.Warning,
+                $"""
+                 Lode can't load the rest of .NET it needs: the version it started on was removed while it ran, as an update of .NET removes the version it replaces.
+
+                 {removed}
+
+                 Exit Lode, from a window's menu or its tray icon's, and start it again. Started while it runs, Lode only opens another window of this one.
+                 """)
+        ]);
+    }
+
+    /// <summary>
+    /// A load failure with .NET there, a file of Lode's own gone say, and any other error with
+    /// .NET removed, are offered as issues as ever.
+    /// </summary>
+    [Test]
+    // MessageBoxes and Declined are swapped, which every window test's error relies on.
+    [NotInParallel("windows")]
+    public async Task Anything_else_still_offers_an_issue()
+    {
+        var removed = Path.Combine(Path.GetTempPath(), "LodeTests", $"Removed.{Guid.NewGuid():N}", "11.0.0");
+        var loadFailure = $"Could not load file or assembly 'PlatformHeads.{Guid.NewGuid():N}'";
+        var inUse = $"Couldn't read {Guid.NewGuid():N}";
+        var (told, asked) = Answering(() =>
+        {
+            IssueLauncher.LaunchForException(loadFailure, new FileNotFoundException(loadFailure), [Path.GetTempPath()]);
+            IssueLauncher.LaunchForException(inUse, new IOException("The file is in use."), [removed]);
+        });
+
+        await Assert.That(told).IsEmpty();
+        await Assert.That(asked).IsEquivalentTo(
+            [
+                $"""
+                 An error occurred: {loadFailure}
+
+                 FileNotFoundException: {loadFailure}
+
+                 Open an issue on GitHub?
+                 """,
+                $"""
+                 An error occurred: {inUse}
+
+                 IOException: The file is in use.
+
+                 Open an issue on GitHub?
+                 """
+            ],
+            CollectionOrdering.Matching);
+    }
+
+    // What raising errors put up: the boxes Lode told the user in, with their caption, buttons
+    // and icon, and the questions whether to open an issue, each declined.
+    static (List<(string caption, MessageBoxButtons buttons, MessageBoxIcon icon, string text)> told, List<string> asked) Answering(Action raise)
+    {
+        var told = new List<(string caption, MessageBoxButtons buttons, MessageBoxIcon icon, string text)>();
+        var asked = new List<string>();
+        var showing = MessageBoxes.Showing;
+        var declined = IssueLauncher.Declined;
+        MessageBoxes.Showing = (_, text, caption, buttons, icon, _) =>
+        {
+            told.Add((caption, buttons, icon, text));
+            return DialogResult.OK;
+        };
+        IssueLauncher.Declined = text =>
+        {
+            asked.Add(text);
+            return true;
+        };
+        try
+        {
+            raise();
+        }
+        finally
+        {
+            MessageBoxes.Showing = showing;
+            IssueLauncher.Declined = declined;
+        }
+
+        return (told, asked);
+    }
+
     static Dictionary<string, string> Query(string url) =>
         url[(url.IndexOf('?') + 1)..]
             .Split('&')
