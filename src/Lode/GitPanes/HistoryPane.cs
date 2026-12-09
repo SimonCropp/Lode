@@ -1,6 +1,6 @@
 /// <summary>
 /// The History pane, as GitHub Desktop's History tab lists commits: the branch's commits, newest
-/// first, each with its subject, its author, how long ago, its tags, and an arrow for one not
+/// first, each with its subject, its author, when it was made, its tags, and an arrow for one not
 /// pushed yet. Beneath, the files the commit picked changed, each shown changed on a
 /// double-click. A page of commits at a time, the next as the list nears its end, going on from
 /// where the last stopped.
@@ -116,9 +116,19 @@ sealed class HistoryPane : UserControl
     internal static Func<string, Cancel, bool> ReadNeverPushed { get; set; } = InProcessHistory.NeverPushedFaster;
 
     /// <summary>
-    /// How long ago is measured from. Tests put in a clock of their own.
+    /// What how long ago a stash was made is measured from, and the time zone a commit's date is
+    /// shown in. Tests put in a clock of their own.
     /// </summary>
     internal static TimeProvider Time { get; set; } = TimeProvider.System;
+
+    /// <summary>
+    /// When a commit was made, as the list and the commit picked say it: its date and time in
+    /// <paramref name="zone"/>, as the Date modified column says a file's, "27/10/2026
+    /// 03:41pm", rather than how long ago, "1 month", which the list could not be scanned for a
+    /// date by.
+    /// </summary>
+    internal static string DateOf(DateTimeOffset when, TimeZoneInfo zone) =>
+        Formatting.Modified(TimeZoneInfo.ConvertTime(when, zone).DateTime);
 
     public event Action<string>? ShowInFolderRequested;
     public event Action<string>? OpenSiteRequested;
@@ -1127,8 +1137,8 @@ sealed class HistoryPane : UserControl
         return base.ProcessCmdKey(ref message, keyData);
     }
 
-    // As Desktop draws a commit: its summary semibold, and under it the author and how long ago,
-    // smaller. At the right, its tags and its arrow for one not pushed: see Indicators.
+    // As Desktop draws a commit: its summary semibold, and under it the author and when, smaller.
+    // At the right, its tags and its arrow for one not pushed: see Indicators.
     void DrawCommit(Graphics graphics, Rectangle bounds, int index)
     {
         if (index >= loaded.Count)
@@ -1172,7 +1182,7 @@ sealed class HistoryPane : UserControl
         TextRenderer.DrawText(graphics, commit.Subject, bold, Rectangle.FromLTRB(left, top, textRight, top + bold.Height), text, flags);
 
         var secondTop = top + bold.Height + lineGap;
-        var byline = $"{commit.Author} • {GitBranches.Ago(commit.When, Time.GetUtcNow())}";
+        var byline = $"{commit.Author} • {DateOf(commit.When, Time.LocalTimeZone)}";
         TextRenderer.DrawText(graphics, byline, small, Rectangle.FromLTRB(left, secondTop, textRight, secondTop + small.Height), secondary, flags);
     }
 
@@ -1544,11 +1554,12 @@ sealed class HistoryPane : UserControl
                 subject.Text = picked.Subject;
                 author = $"{picked.Author} •";
                 sha.Text = picked.ShortSha;
-                when = $"• {picked.When.ToLocalTime():g}";
+                var date = DateOf(picked.When, Time.LocalTimeZone);
+                when = $"• {date}";
                 count.Text = GitState.CountOf(pane.changed.Count, "changed file");
 
                 // The line under the subject, which is drawn, said as the label it was said.
-                AccessibleDescription = $"{picked.Author} • {picked.ShortSha} • {picked.When.ToLocalTime():g}";
+                AccessibleDescription = $"{picked.Author} • {picked.ShortSha} • {date}";
             }
 
             // Each part of the line under the subject is as wide as its text.

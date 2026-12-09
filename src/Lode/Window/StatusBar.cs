@@ -200,6 +200,14 @@ sealed class StatusBar : IDisposable
         Strip.Items.Add(siteLabel);
         Strip.Items.Add(spaceLabel);
 
+        // In the colours a LinkLabel's links are: Windows Forms leaves a tool strip's light mode's
+        // blue in dark, navy on the dark bar. See ExplorerStyle.Link.
+        foreach (var link in (ToolStripLabel[]) [searchInsideLabel, siteLabel, updateLabel])
+        {
+            link.LinkColor = ExplorerStyle.Link;
+            link.ActiveLinkColor = ExplorerStyle.PressedLink;
+        }
+
         // A branch before the name, as GitHub Desktop has, and a tag before the tag, and a folder
         // before the worktree.
         worktreeButton.DisplayStyle = ToolStripItemDisplayStyle.ImageAndText;

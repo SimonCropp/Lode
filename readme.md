@@ -808,7 +808,7 @@ A merge left part way by conflicts:
 
 #### History
 
-**History** lists the branch's commits, newest first: subject, author, how long ago, tags, and an arrow for those not pushed, each tag and arrow saying what it is when hovered. Pick one for the files it changed, a merge's against its first parent, and click it again to put them away. Pick a file for its [diff](#diff), or double-click it for its changes in the text editor.
+**History** lists the branch's commits, newest first: subject, author, when it was made, tags, and an arrow for those not pushed, each tag and arrow saying what it is when hovered. When is the date and time, as **Date modified** shows a file's, rather than how long ago, so the list can be scanned for a date. Pick one for the files it changed, a merge's against its first parent, and click it again to put them away. Pick a file for its [diff](#diff), or double-click it for its changes in the text editor.
 
 Right-click a commit to:
 

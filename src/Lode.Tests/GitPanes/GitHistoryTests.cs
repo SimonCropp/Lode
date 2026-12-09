@@ -27,6 +27,19 @@ public class GitHistoryTests
         await Assert.That(commits[2].Tags).IsEquivalentTo(["v1.0"]);
     }
 
+    // A commit's date and time where the user is, as the Date modified column says a file's,
+    // rather than how long ago, which the list couldn't be scanned for a date by: already the
+    // 27th in Sydney, still the 26th in UTC.
+    [Test]
+    public async Task DateOf()
+    {
+        var when = new DateTimeOffset(2026, 10, 26, 16, 41, 0, TimeSpan.Zero);
+        var sydney = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
+
+        await Assert.That(HistoryPane.DateOf(when, sydney)).IsEqualTo("27/10/2026 03:41am");
+        await Assert.That(HistoryPane.DateOf(when, TimeZoneInfo.Utc)).IsEqualTo("26/10/2026 04:41pm");
+    }
+
     [Test]
     public async Task ParseFiles()
     {
