@@ -1,6 +1,6 @@
 /// <summary>
 /// The History pane, as GitHub Desktop's History tab lists commits: the branch's commits, newest
-/// first, each with its subject, its author, how long ago, its tags, and an arrow for one not
+/// first, each with its subject, its author, when it was made, its tags, and an arrow for one not
 /// pushed yet. Beneath, the files the commit picked changed, each shown changed on a
 /// double-click. A page of commits at a time, the next as the list nears its end, going on from
 /// where the last stopped.
@@ -16,6 +16,17 @@ sealed class HistoryPane : UserControl
     const string notPushed = "Not pushed yet. Click to push";
 
     PaneHeader header = new(GitPane.History);
+
+    // At the right of the header: switches between how long ago each commit was made and the
+    // date, in every window, the glyph saying which shows. See Settings.ShowGitAges.
+    GlyphButton agesButton = new()
+    {
+        Dock = DockStyle.Right,
+        Width = 28,
+        TabStop = false
+    };
+
+    ToolTip tip = new();
     PaneSplitContainer split = new();
     RowList commits;
     RowList files;
@@ -116,7 +127,8 @@ sealed class HistoryPane : UserControl
     internal static Func<string, Cancel, bool> ReadNeverPushed { get; set; } = InProcessHistory.NeverPushedFaster;
 
     /// <summary>
-    /// How long ago is measured from. Tests put in a clock of their own.
+    /// The time zone commits' and stashes' dates are shown in, and what how long ago they were
+    /// made is measured from. Tests put in a clock of their own.
     /// </summary>
     internal static TimeProvider Time { get; set; } = TimeProvider.System;
 
@@ -147,7 +159,15 @@ sealed class HistoryPane : UserControl
     /// </summary>
     public event Action<DiffRequest>? DiffRequested;
 
+    /// <summary>
+    /// The button at the top switched between how long ago and the date, for every window to
+    /// follow.
+    /// </summary>
+    public event Action? AgesSwitched;
+
     public PaneHeader Header => header;
+
+    internal GlyphButton AgesButton => agesButton;
 
     /// <summary>
     /// The branch checked out, as the repository's state was last read, for Cherry-pick to go
@@ -253,6 +273,34 @@ sealed class HistoryPane : UserControl
         Controls.Add(split);
         Controls.Add(compareBar);
         Controls.Add(header);
+
+        // The button inset from the right edge, and clear of the blue line along the foot, as
+        // Changes' filter button is of its row's.
+        header.Padding = new(0, 4, 4, 6);
+        header.Controls.Add(agesButton);
+        agesButton.Click += (_, _) => SwitchAges();
+        AgesSwitch.Show(agesButton, tip, settings.ShowGitAges);
+    }
+
+    /// <summary>
+    /// The button at the top clicked: how long ago each commit, stash and branch was made, as
+    /// GitHub Desktop says it, or the date, whichever wasn't showing, in every window, and kept.
+    /// </summary>
+    internal void SwitchAges()
+    {
+        settings.ShowGitAges = !settings.ShowGitAges;
+        settings.Save();
+        AgesSwitched?.Invoke();
+    }
+
+    /// <summary>
+    /// Takes up whether the commits say how long ago or the date, switched in this window or
+    /// another.
+    /// </summary>
+    public void ApplyAges()
+    {
+        AgesSwitch.Show(agesButton, tip, settings.ShowGitAges);
+        commits.Invalidate();
     }
 
     /// <summary>
@@ -1127,8 +1175,8 @@ sealed class HistoryPane : UserControl
         return base.ProcessCmdKey(ref message, keyData);
     }
 
-    // As Desktop draws a commit: its summary semibold, and under it the author and how long ago,
-    // smaller. At the right, its tags and its arrow for one not pushed: see Indicators.
+    // As Desktop draws a commit: its summary semibold, and under it the author and when, smaller.
+    // At the right, its tags and its arrow for one not pushed: see Indicators.
     void DrawCommit(Graphics graphics, Rectangle bounds, int index)
     {
         if (index >= loaded.Count)
@@ -1172,7 +1220,13 @@ sealed class HistoryPane : UserControl
         TextRenderer.DrawText(graphics, commit.Subject, bold, Rectangle.FromLTRB(left, top, textRight, top + bold.Height), text, flags);
 
         var secondTop = top + bold.Height + lineGap;
-        var byline = $"{commit.Author} • {GitBranches.Ago(commit.When, Time.GetUtcNow())}";
+        var when = Formatting.DateAndTime(commit.When, Time.LocalTimeZone);
+        if (settings.ShowGitAges)
+        {
+            when = GitBranches.Ago(commit.When, Time.GetUtcNow());
+        }
+
+        var byline = $"{commit.Author} • {when}";
         TextRenderer.DrawText(graphics, byline, small, Rectangle.FromLTRB(left, secondTop, textRight, secondTop + small.Height), secondary, flags);
     }
 
@@ -1314,6 +1368,7 @@ sealed class HistoryPane : UserControl
             title.Dispose();
             commitTip.Dispose();
             fileTip.Dispose();
+            tip.Dispose();
         }
 
         base.Dispose(disposing);
@@ -1544,11 +1599,12 @@ sealed class HistoryPane : UserControl
                 subject.Text = picked.Subject;
                 author = $"{picked.Author} •";
                 sha.Text = picked.ShortSha;
-                when = $"• {picked.When.ToLocalTime():g}";
+                var date = Formatting.DateAndTime(picked.When, Time.LocalTimeZone);
+                when = $"• {date}";
                 count.Text = GitState.CountOf(pane.changed.Count, "changed file");
 
                 // The line under the subject, which is drawn, said as the label it was said.
-                AccessibleDescription = $"{picked.Author} • {picked.ShortSha} • {picked.When.ToLocalTime():g}";
+                AccessibleDescription = $"{picked.Author} • {picked.ShortSha} • {date}";
             }
 
             // Each part of the line under the subject is as wide as its text.

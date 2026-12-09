@@ -97,6 +97,12 @@ sealed class GitPanes : IDisposable
     /// </summary>
     public event Action? StripLabelsChanged;
 
+    /// <summary>
+    /// History's button, or Stashed changes', switched between how long ago and the date, for
+    /// every window to follow.
+    /// </summary>
+    public event Action? AgesSwitched;
+
     public EdgeStrip Strip { get; } = new()
     {
         Visible = false
@@ -149,6 +155,8 @@ sealed class GitPanes : IDisposable
         history.PushRequested += () => Act(GitState.PartKind.Ahead);
         history.AmendRequested += (amendRepo, commit, message) => TakeMessage(amendRepo, message, commit.Sha);
         history.CommitUndone += (undoRepo, message) => TakeMessage(undoRepo, message, null);
+        history.AgesSwitched += () => AgesSwitched?.Invoke();
+        changes.AgesSwitched += () => AgesSwitched?.Invoke();
         changes.ActRequested += Act;
 
         // A commit is in History straight away, not once the watch hears of it.
@@ -569,6 +577,16 @@ sealed class GitPanes : IDisposable
     /// </summary>
     public void ApplyStripLabels() =>
         Strip.Labels = settings.StripLabels;
+
+    /// <summary>
+    /// Takes up whether History and Stashed changes say how long ago or the date, switched in
+    /// this window or another. See <see cref="Settings.ShowGitAges"/>.
+    /// </summary>
+    public void ApplyAges()
+    {
+        history.ApplyAges();
+        changes.ApplyAges();
+    }
 
     /// <summary>
     /// Where the panes go for <paramref name="room"/>, the width beside the tree, the strip's

@@ -174,6 +174,12 @@ static class Icons
 
     public const char History = '\uE81C';
 
+    // A calendar, for History saying the date each commit was made, and a stopwatch, for its
+    // saying how long ago.
+    public const char Calendar = '\uE787';
+
+    public const char Stopwatch = '\uE916';
+
     // A cloud, for cloning a repository from a site.
     public const char Clone = '\uE753';
 

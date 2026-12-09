@@ -20,8 +20,8 @@ static class ExplorerStyle
             _ => SystemColorMode.System
         };
         Application.SetColorMode(mode);
-        isDark = Application.IsDarkModeEnabled;
-        UseDarkMenus(isDark);
+        IsDark = Application.IsDarkModeEnabled;
+        UseDarkMenus(IsDark);
     }
 
     // uxtheme's PreferredAppMode: Windows' own, and forced dark.
@@ -47,8 +47,6 @@ static class ExplorerStyle
         return previous;
     }
 
-    static bool isDark;
-
     /// <summary>
     /// True when windows are drawn dark: the Dark theme, or the System one with Windows' apps
     /// set to dark. Never with high contrast on, which has colours of its own. As it was when
@@ -56,9 +54,9 @@ static class ExplorerStyle
     /// theme, Windows Forms reads Windows' setting from the registry each time it is asked, so
     /// Windows changing from light to dark while Lode runs would have Lode's colours go dark
     /// while Windows Forms' stayed light, black text in dark menus. Asked of every colour in
-    /// every paint, too.
+    /// every paint, too. Tests set it.
     /// </summary>
-    public static bool IsDark => isDark;
+    public static bool IsDark { get; internal set; }
 
     /// <summary>
     /// The name of the theme Windows draws a list, tree or scroll bar in, as Explorer's are.
@@ -121,6 +119,20 @@ static class ExplorerStyle
     /// Text that is there to be read second: every column of the folder but the name.
     /// </summary>
     public static Color SecondaryText => Pick(Color.FromArgb(0x6D, 0x6D, 0x6D), Color.FromArgb(0xA6, 0xA6, 0xA6), SystemColors.WindowText);
+
+    /// <summary>
+    /// A link's text, as Windows Forms colours a LinkLabel's: blue, and in dark a lighter blue.
+    /// A tool strip's link it leaves light mode's blue in dark, navy on the dark status bar, so
+    /// the status bar's links are given this. With high contrast on, the system's colour for
+    /// links.
+    /// </summary>
+    public static Color Link => Pick(Color.FromArgb(0x00, 0x00, 0xFF), Color.FromArgb(0x66, 0xB2, 0xFF), SystemColors.HotTrack);
+
+    /// <summary>
+    /// A link's text while it is pressed: red, and in dark a lighter red, as with
+    /// <see cref="Link"/>.
+    /// </summary>
+    public static Color PressedLink => Pick(Color.FromArgb(0xFF, 0x00, 0x00), Color.FromArgb(0xFF, 0x80, 0x80), SystemColors.HotTrack);
 
     /// <summary>
     /// The Git column's word for what has happened to a file: amber for changes not yet staged,

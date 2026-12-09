@@ -666,6 +666,10 @@ The status bar says it of the repository, links to its page on GitHub, Azure Dev
 
 Each asks first, but **Push without asking from now on**, ticked under Push, or on the **Code** page of Options, has ahead push straight away. So do History's push arrow, Push… in Changes, and the Git menu's Push with nothing to commit. A branch that has diverged still asks, as it has to pull first.
 
+In dark, a repository on Azure DevOps, with a newer Lode out:
+
+![The status bar in dark](src/Lode.Tests/Window/StatusBarLinkTests.Dark.verified.png)
+
 Tick **Show the most recent tag in the status bar** on the **View** page of Options for the repository's most recent tag after the branch; it is off by default. Right-click the tag to copy it, view it on the site, or **Hide tag**, which unticks it again. **Show the version in the status bar**, also off by default, puts the version after it, `v1.2.3`; right-click it to copy it or **Hide version**.
 
 Each repository is read once and again only when something in it changes, so going back to a folder reads nothing. F5 reads them all again. How it works: [docs/git-status.md](docs/git-status.md).
@@ -696,7 +700,7 @@ It opens the site's page that creates one from the branch, GitLab's a merge requ
 
 ### Switch branch
 
-Click the branch in the status bar, or press Ctrl+B, for the repository's branches, as GitHub Desktop lists them. Type to filter; Enter switches.
+Click the branch in the status bar, or press Ctrl+B, for the repository's branches, as GitHub Desktop lists them, each with how long ago it was last committed to, or the date and time, as [History](#history) is switched to. Type to filter; Enter switches.
 
 Uncommitted changes can be left on the branch, stashed, or brought along; those left wait in [Stashed changes](#stashes). Should git stash them but not clear them from the folder, over a file another program has open, nothing is switched, and the changes are as they were, with no stash left over.
 
@@ -798,7 +802,7 @@ A merge left part way by conflicts:
 
 #### <a id="stashes"></a>Stashed changes
 
-**Stashed changes**, under the files, lists the repository's stashes, newest first, those left on a branch switched off and any made in a terminal, each with the branch it was made on and when; click it to show them.
+**Stashed changes**, under the files, lists the repository's stashes, newest first, those left on a branch switched off and any made in a terminal, each with the branch it was made on and how long ago, or the date, the date and time when hovered either way; click it to show them. The stopwatch at its right, while they show, switches to the date, and the calendar it becomes switches back, as [History](#history)'s does, the one switch for both.
 
  * Right-click one to **Restore** it, its changes put back, new files too, and the stash dropped, or **Discard** it, having asked, as that can't be undone.
  * A stash that clashes with what is there now is kept, and its clashes are files in conflict, to settle as a merge's are, **Use the file from** the branch or the stash.
@@ -808,7 +812,7 @@ A merge left part way by conflicts:
 
 #### History
 
-**History** lists the branch's commits, newest first: subject, author, how long ago, tags, and an arrow for those not pushed, each tag and arrow saying what it is when hovered. Pick one for the files it changed, a merge's against its first parent, and click it again to put them away. Pick a file for its [diff](#diff), or double-click it for its changes in the text editor.
+**History** lists the branch's commits, newest first: subject, author, when it was made, tags, and an arrow for those not pushed, each tag and arrow saying what it is when hovered. When is how long ago, as GitHub Desktop says it. The stopwatch at the top right of History switches to the date and time instead, as **Date modified** shows a file's, so the list can be scanned for a date, and the calendar it becomes switches back: in every window, for Stashed changes and the status bar's branches too, and kept. The commit picked gives its date either way. Pick one for the files it changed, a merge's against its first parent, and click it again to put them away. Pick a file for its [diff](#diff), or double-click it for its changes in the text editor.
 
 Right-click a commit to:
 

@@ -272,6 +272,49 @@ public partial class GitPanesTests
         await Assert.That(settings.PaneTabOf(fixture.At("Docs"))).IsEqualTo(GitPane.Changes);
     }
 
+    // History's button, or Stashed changes', switches every window's commits, stashes and branches
+    // between how long ago, as they start, and the date, and keeps it: one value for them all.
+    // Its glyph says which shows, its tooltip what a click shows instead, and History's tabs stop
+    // short of it. Stashed changes has it only while the stashes show.
+    [Test]
+    public async Task AgesOrDatesInEveryWindow()
+    {
+        using var stubs = new PaneStubs();
+        ChangesPane.ReadStashes = (_, _) => [new("stash@{0}", "a1", "main", "On main: Half way", PaneStubs.Now - TimeSpan.FromHours(3))];
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        using var first = await Show(fixture.At("Docs"), settings);
+        using var second = await Show(fixture.At("Source"), settings);
+        await PaneStubs.Settled(first);
+        await PaneStubs.Settled(second);
+        first.GitPanes.ChooseTab(GitPane.History);
+        await PaneStubs.Settled(first);
+        var history = first.GitPanes.HistoryPane;
+        var button = history.AgesButton;
+        var other = second.GitPanes.HistoryPane.AgesButton;
+        var stashes = second.GitPanes.ChangesPane.StashList;
+        var stashButton = stashes.AgesButton;
+        var putAway = (stashes.Visible, stashButton.Visible);
+        stashes.Toggle();
+        var shown = stashButton.Visible;
+        var ages = (button.Text, button.AccessibleName, settings.ShowGitAges, stashes.Ages, stashButton.Text);
+
+        button.PerformClick();
+        var dates = (other.Text, other.AccessibleName, settings.ShowGitAges, stashes.Ages, stashButton.Text);
+        stashButton.PerformClick();
+        var back = (button.Text, other.Text, settings.ShowGitAges, stashes.Ages, stashButton.AccessibleName);
+
+        await Assert.That(putAway).IsEqualTo((true, false));
+        await Assert.That(shown).IsTrue();
+        await Assert.That(ages).IsEqualTo((Icons.Stopwatch.ToString(), "Show the date", true, true, Icons.Stopwatch.ToString()));
+        await Assert.That(dates).IsEqualTo((Icons.Calendar.ToString(), "Show how long ago", false, false, Icons.Calendar.ToString()));
+        await Assert.That(back).IsEqualTo((Icons.Stopwatch.ToString(), Icons.Stopwatch.ToString(), true, true, "Show the date"));
+        await Assert.That(history.Header.Tabs().Max(_ => _.Bounds.Right)).IsLessThanOrEqualTo(button.Left);
+    }
+
     // Chosen from the strip's right-click menu in one window, the tabs are labelled that way in
     // every window, and kept: the strip as wide as its labels need.
     [Test]
@@ -2433,8 +2476,8 @@ public partial class GitPanesTests
         await Pump.Until(() => list.Rows.IsHandleCreated);
         await Assert.That(list.Rows.Height).IsEqualTo(list.Rows.GetItemRect(0).Height * 2);
         await Assert.That(pane.List.Bottom).IsLessThanOrEqualTo(list.Top);
-        await Assert.That(StashList.Describe(stashes[0], PaneStubs.Now)).IsEqualTo("their own, stashed on main 3 hours ago, stash@{0}");
-        await Assert.That(StashList.Describe(stashes[1], PaneStubs.Now)).IsEqualTo("Changes left on feature, stashed on feature 2 days ago, stash@{1}");
+        await Assert.That(StashList.Describe(stashes[0], TimeZoneInfo.Utc)).IsEqualTo("their own, stashed on main at 01/04/2025 09:00am, stash@{0}");
+        await Assert.That(StashList.Describe(stashes[1], TimeZoneInfo.Utc)).IsEqualTo("Changes left on feature, stashed on feature at 30/03/2025 12:00pm, stash@{1}");
         await Assert.That(MenuText(pane.StashCommands(stashes[0]))).IsEqualTo("Restore, Discard…");
 
         read = PaneStubs.Conflicted;

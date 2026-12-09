@@ -72,4 +72,48 @@ public class ExplorerStyleTests
             ExplorerStyle.HighContrast = highContrast;
         }
     }
+
+    // A menu's shortcut in its gray in dark: Windows Forms' toolbar drawing darkens a light
+    // colour that isn't one of the system's there, as though for a light menu, which drew it in
+    // a gray that barely read on the dark menu.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task ShortcutsInTheirGrayInDark()
+    {
+        var highContrast = ExplorerStyle.HighContrast;
+        try
+        {
+            ExplorerStyle.HighContrast = () => false;
+            using var dark = new DarkMode();
+            using var menu = new ContextMenuStrip();
+            ExplorerRenderer.Style(menu);
+            var copy = new ToolStripMenuItem("Copy")
+            {
+                ShortcutKeyDisplayString = "Ctrl+C"
+            };
+            menu.Items.Add(copy);
+            using var bitmap = new Bitmap(120, 30);
+            using (var graphics = Graphics.FromImage(bitmap))
+            {
+                graphics.Clear(ExplorerStyle.MenuBackground);
+                menu.Renderer.DrawItemText(new(graphics, copy, "Ctrl+C", new(0, 0, 120, 30), SystemColors.MenuText, menu.Font, TextFormatFlags.Default));
+            }
+
+            var drawn = new HashSet<int>();
+            for (var x = 0; x < bitmap.Width; x++)
+            {
+                for (var y = 0; y < bitmap.Height; y++)
+                {
+                    drawn.Add(bitmap.GetPixel(x, y).ToArgb());
+                }
+            }
+
+            await Assert.That(drawn).Contains(ExplorerStyle.SecondaryText.ToArgb());
+        }
+        finally
+        {
+            ExplorerStyle.HighContrast = highContrast;
+        }
+    }
 }

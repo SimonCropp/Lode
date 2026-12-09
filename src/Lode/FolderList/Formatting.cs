@@ -37,6 +37,25 @@ static class Formatting
     }
 
     /// <summary>
+    /// When a commit was made, or a stash, or a branch last committed to, as History, Stashed
+    /// changes and the branches say it: its date and time in <paramref name="zone"/>, as the Date
+    /// modified column says a file's, "27/10/2026 03:41pm", rather than how long ago, "1 month",
+    /// which a list could not be scanned for a date by.
+    /// </summary>
+    public static string DateAndTime(DateTimeOffset when, TimeZoneInfo zone) =>
+        Modified(TimeZoneInfo.ConvertTime(when, zone).DateTime);
+
+    /// <summary>
+    /// As <see cref="DateAndTime"/>, the date alone, "27/10/2026": where a row hasn't room for
+    /// the time too, a stash's, whose tooltip has it.
+    /// </summary>
+    public static string Date(DateTimeOffset when, TimeZoneInfo zone)
+    {
+        var culture = DateCulture();
+        return TimeZoneInfo.ConvertTime(when, zone).DateTime.ToString(DateFormat(culture), culture);
+    }
+
+    /// <summary>
     /// How long ago a file or folder was last changed, as the Age column shows it: the largest
     /// whole unit, in words, "5 min", "3 hours", "2 days", "4 months", "1 year". Under a
     /// minute, or later than now, a clock set wrong say, is "just now".

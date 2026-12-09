@@ -1,8 +1,9 @@
 /// <summary>
 /// Under Changes' files, as GitHub Desktop has its Stashed changes: the repository's stashes,
 /// newest first, Lode's, left on a branch switched off, and any made in a terminal or by another
-/// tool, under a row saying how many, which shows them or puts them away again. Right-click a
-/// stash to restore it or discard it; Delete discards it. Hidden while there are none.
+/// tool, under a row saying how many, which shows them or puts them away again, with History's
+/// switch between how long ago and the date at its right while they show. Right-click a stash to
+/// restore it or discard it; Delete discards it. Hidden while there are none.
 /// </summary>
 sealed class StashList : Panel
 {
@@ -16,6 +17,14 @@ sealed class StashList : Panel
     const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
 
     Heading heading;
+
+    // At the right of the heading, while the stashes show: see AgesSwitch.
+    GlyphButton agesButton = new()
+    {
+        TabStop = false
+    };
+
+    ToolTip tip = new();
     RowList rows;
     RowTip rowTip;
     IReadOnlyList<GitStashes.Stash> stashes = [];
@@ -31,12 +40,21 @@ sealed class StashList : Panel
     /// </summary>
     public event Action<GitStashes.Stash>? DiscardRequested;
 
+    /// <summary>
+    /// The button at the right of the heading clicked: how long ago each stash was made, or the
+    /// date, whichever isn't showing, in every window.
+    /// </summary>
+    public event Action? SwitchAgesRequested;
+
     public StashList()
     {
         Dock = DockStyle.Bottom;
         Visible = false;
         BackColor = DesktopStyle.Background;
         heading = new(this);
+        heading.Controls.Add(agesButton);
+        agesButton.Click += (_, _) => SwitchAgesRequested?.Invoke();
+        AgesSwitch.Show(agesButton, tip, ages);
         rows = new(DesktopStyle.RowHeight(Font))
         {
             AccessibleName = "Stashes",
@@ -67,6 +85,31 @@ sealed class StashList : Panel
     internal bool Expanded => expanded;
 
     internal RowList Rows => rows;
+
+    internal GlyphButton AgesButton => agesButton;
+
+    /// <summary>
+    /// Whether each stash says how long ago it was made, rather than the date. See
+    /// <see cref="Settings.ShowGitAges"/>.
+    /// </summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Ages
+    {
+        get => ages;
+        set
+        {
+            if (ages == value)
+            {
+                return;
+            }
+
+            ages = value;
+            AgesSwitch.Show(agesButton, tip, ages);
+            rows.Invalidate();
+        }
+    }
+
+    bool ages = true;
 
     /// <summary>
     /// What the heading says.
@@ -124,6 +167,7 @@ sealed class StashList : Panel
         // Shown first, so the rows are laid out, and measured, as they are.
         var shown = expanded && stashes.Count > 0;
         rows.Visible = shown;
+        agesButton.Visible = shown;
         var height = heading.Height;
         if (shown)
         {
@@ -145,9 +189,9 @@ sealed class StashList : Panel
 
     /// <summary>
     /// A stash in words, for its tooltip and a screen reader: what it is, the branch it was made
-    /// on, how long ago, and its name.
+    /// on, when, in <paramref name="zone"/>, and its name.
     /// </summary>
-    internal static string Describe(GitStashes.Stash stash, DateTimeOffset now)
+    internal static string Describe(GitStashes.Stash stash, TimeZoneInfo zone)
     {
         var text = $"{stash.Text}, stashed";
         if (stash.Branch is { } branch)
@@ -157,21 +201,10 @@ sealed class StashList : Panel
 
         if (stash.Made is { } made)
         {
-            text += $" {Ago(made, now)}";
+            text += $" at {Formatting.DateAndTime(made, zone)}";
         }
 
         return $"{text}, {stash.Name}";
-    }
-
-    static string Ago(DateTimeOffset made, DateTimeOffset now)
-    {
-        var ago = GitBranches.Ago(made, now);
-        if (ago == "just now")
-        {
-            return ago;
-        }
-
-        return $"{ago} ago";
     }
 
     string? TipAt(Point point)
@@ -182,7 +215,7 @@ sealed class StashList : Panel
             return null;
         }
 
-        return Describe(stashes[item.Index], HistoryPane.Time.GetUtcNow());
+        return Describe(stashes[item.Index], HistoryPane.Time.LocalTimeZone);
     }
 
     void OnRowsMouseUp(object? sender, MouseEventArgs args)
@@ -213,8 +246,10 @@ sealed class StashList : Panel
         args.Handled = true;
     }
 
-    // The stash's icon, what it is, and at the right, dimmed, the branch it was made on and how
-    // long ago, as History's rows say who made a commit and when.
+    // The stash's icon, what it is, and at the right, dimmed, the branch it was made on and the
+    // date, or how long ago with Ages, as History's rows say who made a commit and when. The date
+    // alone: with the time too, a branch as short as main was cut short in a pane of the usual
+    // width. The tooltip has it.
     void DrawRow(Graphics graphics, Rectangle bounds, int index)
     {
         if (index >= stashes.Count)
@@ -235,23 +270,46 @@ sealed class StashList : Panel
         graphics.DrawImage(Icons.Bitmap(Icons.Stash, size, secondary), left, bounds.Top + (bounds.Height - size) / 2, size, size);
         var room = Rectangle.FromLTRB(left + size + LogicalToDeviceUnits(7), bounds.Top, bounds.Right - LogicalToDeviceUnits(inset), bounds.Bottom);
 
-        var when = stash.Branch ?? "";
+        var branch = stash.Branch ?? "";
+        var when = "";
         if (stash.Made is { } made)
         {
-            var ago = GitBranches.Ago(made, HistoryPane.Time.GetUtcNow());
-            when = when.Length == 0 ? ago : $"{when} • {ago}";
+            when = Formatting.Date(made, HistoryPane.Time.LocalTimeZone);
+            if (ages)
+            {
+                when = GitBranches.Ago(made, HistoryPane.Time.GetUtcNow());
+            }
+
+            if (branch.Length > 0)
+            {
+                when = $" • {when}";
+            }
         }
 
-        if (when.Length > 0)
+        // The branch and when give way to what the stash is, to at most half the row, the branch
+        // cut short first, so when is whole, and lines up with the others' at the right. Measured
+        // without the ellipsis, which with no width to fit in measures as the ellipsis alone.
+        var whenWidth = Measure(when);
+        var both = Math.Min(room.Width / 2, Measure(branch) + whenWidth);
+        whenWidth = Math.Min(whenWidth, both);
+        if (both > 0)
         {
-            // The branch and when give way to what the stash is, to at most half the row. Measured
-            // without the ellipsis, which with no width to fit in measures as the ellipsis alone.
-            var whenWidth = Math.Min(room.Width / 2, TextRenderer.MeasureText(graphics, when, rows.Font, Size.Empty, flags & ~TextFormatFlags.EndEllipsis).Width);
             TextRenderer.DrawText(graphics, when, rows.Font, Rectangle.FromLTRB(room.Right - whenWidth, room.Top, room.Right, room.Bottom), secondary, flags);
-            room = Rectangle.FromLTRB(room.Left, room.Top, room.Right - whenWidth - LogicalToDeviceUnits(10), room.Bottom);
+            TextRenderer.DrawText(graphics, branch, rows.Font, Rectangle.FromLTRB(room.Right - both, room.Top, room.Right - whenWidth, room.Bottom), secondary, flags);
+            room = Rectangle.FromLTRB(room.Left, room.Top, room.Right - both - LogicalToDeviceUnits(10), room.Bottom);
         }
 
         TextRenderer.DrawText(graphics, stash.Text, rows.Font, room, text, flags);
+
+        int Measure(string piece)
+        {
+            if (piece.Length == 0)
+            {
+                return 0;
+            }
+
+            return TextRenderer.MeasureText(graphics, piece, rows.Font, Size.Empty, flags & ~TextFormatFlags.EndEllipsis).Width;
+        }
     }
 
     protected override void Dispose(bool disposing)
@@ -259,16 +317,23 @@ sealed class StashList : Panel
         if (disposing)
         {
             rowTip.Dispose();
+            tip.Dispose();
         }
 
         base.Dispose(disposing);
     }
 
     // The row over the stashes: an arrow, pointing down while they show, and how many there are,
-    // with the line between it and the files above. A click, or Space or Enter, shows them or puts
-    // them away.
+    // with the line between it and the files above, and while they show the switch between how
+    // long ago and the date at its right. A click, or Space or Enter, shows them or puts them away.
     sealed class Heading : Control
     {
+        // Pixels at 100% scale: as wide as History's switch, inset from the right edge as it is,
+        // and clear of the line along the top.
+        const int buttonWidth = 28;
+        const int buttonInset = 4;
+        const int buttonMargin = 3;
+
         StashList list;
 
         public Heading(StashList list)
@@ -308,6 +373,15 @@ sealed class StashList : Panel
             keyData is Keys.Enter or Keys.Space ||
             base.IsInputKey(keyData);
 
+        // Placed here, as a Control's padding doesn't inset what is docked in it.
+        protected override void OnLayout(LayoutEventArgs args)
+        {
+            base.OnLayout(args);
+            var margin = LogicalToDeviceUnits(buttonMargin);
+            var width = LogicalToDeviceUnits(buttonWidth);
+            list.agesButton.SetBounds(Width - LogicalToDeviceUnits(buttonInset) - width, margin, width, Math.Max(0, Height - margin * 2));
+        }
+
         protected override void OnGotFocus(EventArgs args)
         {
             base.OnGotFocus(args);
@@ -336,7 +410,14 @@ sealed class StashList : Panel
             }
 
             graphics.DrawImage(Icons.Bitmap(arrow, arrowSize, DesktopStyle.SecondaryText), left, (Height - arrowSize) / 2, arrowSize, arrowSize);
-            var textBounds = Rectangle.FromLTRB(left + arrowSize + LogicalToDeviceUnits(8), 0, Width - LogicalToDeviceUnits(inset), Height);
+            // Short of the switch, where it shows.
+            var right = Width - LogicalToDeviceUnits(inset);
+            if (list.agesButton.Visible)
+            {
+                right = list.agesButton.Left - LogicalToDeviceUnits(4);
+            }
+
+            var textBounds = Rectangle.FromLTRB(left + arrowSize + LogicalToDeviceUnits(8), 0, right, Height);
             TextRenderer.DrawText(graphics, list.Caption, Font, textBounds, ForeColor, flags);
             if (Focused &&
                 ShowFocusCues)

@@ -105,7 +105,9 @@ public partial class GitPanesCaptureTests
                 form.Reload();
             });
 
-    // History's tab chosen, a commit picked, with the files it changed under it.
+    // History's tab chosen, a commit picked, with the files it changed under it. How long ago
+    // each commit was made, as GitHub Desktop says it, the button's stopwatch saying so, and the
+    // commit picked its date.
     [Test]
     public Task HistoryTab() =>
         Capture(
@@ -115,6 +117,20 @@ public partial class GitPanesCaptureTests
             {
                 var commits = form.GitPanes.HistoryPane.CommitList;
                 commits.SelectedIndices.Add(1);
+            });
+
+    // History's button clicked: the date each commit was made, as Date modified gives a file's,
+    // the button's calendar saying so.
+    [Test]
+    public Task HistoryDates() =>
+        Capture(
+            PaneLayout.Medium,
+            GitPane.History,
+            form =>
+            {
+                var history = form.GitPanes.HistoryPane;
+                history.AgesButton.PerformClick();
+                history.CommitList.SelectedIndices.Add(1);
             });
 
     // No commit picked, the one picked clicked again: the heading says to pick one, with no files
@@ -171,6 +187,12 @@ public partial class GitPanesCaptureTests
     public Task BothBeside() =>
         Capture(PaneLayout.Wide);
 
+    // As BothBeside, in dark, as the theme in Options, or Windows', puts Lode, the repository's
+    // origin on Azure DevOps: the status bar's link to it in the lighter blue a link has in dark.
+    [Test]
+    public Task BothBesideDark() =>
+        Capture(PaneLayout.Wide, dark: true, origin: "https://dev.azure.com/contoso/Lode/_git/Lode");
+
     // Slid out over the list from the strip, the other pane still a tab on it.
     [Test]
     public Task ChangesSlidOut() =>
@@ -179,28 +201,53 @@ public partial class GitPanesCaptureTests
             arrange: form => form.GitPanes.Float(GitPane.Changes, focus: false));
 
     // Stashed changes under the files, shown: each stash's icon, what it is, and the branch it
-    // was made on and how long ago, dimmed.
+    // was made on and how long ago, dimmed, a long branch cut short so how long ago is whole. At
+    // the right of the heading, History's switch, its stopwatch saying how long ago shows.
     [Test]
     public Task ChangesStashes() =>
         Capture(
             PaneLayout.Medium,
-            arrange: form =>
-            {
-                ChangesPane.ReadStashes = (_, _) =>
-                [
-                    new("stash@{0}", "a1", "main", "On main: Half way through the tree", PaneStubs.Now - TimeSpan.FromHours(3)),
-                    new("stash@{1}", "b2", "feature/pin-network-folders", "On feature/pin-network-folders: Lode:feature/pin-network-folders", PaneStubs.Now - TimeSpan.FromDays(2))
-                ];
-                var pane = form.GitPanes.ChangesPane;
-                pane.Reload();
-                pane.StashList.Toggle();
-            });
+            arrange: form => ShowStashes(form, dates: false));
 
-    static async Task Capture(PaneLayout layout, GitPane tab = GitPane.Changes, Action<MainForm>? arrange = null, StripLabels labels = StripLabels.Vertical)
+    // As ChangesStashes, switched to dates: the date each stash was made, the switch's calendar
+    // saying so.
+    [Test]
+    public Task ChangesStashesDates() =>
+        Capture(
+            PaneLayout.Medium,
+            arrange: form => ShowStashes(form, dates: true));
+
+    static void ShowStashes(MainForm form, bool dates)
     {
+        ChangesPane.ReadStashes = (_, _) =>
+        [
+            new("stash@{0}", "a1", "main", "On main: Half way through the tree", PaneStubs.Now - TimeSpan.FromHours(3)),
+            new("stash@{1}", "b2", "feature/pin-network-folders", "On feature/pin-network-folders: Lode:feature/pin-network-folders", PaneStubs.Now - TimeSpan.FromDays(2))
+        ];
+        // Before the stashes are read, in the background, and the switch shows with them.
+        if (dates)
+        {
+            form.GitPanes.HistoryPane.SwitchAges();
+        }
+
+        var pane = form.GitPanes.ChangesPane;
+        pane.Reload();
+        pane.StashList.Toggle();
+    }
+
+    static async Task Capture(PaneLayout layout, GitPane tab = GitPane.Changes, Action<MainForm>? arrange = null, StripLabels labels = StripLabels.Vertical, bool dark = false, string? origin = null)
+    {
+        using var darkMode = dark ? new DarkMode() : null;
         using var stubs = new PaneStubs();
         using var fixture = Fixture.CreateAtFixedPath();
         var settings = PaneStubs.InRepository(fixture);
+
+        // Read from the repository's config, as the site the status bar links to is.
+        if (origin != null)
+        {
+            File.WriteAllText(fixture.At(".git", "config"), $"[remote \"origin\"]\n\turl = {origin}\n");
+        }
+
         settings.SetPaneTab(fixture.Root, tab);
         settings.StripLabels = labels;
         var places = new Places([fixture.Root], [], ShowComputer: false, _ => "120 GB free of 500 GB");

@@ -206,6 +206,12 @@ sealed class ChangesPane : UserControl
     public event Action<GitState.PartKind>? ActRequested;
 
     /// <summary>
+    /// The button at the right of Stashed changes switched between how long ago and the date, for
+    /// every window to follow, as History's does.
+    /// </summary>
+    public event Action? AgesSwitched;
+
+    /// <summary>
     /// Whether it says nothing is uncommitted, or what git said where it couldn't read it, in
     /// place of the files. For tests.
     /// </summary>
@@ -257,6 +263,7 @@ sealed class ChangesPane : UserControl
         BackColor = ExplorerStyle.Window;
         list = new(RowHeight(Font));
         tickRow = new(this);
+        stashList.Ages = settings.ShowGitAges;
 
         filterFrame.Dock = DockStyle.Top;
         filterFrame.Desktop = true;
@@ -396,6 +403,7 @@ sealed class ChangesPane : UserControl
         noChanges.ActRequested += _ => ActRequested?.Invoke(_);
         stashList.MenuRequested += (stash, location) => PaneMenu.Show(stashList.Rows, location, StashCommands(stash), open => MenuOpen = open);
         stashList.DiscardRequested += DiscardStash;
+        stashList.SwitchAgesRequested += SwitchAges;
 
         // The list fills what the rest leave, or, with nothing uncommitted, what says so; the
         // stashes under it, over the commit. The co-authors' suggestions, docked nowhere, go in
@@ -423,6 +431,22 @@ sealed class ChangesPane : UserControl
     internal TextBox FilterBox => filterFrame.Box;
 
     internal GlyphButton FilterButton => tickRow.FilterButton;
+
+    /// <summary>
+    /// Takes up whether the stashes say how long ago or the date, switched here, in History, or in
+    /// another window. See <see cref="Settings.ShowGitAges"/>.
+    /// </summary>
+    public void ApplyAges() =>
+        stashList.Ages = settings.ShowGitAges;
+
+    // Stashed changes' button clicked: as History's, how long ago or the date, whichever wasn't
+    // showing, in every window, and kept.
+    void SwitchAges()
+    {
+        settings.ShowGitAges = !settings.ShowGitAges;
+        settings.Save();
+        AgesSwitched?.Invoke();
+    }
 
     /// <summary>
     /// Shows the filter, with the focus in it, or hides it again. Hidden, it filters nothing: what

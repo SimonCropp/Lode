@@ -3,7 +3,8 @@
     <TargetFramework>net11.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <OutputType>Exe</OutputType>
-    <NoWarn>$(NoWarn);CA1416;WFO1000</NoWarn>
+    <!-- SYSLIB5002: SystemColors.UseAlternativeColorSet, for captures in dark. -->
+    <NoWarn>$(NoWarn);CA1416;WFO1000;SYSLIB5002</NoWarn>
     <!-- The app's manifest, so long path tests run with the long path support Lode has. -->
     <ApplicationManifest>../Lode/app.manifest</ApplicationManifest>
     <!-- LibraryImport generates unsafe marshalling code. -->
