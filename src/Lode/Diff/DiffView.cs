@@ -766,7 +766,7 @@ sealed class DiffView : UserControl
         {
             base.OnPaint(args);
             var graphics = args.Graphics;
-            using (var pen = new Pen(DesktopStyle.Border))
+            using (var pen = PaintWith.Pen(DesktopStyle.Border))
             {
                 graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
             }

@@ -158,7 +158,7 @@ sealed class DiffWindow : Form
         }
 
         var (background, text, secondary, onBlue) = files.Colours(index);
-        using (var fill = new SolidBrush(background))
+        using (var fill = PaintWith.Brush(background))
         {
             graphics.FillRectangle(fill, bounds);
         }
@@ -260,7 +260,7 @@ sealed class DiffWindow : Form
         protected override void OnPaint(PaintEventArgs args)
         {
             base.OnPaint(args);
-            using var pen = new Pen(DesktopStyle.Border);
+            using var pen = PaintWith.Pen(DesktopStyle.Border);
             args.Graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
         }
 

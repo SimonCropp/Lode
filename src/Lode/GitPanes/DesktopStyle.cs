@@ -134,7 +134,7 @@ static class DesktopStyle
     {
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using (var shape = ExplorerStyle.RoundedRectangle(bounds, radius))
-        using (var brush = new SolidBrush(fill))
+        using (var brush = PaintWith.Brush(fill))
         {
             graphics.FillPath(brush, shape);
         }
@@ -175,13 +175,11 @@ static class StatusIcons
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.TranslateTransform(bounds.Left, bounds.Top);
         graphics.ScaleTransform(bounds.Width / 16f, bounds.Height / 16f);
-        using var pen = new Pen(color, 1.5f)
-        {
-            StartCap = LineCap.Round,
-            EndCap = LineCap.Round,
-            LineJoin = LineJoin.Round
-        };
-        using var brush = new SolidBrush(color);
+        using var pen = PaintWith.Pen(color, 1.5f);
+        pen.StartCap = LineCap.Round;
+        pen.EndCap = LineCap.Round;
+        pen.LineJoin = LineJoin.Round;
+        using var brush = PaintWith.Brush(color);
         if (change == GitChange.Conflicted)
         {
             graphics.DrawPolygon(pen, new PointF(8, 1.6f), new PointF(14.9f, 14.25f), new PointF(1.1f, 14.25f));

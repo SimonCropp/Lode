@@ -260,7 +260,7 @@ sealed class FramedTextBox : Control
             {
                 args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                 using var shape = ExplorerStyle.RoundedRectangle(bounds, LogicalToDeviceUnits(3));
-                using var hover = new SolidBrush(ExplorerStyle.Hover(Box.BackColor));
+                using var hover = PaintWith.Brush(ExplorerStyle.Hover(Box.BackColor));
                 args.Graphics.FillPath(hover, shape);
                 args.Graphics.SmoothingMode = SmoothingMode.Default;
             }
@@ -378,20 +378,20 @@ static class TextFrame
         graphics.Clear(control.Parent?.BackColor ?? SystemColors.Control);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var shape = ExplorerStyle.RoundedRectangle(bounds, radius);
-        using var fill = new SolidBrush(ExplorerStyle.TextBoxFill);
+        using var fill = PaintWith.Brush(ExplorerStyle.TextBoxFill);
         graphics.FillPath(fill, shape);
         if (focused ||
             ExplorerStyle.IsDark)
         {
             using var outline = ExplorerStyle.RoundedRectangle(Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right - 1, bounds.Bottom - 1), radius);
-            using var pen = new Pen(ExplorerStyle.TabBorder);
+            using var pen = PaintWith.Pen(ExplorerStyle.TabBorder);
             graphics.DrawPath(pen, outline);
         }
 
         if (focused)
         {
             var accent = control.LogicalToDeviceUnits(2);
-            using var accentBrush = new SolidBrush(ExplorerStyle.Accent);
+            using var accentBrush = PaintWith.Brush(ExplorerStyle.Accent);
             graphics.SetClip(shape);
             graphics.FillRectangle(accentBrush, bounds.Left, bounds.Bottom - accent, bounds.Width, accent);
             graphics.ResetClip();
@@ -421,7 +421,7 @@ static class TextFrame
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         var radius = control.LogicalToDeviceUnits(DesktopStyle.Radius);
         using var shape = ExplorerStyle.RoundedRectangle(Rectangle.FromLTRB(bounds.Left + 1, bounds.Top + 1, bounds.Right - 2, bounds.Bottom - 2), radius);
-        using (var window = new SolidBrush(ExplorerStyle.Window))
+        using (var window = PaintWith.Brush(ExplorerStyle.Window))
         {
             graphics.FillPath(window, shape);
         }
@@ -431,11 +431,11 @@ static class TextFrame
         {
             border = DesktopStyle.Blue;
             using var ring = ExplorerStyle.RoundedRectangle(Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right - 1, bounds.Bottom - 1), radius + 1);
-            using var ringPen = new Pen(Color.FromArgb(64, border));
+            using var ringPen = PaintWith.Pen(Color.FromArgb(64, border));
             graphics.DrawPath(ringPen, ring);
         }
 
-        using (var pen = new Pen(border))
+        using (var pen = PaintWith.Pen(border))
         {
             graphics.DrawPath(pen, shape);
         }
@@ -464,7 +464,7 @@ static class TextFrame
         var (bounds, radius) = Frame(control, besideButtons);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var outline = ExplorerStyle.RoundedRectangle(Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right - 1, bounds.Bottom - 1), radius);
-        using var pen = new Pen(ExplorerStyle.TabBorder);
+        using var pen = PaintWith.Pen(ExplorerStyle.TabBorder);
         graphics.DrawPath(pen, outline);
         graphics.SmoothingMode = SmoothingMode.Default;
     }

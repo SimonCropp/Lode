@@ -259,7 +259,7 @@ sealed class StashList : Panel
 
         var stash = stashes[index];
         var (background, text, secondary, _) = rows.Colours(index);
-        using (var fill = new SolidBrush(background))
+        using (var fill = PaintWith.Brush(background))
         {
             graphics.FillRectangle(fill, bounds);
         }
@@ -398,7 +398,7 @@ sealed class StashList : Panel
         {
             var graphics = args.Graphics;
             graphics.Clear(BackColor);
-            using var pen = new Pen(DesktopStyle.Border);
+            using var pen = PaintWith.Pen(DesktopStyle.Border);
             graphics.DrawLine(pen, 0, 0, Width, 0);
 
             var left = LogicalToDeviceUnits(inset);

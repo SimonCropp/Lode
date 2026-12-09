@@ -328,7 +328,7 @@ sealed partial class CloneDialog : Form
         };
         area.Paint += (_, args) =>
         {
-            using var pen = new Pen(ExplorerStyle.Divider);
+            using var pen = PaintWith.Pen(ExplorerStyle.Divider);
             args.Graphics.DrawLine(pen, 0, 0, area.Width, 0);
         };
         cancelButton.Text = "Cancel";
@@ -840,7 +840,7 @@ sealed partial class CloneDialog : Form
             }
         }
 
-        using (var fill = new SolidBrush(background))
+        using (var fill = PaintWith.Brush(background))
         {
             graphics.FillRectangle(fill, args.Bounds);
         }
@@ -1001,7 +1001,7 @@ sealed partial class CloneDialog : Form
         {
             var graphics = args.Graphics;
             graphics.Clear(BackColor);
-            using (var divider = new Pen(ExplorerStyle.Divider))
+            using (var divider = PaintWith.Pen(ExplorerStyle.Divider))
             {
                 graphics.DrawLine(divider, 0, Height - 1, Width, Height - 1);
             }
@@ -1012,20 +1012,20 @@ sealed partial class CloneDialog : Form
                 var bounds = BoundsOf(index);
                 if (source == hovered)
                 {
-                    using var shade = new SolidBrush(ExplorerStyle.Hover(BackColor));
+                    using var shade = PaintWith.Brush(ExplorerStyle.Hover(BackColor));
                     graphics.FillRectangle(shade, bounds);
                 }
 
                 if (index > 0)
                 {
-                    using var pen = new Pen(ExplorerStyle.Divider);
+                    using var pen = PaintWith.Pen(ExplorerStyle.Divider);
                     graphics.DrawLine(pen, bounds.Left, 0, bounds.Left, Height - 1);
                 }
 
                 TextRenderer.DrawText(graphics, text, Font, bounds, ForeColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
                 if (source == selected)
                 {
-                    using var accent = new SolidBrush(ExplorerStyle.Accent);
+                    using var accent = PaintWith.Brush(ExplorerStyle.Accent);
                     var line = LogicalToDeviceUnits(3);
                     graphics.FillRectangle(accent, bounds.Left, bounds.Bottom - line, bounds.Width, line);
                     if (Focused &&

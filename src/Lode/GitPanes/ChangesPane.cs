@@ -367,7 +367,7 @@ sealed class ChangesPane : UserControl
         commitArea.BackColor = DesktopStyle.AltBackground;
         commitArea.Paint += (_, args) =>
         {
-            using var pen = new Pen(DesktopStyle.Border);
+            using var pen = PaintWith.Pen(DesktopStyle.Border);
             args.Graphics.DrawLine(pen, 0, 0, commitArea.Width, 0);
         };
 
@@ -395,7 +395,7 @@ sealed class ChangesPane : UserControl
         mergeBar.SizeChanged += (_, _) => FitMergeText();
         mergeBar.Paint += (_, args) =>
         {
-            using var pen = new Pen(DesktopStyle.Border);
+            using var pen = PaintWith.Pen(DesktopStyle.Border);
             args.Graphics.DrawLine(pen, 0, mergeBar.Height - 1, mergeBar.Width, mergeBar.Height - 1);
         };
         abortButton.Click += (_, _) => AbortMerge();
@@ -2665,7 +2665,7 @@ sealed class ChangesPane : UserControl
 
         var change = shown[index];
         var (background, text, secondary, onBlue) = list.Colours(index);
-        using (var fill = new SolidBrush(background))
+        using (var fill = PaintWith.Brush(background))
         {
             graphics.FillRectangle(fill, bounds);
         }
@@ -2684,7 +2684,7 @@ sealed class ChangesPane : UserControl
         base.OnPaint(args);
         if (Padding.Left > 0)
         {
-            using var pen = new Pen(ExplorerStyle.Divider);
+            using var pen = PaintWith.Pen(ExplorerStyle.Divider);
             args.Graphics.DrawLine(pen, 0, 0, 0, Height);
         }
     }
@@ -2795,7 +2795,7 @@ sealed class ChangesPane : UserControl
                 textBounds,
                 ForeColor,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
-            using var pen = new Pen(DesktopStyle.Border);
+            using var pen = PaintWith.Pen(DesktopStyle.Border);
             graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
         }
     }

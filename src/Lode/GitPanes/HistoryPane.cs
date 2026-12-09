@@ -1186,7 +1186,7 @@ sealed class HistoryPane : UserControl
 
         var commit = loaded[index];
         var (background, text, secondary, onBlue) = commits.Colours(index);
-        using (var fill = new SolidBrush(background))
+        using (var fill = PaintWith.Brush(background))
         {
             graphics.FillRectangle(fill, bounds);
         }
@@ -1332,7 +1332,7 @@ sealed class HistoryPane : UserControl
         }
 
         var (background, text, secondary, onBlue) = files.Colours(index);
-        using (var fill = new SolidBrush(background))
+        using (var fill = PaintWith.Brush(background))
         {
             graphics.FillRectangle(fill, bounds);
         }
@@ -1348,7 +1348,7 @@ sealed class HistoryPane : UserControl
         base.OnPaint(args);
         if (Padding.Left > 0)
         {
-            using var pen = new Pen(ExplorerStyle.Divider);
+            using var pen = PaintWith.Pen(ExplorerStyle.Divider);
             args.Graphics.DrawLine(pen, 0, 0, 0, Height);
         }
     }
@@ -1480,7 +1480,7 @@ sealed class HistoryPane : UserControl
         protected override void OnPaint(PaintEventArgs args)
         {
             base.OnPaint(args);
-            using var pen = new Pen(DesktopStyle.Border);
+            using var pen = PaintWith.Pen(DesktopStyle.Border);
             args.Graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
         }
     }
@@ -1693,7 +1693,7 @@ sealed class HistoryPane : UserControl
         {
             base.OnPaint(args);
             var graphics = args.Graphics;
-            using (var divider = new Pen(ExplorerStyle.Divider))
+            using (var divider = PaintWith.Pen(ExplorerStyle.Divider))
             {
                 graphics.DrawLine(divider, 0, 0, Width, 0);
             }
@@ -1706,12 +1706,12 @@ sealed class HistoryPane : UserControl
             DrawMeta(graphics, author, authorBounds);
             DrawMeta(graphics, when, whenBounds);
             var bar = Rectangle.FromLTRB(0, Height - LogicalToDeviceUnits(barHeight), Width, Height);
-            using (var fill = new SolidBrush(DesktopStyle.AltBackground))
+            using (var fill = PaintWith.Brush(DesktopStyle.AltBackground))
             {
                 graphics.FillRectangle(fill, bar);
             }
 
-            using var pen = new Pen(DesktopStyle.Border);
+            using var pen = PaintWith.Pen(DesktopStyle.Border);
             graphics.DrawLine(pen, 0, bar.Top, Width, bar.Top);
             graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
         }
@@ -1960,7 +1960,7 @@ sealed class HistoryPane : UserControl
             }
 
             var selected = Rectangle.FromLTRB(TextInset + Measure(Text[..Start]), 0, TextInset + Measure(Text[..Finish]), Height);
-            using (var highlight = new SolidBrush(SystemColors.Highlight))
+            using (var highlight = PaintWith.Brush(SystemColors.Highlight))
             {
                 graphics.FillRectangle(highlight, selected);
             }

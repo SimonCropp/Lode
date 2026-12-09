@@ -840,7 +840,7 @@ sealed class BranchPicker : Form
         if (row.Branch is not { } branch)
         {
             // A heading or a message: never highlighted, as it can't be picked.
-            using var background = new SolidBrush(list.BackColor);
+            using var background = PaintWith.Brush(list.BackColor);
             args.Graphics.FillRectangle(background, args.Bounds);
             var font = list.Font;
             if (row.Heading &&

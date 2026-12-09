@@ -130,7 +130,7 @@ static partial class DragImage
         var bounds = new Rectangle(size - width, size - height, width, height);
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var shape = ExplorerStyle.RoundedRectangle(bounds, height / 2);
-        using var fill = new SolidBrush(ExplorerStyle.Accent);
+        using var fill = PaintWith.Brush(ExplorerStyle.Accent);
         graphics.FillPath(fill, shape);
         graphics.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
         using var format = new StringFormat

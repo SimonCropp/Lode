@@ -691,7 +691,7 @@ sealed class FindResultsView : UserControl
             }
         }
 
-        using (var fill = new SolidBrush(background))
+        using (var fill = PaintWith.Brush(background))
         {
             graphics.FillRectangle(fill, bounds);
         }
@@ -735,8 +735,8 @@ sealed class FindResultsView : UserControl
         var textBounds = Rectangle.FromLTRB(left, bounds.Top, bounds.Right, bounds.Bottom);
         if (!SystemInformation.HighContrast)
         {
-            using var shade = new SolidBrush(ExplorerStyle.Blend(background, ExplorerStyle.Accent, 0.3f));
-            using var border = new Pen(ExplorerStyle.Accent);
+            using var shade = PaintWith.Brush(ExplorerStyle.Blend(background, ExplorerStyle.Accent, 0.3f));
+            using var border = PaintWith.Pen(ExplorerStyle.Accent);
             var inset = LogicalToDeviceUnits(2);
             foreach (var (start, length) in line.Matches)
             {

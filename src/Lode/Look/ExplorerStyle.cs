@@ -333,7 +333,7 @@ static class ExplorerStyle
     public static void FillButton(Graphics graphics, Rectangle bounds, Color color, int radius)
     {
         var state = SmoothButton(graphics);
-        using var brush = new SolidBrush(color);
+        using var brush = PaintWith.Brush(color);
         using var shape = RoundedRectangle(bounds, radius);
         graphics.FillPath(brush, shape);
         graphics.Restore(state);
@@ -346,7 +346,7 @@ static class ExplorerStyle
     public static void DrawButtonBorder(Graphics graphics, Rectangle bounds, Color color, int radius)
     {
         var state = SmoothButton(graphics);
-        using var pen = new Pen(color);
+        using var pen = PaintWith.Pen(color);
         using var shape = new GraphicsPath();
 
         // Down the middle of the outermost pixels, its corners half a pixel less round.

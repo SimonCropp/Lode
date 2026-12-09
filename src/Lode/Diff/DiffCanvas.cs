@@ -1449,7 +1449,7 @@ sealed class DiffCanvas : Control
     protected override void OnPaint(PaintEventArgs args)
     {
         var graphics = args.Graphics;
-        using (var background = new SolidBrush(DiffStyle.Background))
+        using (var background = PaintWith.Brush(DiffStyle.Background))
         {
             graphics.FillRectangle(background, ClientRectangle);
         }
@@ -1476,7 +1476,7 @@ sealed class DiffCanvas : Control
 
         if (split)
         {
-            using var pen = new Pen(DiffStyle.Border);
+            using var pen = PaintWith.Pen(DiffStyle.Border);
             var height = Math.Min(textHeight, (TotalLines - top) * rowHeight);
             graphics.DrawLine(pen, columns.HandleLeft - 1, 0, columns.HandleLeft - 1, height);
         }
@@ -1485,7 +1485,7 @@ sealed class DiffCanvas : Control
         if (vertical.Visible &&
             horizontal.Visible)
         {
-            using var corner = new SolidBrush(ExplorerStyle.ScrollBar(DiffStyle.Background).Track);
+            using var corner = PaintWith.Brush(ExplorerStyle.ScrollBar(DiffStyle.Background).Track);
             graphics.FillRectangle(corner, vertical.Left, horizontal.Top, vertical.Width, horizontal.Height);
         }
     }
@@ -1532,7 +1532,7 @@ sealed class DiffCanvas : Control
     {
         if (line == null)
         {
-            using var empty = new SolidBrush(DiffStyle.Empty);
+            using var empty = PaintWith.Brush(DiffStyle.Empty);
             graphics.FillRectangle(empty, bounds);
             return;
         }
@@ -1581,7 +1581,7 @@ sealed class DiffCanvas : Control
             colour = line.Kind == DiffLineKind.Add ? DiffStyle.AddHover : DiffStyle.DeleteHover;
         }
 
-        using (var brush = new SolidBrush(colour))
+        using (var brush = PaintWith.Brush(colour))
         {
             graphics.FillRectangle(brush, gutter);
         }
@@ -1596,7 +1596,7 @@ sealed class DiffCanvas : Control
 
         DrawNumber(graphics, first, new(gutter.Left + padding, gutter.Top, numberWidth - padding * 2, rowHeight), text);
         DrawNumber(graphics, second, new(gutter.Left + numberWidth + padding, gutter.Top, numberWidth - padding * 2, rowHeight), text);
-        using var pen = new Pen(DiffStyle.Border);
+        using var pen = PaintWith.Pen(DiffStyle.Border);
         graphics.DrawLine(pen, gutter.Left + numberWidth - 1, gutter.Top, gutter.Left + numberWidth - 1, gutter.Bottom);
     }
 
@@ -1641,7 +1641,7 @@ sealed class DiffCanvas : Control
             }
         }
 
-        using var brush = new SolidBrush(colour);
+        using var brush = PaintWith.Brush(colour);
         graphics.FillRectangle(brush, bounds);
     }
 
@@ -1655,7 +1655,7 @@ sealed class DiffCanvas : Control
             return;
         }
 
-        using (var brush = new SolidBrush(background))
+        using (var brush = PaintWith.Brush(background))
         {
             graphics.FillRectangle(brush, bounds);
         }
@@ -1741,7 +1741,7 @@ sealed class DiffCanvas : Control
             if (start < end)
             {
                 changedAt = (start, end, textLeft + Across(content, part, start, graphics), textLeft + Across(content, part, end, graphics));
-                using var highlight = new SolidBrush(inner);
+                using var highlight = PaintWith.Brush(inner);
                 graphics.FillRectangle(highlight, changedAt.Value.Left, strip.Top, Math.Max(1, changedAt.Value.Right - changedAt.Value.Left), strip.Height);
             }
         }
@@ -1767,7 +1767,7 @@ sealed class DiffCanvas : Control
                     right += charWidth;
                 }
 
-                using var selection = new SolidBrush(Color.FromArgb(selectionAlpha, DiffStyle.Selected));
+                using var selection = PaintWith.Brush(Color.FromArgb(selectionAlpha, DiffStyle.Selected));
                 graphics.FillRectangle(selection, left, strip.Top, Math.Max(1, right - left), strip.Height);
             }
         }
@@ -1809,12 +1809,12 @@ sealed class DiffCanvas : Control
             var isCurrent = match == current;
             if (outlined)
             {
-                using var pen = new Pen(DiffStyle.FindMatch, isCurrent ? LogicalToDeviceUnits(2) : 1);
+                using var pen = PaintWith.Pen(DiffStyle.FindMatch, isCurrent ? LogicalToDeviceUnits(2) : 1);
                 graphics.DrawRectangle(pen, left, bounds.Top, width - 1, bounds.Height - 1);
                 continue;
             }
 
-            using var brush = new SolidBrush(isCurrent ? DiffStyle.FindCurrent : DiffStyle.FindMatch);
+            using var brush = PaintWith.Brush(isCurrent ? DiffStyle.FindCurrent : DiffStyle.FindMatch);
             graphics.FillRectangle(brush, left, bounds.Top, width, bounds.Height);
         }
     }
@@ -1981,7 +1981,7 @@ sealed class DiffCanvas : Control
         var box = new Rectangle(left, bounds.Top + (bounds.Height - size) / 2, size, size);
         var smoothing = graphics.SmoothingMode;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var pen = new Pen(DiffStyle.DeletedCount, Math.Max(1, LogicalToDeviceUnits(1)));
+        using var pen = PaintWith.Pen(DiffStyle.DeletedCount, Math.Max(1, LogicalToDeviceUnits(1)));
         graphics.DrawEllipse(pen, box);
         graphics.DrawLine(pen, box.Left + size / 6, box.Bottom - size / 6, box.Right - size / 6, box.Top + size / 6);
         graphics.SmoothingMode = smoothing;
@@ -1991,7 +1991,7 @@ sealed class DiffCanvas : Control
     void DrawHunk(Graphics graphics, int index, DiffRow row, Rectangle bounds, Columns columns)
     {
         var hunk = hunks[row.HunkIndex];
-        using (var background = new SolidBrush(DiffStyle.HunkBackground))
+        using (var background = PaintWith.Brush(DiffStyle.HunkBackground))
         {
             graphics.FillRectangle(background, bounds);
         }
@@ -2003,7 +2003,7 @@ sealed class DiffCanvas : Control
         }
 
         var gutter = new Rectangle(bounds.Left, bounds.Top, gutterWidth, bounds.Height);
-        using (var gutterBrush = new SolidBrush(DiffStyle.HunkGutter))
+        using (var gutterBrush = PaintWith.Brush(DiffStyle.HunkGutter))
         {
             graphics.FillRectangle(gutterBrush, gutter);
         }
@@ -2055,7 +2055,7 @@ sealed class DiffCanvas : Control
     {
         if (hovered)
         {
-            using var hover = new SolidBrush(DiffStyle.HunkHover);
+            using var hover = PaintWith.Brush(DiffStyle.HunkHover);
             graphics.FillRectangle(hover, bounds);
         }
 
@@ -2071,7 +2071,7 @@ sealed class DiffCanvas : Control
 
         var smoothing = graphics.SmoothingMode;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var pen = new Pen(Ink(hovered), Math.Max(1.5f, LogicalToDeviceUnits(2) * 0.75f));
+        using var pen = PaintWith.Pen(Ink(hovered), Math.Max(1.5f, LogicalToDeviceUnits(2) * 0.75f));
         pen.StartCap = LineCap.Round;
         pen.EndCap = LineCap.Round;
         pen.LineJoin = LineJoin.Round;
@@ -2084,7 +2084,7 @@ sealed class DiffCanvas : Control
     {
         if (hovered)
         {
-            using var hover = new SolidBrush(DiffStyle.HunkHover);
+            using var hover = PaintWith.Brush(DiffStyle.HunkHover);
             graphics.FillRectangle(hover, bounds);
         }
 
