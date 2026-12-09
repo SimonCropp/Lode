@@ -862,7 +862,8 @@ sealed class StatusBar : IDisposable
             Task.Run(() => GitBranches.Read(repo, Cancel.None)),
             branch => WorktreeMenu.SwitchBranch(window, repo, state, branch, goTo),
             name => CodeMenu.NewBranch(window, repo, name),
-            (listing, branch) => CodeMenu.BranchCommands(window, repo, listing, branch, openTab));
+            (listing, branch) => CodeMenu.BranchCommands(window, repo, listing, branch, openTab),
+            settings.ShowGitAges);
         picker.FormClosed += (_, _) => branchesClosedAt = Environment.TickCount64;
     }
 

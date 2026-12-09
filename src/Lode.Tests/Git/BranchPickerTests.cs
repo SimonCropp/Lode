@@ -63,7 +63,7 @@ public class BranchPickerTests
                 tick = "✓ ";
             }
 
-            return $"  {tick}{branch.Name}  [{BranchPicker.Note(branch, TimeZoneInfo.Utc)}]";
+            return $"  {tick}{branch.Name}  [{BranchPicker.Note(branch, new Clock(now), ages: false)}]";
         });
 
     [Test]
@@ -131,8 +131,11 @@ public class BranchPickerTests
             Worktree = @"C:\Code\Lode\.claude\worktrees\agent-e9f80e"
         };
 
-        await Assert.That(BranchPicker.Note(branch, TimeZoneInfo.Utc)).IsEqualTo("in worktree agent-e9f80e · stashed changes · 21/11/2026 07:00am");
-        await Assert.That(BranchPicker.Note(branch, TimeZoneInfo.Utc, date: false)).IsEqualTo("in worktree agent-e9f80e · stashed changes");
+        var clock = new Clock(now);
+
+        await Assert.That(BranchPicker.Note(branch, clock, ages: false)).IsEqualTo("in worktree agent-e9f80e · stashed changes · 21/11/2026 07:00am");
+        await Assert.That(BranchPicker.Note(branch, clock, ages: true)).IsEqualTo("in worktree agent-e9f80e · stashed changes · 5 hours");
+        await Assert.That(BranchPicker.Note(branch, clock, ages: false, when: false)).IsEqualTo("in worktree agent-e9f80e · stashed changes");
     }
 
     [Test]

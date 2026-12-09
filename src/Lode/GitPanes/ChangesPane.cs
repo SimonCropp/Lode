@@ -257,6 +257,7 @@ sealed class ChangesPane : UserControl
         BackColor = ExplorerStyle.Window;
         list = new(RowHeight(Font));
         tickRow = new(this);
+        stashList.Ages = settings.ShowGitAges;
 
         filterFrame.Dock = DockStyle.Top;
         filterFrame.Desktop = true;
@@ -423,6 +424,13 @@ sealed class ChangesPane : UserControl
     internal TextBox FilterBox => filterFrame.Box;
 
     internal GlyphButton FilterButton => tickRow.FilterButton;
+
+    /// <summary>
+    /// Takes up whether the stashes say how long ago or the date, switched in History. See
+    /// <see cref="Settings.ShowGitAges"/>.
+    /// </summary>
+    public void ApplyAges() =>
+        stashList.Ages = settings.ShowGitAges;
 
     /// <summary>
     /// Shows the filter, with the focus in it, or hides it again. Hidden, it filters nothing: what

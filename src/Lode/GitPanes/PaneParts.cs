@@ -185,6 +185,18 @@ sealed class PaneHeader : Panel
         var size = LogicalToDeviceUnits(iconSize);
         var tabs = new List<(GitPane, Rectangle)>();
         var left = 0;
+
+        // Short of what is docked at its right, History's switch between how long ago and the
+        // date.
+        var right = Width;
+        foreach (Control control in Controls)
+        {
+            if (control.Visible)
+            {
+                right = Math.Min(right, control.Left);
+            }
+        }
+
         foreach (var pane in panes)
         {
             var width = inset + size + LogicalToDeviceUnits(6) + TextRenderer.MeasureText(graphics, pane.ToString(), FontOf(pane), Size.Empty, flags).Width;
@@ -193,7 +205,7 @@ sealed class PaneHeader : Panel
                 width += LogicalToDeviceUnits(15) + TextRenderer.MeasureText(graphics, number, counter, Size.Empty, flags).Width;
             }
 
-            width = Math.Clamp(width + inset, 0, Math.Max(0, Width - left));
+            width = Math.Clamp(width + inset, 0, Math.Max(0, right - left));
             tabs.Add((pane, new(left, 0, width, Height)));
             left += width;
         }

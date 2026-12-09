@@ -203,6 +203,7 @@ class MainForm : Form
         GitPanes.ChangesRead += DiffHost.ChangesRead;
         FindHost.PreviewRequested += DiffHost.Preview;
         GitPanes.StripLabelsChanged += ApplyStripLabelsInAllWindows;
+        GitPanes.AgesSwitched += ApplyAgesInAllWindows;
         Commands = new(this, settings, places);
         // Behind the tab showing, as the tree and the list open folders in new tabs. A zip on the
         // way to a folder inside it opens inside it, as the list's Open in new tab opens one: in
@@ -1314,6 +1315,15 @@ class MainForm : Form
         foreach (var window in Application.OpenForms.OfType<MainForm>().ToList())
         {
             window.GitPanes.ApplyStripLabels();
+        }
+    }
+
+    // How long ago or the date switched in one window's History, in every window.
+    static void ApplyAgesInAllWindows()
+    {
+        foreach (var window in Application.OpenForms.OfType<MainForm>().ToList())
+        {
+            window.GitPanes.ApplyAges();
         }
     }
 

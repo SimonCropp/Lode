@@ -151,6 +151,7 @@ public class SettingsTests
                   "PaneWidth": 0,
                   "PaneSplit": 0,
                   "StripLabels": "Vertical",
+                  "ShowGitAges": false,
                   "DiffPlacement": "Tab",
                   "DiffSplit": false,
                   "DiffHideWhitespace": false,
@@ -279,6 +280,7 @@ public class SettingsTests
                       Ascending: true
                     }
                   ],
+                  ShowGitAges: false,
                   DiffSplit: false,
                   DiffHideWhitespace: false,
                   DiffWrap: false,
@@ -571,6 +573,7 @@ public class SettingsTests
                   ShowVersion: false,
                   GitColumnInRepository: false,
                   AgeColumn: false,
+                  ShowGitAges: false,
                   DiffSplit: false,
                   DiffHideWhitespace: false,
                   DiffWrap: false,

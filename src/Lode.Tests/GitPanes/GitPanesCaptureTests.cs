@@ -117,6 +117,20 @@ public partial class GitPanesCaptureTests
                 commits.SelectedIndices.Add(1);
             });
 
+    // History's button clicked: how long ago each commit was made, as GitHub Desktop says it,
+    // the button's stopwatch saying so. The commit picked still gives its date.
+    [Test]
+    public Task HistoryAges() =>
+        Capture(
+            PaneLayout.Medium,
+            GitPane.History,
+            form =>
+            {
+                var history = form.GitPanes.HistoryPane;
+                history.AgesButton.PerformClick();
+                history.CommitList.SelectedIndices.Add(1);
+            });
+
     // No commit picked, the one picked clicked again: the heading says to pick one, with no files
     // under it. Once the double-click time has passed, when the list would pick the row again
     // unless stopped.

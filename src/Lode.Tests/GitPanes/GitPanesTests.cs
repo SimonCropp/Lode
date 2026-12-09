@@ -272,6 +272,41 @@ public partial class GitPanesTests
         await Assert.That(settings.PaneTabOf(fixture.At("Docs"))).IsEqualTo(GitPane.Changes);
     }
 
+    // History's button switches every window's commits, stashes and branches between the date
+    // and how long ago, and keeps it: one value for them all. Its glyph says which shows, its
+    // tooltip what a click shows instead, and History's tabs stop short of it.
+    [Test]
+    public async Task AgesOrDatesInEveryWindow()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        using var first = await Show(fixture.At("Docs"), settings);
+        using var second = await Show(fixture.At("Source"), settings);
+        await PaneStubs.Settled(first);
+        await PaneStubs.Settled(second);
+        first.GitPanes.ChooseTab(GitPane.History);
+        await PaneStubs.Settled(first);
+        var history = first.GitPanes.HistoryPane;
+        var button = history.AgesButton;
+        var other = second.GitPanes.HistoryPane.AgesButton;
+        var stashes = second.GitPanes.ChangesPane.StashList;
+        var dates = (button.Text, button.AccessibleName, settings.ShowGitAges, stashes.Ages);
+
+        button.PerformClick();
+        var ages = (other.Text, other.AccessibleName, settings.ShowGitAges, stashes.Ages);
+        button.PerformClick();
+        var back = (other.Text, settings.ShowGitAges, stashes.Ages);
+
+        await Assert.That(dates).IsEqualTo((Icons.Calendar.ToString(), "Show how long ago", false, false));
+        await Assert.That(ages).IsEqualTo((Icons.Stopwatch.ToString(), "Show the date", true, true));
+        await Assert.That(back).IsEqualTo((Icons.Calendar.ToString(), false, false));
+        await Assert.That(history.Header.Tabs().Max(_ => _.Bounds.Right)).IsLessThanOrEqualTo(button.Left);
+    }
+
     // Chosen from the strip's right-click menu in one window, the tabs are labelled that way in
     // every window, and kept: the strip as wide as its labels need.
     [Test]

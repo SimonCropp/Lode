@@ -69,6 +69,28 @@ sealed class StashList : Panel
     internal RowList Rows => rows;
 
     /// <summary>
+    /// Whether each stash says how long ago it was made, rather than the date. See
+    /// <see cref="Settings.ShowGitAges"/>.
+    /// </summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Ages
+    {
+        get => ages;
+        set
+        {
+            if (ages == value)
+            {
+                return;
+            }
+
+            ages = value;
+            rows.Invalidate();
+        }
+    }
+
+    bool ages;
+
+    /// <summary>
     /// What the heading says.
     /// </summary>
     internal string Caption => $"Stashed changes ({stashes.Count:N0})";
@@ -203,8 +225,9 @@ sealed class StashList : Panel
     }
 
     // The stash's icon, what it is, and at the right, dimmed, the branch it was made on and the
-    // date, as History's rows say who made a commit and when. The date alone: with the time too,
-    // a branch as short as main was cut short in a pane of the usual width. The tooltip has it.
+    // date, or how long ago with Ages, as History's rows say who made a commit and when. The date
+    // alone: with the time too, a branch as short as main was cut short in a pane of the usual
+    // width. The tooltip has it.
     void DrawRow(Graphics graphics, Rectangle bounds, int index)
     {
         if (index >= stashes.Count)
@@ -230,6 +253,11 @@ sealed class StashList : Panel
         if (stash.Made is { } made)
         {
             when = Formatting.Date(made, HistoryPane.Time.LocalTimeZone);
+            if (ages)
+            {
+                when = GitBranches.Ago(made, HistoryPane.Time.GetUtcNow());
+            }
+
             if (branch.Length > 0)
             {
                 when = $" • {when}";
