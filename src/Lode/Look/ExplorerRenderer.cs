@@ -97,9 +97,18 @@ sealed class ExplorerRenderer : ToolStripSystemRenderer
 
     protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs args)
     {
-        if (args.Item.IsOnDropDown)
+        var item = args.Item;
+        if (item.IsOnDropDown)
         {
-            base.OnRenderItemImage(new(args.Graphics, args.Item, args.Image, Indented(args.Item, args.ImageRectangle)));
+            var bounds = Indented(item, args.ImageRectangle);
+            if (!item.Enabled &&
+                args.Image is { } grayed)
+            {
+                DrawGrayed(args.Graphics, item, grayed, bounds);
+                return;
+            }
+
+            base.OnRenderItemImage(new(args.Graphics, item, args.Image, bounds));
             return;
         }
 
@@ -130,6 +139,54 @@ sealed class ExplorerRenderer : ToolStripSystemRenderer
         using var attributes = new ImageAttributes();
         attributes.SetColorMatrix(matrix);
         graphics.DrawImage(image, bounds, 0, 0, bounds.Width, bounds.Height, GraphicsUnit.Pixel, attributes);
+    }
+
+    // Windows Forms' own graying of a menu entry's icon while it does nothing: the icon's
+    // brightness, lifted and made see-through on a light menu, and dimmed, less so, on a dark one.
+    static readonly ColorMatrix lightGrayed = Grayed(lift: 0.38f, opacity: 0.7f);
+    static readonly ColorMatrix darkGrayed = Grayed(lift: -0.1f, opacity: 0.8f);
+
+    static ColorMatrix Grayed(float lift, float opacity) =>
+        new(
+        [
+            [0.2125f, 0.2125f, 0.2125f, 0, 0],
+            [0.2577f, 0.2577f, 0.2577f, 0, 0],
+            [0.0361f, 0.0361f, 0.0361f, 0, 0],
+            [0, 0, 0, opacity, 0],
+            [lift, lift, lift, 0, 1]
+        ]);
+
+    // A menu entry's icon while it does nothing, grayed as Windows Forms grays it, for the theme
+    // Lode is in. Windows Forms picks its light or dark graying the first time it grays an icon,
+    // from whether it is drawing dark then, and keeps it for good: under the System theme, with
+    // Windows switched from light to dark before a menu first showed a disabled entry, the light
+    // menus' disabled icons came out as dark as the enabled ones.
+    static void DrawGrayed(Graphics graphics, ToolStripItem item, Image image, Rectangle bounds)
+    {
+        var matrix = lightGrayed;
+        if (ExplorerStyle.IsDark)
+        {
+            matrix = darkGrayed;
+        }
+
+        using var attributes = new ImageAttributes();
+        attributes.SetColorMatrix(matrix);
+
+        // Grayed at its own size, then drawn into the bounds, as Windows Forms does.
+        var size = image.Size;
+        using var grayed = new Bitmap(size.Width, size.Height);
+        using (var grayedGraphics = Graphics.FromImage(grayed))
+        {
+            grayedGraphics.DrawImage(image, new(Point.Empty, size), 0, 0, size.Width, size.Height, GraphicsUnit.Pixel, attributes);
+        }
+
+        if (item.ImageScaling == ToolStripItemImageScaling.None)
+        {
+            graphics.DrawImage(grayed, bounds, new(Point.Empty, bounds.Size), GraphicsUnit.Pixel);
+            return;
+        }
+
+        graphics.DrawImage(grayed, bounds);
     }
 
     static void Shade(Graphics graphics, Rectangle bounds, Color color, int radius)
