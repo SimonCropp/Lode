@@ -116,19 +116,9 @@ sealed class HistoryPane : UserControl
     internal static Func<string, Cancel, bool> ReadNeverPushed { get; set; } = InProcessHistory.NeverPushedFaster;
 
     /// <summary>
-    /// What how long ago a stash was made is measured from, and the time zone a commit's date is
-    /// shown in. Tests put in a clock of their own.
+    /// The time zone commits' and stashes' dates are shown in. Tests put in a clock of their own.
     /// </summary>
     internal static TimeProvider Time { get; set; } = TimeProvider.System;
-
-    /// <summary>
-    /// When a commit was made, as the list and the commit picked say it: its date and time in
-    /// <paramref name="zone"/>, as the Date modified column says a file's, "27/10/2026
-    /// 03:41pm", rather than how long ago, "1 month", which the list could not be scanned for a
-    /// date by.
-    /// </summary>
-    internal static string DateOf(DateTimeOffset when, TimeZoneInfo zone) =>
-        Formatting.Modified(TimeZoneInfo.ConvertTime(when, zone).DateTime);
 
     public event Action<string>? ShowInFolderRequested;
     public event Action<string>? OpenSiteRequested;
@@ -1182,7 +1172,7 @@ sealed class HistoryPane : UserControl
         TextRenderer.DrawText(graphics, commit.Subject, bold, Rectangle.FromLTRB(left, top, textRight, top + bold.Height), text, flags);
 
         var secondTop = top + bold.Height + lineGap;
-        var byline = $"{commit.Author} • {DateOf(commit.When, Time.LocalTimeZone)}";
+        var byline = $"{commit.Author} • {Formatting.DateAndTime(commit.When, Time.LocalTimeZone)}";
         TextRenderer.DrawText(graphics, byline, small, Rectangle.FromLTRB(left, secondTop, textRight, secondTop + small.Height), secondary, flags);
     }
 
@@ -1554,7 +1544,7 @@ sealed class HistoryPane : UserControl
                 subject.Text = picked.Subject;
                 author = $"{picked.Author} •";
                 sha.Text = picked.ShortSha;
-                var date = DateOf(picked.When, Time.LocalTimeZone);
+                var date = Formatting.DateAndTime(picked.When, Time.LocalTimeZone);
                 when = $"• {date}";
                 count.Text = GitState.CountOf(pane.changed.Count, "changed file");
 

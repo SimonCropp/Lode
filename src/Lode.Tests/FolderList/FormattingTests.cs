@@ -94,6 +94,21 @@ public class FormattingTests
         await Assert.That(Formatting.Modified(when, quoted)).IsEqualTo("03 Apr yy 2026 02:05pm");
     }
 
+    // A commit's date and time, or a stash's, or a branch's last commit's, where the user is, as
+    // the Date modified column says a file's, rather than how long ago, which a list couldn't be
+    // scanned for a date by: already the 27th in Sydney, still the 26th in UTC.
+    [Test]
+    public async Task DateAndTime()
+    {
+        var when = new DateTimeOffset(2026, 10, 26, 16, 41, 0, TimeSpan.Zero);
+        var sydney = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
+
+        await Assert.That(Formatting.DateAndTime(when, sydney)).IsEqualTo("27/10/2026 03:41am");
+        await Assert.That(Formatting.DateAndTime(when, TimeZoneInfo.Utc)).IsEqualTo("26/10/2026 04:41pm");
+        await Assert.That(Formatting.Date(when, sydney)).IsEqualTo("27/10/2026");
+        await Assert.That(Formatting.Date(when, TimeZoneInfo.Utc)).IsEqualTo("26/10/2026");
+    }
+
     // The largest whole unit, in words, one without an s. Under a minute, or later than now, is
     // just now. A month is a calendar month, the day of the month reached.
     [Test]

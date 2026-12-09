@@ -38,8 +38,8 @@ sealed class BranchPicker : Form
     Rectangle opener;
 
     /// <summary>
-    /// How long ago each branch was committed to is said against this. Tests put in a clock of
-    /// their own.
+    /// The time zone the date each branch was last committed to is said in. Tests put in a clock
+    /// of their own.
     /// </summary>
     internal static TimeProvider Time { get; set; } = TimeProvider.System;
 
@@ -271,14 +271,14 @@ sealed class BranchPicker : Form
 
         var tick = LogicalToDeviceUnits(22);
         var gap = LogicalToDeviceUnits(12);
-        var now = Time.GetUtcNow();
+        var zone = Time.LocalTimeZone;
         using var graphics = list.CreateGraphics();
         var notes = new Dictionary<string, int>(StringComparer.Ordinal);
         var longest = 0;
         foreach (var branch in AllBranches(listing))
         {
             var row = Measure(graphics, branch.Name);
-            var note = Note(branch, now);
+            var note = Note(branch, zone);
             if (note.Length > 0)
             {
                 if (!notes.TryGetValue(note, out var noteWidth))
@@ -669,10 +669,11 @@ sealed class BranchPicker : Form
 
     /// <summary>
     /// What is said after a branch's name: the worktree that has it checked out, where another
-    /// has, which picking it goes to, that it has changes stashed, waiting for it, and how long
-    /// ago it was committed to, unless <paramref name="ago"/> is false.
+    /// has, which picking it goes to, that it has changes stashed, waiting for it, and when it
+    /// was last committed to, in <paramref name="zone"/>, unless <paramref name="date"/> is
+    /// false.
     /// </summary>
-    internal static string Note(GitBranches.Branch branch, DateTimeOffset now, bool ago = true)
+    internal static string Note(GitBranches.Branch branch, TimeZoneInfo zone, bool date = true)
     {
         var parts = new List<string>(3);
         if (branch.Worktree is { } worktree)
@@ -685,10 +686,10 @@ sealed class BranchPicker : Form
             parts.Add(stashedNote);
         }
 
-        if (ago &&
+        if (date &&
             branch.Committed is { } committed)
         {
-            parts.Add(GitBranches.Ago(committed, now));
+            parts.Add(Formatting.DateAndTime(committed, zone));
         }
 
         return string.Join(" · ", parts);
@@ -704,11 +705,11 @@ sealed class BranchPicker : Form
 
     /// <summary>
     /// Where a branch's row draws its name and its note, and which note: the note whole, at the
-    /// right, as GitHub Desktop has how long ago, and the name in the room it leaves, cut short
+    /// right, where GitHub Desktop has how long ago, and the name in the room it leaves, cut short
     /// with an ellipsis where it hasn't enough, <paramref name="NameCut"/>, when hovering it
-    /// shows it whole. Short of room for the name beside the whole note, how long ago goes
-    /// before that changes are stashed, or the worktree it is in. A note wider than half the
-    /// row is cut short too.
+    /// shows it whole. Short of room for the name beside the whole note, the date goes before
+    /// that changes are stashed, or the worktree it is in. A note wider than half the row is cut
+    /// short too.
     /// </summary>
     internal readonly record struct RowLayout(Rectangle Name, bool NameCut, Rectangle Note, string NoteText);
 
@@ -721,11 +722,11 @@ sealed class BranchPicker : Form
         var gap = LogicalToDeviceUnits(12);
         var space = bounds.Width - tick;
         var nameWidth = Measure(graphics, branch.Name);
-        var note = Note(branch, Time.GetUtcNow());
+        var note = Note(branch, Time.LocalTimeZone);
         if ((branch.Stashed || branch.Worktree != null) &&
             nameWidth + gap + Measure(graphics, note) > space)
         {
-            note = Note(branch, Time.GetUtcNow(), ago: false);
+            note = Note(branch, Time.LocalTimeZone, date: false);
         }
 
         var nameRight = bounds.Right;

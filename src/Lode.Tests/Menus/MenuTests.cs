@@ -234,8 +234,8 @@ public partial class MenuTests
         }
     }
 
-    // A name too long for it even widened, cut short as GitHub Desktop cuts one, how long ago
-    // whole beside it.
+    // A name too long for it even widened, cut short as GitHub Desktop cuts one, its date whole
+    // beside it.
     [Test]
     public async Task BranchPickerLongNames()
     {

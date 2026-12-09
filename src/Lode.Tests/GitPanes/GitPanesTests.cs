@@ -2433,8 +2433,8 @@ public partial class GitPanesTests
         await Pump.Until(() => list.Rows.IsHandleCreated);
         await Assert.That(list.Rows.Height).IsEqualTo(list.Rows.GetItemRect(0).Height * 2);
         await Assert.That(pane.List.Bottom).IsLessThanOrEqualTo(list.Top);
-        await Assert.That(StashList.Describe(stashes[0], PaneStubs.Now)).IsEqualTo("their own, stashed on main 3 hours ago, stash@{0}");
-        await Assert.That(StashList.Describe(stashes[1], PaneStubs.Now)).IsEqualTo("Changes left on feature, stashed on feature 2 days ago, stash@{1}");
+        await Assert.That(StashList.Describe(stashes[0], TimeZoneInfo.Utc)).IsEqualTo("their own, stashed on main at 01/04/2025 09:00am, stash@{0}");
+        await Assert.That(StashList.Describe(stashes[1], TimeZoneInfo.Utc)).IsEqualTo("Changes left on feature, stashed on feature at 30/03/2025 12:00pm, stash@{1}");
         await Assert.That(MenuText(pane.StashCommands(stashes[0]))).IsEqualTo("Restore, Discard…");
 
         read = PaneStubs.Conflicted;

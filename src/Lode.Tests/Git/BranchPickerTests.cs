@@ -63,7 +63,7 @@ public class BranchPickerTests
                 tick = "✓ ";
             }
 
-            return $"  {tick}{branch.Name}  [{BranchPicker.Note(branch, now)}]";
+            return $"  {tick}{branch.Name}  [{BranchPicker.Note(branch, TimeZoneInfo.Utc)}]";
         });
 
     [Test]
@@ -88,27 +88,27 @@ public class BranchPickerTests
                   ],
                   all: [
                     DEFAULT BRANCH,
-                        main  [15 hours],
+                        main  [20/11/2026 09:00pm],
                     RECENT BRANCHES,
-                      ✓ asyncinterfaces-pin-netfx  [5 hours],
-                        DiffEngine-21.2.0  [stashed changes · 2 days],
-                        Update-to-TUnit-1.86.6  [3 days],
+                      ✓ asyncinterfaces-pin-netfx  [21/11/2026 07:00am],
+                        DiffEngine-21.2.0  [stashed changes · 19/11/2026 10:00am],
+                        Update-to-TUnit-1.86.6  [18/11/2026 09:00am],
                     OTHER BRANCHES,
-                        cleanup  [1 month],
-                        feature/sign-in-with-the-new-provider  [stashed changes · 6 days],
-                        origin/feature-on-origin  [3 days]
+                        cleanup  [12/10/2026 12:00pm],
+                        feature/sign-in-with-the-new-provider  [stashed changes · 15/11/2026 12:00pm],
+                        origin/feature-on-origin  [18/11/2026 12:00pm]
                   ],
                   filtered: [
                     RECENT BRANCHES,
-                        Update-to-TUnit-1.86.6  [3 days],
+                        Update-to-TUnit-1.86.6  [18/11/2026 09:00am],
                     OTHER BRANCHES,
-                        cleanup  [1 month],
-                        feature/sign-in-with-the-new-provider  [stashed changes · 6 days],
-                        origin/feature-on-origin  [3 days]
+                        cleanup  [12/10/2026 12:00pm],
+                        feature/sign-in-with-the-new-provider  [stashed changes · 15/11/2026 12:00pm],
+                        origin/feature-on-origin  [18/11/2026 12:00pm]
                   ],
                   twoWords: [
                     RECENT BRANCHES,
-                      ✓ asyncinterfaces-pin-netfx  [5 hours]
+                      ✓ asyncinterfaces-pin-netfx  [21/11/2026 07:00am]
                   ],
                   noMatch: [
                     No branch matches. Enter makes a new one.
@@ -131,8 +131,8 @@ public class BranchPickerTests
             Worktree = @"C:\Code\Lode\.claude\worktrees\agent-e9f80e"
         };
 
-        await Assert.That(BranchPicker.Note(branch, now)).IsEqualTo("in worktree agent-e9f80e · stashed changes · 5 hours");
-        await Assert.That(BranchPicker.Note(branch, now, ago: false)).IsEqualTo("in worktree agent-e9f80e · stashed changes");
+        await Assert.That(BranchPicker.Note(branch, TimeZoneInfo.Utc)).IsEqualTo("in worktree agent-e9f80e · stashed changes · 21/11/2026 07:00am");
+        await Assert.That(BranchPicker.Note(branch, TimeZoneInfo.Utc, date: false)).IsEqualTo("in worktree agent-e9f80e · stashed changes");
     }
 
     [Test]

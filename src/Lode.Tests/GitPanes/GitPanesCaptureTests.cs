@@ -179,7 +179,7 @@ public partial class GitPanesCaptureTests
             arrange: form => form.GitPanes.Float(GitPane.Changes, focus: false));
 
     // Stashed changes under the files, shown: each stash's icon, what it is, and the branch it
-    // was made on and how long ago, dimmed.
+    // was made on and the date, dimmed, a long branch cut short so the date is whole.
     [Test]
     public Task ChangesStashes() =>
         Capture(

@@ -696,7 +696,7 @@ It opens the site's page that creates one from the branch, GitLab's a merge requ
 
 ### Switch branch
 
-Click the branch in the status bar, or press Ctrl+B, for the repository's branches, as GitHub Desktop lists them. Type to filter; Enter switches.
+Click the branch in the status bar, or press Ctrl+B, for the repository's branches, as GitHub Desktop lists them, each with the date and time it was last committed to, as [History](#history) dates commits. Type to filter; Enter switches.
 
 Uncommitted changes can be left on the branch, stashed, or brought along; those left wait in [Stashed changes](#stashes). Should git stash them but not clear them from the folder, over a file another program has open, nothing is switched, and the changes are as they were, with no stash left over.
 
@@ -798,7 +798,7 @@ A merge left part way by conflicts:
 
 #### <a id="stashes"></a>Stashed changes
 
-**Stashed changes**, under the files, lists the repository's stashes, newest first, those left on a branch switched off and any made in a terminal, each with the branch it was made on and when; click it to show them.
+**Stashed changes**, under the files, lists the repository's stashes, newest first, those left on a branch switched off and any made in a terminal, each with the branch it was made on and the date, and the time too when hovered; click it to show them.
 
  * Right-click one to **Restore** it, its changes put back, new files too, and the stash dropped, or **Discard** it, having asked, as that can't be undone.
  * A stash that clashes with what is there now is kept, and its clashes are files in conflict, to settle as a merge's are, **Use the file from** the branch or the stash.

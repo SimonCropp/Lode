@@ -145,9 +145,9 @@ sealed class StashList : Panel
 
     /// <summary>
     /// A stash in words, for its tooltip and a screen reader: what it is, the branch it was made
-    /// on, how long ago, and its name.
+    /// on, when, in <paramref name="zone"/>, and its name.
     /// </summary>
-    internal static string Describe(GitStashes.Stash stash, DateTimeOffset now)
+    internal static string Describe(GitStashes.Stash stash, TimeZoneInfo zone)
     {
         var text = $"{stash.Text}, stashed";
         if (stash.Branch is { } branch)
@@ -157,21 +157,10 @@ sealed class StashList : Panel
 
         if (stash.Made is { } made)
         {
-            text += $" {Ago(made, now)}";
+            text += $" at {Formatting.DateAndTime(made, zone)}";
         }
 
         return $"{text}, {stash.Name}";
-    }
-
-    static string Ago(DateTimeOffset made, DateTimeOffset now)
-    {
-        var ago = GitBranches.Ago(made, now);
-        if (ago == "just now")
-        {
-            return ago;
-        }
-
-        return $"{ago} ago";
     }
 
     string? TipAt(Point point)
@@ -182,7 +171,7 @@ sealed class StashList : Panel
             return null;
         }
 
-        return Describe(stashes[item.Index], HistoryPane.Time.GetUtcNow());
+        return Describe(stashes[item.Index], HistoryPane.Time.LocalTimeZone);
     }
 
     void OnRowsMouseUp(object? sender, MouseEventArgs args)
@@ -213,8 +202,9 @@ sealed class StashList : Panel
         args.Handled = true;
     }
 
-    // The stash's icon, what it is, and at the right, dimmed, the branch it was made on and how
-    // long ago, as History's rows say who made a commit and when.
+    // The stash's icon, what it is, and at the right, dimmed, the branch it was made on and the
+    // date, as History's rows say who made a commit and when. The date alone: with the time too,
+    // a branch as short as main was cut short in a pane of the usual width. The tooltip has it.
     void DrawRow(Graphics graphics, Rectangle bounds, int index)
     {
         if (index >= stashes.Count)
@@ -235,23 +225,41 @@ sealed class StashList : Panel
         graphics.DrawImage(Icons.Bitmap(Icons.Stash, size, secondary), left, bounds.Top + (bounds.Height - size) / 2, size, size);
         var room = Rectangle.FromLTRB(left + size + LogicalToDeviceUnits(7), bounds.Top, bounds.Right - LogicalToDeviceUnits(inset), bounds.Bottom);
 
-        var when = stash.Branch ?? "";
+        var branch = stash.Branch ?? "";
+        var when = "";
         if (stash.Made is { } made)
         {
-            var ago = GitBranches.Ago(made, HistoryPane.Time.GetUtcNow());
-            when = when.Length == 0 ? ago : $"{when} • {ago}";
+            when = Formatting.Date(made, HistoryPane.Time.LocalTimeZone);
+            if (branch.Length > 0)
+            {
+                when = $" • {when}";
+            }
         }
 
-        if (when.Length > 0)
+        // The branch and when give way to what the stash is, to at most half the row, the branch
+        // cut short first, so when is whole, and lines up with the others' at the right. Measured
+        // without the ellipsis, which with no width to fit in measures as the ellipsis alone.
+        var whenWidth = Measure(when);
+        var both = Math.Min(room.Width / 2, Measure(branch) + whenWidth);
+        whenWidth = Math.Min(whenWidth, both);
+        if (both > 0)
         {
-            // The branch and when give way to what the stash is, to at most half the row. Measured
-            // without the ellipsis, which with no width to fit in measures as the ellipsis alone.
-            var whenWidth = Math.Min(room.Width / 2, TextRenderer.MeasureText(graphics, when, rows.Font, Size.Empty, flags & ~TextFormatFlags.EndEllipsis).Width);
             TextRenderer.DrawText(graphics, when, rows.Font, Rectangle.FromLTRB(room.Right - whenWidth, room.Top, room.Right, room.Bottom), secondary, flags);
-            room = Rectangle.FromLTRB(room.Left, room.Top, room.Right - whenWidth - LogicalToDeviceUnits(10), room.Bottom);
+            TextRenderer.DrawText(graphics, branch, rows.Font, Rectangle.FromLTRB(room.Right - both, room.Top, room.Right - whenWidth, room.Bottom), secondary, flags);
+            room = Rectangle.FromLTRB(room.Left, room.Top, room.Right - both - LogicalToDeviceUnits(10), room.Bottom);
         }
 
         TextRenderer.DrawText(graphics, stash.Text, rows.Font, room, text, flags);
+
+        int Measure(string piece)
+        {
+            if (piece.Length == 0)
+            {
+                return 0;
+            }
+
+            return TextRenderer.MeasureText(graphics, piece, rows.Font, Size.Empty, flags & ~TextFormatFlags.EndEllipsis).Width;
+        }
     }
 
     protected override void Dispose(bool disposing)
