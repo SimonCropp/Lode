@@ -17,6 +17,7 @@ sealed class DarkMode : IDisposable
         SystemColors.UseAlternativeColorSet = true;
         Application.SetColorMode(SystemColorMode.Dark);
         ExplorerStyle.IsDark = true;
+        ForgetHowDisabledIconsAreGrayed();
     }
 
     public void Dispose()
@@ -24,5 +25,18 @@ sealed class DarkMode : IDisposable
         SystemColors.UseAlternativeColorSet = alternative;
         Application.SetColorMode(mode);
         ExplorerStyle.IsDark = dark;
+        ForgetHowDisabledIconsAreGrayed();
     }
+
+    // Windows Forms works out how to gray a disabled menu item's icon the first time it draws
+    // one, in the mode it is in then, and keeps that for the process. Drawn first in dark, every
+    // light capture after had its disabled icons darker, and drawn first in light, every dark
+    // one lighter, so which captures matched depended on which test drew one first. Lode sets
+    // its mode once, before it draws anything. Forgotten as the mode changes, it is worked out
+    // again in the new one.
+    static void ForgetHowDisabledIconsAreGrayed() =>
+        DisabledImageColorMatrix(null) = null;
+
+    [UnsafeAccessor(UnsafeAccessorKind.StaticField, Name = "s_disabledImageColorMatrix")]
+    static extern ref ColorMatrix? DisabledImageColorMatrix(ToolStripRenderer? renderer);
 }
