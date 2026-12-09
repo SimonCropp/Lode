@@ -259,6 +259,15 @@ sealed class ExplorerRenderer : ToolStripSystemRenderer
             args.TextColor = ExplorerStyle.HighlightedText(args.TextColor);
         }
 
+        // A link in its own colour, drawn here: in dark, Windows Forms' toolbar drawing darkens a
+        // light colour of an item's own, as though for a light bar, which took the lighter blue a
+        // link has in dark (ExplorerStyle.Link) back to one that barely read on the dark bar.
+        if (args.Item is ToolStripLabel { IsLink: true })
+        {
+            TextRenderer.DrawText(args.Graphics, args.Text, args.TextFont, args.TextRectangle, args.TextColor, args.TextFormat);
+            return;
+        }
+
         base.OnRenderItemText(args);
     }
 

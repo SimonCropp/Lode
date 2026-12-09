@@ -187,6 +187,12 @@ public partial class GitPanesCaptureTests
     public Task BothBeside() =>
         Capture(PaneLayout.Wide);
 
+    // As BothBeside, in dark, as the theme in Options, or Windows', puts Lode, the repository's
+    // origin on Azure DevOps: the status bar's link to it in the lighter blue a link has in dark.
+    [Test]
+    public Task BothBesideDark() =>
+        Capture(PaneLayout.Wide, dark: true, origin: "https://dev.azure.com/contoso/Lode/_git/Lode");
+
     // Slid out over the list from the strip, the other pane still a tab on it.
     [Test]
     public Task ChangesSlidOut() =>
@@ -229,11 +235,19 @@ public partial class GitPanesCaptureTests
         pane.StashList.Toggle();
     }
 
-    static async Task Capture(PaneLayout layout, GitPane tab = GitPane.Changes, Action<MainForm>? arrange = null, StripLabels labels = StripLabels.Vertical)
+    static async Task Capture(PaneLayout layout, GitPane tab = GitPane.Changes, Action<MainForm>? arrange = null, StripLabels labels = StripLabels.Vertical, bool dark = false, string? origin = null)
     {
+        using var darkMode = dark ? new DarkMode() : null;
         using var stubs = new PaneStubs();
         using var fixture = Fixture.CreateAtFixedPath();
         var settings = PaneStubs.InRepository(fixture);
+
+        // Read from the repository's config, as the site the status bar links to is.
+        if (origin != null)
+        {
+            File.WriteAllText(fixture.At(".git", "config"), $"[remote \"origin\"]\n\turl = {origin}\n");
+        }
+
         settings.SetPaneTab(fixture.Root, tab);
         settings.StripLabels = labels;
         var places = new Places([fixture.Root], [], ShowComputer: false, _ => "120 GB free of 500 GB");

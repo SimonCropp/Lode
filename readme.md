@@ -666,6 +666,10 @@ The status bar says it of the repository, links to its page on GitHub, Azure Dev
 
 Each asks first, but **Push without asking from now on**, ticked under Push, or on the **Code** page of Options, has ahead push straight away. So do History's push arrow, Push… in Changes, and the Git menu's Push with nothing to commit. A branch that has diverged still asks, as it has to pull first.
 
+In dark, a repository on Azure DevOps, with a newer Lode out:
+
+![The status bar in dark](src/Lode.Tests/Window/StatusBarLinkTests.Dark.verified.png)
+
 Tick **Show the most recent tag in the status bar** on the **View** page of Options for the repository's most recent tag after the branch; it is off by default. Right-click the tag to copy it, view it on the site, or **Hide tag**, which unticks it again. **Show the version in the status bar**, also off by default, puts the version after it, `v1.2.3`; right-click it to copy it or **Hide version**.
 
 Each repository is read once and again only when something in it changes, so going back to a folder reads nothing. F5 reads them all again. How it works: [docs/git-status.md](docs/git-status.md).
