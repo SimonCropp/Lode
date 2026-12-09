@@ -151,8 +151,9 @@ sealed class GitScope
 
             // Only what it lists: what it says on the side, a folder it couldn't open say,
             // would otherwise run into the last path.
-            var error = process.StandardError.ReadToEndAsync(Cancel.None);
-            var output = process.StandardOutput.ReadToEnd();
+            var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
+            using var outputReader = process.StandardOutput;
+            var output = outputReader.ReadToEnd();
             process.WaitForExit();
             _ = error.Result;
             cancel.ThrowIfCancellationRequested();

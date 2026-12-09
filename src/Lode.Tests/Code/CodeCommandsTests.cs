@@ -359,6 +359,89 @@ public class CodeCommandsTests
             cancel.Cancel();
     }
 
+    // Each way Lode runs git closes the pipes it read git from once it has. Its error stream,
+    // read without waiting, was held by what read it, so never finalized, and every git left a
+    // handle open for as long as Lode ran. The handles counted are the whole process's, so
+    // nothing else runs meanwhile.
+    [Test]
+    [NotInParallel]
+    public async Task RunningGitLeavesNoHandleOpen()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var file = code.At("file");
+        string[] head = ["rev-parse", "HEAD"];
+        var reported = new List<string>();
+
+        var git = HandlesLeft(() => CodeCommands.Git(repo, Cancel.None, network: false, head));
+        var reporting = HandlesLeft(() => CodeCommands.Git(repo, Cancel.None, network: false, reported.Add, head));
+        var output = HandlesLeft(() => CodeCommands.GitOutput(repo, Cancel.None, head));
+        var toFile = HandlesLeft(() => CodeCommands.GitToFile(repo, file, Cancel.None, "show", "HEAD:tracked.txt"));
+        var scope = HandlesLeft(() => GitScope.List(repo, Cancel.None));
+
+        await Assert.That(git).IsLessThan(leakingRuns / 2);
+        await Assert.That(reporting).IsLessThan(leakingRuns / 2);
+        await Assert.That(output).IsLessThan(leakingRuns / 2);
+        await Assert.That(toFile).IsLessThan(leakingRuns / 2);
+        await Assert.That(scope).IsLessThan(leakingRuns / 2);
+    }
+
+    // As many as would each leave a handle, were one leaked: few enough to be quick, enough to
+    // stand out from what else opens or closes one meanwhile, a thread the thread pool adds say.
+    const int leakingRuns = 30;
+
+    // How many more handles the process has once run has run again and again than before.
+    static int HandlesLeft(Action run)
+    {
+        // Once first, for what is only made the first time, a thread to read on say.
+        run();
+        var before = Handles();
+        for (var i = 0; i < leakingRuns; i++)
+        {
+            run();
+        }
+
+        return Handles() - before;
+    }
+
+    // Once what is unreachable is finalized, closing the handles it held.
+    static int Handles()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        using var process = Process.GetCurrentProcess();
+        return process.HandleCount;
+    }
+
+    // Run on a thread whose synchronization context posts back to it, as the UI thread's does,
+    // the read of git's error stream ends without being taken back there: the thread waits on
+    // what it read meanwhile, so would never take it.
+    [Test]
+    public async Task RunningGitOnTheUIThreadEnds()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        CodeCommands.GitRead? read = null;
+        var thread = new Thread(() =>
+        {
+            using var context = new WindowsFormsSynchronizationContext();
+            SynchronizationContext.SetSynchronizationContext(context);
+            read = CodeCommands.GitOutput(repo, Cancel.None, ["rev-parse", "HEAD"]);
+        })
+        {
+            // Should it never end, it doesn't keep the run from ending.
+            IsBackground = true
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+
+        var ended = thread.Join(TimeSpan.FromSeconds(30));
+
+        await Assert.That(ended).IsTrue();
+        await Assert.That(read!.Succeeded).IsTrue();
+    }
+
     // Every git is told ssh is not to ask, going to a remote or not, as nobody can answer in a
     // hidden window: it fails rather than waits. Unless the user has an ssh command of their
     // own, which may ask some other way, and is kept for every git.
@@ -2744,8 +2827,9 @@ public class CodeCommandsTests
             }
 
             using var process = Process.Start(startInfo)!;
-            var error = process.StandardError.ReadToEndAsync();
-            var output = process.StandardOutput.ReadToEnd();
+            var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
+            using var outputReader = process.StandardOutput;
+            var output = outputReader.ReadToEnd();
             process.WaitForExit();
             if (process.ExitCode != 0)
             {

@@ -1740,14 +1740,24 @@ static class CodeCommands
             Task<string> error;
             if (progress == null)
             {
-                error = process.StandardError.ReadToEndAsync(Cancel.None);
+                error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
             }
             else
             {
-                error = Task.Run(() => ReadReporting(process.StandardError, progress), Cancel.None);
+                var errorReader = process.StandardError;
+                error = Task.Run(
+                    () =>
+                    {
+                        using (errorReader)
+                        {
+                            return ReadReporting(errorReader, progress);
+                        }
+                    },
+                    Cancel.None);
             }
 
-            var output = process.StandardOutput.ReadToEnd();
+            using var outputReader = process.StandardOutput;
+            var output = outputReader.ReadToEnd();
             process.WaitForExit();
             if (cancel.IsCancellationRequested)
             {
@@ -1860,24 +1870,25 @@ static class CodeCommands
 
             using var process = Process.Start(startInfo)!;
             using var stopping = cancel.Register(() => Stop(process));
-            var error = process.StandardError.ReadToEndAsync(Cancel.None);
+            var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
             if (input != null)
             {
                 process.StandardInput.Write(input);
                 process.StandardInput.Close();
             }
 
+            using var outputReader = process.StandardOutput;
             string output;
             if (encoding == null)
             {
-                output = process.StandardOutput.ReadToEnd();
+                output = outputReader.ReadToEnd();
             }
             else
             {
                 // Decoded from the bytes rather than by the reader, which would take bytes at the
                 // start that look like a byte order mark to say what the rest are, and drop them.
                 using var bytes = new MemoryStream();
-                process.StandardOutput.BaseStream.CopyTo(bytes);
+                outputReader.BaseStream.CopyTo(bytes);
                 output = encoding.GetString(bytes.GetBuffer(), 0, (int) bytes.Length);
             }
 
@@ -1919,10 +1930,11 @@ static class CodeCommands
             var startInfo = StartInfo(repo, arguments);
             using var process = Process.Start(startInfo)!;
             using var stopping = cancel.Register(() => Stop(process));
-            var error = process.StandardError.ReadToEndAsync(Cancel.None);
+            var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
+            using var outputReader = process.StandardOutput;
             using (var file = File.Create(path))
             {
-                process.StandardOutput.BaseStream.CopyTo(file);
+                outputReader.BaseStream.CopyTo(file);
             }
 
             process.WaitForExit();
@@ -2161,8 +2173,9 @@ static class CodeCommands
         {
             var startInfo = BareStartInfo(folder, ["config", "--get", "core.sshCommand"]);
             using var process = Process.Start(startInfo)!;
-            var error = process.StandardError.ReadToEndAsync(Cancel.None);
-            var output = process.StandardOutput.ReadToEnd();
+            var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
+            using var outputReader = process.StandardOutput;
+            var output = outputReader.ReadToEnd();
             process.WaitForExit();
             _ = error.Result;
             if (process.ExitCode != 0)

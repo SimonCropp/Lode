@@ -52,8 +52,8 @@ static class GitRun
         }
 
         using var process = Process.Start(startInfo)!;
-        var output = process.StandardOutput.ReadToEndAsync();
-        var error = process.StandardError.ReadToEndAsync();
+        var output = RedirectedOutput.ReadToEndAndClose(process.StandardOutput);
+        var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
         if (input != null)
         {
             process.StandardInput.BaseStream.Write(input);

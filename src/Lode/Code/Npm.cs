@@ -89,8 +89,9 @@ static class Npm
     {
         using var process = Process.Start(startInfo)!;
         process.StandardInput.Close();
-        var error = process.StandardError.ReadToEndAsync();
-        var output = process.StandardOutput.ReadToEnd();
+        var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
+        using var outputReader = process.StandardOutput;
+        var output = outputReader.ReadToEnd();
         process.WaitForExit();
         return (process.ExitCode, $"{output}\n{error.Result}".Trim());
     }
