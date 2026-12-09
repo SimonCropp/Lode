@@ -392,6 +392,10 @@ public class NugetPreviewTests
     {
         protected override bool ShowWithoutActivation => true;
 
+        // A screen 1920 wide, rather than the one it is on, which on the build's runner is only
+        // 1024 wide, too narrow for the columns a long name needs.
+        protected override Rectangle WorkingArea => new(0, 0, 1920, 1080);
+
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);

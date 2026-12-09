@@ -312,8 +312,13 @@ class NugetPreviewForm : Form
             list.Columns[index].Width = Math.Max(content, list.Columns[index].Width);
         }
 
-        FitToColumns(Screen.FromControl(this).WorkingArea);
+        FitToColumns(WorkingArea);
     }
+
+    /// <summary>
+    /// What the dialog widens into, as it is shown: the working area of the screen it is on.
+    /// </summary>
+    protected virtual Rectangle WorkingArea => Screen.FromControl(this).WorkingArea;
 
     /// <summary>
     /// The dialog widened, where its columns are wider than the list, until they fit beside room
