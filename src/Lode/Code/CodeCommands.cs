@@ -1725,18 +1725,20 @@ static class CodeCommands
             using var stopping = cancel.Register(() => Stop(process));
             // Cancel.None, not the token: cancelled, git is stopped, which ends its output, and
             // what it said till then goes in the details. Given the token, reading would throw
-            // instead, and the details would say only that a task was cancelled.
+            // instead, and the details would say only that a task was cancelled. Each stream is
+            // closed once read, which disposing the process doesn't do: see Redirected.
             Task<string> error;
             if (progress == null)
             {
-                error = process.StandardError.ReadToEndAsync(Cancel.None);
+                error = Redirected.ReadToEndClosing(process.StandardError);
             }
             else
             {
-                error = Task.Run(() => ReadReporting(process.StandardError, progress), Cancel.None);
+                error = Redirected.ReadClosing(process.StandardError, _ => ReadReporting(_, progress));
             }
 
-            var output = process.StandardOutput.ReadToEnd();
+            using var outputReader = process.StandardOutput;
+            var output = outputReader.ReadToEnd();
             process.WaitForExit();
             if (cancel.IsCancellationRequested)
             {
@@ -1849,24 +1851,27 @@ static class CodeCommands
 
             using var process = Process.Start(startInfo)!;
             using var stopping = cancel.Register(() => Stop(process));
-            var error = process.StandardError.ReadToEndAsync(Cancel.None);
+            // Each stream closed once read, which disposing the process doesn't do: see
+            // Redirected.
+            var error = Redirected.ReadToEndClosing(process.StandardError);
             if (input != null)
             {
                 process.StandardInput.Write(input);
                 process.StandardInput.Close();
             }
 
+            using var outputReader = process.StandardOutput;
             string output;
             if (encoding == null)
             {
-                output = process.StandardOutput.ReadToEnd();
+                output = outputReader.ReadToEnd();
             }
             else
             {
                 // Decoded from the bytes rather than by the reader, which would take bytes at the
                 // start that look like a byte order mark to say what the rest are, and drop them.
                 using var bytes = new MemoryStream();
-                process.StandardOutput.BaseStream.CopyTo(bytes);
+                outputReader.BaseStream.CopyTo(bytes);
                 output = encoding.GetString(bytes.GetBuffer(), 0, (int) bytes.Length);
             }
 
@@ -1908,10 +1913,13 @@ static class CodeCommands
             var startInfo = StartInfo(repo, arguments);
             using var process = Process.Start(startInfo)!;
             using var stopping = cancel.Register(() => Stop(process));
-            var error = process.StandardError.ReadToEndAsync(Cancel.None);
+            // Each stream closed once read, which disposing the process doesn't do: see
+            // Redirected.
+            var error = Redirected.ReadToEndClosing(process.StandardError);
+            using (var outputReader = process.StandardOutput)
             using (var file = File.Create(path))
             {
-                process.StandardOutput.BaseStream.CopyTo(file);
+                outputReader.BaseStream.CopyTo(file);
             }
 
             process.WaitForExit();
@@ -2150,8 +2158,11 @@ static class CodeCommands
         {
             var startInfo = BareStartInfo(folder, ["config", "--get", "core.sshCommand"]);
             using var process = Process.Start(startInfo)!;
-            var error = process.StandardError.ReadToEndAsync(Cancel.None);
-            var output = process.StandardOutput.ReadToEnd();
+            // Each stream closed once read, which disposing the process doesn't do: see
+            // Redirected.
+            var error = Redirected.ReadToEndClosing(process.StandardError);
+            using var outputReader = process.StandardOutput;
+            var output = outputReader.ReadToEnd();
             process.WaitForExit();
             _ = error.Result;
             if (process.ExitCode != 0)
