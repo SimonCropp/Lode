@@ -5087,6 +5087,48 @@ public class FolderViewTests
         await Assert.That(GitCache.Keeps(main)).IsTrue();
     }
 
+    // What the in-process reader found of a repository's files, written again unchanged, is let
+    // go of with it, as is a worktree's once its git folder is deleted. Kept by git folder, it
+    // stayed for as long as Lode ran. The repository the worktree was of keeps its own.
+    [Test]
+    public async Task WhatWasFoundOfItsFilesIsLetGoOfWithIt()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var main = code.CreateRepo("Main");
+        var tree = code.At("Tree");
+        var moved = code.At("Moved");
+        var own = Path.Combine(main, ".git", "worktrees", "Tree");
+        Directory.CreateDirectory(own);
+        Directory.CreateDirectory(tree);
+        Directory.CreateDirectory(moved);
+        await File.WriteAllTextAsync(Path.Combine(own, "commondir"), "../..");
+        await File.WriteAllTextAsync(Path.Combine(tree, ".git"), $"gitdir: {own.Replace('\\', '/')}");
+        GitCache.Watch(code.Root);
+        ReadNow(main, tree, moved);
+        var repository = GitRepository.Open(main)!;
+        var index = IndexFile.Read(repository.GitDir);
+        var found = new Dictionary<string, KnownContent.Unchanged>
+        {
+            ["tracked.txt"] = new(8, 0, 0, index.Entries[0].Id, new())
+        };
+        var movedGit = Path.Combine(moved, ".git");
+        KnownContent.Keep(repository.GitDir, index, repository.Config, found);
+        KnownContent.Keep(own, index, repository.Config, found);
+        KnownContent.Keep(movedGit, index, repository.Config, found);
+        var before = (Kept(repository.GitDir), Kept(own), Kept(movedGit));
+
+        GitCache.ChangedAt(own, WatcherChangeTypes.Deleted);
+        GitCache.ChangedAt(moved, WatcherChangeTypes.Renamed);
+
+        await Assert.That(before).IsEqualTo((true, true, true));
+        await Assert.That(Kept(own)).IsFalse();
+        await Assert.That(Kept(movedGit)).IsFalse();
+        await Assert.That(Kept(repository.GitDir)).IsTrue();
+
+        bool Kept(string gitDir) =>
+            KnownContent.Of(gitDir, index, repository.Config) != null;
+    }
+
     // A read begun before the repository was let go of, deleted say, and ended once it is known
     // again, isn't kept: what it found is of what was there then, and kept as of more changes
     // than are counted afresh, it would be taken for fresh once as many more had been.

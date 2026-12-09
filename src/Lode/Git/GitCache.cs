@@ -1188,9 +1188,10 @@ static class GitCache
     // whose git folder was there, which git won't take now. Kept, what was read of each, its
     // changed files with it, stayed for as long as Lode ran, as did every worktree added and
     // removed. Its views are told first, as of any change, and one there again is read afresh.
-    // Under the gate.
+    // What the in-process reader found of their files goes too. Under the gate.
     static void Gone(string path)
     {
+        KnownContent.Gone(path);
         List<string>? repos = null;
         foreach (var repo in known.Keys)
         {

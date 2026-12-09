@@ -1699,7 +1699,7 @@ public partial class FolderTreeTests
             var what = "pinned";
             if (((IDataObject) data).GetData(DataFormats.FileDrop) is string[] paths)
             {
-                what = string.Join(",", paths.Select(_ => Path.GetFileName(_.TrimEnd('\\'))));
+                what = string.Join(',', paths.Select(_ => Path.GetFileName(_.TrimEnd('\\'))));
             }
 
             drags.Add($"{what}: {allowed}, picture {DragImage.SizeOf(data)?.Width}");
