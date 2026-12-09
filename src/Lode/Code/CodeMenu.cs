@@ -2140,7 +2140,7 @@ static class CodeMenu
     /// Finds, in the Actions panel, every update Update NuGets would make, making none, then asks
     /// which to make, and makes those ticked, at the versions found, building afterwards where asked
     /// to. Those to a version that hasn't reached the minimum publish age start unticked: nuget.config's
-    /// where it sets one, which holds them back before they are found, the settings' elsewhere. The
+    /// where it sets one, the settings' elsewhere. The
     /// minimum publish age picked is kept for next time, cancelled or not. Nothing found, nothing is
     /// asked.
     /// </summary>

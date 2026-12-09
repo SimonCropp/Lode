@@ -131,9 +131,125 @@ public class NugetPreviewTests
         await Assert.That(tooNew.Picked.Select(_ => _.Package)).IsEquivalentTo(["Verify"]);
     }
 
-    // A box clicked, as clicking it does, without its dialog shown.
+    // A box or button clicked, as clicking it does, without its dialog shown.
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OnClick")]
     static extern void Click(Control control, EventArgs e);
+
+    // Verify, 2 days old, and dotnet-ef, whose source didn't say when, ticked by hand short of the 7
+    // days, are warned of under the list.
+    [Test]
+    public Task TickedTooNewIsWarnedOf()
+    {
+        using var form = new NugetPreviewForm(folder, changes, 168, now);
+        _ = form.Updates.Handle;
+        form.Updates.Items[0].Checked = true;
+        form.Updates.Items[6].Checked = true;
+        return Verify(string.Join('\n', form.Describe()))
+            .Snapshot(
+                """
+                Minimum publish age: 7 days
+                src\Directory.Packages.props
+                  [x] Verify | 33.8.0 | 33.9.0 | 2 days ago | 7 days
+                  [x] Polyfill | 9.0.0 | 9.1.0 | 12 days ago | 7 days
+                  [x] WindowsAzure.Storage | 9.3.3 | Azure.Storage.Blobs 12.24.0 | 1 year ago | 7 days
+                  [x] Humanizer.Core | 2.14.1 | 3.0.1 | 3 days ago | 3 days in nuget.config
+                  [x] Contoso.Core | 1.0.0 | 1.1.0 | 1 day ago | Exempt in nuget.config
+                src\Tests\Tests.csproj
+                  [x] NUnit | 3.13.0 | 4.3.2 | 1 month ago | 7 days
+                .config\dotnet-tools.json
+                  [x] dotnet-ef | 9.0.0 | 10.0.0 | Unknown | 7 days
+                Warning: Verify and dotnet-ef are ticked, though they haven't reached their minimum publish age.
+                [x] 7 of 7 ticked
+                [ ] Build afterwards
+                """);
+    }
+
+    // A version short of the minimum publish age nuget.config holds its source to starts unticked,
+    // whatever is picked here, none included, and is warned of once ticked, the warning gone again
+    // once it is unticked.
+    [Test]
+    public async Task ShortOfNuGetConfigsMinimumPublishAgeStartsUnticked()
+    {
+        var tooNew = changes[5] with
+        {
+            Published = now.AddDays(-1)
+        };
+        using var form = new NugetPreviewForm(folder, [tooNew, changes[1]], 0, now);
+        _ = form.Updates.Handle;
+        var opened = form.Describe().ToList();
+        form.Updates.Items[0].Checked = true;
+        var ticked = form.Describe().ToList();
+        form.Updates.Items[0].Checked = false;
+
+        await Assert.That(opened).IsEquivalentTo(
+            [
+                "Minimum publish age: None",
+                @"src\Directory.Packages.props",
+                "  [ ] Humanizer.Core | 2.14.1 | 3.0.1 | 1 day ago | 3 days in nuget.config",
+                "  [x] Polyfill | 9.0.0 | 9.1.0 | 12 days ago | None",
+                "[-] 1 of 2 ticked",
+                "[ ] Build afterwards"
+            ],
+            CollectionOrdering.Matching);
+        await Assert.That(ticked).Contains("Warning: Humanizer.Core is ticked, though it hasn't reached its minimum publish age.");
+        await Assert.That(form.Describe()).IsEquivalentTo(opened, CollectionOrdering.Matching);
+    }
+
+    // Reset can be pressed only while the minimum publish age or the ticks aren't as the dialog
+    // opened with, by hand ticked back included, and puts them back, over another minimum publish
+    // age and every one ticked too. Build afterwards, not one of the updates, is left as it is.
+    [Test]
+    public async Task ResetPutsTheTicksBack()
+    {
+        using var form = new NugetPreviewForm(folder, changes, 168, now);
+        _ = form.Updates.Handle;
+        form.BuildBox.Checked = true;
+        var reset = form.ResetButton;
+        var opened = form.Describe().ToList();
+        var atFirst = reset.Enabled;
+
+        form.Updates.Items[0].Checked = true;
+        form.Updates.Items[1].Checked = false;
+        var ticked = reset.Enabled;
+        Click(reset, EventArgs.Empty);
+        var tickedReset = form.Describe().ToList();
+
+        form.Updates.Items[1].Checked = false;
+        form.Updates.Items[1].Checked = true;
+        var tickedBack = reset.Enabled;
+
+        form.MinPublishAge.SelectedIndex = NugetPreviewForm.MinPublishAgeChoices.ToList().IndexOf(720);
+        Click(form.CountBox, EventArgs.Empty);
+        var picked = reset.Enabled;
+        Click(reset, EventArgs.Empty);
+
+        await Assert.That(atFirst).IsFalse();
+        await Assert.That(ticked).IsTrue();
+        await Assert.That(tickedReset).IsEquivalentTo(opened, CollectionOrdering.Matching);
+        await Assert.That(tickedBack).IsFalse();
+        await Assert.That(picked).IsTrue();
+        await Assert.That(form.Describe()).IsEquivalentTo(opened, CollectionOrdering.Matching);
+        await Assert.That(form.MinPublishAgeHours).IsEqualTo(168);
+        await Assert.That(reset.Enabled).IsFalse();
+    }
+
+    [Test]
+    public Task Warning() =>
+        Verify(
+                new
+                {
+                    one = NugetPreviewForm.Warning(["Verify"]),
+                    three = NugetPreviewForm.Warning(["Verify", "Polyfill", "NUnit"]),
+                    five = NugetPreviewForm.Warning(["Verify", "Polyfill", "NUnit", "dotnet-ef", "Humanizer.Core"])
+                })
+            .Snapshot(
+                """
+                {
+                  one: Verify is ticked, though it hasn't reached its minimum publish age.,
+                  three: Verify, Polyfill and NUnit are ticked, though they haven't reached their minimum publish age.,
+                  five: Verify, Polyfill, NUnit and 2 more are ticked, though they haven't reached their minimum publish age.
+                }
+                """);
 
     static PackageChange longName = changes[1] with
     {
@@ -235,8 +351,9 @@ public class NugetPreviewTests
             .IsEquivalentTo(["None", "1 hour", "36 hours", "1 day", "7 days"], CollectionOrdering.Matching);
 
     // A minimum publish age counts from when the version was published: one published 7 days ago
-    // less a minute hasn't reached 7 days, one 7 days ago has. With none, every one has, and one
-    // nuget.config held to its own has, however young.
+    // less a minute hasn't reached 7 days, one 7 days ago has. With none, every one has. One
+    // nuget.config holds to its own is held to that, whatever is picked here, and one it exempts
+    // has, however young.
     [Test]
     public async Task HasReachedTheMinimumPublishAgeToTheMinute()
     {
@@ -255,6 +372,8 @@ public class NugetPreviewTests
         await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[4], 0, now)).IsTrue();
         await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[4], 168, now)).IsFalse();
         await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[5], 720, now)).IsTrue();
+        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[5] with { Published = now.AddDays(-1) }, 0, now)).IsFalse();
+        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[6], 720, now)).IsTrue();
     }
 
     // Alpha's update, 10 days old, is ticked, and Beta's, 6 hours old, isn't, under the 1 day minimum
@@ -293,7 +412,7 @@ public class NugetPreviewTests
         await Assert.That(props).Contains("""<PackageVersion Include="Beta" Version="1.0.0" />""");
     }
 
-    // nuget.config holds the feed to 48 hours, so Beta's 1.1.0, 6 hours old, isn't offered at all, and
+    // nuget.config holds the feed to 48 hours, so Beta's 1.1.0, 6 hours old, is offered unticked, and
     // decides for Alpha's 2.0.0, 10 days old, which is ticked though the settings hold updates to 30
     // days. The settings' minimum publish age, deciding for none, is greyed out.
     [Test]
@@ -319,7 +438,8 @@ public class NugetPreviewTests
                 "Minimum publish age: 30 days (disabled)",
                 "Directory.Packages.props",
                 "  [x] Alpha | 1.0.0 | 2.0.0 | 10 days ago | 2 days in nuget.config",
-                "[x] 1 of 1 ticked",
+                "  [ ] Beta | 1.0.0 | 1.1.0 | 6 hours ago | 2 days in nuget.config",
+                "[-] 1 of 2 ticked",
                 "[ ] Build afterwards"
             ],
             CollectionOrdering.Matching);
@@ -327,6 +447,34 @@ public class NugetPreviewTests
         var props = await File.ReadAllTextAsync(Path.Combine(repo, "Directory.Packages.props"));
         await Assert.That(props).Contains("""<PackageVersion Include="Alpha" Version="2.0.0" />""");
         await Assert.That(props).Contains("""<PackageVersion Include="Beta" Version="1.0.0" />""");
+    }
+
+    // Beta's 1.1.0, 6 hours old, short of the 48 hours nuget.config holds the feed to, ticked by hand
+    // all the same, is warned of, and made.
+    [Test]
+    public async Task TickedShortOfNuGetConfigsMinimumPublishAgeIsMade()
+    {
+        using var code = new Scratch();
+        var repo = await Solution(code, minPublishAgeHours: 48);
+        var settings = new Settings
+        {
+            CodeDirectory = code.Root
+        };
+        using var answers = new Answering(form =>
+        {
+            _ = form.Updates.Handle;
+            form.Updates.Items[1].Checked = true;
+            Shown = [.. form.Describe()];
+            return DialogResult.OK;
+        });
+
+        var entry = await Preview(settings, repo);
+
+        await Assert.That(Shown).Contains("Warning: Beta is ticked, though it hasn't reached its minimum publish age.");
+        await Assert.That(entry.ToString()).IsEqualTo("Update NuGets – Repo: 2 packages updated");
+        var props = await File.ReadAllTextAsync(Path.Combine(repo, "Directory.Packages.props"));
+        await Assert.That(props).Contains("""<PackageVersion Include="Alpha" Version="2.0.0" />""");
+        await Assert.That(props).Contains("""<PackageVersion Include="Beta" Version="1.1.0" />""");
     }
 
     // Cancelled, nothing is updated, but the minimum publish age picked, none, is kept for next time.

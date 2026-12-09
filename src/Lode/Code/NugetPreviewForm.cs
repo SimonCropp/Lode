@@ -4,11 +4,12 @@
 /// <see href="https://learn.microsoft.com/nuget/consume-packages/minimum-package-publish-age">minimum publish age</see>
 /// it is held to, each ticked to be made but those whose version hasn't reached it. Where
 /// nuget.config sets a minimum publish age for the source a version was found in, or exempts the
-/// package from it, nuget.config decides: the version has already reached it, so the update is
-/// ticked. Elsewhere the minimum publish age picked here holds it, which ticks them again by it, and
-/// is kept in the settings for next time. Under the list, how many are ticked has a box that ticks
-/// every one, whatever its age, or unticks them all where every one is ticked. Update makes those
-/// ticked, then builds where Build afterwards is ticked.
+/// package from it, nuget.config's holds it. Elsewhere the minimum publish age picked here holds
+/// it, which ticks them again by it, and is kept in the settings for next time. One ticked that
+/// hasn't reached its minimum publish age, by hand, is warned of under the list. Under that, how
+/// many are ticked has a box that ticks every one, whatever its age, or unticks them all where
+/// every one is ticked, and Reset puts the minimum publish age and the ticks back as they were when
+/// it opened. Update makes those ticked, then builds where Build afterwards is ticked.
 /// </summary>
 class NugetPreviewForm : Form
 {
@@ -38,9 +39,16 @@ class NugetPreviewForm : Form
     List<int> minPublishAges;
     ComboBox minPublishAge;
     ListView list;
+    TableLayoutPanel warningRow;
+    Label warning;
     CheckBox count;
+    Button reset;
     CheckBox build;
     Button accept;
+
+    // Which of the minimum publish ages was picked as the dialog opened, which ticked those that
+    // had reached it, for Reset to put back.
+    int openedMinPublishAge;
 
     /// <param name="folder">What the files are shown relative to: the folder, or the one holding
     /// the folders.</param>
@@ -140,6 +148,41 @@ class NugetPreviewForm : Form
             }
         }
 
+        // Shown only while an update is ticked whose version hasn't reached its minimum publish age
+        using (var icon = SystemIcons.GetStockIcon(StockIconId.Warning, StockIconOptions.SmallIcon))
+        {
+            var image = icon.ToBitmap();
+            Disposed += (_, _) => image.Dispose();
+            var warningIcon = new PictureBox
+            {
+                Image = image,
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Size = new(16, 16),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left,
+                Margin = new(0, 2, 6, 0)
+            };
+            warning = new WrappingLabel
+            {
+                Name = "warning",
+                Dock = DockStyle.Fill,
+                Margin = Padding.Empty
+            };
+            warningRow = new()
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Dock = DockStyle.Fill,
+                Margin = new(3, 0, 3, 6),
+                Visible = false
+            };
+            warningRow.ColumnStyles.Add(new(SizeType.AutoSize));
+            warningRow.ColumnStyles.Add(new(SizeType.Percent, 100));
+            warningRow.Controls.Add(warningIcon, 0, 0);
+            warningRow.Controls.Add(warning, 1, 0);
+        }
+
         // How many are ticked, as a box that ticks them all, as the list's own are ticked by hand
         count = new()
         {
@@ -151,6 +194,17 @@ class NugetPreviewForm : Form
             Margin = new(3, 3, 3, 3)
         };
         count.Click += (_, _) => TickAll(count.CheckState != CheckState.Checked);
+        reset = new()
+        {
+            Name = "reset",
+            Text = "Reset",
+            AccessibleDescription = "Puts the minimum publish age and the ticks back as they were when the dialog opened",
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new(9, 3, 3, 3)
+        };
+        DialogLayout.SizeToText(reset);
+        reset.Click += (_, _) => Reset();
         build = new()
         {
             Name = "build",
@@ -164,15 +218,17 @@ class NugetPreviewForm : Form
         {
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
+            ColumnCount = 3,
             RowCount = 1,
             Dock = DockStyle.Fill,
             Margin = Padding.Empty
         };
+        countRow.ColumnStyles.Add(new(SizeType.AutoSize));
         countRow.ColumnStyles.Add(new(SizeType.Percent, 100));
         countRow.ColumnStyles.Add(new(SizeType.AutoSize));
         countRow.Controls.Add(count, 0, 0);
-        countRow.Controls.Add(build, 1, 0);
+        countRow.Controls.Add(reset, 1, 0);
+        countRow.Controls.Add(build, 2, 0);
 
         accept = new()
         {
@@ -206,7 +262,7 @@ class NugetPreviewForm : Form
         var layout = new TableLayoutPanel
         {
             ColumnCount = 1,
-            RowCount = 5,
+            RowCount = 6,
             Dock = DockStyle.Fill
         };
         layout.ColumnStyles.Add(new(SizeType.Percent, 100));
@@ -215,16 +271,19 @@ class NugetPreviewForm : Form
         layout.RowStyles.Add(new(SizeType.Percent, 100));
         layout.RowStyles.Add(new(SizeType.AutoSize));
         layout.RowStyles.Add(new(SizeType.AutoSize));
+        layout.RowStyles.Add(new(SizeType.AutoSize));
         layout.Controls.Add(description, 0, 0);
         layout.Controls.Add(minPublishAgeRow, 0, 1);
         layout.Controls.Add(list, 0, 2);
-        layout.Controls.Add(countRow, 0, 3);
-        layout.Controls.Add(buttons, 0, 4);
+        layout.Controls.Add(warningRow, 0, 3);
+        layout.Controls.Add(countRow, 0, 4);
+        layout.Controls.Add(buttons, 0, 5);
         Controls.Add(layout);
 
+        openedMinPublishAge = minPublishAge.SelectedIndex;
         TickByMinPublishAge();
         minPublishAge.SelectedIndexChanged += (_, _) => TickByMinPublishAge();
-        list.ItemChecked += (_, _) => Count();
+        list.ItemChecked += (_, _) => ShowTicks();
     }
 
     /// <summary>
@@ -260,7 +319,7 @@ class NugetPreviewForm : Form
             item.Checked = HasReachedMinPublishAge(change, hours, now);
         }
 
-        Count();
+        ShowTicks();
     }
 
     // Every update ticked, or every one unticked, whatever its age, as ticking how many are ticks
@@ -274,13 +333,53 @@ class NugetPreviewForm : Form
         }
 
         list.EndUpdate();
-        Count();
+        ShowTicks();
     }
 
-    // How many are ticked, its box ticked where every one is, part ticked where some are, and
-    // Update only while any are.
-    void Count()
+    // The minimum publish age picked as the dialog opened, and the ticks it gave, whatever has been
+    // picked or ticked since.
+    void Reset()
     {
+        if (minPublishAge.SelectedIndex != openedMinPublishAge)
+        {
+            // Which ticks them again by it, as picking it does
+            minPublishAge.SelectedIndex = openedMinPublishAge;
+            return;
+        }
+
+        TickByMinPublishAge();
+    }
+
+    // How many are ticked, its box ticked where every one is, part ticked where some are, those
+    // ticked whose versions haven't reached their minimum publish age warned of, Update only while
+    // any are ticked, and Reset only while the minimum publish age or the ticks aren't as the
+    // dialog opened with.
+    void ShowTicks()
+    {
+        var hours = MinPublishAgeHours;
+        var openedHours = minPublishAges[openedMinPublishAge];
+        var changed = minPublishAge.SelectedIndex != openedMinPublishAge;
+        List<string> tooNew = [];
+        foreach (ListViewItem item in list.Items)
+        {
+            var change = (PackageChange) item.Tag!;
+            if (item.Checked != HasReachedMinPublishAge(change, openedHours, now))
+            {
+                changed = true;
+            }
+
+            if (item.Checked &&
+                !HasReachedMinPublishAge(change, hours, now) &&
+                !tooNew.Contains(change.Package, StringComparer.OrdinalIgnoreCase))
+            {
+                tooNew.Add(change.Package);
+            }
+        }
+
+        warning.Text = Warning(tooNew);
+        warningRow.Visible = tooNew.Count > 0;
+        reset.Enabled = changed;
+
         var ticked = list.CheckedItems.Count;
         count.Text = $"{ticked} of {list.Items.Count} ticked";
         if (ticked == 0)
@@ -369,6 +468,36 @@ class NugetPreviewForm : Form
     }
 
     /// <summary>
+    /// What the warning under the list says of the packages ticked whose versions haven't reached
+    /// their minimum publish age: up to three by name, then how many more. Nothing where there are
+    /// none.
+    /// </summary>
+    internal static string Warning(IReadOnlyList<string> packages)
+    {
+        if (packages.Count == 0)
+        {
+            return "";
+        }
+
+        if (packages.Count == 1)
+        {
+            return $"{packages[0]} is ticked, though it hasn't reached its minimum publish age.";
+        }
+
+        string names;
+        if (packages.Count > 3)
+        {
+            names = $"{string.Join(", ", packages.Take(3))} and {packages.Count - 3} more";
+        }
+        else
+        {
+            names = $"{string.Join(", ", packages.Take(packages.Count - 1))} and {packages[^1]}";
+        }
+
+        return $"{names} are ticked, though they haven't reached their minimum publish age.";
+    }
+
+    /// <summary>
     /// What the note beside the minimum publish age says: that it holds updates where nuget.config
     /// sets none, or, where it sets one for every update, that it decides them all.
     /// </summary>
@@ -434,15 +563,15 @@ class NugetPreviewForm : Form
 
     /// <summary>
     /// Whether <paramref name="change"/> moves to a version that has reached the minimum publish age
-    /// it is held to. Where nuget.config sets one for its source, or exempts the package, it has:
-    /// PackageUpdateLib found no version that hadn't. Otherwise it is held to
-    /// <paramref name="hours"/>, from when it was published to <paramref name="now"/>, and one
-    /// whose source doesn't say when never has, as NuGet doesn't take it to have either.
+    /// it is held to, from when it was published to <paramref name="now"/>: nuget.config's, where it
+    /// sets one for its source, and none where it exempts the package, otherwise
+    /// <paramref name="hours"/>. With none, every one has, and one whose source doesn't say when it
+    /// was published never has, as NuGet doesn't take it to have either.
     /// </summary>
     internal static bool HasReachedMinPublishAge(PackageChange change, int hours, DateTimeOffset now)
     {
-        if (change.MinPublishAge != null ||
-            hours <= 0)
+        var age = change.MinPublishAge ?? TimeSpan.FromHours(hours);
+        if (age <= TimeSpan.Zero)
         {
             return true;
         }
@@ -452,7 +581,7 @@ class NugetPreviewForm : Form
             return false;
         }
 
-        return now - published >= TimeSpan.FromHours(hours);
+        return now - published >= age;
     }
 
     /// <summary>
@@ -491,8 +620,8 @@ class NugetPreviewForm : Form
 
     /// <summary>
     /// What the dialog shows, for tests: the minimum publish age, greyed out or not, each file and
-    /// its updates, ticked or not, then how many are ticked, its box ticked, part ticked or not,
-    /// and whether it builds afterwards.
+    /// its updates, ticked or not, the warning of those ticked too new, where there are any, then
+    /// how many are ticked, its box ticked, part ticked or not, and whether it builds afterwards.
     /// </summary>
     internal IEnumerable<string> Describe()
     {
@@ -521,6 +650,11 @@ class NugetPreviewForm : Form
             }
         }
 
+        if (warning.Text.Length > 0)
+        {
+            yield return $"Warning: {warning.Text}";
+        }
+
         var all = count.CheckState switch
         {
             CheckState.Checked => "x",
@@ -538,7 +672,7 @@ class NugetPreviewForm : Form
     }
 
     /// <summary>
-    /// The minimum publish age drop-down, the list of updates, how many are ticked and Build
+    /// The minimum publish age drop-down, the list of updates, how many are ticked, Reset and Build
     /// afterwards, for tests to pick as someone would.
     /// </summary>
     internal ComboBox MinPublishAge => minPublishAge;
@@ -546,6 +680,8 @@ class NugetPreviewForm : Form
     internal ListView Updates => list;
 
     internal CheckBox CountBox => count;
+
+    internal Button ResetButton => reset;
 
     internal CheckBox BuildBox => build;
 }
