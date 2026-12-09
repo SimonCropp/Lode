@@ -47,7 +47,8 @@ public class NugetPreviewTests
 
     // Under the file each is in, each ticked but the one published 2 days ago, short of the 7 days,
     // and the tool, whose source didn't say when, so has never reached it. Humanizer.Core, 3 days
-    // old, and Contoso.Core, a day old, are ticked all the same, as nuget.config decides for them.
+    // old, and Contoso.Core, a day old, are ticked all the same, as nuget.config decides for them:
+    // Humanizer.Core has reached its 72 hours, and Contoso.Core is exempt.
     [Test]
     public Task TicksThoseThatHaveReachedTheMinimumPublishAge()
     {
@@ -235,8 +236,10 @@ public class NugetPreviewTests
             .IsEquivalentTo(["None", "1 hour", "36 hours", "1 day", "7 days"], CollectionOrdering.Matching);
 
     // A minimum publish age counts from when the version was published: one published 7 days ago
-    // less a minute hasn't reached 7 days, one 7 days ago has. With none, every one has, and one
-    // nuget.config held to its own has, however young.
+    // less a minute hasn't reached 7 days, one 7 days ago has. With none, every one has. One
+    // nuget.config holds to its own is held to that instead, whatever the one picked: 3 days old
+    // has reached 72 hours, under a day old hasn't, and neither has one whose source didn't say
+    // when, unless the package is exempt.
     [Test]
     public async Task HasReachedTheMinimumPublishAgeToTheMinute()
     {
@@ -248,6 +251,18 @@ public class NugetPreviewTests
         {
             Published = now.AddDays(-7)
         };
+        var heldBack = changes[5] with
+        {
+            Published = now.AddHours(-6)
+        };
+        var heldUnknown = changes[5] with
+        {
+            Published = null
+        };
+        var exemptUnknown = changes[6] with
+        {
+            Published = null
+        };
 
         await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(justShort, 168, now)).IsFalse();
         await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(justReached, 168, now)).IsTrue();
@@ -255,6 +270,9 @@ public class NugetPreviewTests
         await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[4], 0, now)).IsTrue();
         await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[4], 168, now)).IsFalse();
         await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[5], 720, now)).IsTrue();
+        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(heldBack, 0, now)).IsFalse();
+        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(heldUnknown, 0, now)).IsFalse();
+        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(exemptUnknown, 168, now)).IsTrue();
     }
 
     // Alpha's update, 10 days old, is ticked, and Beta's, 6 hours old, isn't, under the 1 day minimum
@@ -293,9 +311,10 @@ public class NugetPreviewTests
         await Assert.That(props).Contains("""<PackageVersion Include="Beta" Version="1.0.0" />""");
     }
 
-    // nuget.config holds the feed to 48 hours, so Beta's 1.1.0, 6 hours old, isn't offered at all, and
-    // decides for Alpha's 2.0.0, 10 days old, which is ticked though the settings hold updates to 30
-    // days. The settings' minimum publish age, deciding for none, is greyed out.
+    // nuget.config holds the feed to 48 hours, and decides for Alpha's 2.0.0, 10 days old, which is
+    // ticked though the settings hold updates to 30 days, and for Beta's 1.1.0, 6 hours old, which is
+    // offered all the same, being newer than any that has reached it, but unticked, so Update leaves
+    // Beta as it was. The settings' minimum publish age, deciding for none, is greyed out.
     [Test]
     public async Task NuGetConfigsMinimumPublishAgeDecides()
     {
@@ -319,7 +338,8 @@ public class NugetPreviewTests
                 "Minimum publish age: 30 days (disabled)",
                 "Directory.Packages.props",
                 "  [x] Alpha | 1.0.0 | 2.0.0 | 10 days ago | 2 days in nuget.config",
-                "[x] 1 of 1 ticked",
+                "  [ ] Beta | 1.0.0 | 1.1.0 | 6 hours ago | 2 days in nuget.config",
+                "[-] 1 of 2 ticked",
                 "[ ] Build afterwards"
             ],
             CollectionOrdering.Matching);

@@ -4,11 +4,12 @@
 /// <see href="https://learn.microsoft.com/nuget/consume-packages/minimum-package-publish-age">minimum publish age</see>
 /// it is held to, each ticked to be made but those whose version hasn't reached it. Where
 /// nuget.config sets a minimum publish age for the source a version was found in, or exempts the
-/// package from it, nuget.config decides: the version has already reached it, so the update is
-/// ticked. Elsewhere the minimum publish age picked here holds it, which ticks them again by it, and
-/// is kept in the settings for next time. Under the list, how many are ticked has a box that ticks
-/// every one, whatever its age, or unticks them all where every one is ticked. Update makes those
-/// ticked, then builds where Build afterwards is ticked.
+/// package from it, nuget.config decides: a version newer than any that has reached it is offered
+/// all the same, unticked, to be picked knowingly. Elsewhere the minimum publish age picked here
+/// holds it, which ticks them again by it, and is kept in the settings for next time. Under the
+/// list, how many are ticked has a box that ticks every one, whatever its age, or unticks them all
+/// where every one is ticked. Update makes those ticked, then builds where Build afterwards is
+/// ticked.
 /// </summary>
 class NugetPreviewForm : Form
 {
@@ -434,15 +435,16 @@ class NugetPreviewForm : Form
 
     /// <summary>
     /// Whether <paramref name="change"/> moves to a version that has reached the minimum publish age
-    /// it is held to. Where nuget.config sets one for its source, or exempts the package, it has:
-    /// PackageUpdateLib found no version that hadn't. Otherwise it is held to
-    /// <paramref name="hours"/>, from when it was published to <paramref name="now"/>, and one
-    /// whose source doesn't say when never has, as NuGet doesn't take it to have either.
+    /// it is held to, from when it was published to <paramref name="now"/>: nuget.config's, where it
+    /// sets one for its source, which PackageUpdateLib offers a version that hasn't reached all the
+    /// same, where it is newer than any that has, so it can be picked knowingly; otherwise
+    /// <paramref name="hours"/>. One exempt, or held to none, has. One whose source doesn't say when
+    /// it was published never has, as NuGet doesn't take it to have either.
     /// </summary>
     internal static bool HasReachedMinPublishAge(PackageChange change, int hours, DateTimeOffset now)
     {
-        if (change.MinPublishAge != null ||
-            hours <= 0)
+        var age = change.MinPublishAge ?? TimeSpan.FromHours(hours);
+        if (age <= TimeSpan.Zero)
         {
             return true;
         }
@@ -452,7 +454,7 @@ class NugetPreviewForm : Form
             return false;
         }
 
-        return now - published >= TimeSpan.FromHours(hours);
+        return now - published >= age;
     }
 
     /// <summary>
