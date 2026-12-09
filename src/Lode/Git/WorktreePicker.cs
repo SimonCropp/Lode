@@ -194,7 +194,7 @@ sealed class WorktreePicker : Form
         {
             MenuFor = menuFor
         };
-        var reading = new CancellationTokenSource();
+        var reading = new CancelSource();
         picker.FormClosed += (_, _) =>
         {
             reading.Cancel();

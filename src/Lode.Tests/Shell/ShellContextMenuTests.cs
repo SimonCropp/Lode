@@ -228,7 +228,7 @@ public partial class ShellContextMenuTests
             {
                 var name = new char[64];
                 var length = GetMenuString(menu, (uint) position, name, name.Length, byPosition);
-                entries.Add(length == 0 ? "----" : new string(name, 0, length));
+                entries.Add(length == 0 ? "----" : new(name, 0, length));
             }
 
             await Assert.That(entries).IsEquivalentTo(

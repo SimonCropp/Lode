@@ -880,16 +880,19 @@ sealed class StatusBar : IDisposable
             repo,
             worktrees,
             WorktreeMenu.StateOf,
-            worktree => WorktreeMenu.GoTo(window, MainOf(worktree), worktree, goTo),
+            worktree => WorktreeMenu.GoTo(window, MainOf(), worktree, goTo),
             name => WorktreeMenu.New(window, repo, name, goTo),
             (listing, worktree) => WorktreeMenu.Commands(window, repo, listing.Main?.Path ?? repo, worktree, goTo, openTab));
         picker.FormClosed += (_, _) => worktreesClosedAt = Environment.TickCount64;
 
         // The main worktree, as git listed it, which is found by the time one is picked.
-        string MainOf(GitWorktrees.Worktree picked)
+        string MainOf()
         {
-            if (worktrees.IsCompletedSuccessfully &&
-                worktrees.Result.Main is { } main)
+            if (worktrees is
+                {
+                    IsCompletedSuccessfully: true,
+                    Result.Main: { } main
+                })
             {
                 return main.Path;
             }

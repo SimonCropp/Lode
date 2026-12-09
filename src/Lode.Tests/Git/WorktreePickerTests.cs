@@ -24,13 +24,13 @@ public class WorktreePickerTests
     ]);
 
     // What OfficeHost's worktree held: a change, and two commits on a branch not yet published.
-    internal static readonly GitState AgentState = new GitState("simon/protocol-client-e9f80e", "914490d", 0, 0, [new(".editorconfig", GitChange.Modified)])
+    internal static readonly GitState AgentState = new("simon/protocol-client-e9f80e", "914490d", 0, 0, [new(".editorconfig", GitChange.Modified)])
     {
         Unpublished = true,
         Worktrees = 2
     };
 
-    internal static readonly GitState SharepointState = new GitState("fix-sharepoint-module-build", "2e98fe9", 2, 1, [])
+    internal static readonly GitState SharepointState = new("fix-sharepoint-module-build", "2e98fe9", 2, 1, [])
     {
         UpstreamName = "origin/fix-sharepoint-module-build",
         Worktrees = 2

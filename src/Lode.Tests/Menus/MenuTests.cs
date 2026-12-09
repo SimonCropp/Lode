@@ -1,6 +1,4 @@
 #if DEBUG
-using System.Runtime.CompilerServices;
-
 /// <summary>
 /// The menus and the command palette, drawn: the readme shows these. Pixels depend on the
 /// Windows version, theme and fonts of the machine that captured them, so, as with

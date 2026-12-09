@@ -1,5 +1,3 @@
-using System.Runtime.CompilerServices;
-
 /// <summary>
 /// The top level windows of a thread, each handed to visit in turn, as EnumThreadWindows
 /// visits them, till visit returns false.

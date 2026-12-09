@@ -79,7 +79,7 @@ public class GitWorktreesTests
 
         var worktrees = GitWorktrees.Parse(output);
 
-        await Assert.That(worktrees.Single()).IsEqualTo(new GitWorktrees.Worktree(bare, null, null, Main: true));
+        await Assert.That(worktrees.Single()).IsEqualTo(new(bare, null, null, Main: true));
     }
 
     // The repository itself, then those added to it, in the order of their git folders, from it
@@ -100,10 +100,10 @@ public class GitWorktreesTests
 
         await Assert.That(fromMain.Error).IsNull();
         await Assert.That(fromMain.Worktrees.Select(_ => (code.Relative(_.Path), _.Branch, _.Main, _.Missing)))
-            .IsEquivalentTo(
+            .IsEquivalentTo<IEnumerable<(string, string? Branch, bool Main, bool Missing)>, (string, string?, bool, bool)>(
                 [
                     ("Repo", "main", true, false),
-                    ("Detached", (string?) null, false, false),
+                    ("Detached", null, false, false),
                     ("Feature", "feature", false, false)
                 ],
                 CollectionOrdering.Matching);
