@@ -175,6 +175,19 @@ public partial class MenuTests
         await Verify(QuickMenu.Build(form.Commands.Menu(), null, _ => { }));
     }
 
+    // The ⋯ menu in dark, its shortcuts in their gray: Windows Forms' toolbar drawing darkened a
+    // light colour that isn't one of the system's there, as though for a light menu, which drew
+    // them in a gray that barely read on the dark menu.
+    [Test]
+    public async Task WindowMenuDark()
+    {
+        using var dark = new DarkMode();
+        using var fixture = Fixture.Create();
+        using var form = await Show(fixture);
+
+        await Verify(QuickMenu.Build(form.Commands.Menu(), null, _ => { }));
+    }
+
     // Right-clicking a column header, with Size hidden.
     [Test]
     public async Task ColumnMenu()
