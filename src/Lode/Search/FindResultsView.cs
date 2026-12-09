@@ -34,8 +34,8 @@ sealed class FindResultsView : UserControl
     internal Action<string, int, int> OpenAt;
 
     /// <summary>
-    /// Lists what git doesn't ignore in a repository: kept in the code folder until it changes.
-    /// Replaced in tests.
+    /// Lists what git doesn't ignore in a repository: kept in the code folder until it changes,
+    /// while the strip is open. Replaced in tests.
     /// </summary>
     internal Func<string, Cancel, GitScope?> ListGit = (top, cancel) => GitCache.Searchable(top, () => GitScope.List(top, cancel));
 

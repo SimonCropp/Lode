@@ -438,7 +438,7 @@ public class ContentSearchTests
     // In the code folder, which Lode watches, what git lists of a repository is kept until
     // something in it changes, so searching it again doesn't start git again. The window tests
     // of the Changes and History panes forget all GitCache knows when done, as PaneStubs does,
-    // so this takes turns with them.
+    // and the Find in Files ones keep what is listed, so this takes turns with them.
     [Test]
     [NotInParallel("windows")]
     public async Task WhatGitListsIsKeptInTheCodeFolderTillTheRepositoryChanges()
@@ -449,6 +449,8 @@ public class ContentSearchTests
         CodeCommandsTests.Scratch.Git(repo, "init");
         Write(repo, "first.txt", "alpha");
         GitCache.Watch(code.Root);
+        // As the strip open keeps it.
+        using var kept = GitCache.KeepSearchable();
         try
         {
             // What git init wrote heard first, so it isn't taken for a change after the listing.
@@ -483,6 +485,80 @@ public class ContentSearchTests
         {
             GitCache.LetGo(code.Root);
         }
+    }
+
+    // What git lists is kept only while something keeps it, a Find in Files strip open in a
+    // window: once nothing does, it is let go of, and listed again every time till something
+    // keeps it again. Nor is what a search running on lists kept, once it closed meanwhile.
+    [Test]
+    [NotInParallel("windows")]
+    public async Task WhatGitListsIsLetGoOnceNothingKeepsIt()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.At("Repo");
+        Directory.CreateDirectory(repo);
+        CodeCommandsTests.Scratch.Git(repo, "init");
+        Write(repo, "first.txt", "alpha");
+        GitCache.Watch(code.Root);
+        var kept = GitCache.KeepSearchable();
+        var other = GitCache.KeepSearchable();
+        try
+        {
+            // What git init wrote heard first, so it isn't taken for a change after the listing.
+            await Task.Delay(1500);
+            var listed = 0;
+
+            GitScope? List()
+            {
+                listed++;
+                return GitScope.List(repo, Cancel.None);
+            }
+
+            var first = GitCache.Searchable(repo, List);
+            other.Dispose();
+            var whileOneKeepsIt = GitCache.Searchable(repo, List);
+            kept.Dispose();
+            GitCache.Searchable(repo, List);
+            GitCache.Searchable(repo, List);
+            var listedWhileNothingKeepsIt = listed;
+
+            kept = GitCache.KeepSearchable();
+            GitCache.Searchable(
+                repo,
+                () =>
+                {
+                    kept.Dispose();
+                    return List();
+                });
+            kept = GitCache.KeepSearchable();
+            var afterClosingMeanwhile = GitCache.Searchable(repo, List);
+            var again = GitCache.Searchable(repo, List);
+
+            await Assert.That(whileOneKeepsIt).IsSameReferenceAs(first);
+            await Assert.That(listedWhileNothingKeepsIt).IsEqualTo(3);
+            await Assert.That(listed).IsEqualTo(5);
+            await Assert.That(again).IsSameReferenceAs(afterClosingMeanwhile);
+        }
+        finally
+        {
+            kept.Dispose();
+            other.Dispose();
+            GitCache.LetGo(code.Root);
+        }
+    }
+
+    // The set of files is made as large as all it can hold from the start, rather than grown as
+    // it fills: each time it grew it dropped what it held, which for a large repository went to
+    // the large object heap, which isn't compacted.
+    [Test]
+    public async Task TheSetOfFilesIsMadeOnce()
+    {
+        var listed = string.Concat(Enumerable.Range(0, 10_000).Select(_ => $"src/File{_}.cs\0"));
+
+        var scope = GitScope.Parse(@"C:\Repo", listed);
+
+        await Assert.That(scope.Count).IsEqualTo(10_000);
+        await Assert.That(scope.Capacity).IsEqualTo(new HashSet<string>(10_000).Capacity);
     }
 
     // Git not taking the repository, it is searched whole, and the results say so.

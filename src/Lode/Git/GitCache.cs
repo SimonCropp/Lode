@@ -794,29 +794,87 @@ static class GitCache
     // were when it was listed.
     static Dictionary<string, (GitScope Scope, Known Entry, int Changes, int Forgotten)> searchable = new(StringComparer.OrdinalIgnoreCase);
 
+    // How many keep what Find in Files lists, as KeepSearchable has it: a strip open in a window.
+    static int searchableKeepers;
+
+    /// <summary>
+    /// Keeps what Find in Files lists, as <see cref="Searchable"/> has it, till what this gives
+    /// is disposed: while the strip is open in a window, as a search starts again from there, as
+    /// what is looked for is typed say. Once nothing keeps it, it is let go of: a path for every
+    /// file of every repository searched, 30 MB of them for the code folder searched once, held
+    /// for as long as Lode ran. A search running on meanwhile keeps nothing it lists after.
+    /// </summary>
+    public static IDisposable KeepSearchable()
+    {
+        lock (gate)
+        {
+            searchableKeepers++;
+        }
+
+        return new SearchableKeeper();
+    }
+
+    /// <summary>
+    /// Whether anything keeps what Find in Files lists.
+    /// </summary>
+    internal static bool SearchableKept
+    {
+        get
+        {
+            lock (gate)
+            {
+                return searchableKeepers > 0;
+            }
+        }
+    }
+
+    sealed class SearchableKeeper : IDisposable
+    {
+        bool disposed;
+
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                if (disposed)
+                {
+                    return;
+                }
+
+                disposed = true;
+                searchableKeepers--;
+                if (searchableKeepers == 0)
+                {
+                    searchable.Clear();
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// What git doesn't ignore in <paramref name="repo"/>, for Find in Files: listed by
-    /// <paramref name="list"/>, and kept, in the code folder, until something changes in the
-    /// repository, so searching it again, as what is looked for is typed say, doesn't start git
-    /// every time. Anywhere else nothing hears its changes, so it is listed every time. Null when
-    /// it couldn't be listed.
+    /// <paramref name="list"/>, and kept, in the code folder, while <see cref="KeepSearchable"/>
+    /// keeps it, until something changes in the repository, so searching it again, as what is
+    /// looked for is typed say, doesn't start git every time. Anywhere else nothing hears its
+    /// changes, so it is listed every time. Null when it couldn't be listed.
     /// </summary>
     public static GitScope? Searchable(string repo, Func<GitScope?> list)
     {
         // Listing starts git, so never under the gate, which the UI thread and the watch wait
         // on: held for it, several repositories listed at once took turns, and the window
         // waited on git with them.
-        bool heard;
+        bool keep;
         lock (gate)
         {
-            heard = Heard(repo);
-            if (!heard)
+            keep = searchableKeepers > 0 &&
+                   Heard(repo);
+            if (!keep)
             {
                 searchable.Remove(repo);
             }
         }
 
-        if (!heard)
+        if (!keep)
         {
             return list();
         }
@@ -859,8 +917,10 @@ static class GitCache
             // As of the changes heard by the time it was listed, not before: listing changes
             // .git\refs itself, which counts as a change, and kept as of before it, it would be
             // listed every time. One made to the files while it was listed may be missed, till
-            // the next change, or Refresh.
-            if (known.TryGetValue(repo, out var now) &&
+            // the next change, or Refresh. Nor kept once nothing keeps it, Find in Files closed
+            // while it was listed.
+            if (searchableKeepers > 0 &&
+                known.TryGetValue(repo, out var now) &&
                 now == entry &&
                 entry.Forgotten == forgotten)
             {
