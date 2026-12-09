@@ -103,7 +103,7 @@ public class GitWorktreesTests
             .IsEquivalentTo(
                 [
                     ("Repo", "main", true, false),
-                    ("Detached", null, false, false),
+                    ("Detached", (string?) null, false, false),
                     ("Feature", "feature", false, false)
                 ],
                 CollectionOrdering.Matching);

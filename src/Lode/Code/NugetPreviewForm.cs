@@ -60,7 +60,7 @@ class NugetPreviewForm : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
         Padding = new(9);
-        ClientSize = new(780, 500);
+        ClientSize = new(900, 500);
         MinimumSize = new(480, 320);
 
         var description = new WrappingLabel
@@ -120,7 +120,7 @@ class NugetPreviewForm : Form
         list.Columns.Add("From", 90);
         list.Columns.Add("To", 180);
         list.Columns.Add("Published", 110);
-        list.Columns.Add("Minimum publish age", 140);
+        list.Columns.Add("Min age", 140);
         foreach (var file in changes.GroupBy(_ => _.File, StringComparer.OrdinalIgnoreCase))
         {
             var relative = Path.GetRelativePath(folder, file.Key);
@@ -300,7 +300,7 @@ class NugetPreviewForm : Form
     }
 
     // The columns as wide as what is in them, but no narrower than their headings, once the list
-    // has been scaled for the screen.
+    // has been scaled for the screen, then the dialog as wide as they need.
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
@@ -310,6 +310,41 @@ class NugetPreviewForm : Form
             var content = list.Columns[index].Width;
             list.AutoResizeColumn(index, ColumnHeaderAutoResizeStyle.HeaderSize);
             list.Columns[index].Width = Math.Max(content, list.Columns[index].Width);
+        }
+
+        FitToColumns(Screen.FromControl(this).WorkingArea);
+    }
+
+    /// <summary>
+    /// The dialog widened, where its columns are wider than the list, until they fit beside room
+    /// for the list's scroll bar, so none is cut short, but no wider than <paramref name="area"/>,
+    /// and kept centred where it was, within it. Never made narrower.
+    /// </summary>
+    internal void FitToColumns(Rectangle area)
+    {
+        var columns = list.Columns.Cast<ColumnHeader>().Sum(_ => _.Width);
+        var room = list.ClientSize.Width;
+
+        // Room for the scroll bar where the list doesn't scroll yet, as all it takes is more
+        // updates than this or a shorter dialog
+        var scrollBar = SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi);
+        if (list.Width - room < scrollBar)
+        {
+            room -= scrollBar;
+        }
+
+        var grow = Math.Min(columns - room, area.Width - Width);
+        if (grow <= 0)
+        {
+            return;
+        }
+
+        Width += grow;
+
+        // Not one placed off every screen on purpose, as the tests place theirs.
+        if (area.IntersectsWith(Bounds))
+        {
+            Left = Math.Max(area.Left, Math.Min(Left - grow / 2, area.Right - Width));
         }
     }
 

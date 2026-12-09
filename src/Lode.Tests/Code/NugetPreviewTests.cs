@@ -135,6 +135,43 @@ public class NugetPreviewTests
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OnClick")]
     static extern void Click(Control control, EventArgs e);
 
+    static PackageChange longName = changes[1] with
+    {
+        Package = "Contoso.Extensions.DependencyInjection.Abstractions.Testing.Fakes.Generated"
+    };
+
+    // A package name too long for the list as it first is widens the dialog until every column
+    // fits.
+    [Test]
+    public async Task WidensToFitItsColumns()
+    {
+        using var form = new QuietForm(folder, [longName, .. changes], 24, now);
+        form.Show();
+        var list = form.Updates;
+        var columns = list.Columns.Cast<ColumnHeader>().Sum(_ => _.Width);
+
+        await Assert.That(columns).IsLessThanOrEqualTo(list.ClientSize.Width);
+        await Assert.That(form.ClientSize.Width).IsGreaterThan(form.LogicalToDeviceUnits(900));
+    }
+
+    // With only so much room on the screen, the dialog grows only into it, and stays within it,
+    // and with none, isn't made narrower.
+    [Test]
+    public async Task WidensNoFurtherThanTheScreen()
+    {
+        using var form = new QuietForm(folder, [longName, .. changes], 24, now);
+        form.Show();
+        form.Width = form.MinimumSize.Width;
+        var narrow = form.Bounds;
+
+        form.FitToColumns(narrow with { Width = narrow.Width + 50 });
+        var grown = form.Bounds;
+        form.FitToColumns(new(narrow.Location, new(100, 100)));
+
+        await Assert.That(grown).IsEqualTo(narrow with { Width = narrow.Width + 50 });
+        await Assert.That(form.Bounds).IsEqualTo(grown);
+    }
+
     // Where nuget.config decides for every update, the minimum publish age is greyed out, and its
     // note says why.
     [Test]
