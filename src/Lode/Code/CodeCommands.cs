@@ -363,7 +363,18 @@ static class CodeCommands
     /// Fetch asks as git does.
     /// </summary>
     internal static RepoResult FetchQuietly(string repo, Cancel cancel) =>
-        Git(repo, cancel, network: true, null, ["-c", "credential.interactive=false", .. FetchArguments(repo)], quietly);
+        AskingNothing(repo, FetchArguments(repo), cancel);
+
+    /// <summary>
+    /// <paramref name="remote"/> alone fetched, as quietly as <see cref="FetchQuietly"/>, for
+    /// switching branches, which fetches without being asked to. A branch deleted there goes
+    /// from here too, as with <see cref="Fetch"/>.
+    /// </summary>
+    internal static RepoResult FetchRemoteQuietly(string repo, string remote, Cancel cancel) =>
+        AskingNothing(repo, ["fetch", "--prune", remote], cancel);
+
+    static RepoResult AskingNothing(string repo, string[] fetch, Cancel cancel) =>
+        Git(repo, cancel, network: true, null, ["-c", "credential.interactive=false", .. fetch], quietly);
 
     static Dictionary<string, string> quietly = new()
     {

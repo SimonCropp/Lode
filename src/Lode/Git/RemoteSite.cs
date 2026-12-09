@@ -169,6 +169,13 @@ sealed partial record RemoteSite(string Name, string Url)
     public static string? UpstreamUrl(string repo) =>
         UrlOf(repo, "upstream");
 
+    /// <summary>
+    /// Whether the repository has a remote called <paramref name="remote"/>, read from its config
+    /// as <see cref="UpstreamUrl"/> is.
+    /// </summary>
+    internal static bool HasRemote(string repo, string remote) =>
+        UrlOf(repo, remote) != null;
+
     static string? UrlOf(string repo, string remote)
     {
         try

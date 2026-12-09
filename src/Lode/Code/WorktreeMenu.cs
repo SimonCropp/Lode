@@ -114,13 +114,14 @@ static class WorktreeMenu
     /// <see cref="CodeMenu.SwitchBranch"/> does, unless another worktree has it checked out,
     /// which git won't check out twice. Then that worktree is gone to instead, as GitHub Desktop
     /// does. One whose folder has gone still holds the branch, so it asks to remove that
-    /// worktree first, then switches.
+    /// worktree first, then switches. <paramref name="fetching"/> is the fetch the branches
+    /// started as they opened, which a switch waits for.
     /// </summary>
-    public static void SwitchBranch(Control owner, string repo, GitState? state, GitBranches.Branch branch, Action<string> goTo)
+    public static void SwitchBranch(Control owner, string repo, GitState? state, GitBranches.Branch branch, Action<string> goTo, Task<GitBranches.RemoteFetch?>? fetching = null)
     {
         if (branch.Worktree is not { } folder)
         {
-            CodeMenu.SwitchBranch(owner, repo, state, branch);
+            CodeMenu.SwitchBranch(owner, repo, state, branch, fetching);
             return;
         }
 
@@ -135,10 +136,15 @@ static class WorktreeMenu
             owner,
             GitWorktrees.MainFolder(repo),
             missing,
-            () => CodeMenu.SwitchBranch(owner, repo, state, branch with
-            {
-                Worktree = null
-            }));
+            () => CodeMenu.SwitchBranch(
+                owner,
+                repo,
+                state,
+                branch with
+                {
+                    Worktree = null
+                },
+                fetching));
     }
 
     /// <summary>

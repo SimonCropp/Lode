@@ -340,6 +340,164 @@ static class GitBranches
         return PutBack(repo, switched);
     }
 
+    /// <summary>
+    /// A fetch of one remote, for switching branches: which remote, and what git said.
+    /// </summary>
+    public sealed record RemoteFetch(string Remote, CodeCommands.RepoResult Result);
+
+    /// <summary>
+    /// Switches as <see cref="Switch"/> does, having first fetched the remote
+    /// <paramref name="target"/> is on, quietly, unless <paramref name="fetched"/> is of that
+    /// remote already: so a branch only on the remote gets its local branch at the commit the
+    /// remote has now, and how far behind the remote a local one is counts from now. Should the
+    /// fetch fail, offline say, or as it would have to ask for a sign-in, it switches all the
+    /// same, and says why what the remote has is as of its last fetch.
+    /// </summary>
+    public static CodeCommands.RepoResult FetchAndSwitch(string repo, string? current, Branch target, bool leave, RemoteFetch? fetched, Cancel cancel)
+    {
+        if (RemoteOf(target) is not { } remote)
+        {
+            return Switch(repo, current, target, leave, cancel);
+        }
+
+        if (fetched?.Remote != remote)
+        {
+            fetched = FetchRemote(repo, remote, cancel);
+        }
+
+        // Cancelled while fetching, nothing is switched, and the switch says so.
+        var switched = Switch(repo, current, target, leave, cancel);
+        if (fetched.Result.Succeeded ||
+            cancel.IsCancellationRequested)
+        {
+            return switched;
+        }
+
+        var note = $"Couldn't fetch {remote}:";
+        if (switched.Succeeded)
+        {
+            note = $"Couldn't fetch {remote} first, so what {remote} has is as of its last fetch:";
+        }
+
+        return switched with
+        {
+            Output = $"{note}\n{fetched.Result.Output}\n{switched.Output}".Trim()
+        };
+    }
+
+    /// <summary>
+    /// <see cref="FetchAndSwitch"/> once <paramref name="fetching"/>, the fetch the status bar's
+    /// branches started as they opened, has ended, so the same remote isn't fetched twice, nor
+    /// two fetches run at once, which would race to write the same refs. A local branch tracking
+    /// nothing has nothing to fetch, so doesn't wait for it.
+    /// </summary>
+    public static async Task<CodeCommands.RepoResult> SwitchOnceFetched(string repo, string? current, Branch target, bool leave, Task<RemoteFetch?> fetching, Cancel cancel)
+    {
+        RemoteFetch? fetched = null;
+        if (RemoteOf(target) != null)
+        {
+            fetched = await fetching.WaitAsync(cancel);
+        }
+
+        return await Task.Run(() => FetchAndSwitch(repo, current, target, leave, fetched, cancel), cancel);
+    }
+
+    /// <summary>
+    /// For the status bar's branches as they open: once <paramref name="listing"/> is read, the
+    /// remote the branch checked out tracks, otherwise origin, fetched, quietly, so the branches,
+    /// and when each was last committed to, can be shown again as that remote has them now.
+    /// Null where there is no such remote, or the branches couldn't be read.
+    /// </summary>
+    public static async Task<RemoteFetch?> FetchAsOpened(string repo, Task<Listing> listing)
+    {
+        var read = await listing;
+        if (read.Error != null ||
+            RemoteToFetch(repo, read) is not { } remote)
+        {
+            return null;
+        }
+
+        return await Task.Run(() => FetchRemote(repo, remote, Cancel.None));
+    }
+
+    // The remote the branch checked out tracks, otherwise origin. With neither, a repository made
+    // by init and never pushed say, there is nothing to fetch.
+    static string? RemoteToFetch(string repo, Listing listing)
+    {
+        IEnumerable<Branch?> all = [listing.Default, .. listing.Recent, .. listing.Other];
+        var current = all.FirstOrDefault(_ => _ is {Remote: false} &&
+                                              _.Name == listing.Current);
+        if (current != null &&
+            RemoteOf(current) is { } remote)
+        {
+            return remote;
+        }
+
+        if (RemoteSite.HasRemote(repo, "origin"))
+        {
+            return "origin";
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The branches read again once <paramref name="fetching"/>, the fetch they started as they
+    /// opened, has brought something. Null where it brought nothing, or failed.
+    /// </summary>
+    public static async Task<Listing?> ReadOnceFetched(string repo, Task<RemoteFetch?> fetching)
+    {
+        if (!Brought(await fetching))
+        {
+            return null;
+        }
+
+        return await Task.Run(() => Read(repo, Cancel.None));
+    }
+
+    /// <summary>
+    /// Whether a fetch brought anything: git says what, each branch it updated or deleted, and
+    /// says nothing when nothing changed.
+    /// </summary>
+    public static bool Brought(RemoteFetch? fetched) =>
+        fetched is
+        {
+            Result:
+            {
+                Succeeded: true,
+                Output.Length: > 0
+            }
+        };
+
+    static RemoteFetch FetchRemote(string repo, string remote, Cancel cancel) =>
+        new(remote, CodeCommands.FetchRemoteQuietly(repo, remote, cancel));
+
+    /// <summary>
+    /// The remote <paramref name="branch"/> is on: origin for origin/feature, and for a local
+    /// branch tracking that. Null for a local branch tracking nothing, which no fetch changes.
+    /// </summary>
+    internal static string? RemoteOf(Branch branch)
+    {
+        var onRemote = branch.Upstream;
+        if (branch.Remote)
+        {
+            onRemote = branch.Name;
+        }
+
+        if (onRemote == null)
+        {
+            return null;
+        }
+
+        var slash = onRemote.IndexOf('/');
+        if (slash <= 0)
+        {
+            return null;
+        }
+
+        return onRemote[..slash];
+    }
+
     // Puts back what was stashed for a switch that then wasn't made, saying so, or that it is
     // still stashed. Even cancelled: the changes would otherwise be left hidden in a stash.
     static CodeCommands.RepoResult PutBack(string repo, CodeCommands.RepoResult failed)

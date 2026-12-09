@@ -843,7 +843,9 @@ sealed class StatusBar : IDisposable
 
     /// <summary>
     /// Ctrl+B, or the branch clicked: the branches of the repository the bar shows, above the
-    /// branch, found as they open. Outside a repository, nothing.
+    /// branch, found as they open. Outside a repository, nothing. As they open, the remote the
+    /// branch checked out tracks is fetched, quietly, and they are shown again once it has
+    /// brought anything; a branch picked meanwhile is switched to once it has ended.
     /// </summary>
     public void ShowBranches()
     {
@@ -856,15 +858,32 @@ sealed class StatusBar : IDisposable
         }
 
         var state = gitState;
+        var branches = Task.Run(() => GitBranches.Read(repo, Cancel.None));
+        var fetching = GitBranches.FetchAsOpened(repo, branches);
         var picker = BranchPicker.Show(
             window,
             gitButton.Owner.RectangleToScreen(gitButton.Bounds),
-            Task.Run(() => GitBranches.Read(repo, Cancel.None)),
-            branch => WorktreeMenu.SwitchBranch(window, repo, state, branch, goTo),
+            branches,
+            branch => WorktreeMenu.SwitchBranch(window, repo, state, branch, goTo, fetching),
             name => CodeMenu.NewBranch(window, repo, name),
             (listing, branch) => CodeMenu.BranchCommands(window, repo, listing, branch, openTab),
-            settings.ShowGitAges);
+            settings.ShowGitAges,
+            GitBranches.ReadOnceFetched(repo, fetching));
         picker.FormClosed += (_, _) => branchesClosedAt = Environment.TickCount64;
+        _ = ReadAgainOnceFetched(repo, fetching);
+    }
+
+    // What the fetch the branches started brought, as the background fetch's is: the status bar's
+    // behind and the Git column's read again, rather than once the watch has heard of it.
+    static async Task ReadAgainOnceFetched(string repo, Task<GitBranches.RemoteFetch?> fetching)
+    {
+        if (!GitBranches.Brought(await fetching))
+        {
+            return;
+        }
+
+        GitCache.MarkStale([repo]);
+        MainForm.ReadGitStateInAllWindows();
     }
 
     /// <summary>
