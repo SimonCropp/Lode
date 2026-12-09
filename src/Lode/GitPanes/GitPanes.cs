@@ -98,7 +98,8 @@ sealed class GitPanes : IDisposable
     public event Action? StripLabelsChanged;
 
     /// <summary>
-    /// History's button switched between how long ago and the date, for every window to follow.
+    /// History's button, or Stashed changes', switched between how long ago and the date, for
+    /// every window to follow.
     /// </summary>
     public event Action? AgesSwitched;
 
@@ -155,6 +156,7 @@ sealed class GitPanes : IDisposable
         history.AmendRequested += (amendRepo, commit, message) => TakeMessage(amendRepo, message, commit.Sha);
         history.CommitUndone += (undoRepo, message) => TakeMessage(undoRepo, message, null);
         history.AgesSwitched += () => AgesSwitched?.Invoke();
+        changes.AgesSwitched += () => AgesSwitched?.Invoke();
         changes.ActRequested += Act;
 
         // A commit is in History straight away, not once the watch hears of it.

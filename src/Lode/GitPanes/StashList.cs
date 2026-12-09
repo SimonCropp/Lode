@@ -1,8 +1,9 @@
 /// <summary>
 /// Under Changes' files, as GitHub Desktop has its Stashed changes: the repository's stashes,
 /// newest first, Lode's, left on a branch switched off, and any made in a terminal or by another
-/// tool, under a row saying how many, which shows them or puts them away again. Right-click a
-/// stash to restore it or discard it; Delete discards it. Hidden while there are none.
+/// tool, under a row saying how many, which shows them or puts them away again, with History's
+/// switch between how long ago and the date at its right while they show. Right-click a stash to
+/// restore it or discard it; Delete discards it. Hidden while there are none.
 /// </summary>
 sealed class StashList : Panel
 {
@@ -16,6 +17,14 @@ sealed class StashList : Panel
     const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
 
     Heading heading;
+
+    // At the right of the heading, while the stashes show: see AgesSwitch.
+    GlyphButton agesButton = new()
+    {
+        TabStop = false
+    };
+
+    ToolTip tip = new();
     RowList rows;
     RowTip rowTip;
     IReadOnlyList<GitStashes.Stash> stashes = [];
@@ -31,12 +40,21 @@ sealed class StashList : Panel
     /// </summary>
     public event Action<GitStashes.Stash>? DiscardRequested;
 
+    /// <summary>
+    /// The button at the right of the heading clicked: how long ago each stash was made, or the
+    /// date, whichever isn't showing, in every window.
+    /// </summary>
+    public event Action? SwitchAgesRequested;
+
     public StashList()
     {
         Dock = DockStyle.Bottom;
         Visible = false;
         BackColor = DesktopStyle.Background;
         heading = new(this);
+        heading.Controls.Add(agesButton);
+        agesButton.Click += (_, _) => SwitchAgesRequested?.Invoke();
+        AgesSwitch.Show(agesButton, tip, ages);
         rows = new(DesktopStyle.RowHeight(Font))
         {
             AccessibleName = "Stashes",
@@ -68,6 +86,8 @@ sealed class StashList : Panel
 
     internal RowList Rows => rows;
 
+    internal GlyphButton AgesButton => agesButton;
+
     /// <summary>
     /// Whether each stash says how long ago it was made, rather than the date. See
     /// <see cref="Settings.ShowGitAges"/>.
@@ -84,11 +104,12 @@ sealed class StashList : Panel
             }
 
             ages = value;
+            AgesSwitch.Show(agesButton, tip, ages);
             rows.Invalidate();
         }
     }
 
-    bool ages;
+    bool ages = true;
 
     /// <summary>
     /// What the heading says.
@@ -146,6 +167,7 @@ sealed class StashList : Panel
         // Shown first, so the rows are laid out, and measured, as they are.
         var shown = expanded && stashes.Count > 0;
         rows.Visible = shown;
+        agesButton.Visible = shown;
         var height = heading.Height;
         if (shown)
         {
@@ -295,16 +317,23 @@ sealed class StashList : Panel
         if (disposing)
         {
             rowTip.Dispose();
+            tip.Dispose();
         }
 
         base.Dispose(disposing);
     }
 
     // The row over the stashes: an arrow, pointing down while they show, and how many there are,
-    // with the line between it and the files above. A click, or Space or Enter, shows them or puts
-    // them away.
+    // with the line between it and the files above, and while they show the switch between how
+    // long ago and the date at its right. A click, or Space or Enter, shows them or puts them away.
     sealed class Heading : Control
     {
+        // Pixels at 100% scale: as wide as History's switch, inset from the right edge as it is,
+        // and clear of the line along the top.
+        const int buttonWidth = 28;
+        const int buttonInset = 4;
+        const int buttonMargin = 3;
+
         StashList list;
 
         public Heading(StashList list)
@@ -344,6 +373,15 @@ sealed class StashList : Panel
             keyData is Keys.Enter or Keys.Space ||
             base.IsInputKey(keyData);
 
+        // Placed here, as a Control's padding doesn't inset what is docked in it.
+        protected override void OnLayout(LayoutEventArgs args)
+        {
+            base.OnLayout(args);
+            var margin = LogicalToDeviceUnits(buttonMargin);
+            var width = LogicalToDeviceUnits(buttonWidth);
+            list.agesButton.SetBounds(Width - LogicalToDeviceUnits(buttonInset) - width, margin, width, Math.Max(0, Height - margin * 2));
+        }
+
         protected override void OnGotFocus(EventArgs args)
         {
             base.OnGotFocus(args);
@@ -372,7 +410,14 @@ sealed class StashList : Panel
             }
 
             graphics.DrawImage(Icons.Bitmap(arrow, arrowSize, DesktopStyle.SecondaryText), left, (Height - arrowSize) / 2, arrowSize, arrowSize);
-            var textBounds = Rectangle.FromLTRB(left + arrowSize + LogicalToDeviceUnits(8), 0, Width - LogicalToDeviceUnits(inset), Height);
+            // Short of the switch, where it shows.
+            var right = Width - LogicalToDeviceUnits(inset);
+            if (list.agesButton.Visible)
+            {
+                right = list.agesButton.Left - LogicalToDeviceUnits(4);
+            }
+
+            var textBounds = Rectangle.FromLTRB(left + arrowSize + LogicalToDeviceUnits(8), 0, right, Height);
             TextRenderer.DrawText(graphics, list.Caption, Font, textBounds, ForeColor, flags);
             if (Focused &&
                 ShowFocusCues)

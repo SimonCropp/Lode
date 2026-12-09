@@ -279,7 +279,7 @@ sealed class HistoryPane : UserControl
         header.Padding = new(0, 4, 4, 6);
         header.Controls.Add(agesButton);
         agesButton.Click += (_, _) => SwitchAges();
-        ShowAgesButton();
+        AgesSwitch.Show(agesButton, tip, settings.ShowGitAges);
     }
 
     /// <summary>
@@ -299,27 +299,8 @@ sealed class HistoryPane : UserControl
     /// </summary>
     public void ApplyAges()
     {
-        ShowAgesButton();
+        AgesSwitch.Show(agesButton, tip, settings.ShowGitAges);
         commits.Invalidate();
-    }
-
-    // The glyph says which shows, a calendar for the date, and the tooltip what a click shows
-    // instead.
-    void ShowAgesButton()
-    {
-        var glyph = Icons.Calendar;
-        agesButton.AccessibleName = "Show how long ago";
-        agesButton.AccessibleDescription = "Show how long ago each commit, stash and branch was made, rather than the date";
-        if (settings.ShowGitAges)
-        {
-            glyph = Icons.Stopwatch;
-            agesButton.AccessibleName = "Show the date";
-            agesButton.AccessibleDescription = "Show the date each commit, stash and branch was made, rather than how long ago";
-        }
-
-        agesButton.Text = glyph.ToString();
-        tip.SetToolTip(agesButton, agesButton.AccessibleDescription);
-        agesButton.Invalidate();
     }
 
     /// <summary>

@@ -272,13 +272,15 @@ public partial class GitPanesTests
         await Assert.That(settings.PaneTabOf(fixture.At("Docs"))).IsEqualTo(GitPane.Changes);
     }
 
-    // History's button switches every window's commits, stashes and branches between the date
-    // and how long ago, and keeps it: one value for them all. Its glyph says which shows, its
-    // tooltip what a click shows instead, and History's tabs stop short of it.
+    // History's button, or Stashed changes', switches every window's commits, stashes and branches
+    // between how long ago, as they start, and the date, and keeps it: one value for them all.
+    // Its glyph says which shows, its tooltip what a click shows instead, and History's tabs stop
+    // short of it. Stashed changes has it only while the stashes show.
     [Test]
     public async Task AgesOrDatesInEveryWindow()
     {
         using var stubs = new PaneStubs();
+        ChangesPane.ReadStashes = (_, _) => [new("stash@{0}", "a1", "main", "On main: Half way", PaneStubs.Now - TimeSpan.FromHours(3))];
         using var fixture = Repositories();
         var settings = new Settings
         {
@@ -294,16 +296,22 @@ public partial class GitPanesTests
         var button = history.AgesButton;
         var other = second.GitPanes.HistoryPane.AgesButton;
         var stashes = second.GitPanes.ChangesPane.StashList;
-        var dates = (button.Text, button.AccessibleName, settings.ShowGitAges, stashes.Ages);
+        var stashButton = stashes.AgesButton;
+        var putAway = (stashes.Visible, stashButton.Visible);
+        stashes.Toggle();
+        var shown = stashButton.Visible;
+        var ages = (button.Text, button.AccessibleName, settings.ShowGitAges, stashes.Ages, stashButton.Text);
 
         button.PerformClick();
-        var ages = (other.Text, other.AccessibleName, settings.ShowGitAges, stashes.Ages);
-        button.PerformClick();
-        var back = (other.Text, settings.ShowGitAges, stashes.Ages);
+        var dates = (other.Text, other.AccessibleName, settings.ShowGitAges, stashes.Ages, stashButton.Text);
+        stashButton.PerformClick();
+        var back = (button.Text, other.Text, settings.ShowGitAges, stashes.Ages, stashButton.AccessibleName);
 
-        await Assert.That(dates).IsEqualTo((Icons.Calendar.ToString(), "Show how long ago", false, false));
-        await Assert.That(ages).IsEqualTo((Icons.Stopwatch.ToString(), "Show the date", true, true));
-        await Assert.That(back).IsEqualTo((Icons.Calendar.ToString(), false, false));
+        await Assert.That(putAway).IsEqualTo((true, false));
+        await Assert.That(shown).IsTrue();
+        await Assert.That(ages).IsEqualTo((Icons.Stopwatch.ToString(), "Show the date", true, true, Icons.Stopwatch.ToString()));
+        await Assert.That(dates).IsEqualTo((Icons.Calendar.ToString(), "Show how long ago", false, false, Icons.Calendar.ToString()));
+        await Assert.That(back).IsEqualTo((Icons.Stopwatch.ToString(), Icons.Stopwatch.ToString(), true, true, "Show the date"));
         await Assert.That(history.Header.Tabs().Max(_ => _.Bounds.Right)).IsLessThanOrEqualTo(button.Left);
     }
 

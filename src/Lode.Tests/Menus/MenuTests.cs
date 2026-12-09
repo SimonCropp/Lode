@@ -211,43 +211,40 @@ public partial class MenuTests
         await Verify(palette);
     }
 
-    // The status bar's branches, as clicking the branch shows them.
+    // The status bar's branches, as clicking the branch shows them, each saying how long ago it
+    // was committed to.
     [Test]
-    public async Task BranchPickerTest()
+    public Task BranchPickerTest() =>
+        VerifyPicker(BranchPickerTests.Listing, ages: true);
+
+    // As BranchPickerTest, History switched to dates: the date each was committed to.
+    [Test]
+    public Task BranchPickerDates() =>
+        VerifyPicker(BranchPickerTests.Listing, ages: false);
+
+    // A name too long for it even widened, cut short as GitHub Desktop cuts one, how long ago
+    // whole beside it.
+    [Test]
+    public Task BranchPickerLongNames() =>
+        VerifyPicker(BranchPickerTests.LongNames, ages: true);
+
+    // As BranchPickerLongNames with dates, which, wider, leave the name less room.
+    [Test]
+    public Task BranchPickerLongNamesDates() =>
+        VerifyPicker(BranchPickerTests.LongNames, ages: false);
+
+    static async Task VerifyPicker(GitBranches.Listing listing, bool ages)
     {
         BranchPicker.Time = new Clock(new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero));
         try
         {
             using var picker = new BranchPicker
             {
-                Location = new(-20000, -20000)
+                Location = new(-20000, -20000),
+                Ages = ages
             };
             picker.Show();
-            await picker.Fill(Task.FromResult(BranchPickerTests.Listing));
-            Application.DoEvents();
-
-            await Verify(picker);
-        }
-        finally
-        {
-            BranchPicker.Time = TimeProvider.System;
-        }
-    }
-
-    // A name too long for it even widened, cut short as GitHub Desktop cuts one, its date whole
-    // beside it.
-    [Test]
-    public async Task BranchPickerLongNames()
-    {
-        BranchPicker.Time = new Clock(new(2026, 11, 21, 12, 0, 0, TimeSpan.Zero));
-        try
-        {
-            using var picker = new BranchPicker
-            {
-                Location = new(-20000, -20000)
-            };
-            picker.Show();
-            await picker.Fill(Task.FromResult(BranchPickerTests.LongNames));
+            await picker.Fill(Task.FromResult(listing));
             Application.DoEvents();
 
             await Verify(picker);

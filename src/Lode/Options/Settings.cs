@@ -375,9 +375,9 @@ sealed class Settings
 
     // History, Stashed changes and the status bar's branches say how long ago, "1 month", as
     // GitHub Desktop does, rather than the date, "27/10/2026 03:41pm", which a list can be scanned
-    // for. Off by default. One for every window and repository, switched by the button at the top
+    // for. On by default. One for every window and repository, switched by the button at the top
     // of History. See HistoryPane.
-    public bool ShowGitAges { get; set; }
+    public bool ShowGitAges { get; set; } = true;
 
     // Where a file's changes show, picked in the Changes or History pane: in the Diff tab, in a
     // window of their own, over the folder list, or in the text editor or git's diff tool. See

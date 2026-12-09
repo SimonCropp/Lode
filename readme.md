@@ -696,7 +696,7 @@ It opens the site's page that creates one from the branch, GitLab's a merge requ
 
 ### Switch branch
 
-Click the branch in the status bar, or press Ctrl+B, for the repository's branches, as GitHub Desktop lists them, each with the date and time it was last committed to, or how long ago, as [History](#history) is switched to. Type to filter; Enter switches.
+Click the branch in the status bar, or press Ctrl+B, for the repository's branches, as GitHub Desktop lists them, each with how long ago it was last committed to, or the date and time, as [History](#history) is switched to. Type to filter; Enter switches.
 
 Uncommitted changes can be left on the branch, stashed, or brought along; those left wait in [Stashed changes](#stashes). Should git stash them but not clear them from the folder, over a file another program has open, nothing is switched, and the changes are as they were, with no stash left over.
 
@@ -798,7 +798,7 @@ A merge left part way by conflicts:
 
 #### <a id="stashes"></a>Stashed changes
 
-**Stashed changes**, under the files, lists the repository's stashes, newest first, those left on a branch switched off and any made in a terminal, each with the branch it was made on and the date, the time too when hovered, or how long ago, as [History](#history) is switched to; click it to show them.
+**Stashed changes**, under the files, lists the repository's stashes, newest first, those left on a branch switched off and any made in a terminal, each with the branch it was made on and how long ago, or the date, the date and time when hovered either way; click it to show them. The stopwatch at its right, while they show, switches to the date, and the calendar it becomes switches back, as [History](#history)'s does, the one switch for both.
 
  * Right-click one to **Restore** it, its changes put back, new files too, and the stash dropped, or **Discard** it, having asked, as that can't be undone.
  * A stash that clashes with what is there now is kept, and its clashes are files in conflict, to settle as a merge's are, **Use the file from** the branch or the stash.
@@ -808,7 +808,7 @@ A merge left part way by conflicts:
 
 #### History
 
-**History** lists the branch's commits, newest first: subject, author, when it was made, tags, and an arrow for those not pushed, each tag and arrow saying what it is when hovered. When is the date and time, as **Date modified** shows a file's, so the list can be scanned for a date. The calendar at the top right of History switches to how long ago instead, as GitHub Desktop says it, and the stopwatch it becomes switches back: in every window, for Stashed changes and the status bar's branches too, and kept. The commit picked gives its date either way. Pick one for the files it changed, a merge's against its first parent, and click it again to put them away. Pick a file for its [diff](#diff), or double-click it for its changes in the text editor.
+**History** lists the branch's commits, newest first: subject, author, when it was made, tags, and an arrow for those not pushed, each tag and arrow saying what it is when hovered. When is how long ago, as GitHub Desktop says it. The stopwatch at the top right of History switches to the date and time instead, as **Date modified** shows a file's, so the list can be scanned for a date, and the calendar it becomes switches back: in every window, for Stashed changes and the status bar's branches too, and kept. The commit picked gives its date either way. Pick one for the files it changed, a merge's against its first parent, and click it again to put them away. Pick a file for its [diff](#diff), or double-click it for its changes in the text editor.
 
 Right-click a commit to:
 

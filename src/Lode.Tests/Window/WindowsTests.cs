@@ -3230,7 +3230,8 @@ public class WindowsTests
             "Filter changed files | Filter the files by name",
             "Add a description | Add a description",
             "Add co-authors | Add co-authors",
-            "Show how long ago | Show how long ago each commit, stash and branch was made, rather than the date",
+            "Show the date | Show the date each commit, stash and branch was made, rather than how long ago",
+            "Show the date | Show the date each commit, stash and branch was made, rather than how long ago",
             "Copy the full SHA | Copy the full SHA",
             "Close | Close (Esc)"
         ]);

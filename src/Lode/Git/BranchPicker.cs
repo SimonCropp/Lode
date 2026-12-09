@@ -48,7 +48,7 @@ sealed class BranchPicker : Form
     /// <see cref="Settings.ShowGitAges"/>.
     /// </summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-    internal bool Ages { get; init; }
+    internal bool Ages { get; init; } = true;
 
     /// <summary>
     /// What has been typed to filter by. For tests.
@@ -196,7 +196,7 @@ sealed class BranchPicker : Form
         Action<GitBranches.Branch> switchTo,
         Action<string> newBranch,
         Func<GitBranches.Listing, GitBranches.Branch, IReadOnlyList<QuickMenu.Command?>>? menuFor = null,
-        bool ages = false)
+        bool ages = true)
     {
         var picker = new BranchPicker(opener)
         {

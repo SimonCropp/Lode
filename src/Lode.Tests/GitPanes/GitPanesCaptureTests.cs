@@ -105,7 +105,9 @@ public partial class GitPanesCaptureTests
                 form.Reload();
             });
 
-    // History's tab chosen, a commit picked, with the files it changed under it.
+    // History's tab chosen, a commit picked, with the files it changed under it. How long ago
+    // each commit was made, as GitHub Desktop says it, the button's stopwatch saying so, and the
+    // commit picked its date.
     [Test]
     public Task HistoryTab() =>
         Capture(
@@ -117,10 +119,10 @@ public partial class GitPanesCaptureTests
                 commits.SelectedIndices.Add(1);
             });
 
-    // History's button clicked: how long ago each commit was made, as GitHub Desktop says it,
-    // the button's stopwatch saying so. The commit picked still gives its date.
+    // History's button clicked: the date each commit was made, as Date modified gives a file's,
+    // the button's calendar saying so.
     [Test]
-    public Task HistoryAges() =>
+    public Task HistoryDates() =>
         Capture(
             PaneLayout.Medium,
             GitPane.History,
@@ -193,22 +195,39 @@ public partial class GitPanesCaptureTests
             arrange: form => form.GitPanes.Float(GitPane.Changes, focus: false));
 
     // Stashed changes under the files, shown: each stash's icon, what it is, and the branch it
-    // was made on and the date, dimmed, a long branch cut short so the date is whole.
+    // was made on and how long ago, dimmed, a long branch cut short so how long ago is whole. At
+    // the right of the heading, History's switch, its stopwatch saying how long ago shows.
     [Test]
     public Task ChangesStashes() =>
         Capture(
             PaneLayout.Medium,
-            arrange: form =>
-            {
-                ChangesPane.ReadStashes = (_, _) =>
-                [
-                    new("stash@{0}", "a1", "main", "On main: Half way through the tree", PaneStubs.Now - TimeSpan.FromHours(3)),
-                    new("stash@{1}", "b2", "feature/pin-network-folders", "On feature/pin-network-folders: Lode:feature/pin-network-folders", PaneStubs.Now - TimeSpan.FromDays(2))
-                ];
-                var pane = form.GitPanes.ChangesPane;
-                pane.Reload();
-                pane.StashList.Toggle();
-            });
+            arrange: form => ShowStashes(form, dates: false));
+
+    // As ChangesStashes, switched to dates: the date each stash was made, the switch's calendar
+    // saying so.
+    [Test]
+    public Task ChangesStashesDates() =>
+        Capture(
+            PaneLayout.Medium,
+            arrange: form => ShowStashes(form, dates: true));
+
+    static void ShowStashes(MainForm form, bool dates)
+    {
+        ChangesPane.ReadStashes = (_, _) =>
+        [
+            new("stash@{0}", "a1", "main", "On main: Half way through the tree", PaneStubs.Now - TimeSpan.FromHours(3)),
+            new("stash@{1}", "b2", "feature/pin-network-folders", "On feature/pin-network-folders: Lode:feature/pin-network-folders", PaneStubs.Now - TimeSpan.FromDays(2))
+        ];
+        // Before the stashes are read, in the background, and the switch shows with them.
+        if (dates)
+        {
+            form.GitPanes.HistoryPane.SwitchAges();
+        }
+
+        var pane = form.GitPanes.ChangesPane;
+        pane.Reload();
+        pane.StashList.Toggle();
+    }
 
     static async Task Capture(PaneLayout layout, GitPane tab = GitPane.Changes, Action<MainForm>? arrange = null, StripLabels labels = StripLabels.Vertical)
     {

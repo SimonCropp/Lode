@@ -42,8 +42,9 @@ public class BranchPickerTests
         ]);
 
     // A row as the tests show it: a heading in capitals, a branch indented under it, the one
-    // checked out ticked, and a message as it is.
-    static IEnumerable<string> Describe(IEnumerable<BranchPicker.Row> rows) =>
+    // checked out ticked, and a message as it is. Its note saying how long ago, or with
+    // dates the date.
+    static IEnumerable<string> Describe(IEnumerable<BranchPicker.Row> rows, bool dates = false) =>
         rows.Select(_ =>
         {
             if (_.Heading)
@@ -63,7 +64,7 @@ public class BranchPickerTests
                 tick = "✓ ";
             }
 
-            return $"  {tick}{branch.Name}  [{BranchPicker.Note(branch, new Clock(now), ages: false)}]";
+            return $"  {tick}{branch.Name}  [{BranchPicker.Note(branch, new Clock(now), ages: !dates)}]";
         });
 
     [Test]
@@ -73,6 +74,7 @@ public class BranchPickerTests
             {
                 finding = Describe(BranchPicker.RowsFor(null, "")),
                 all = Describe(BranchPicker.RowsFor(Listing, "")),
+                allDates = Describe(BranchPicker.RowsFor(Listing, ""), dates: true),
                 // Only the groups with a match keep their headings.
                 filtered = Describe(BranchPicker.RowsFor(Listing, "u")),
                 twoWords = Describe(BranchPicker.RowsFor(Listing, "pin net")),
@@ -88,6 +90,18 @@ public class BranchPickerTests
                   ],
                   all: [
                     DEFAULT BRANCH,
+                        main  [15 hours],
+                    RECENT BRANCHES,
+                      ✓ asyncinterfaces-pin-netfx  [5 hours],
+                        DiffEngine-21.2.0  [stashed changes · 2 days],
+                        Update-to-TUnit-1.86.6  [3 days],
+                    OTHER BRANCHES,
+                        cleanup  [1 month],
+                        feature/sign-in-with-the-new-provider  [stashed changes · 6 days],
+                        origin/feature-on-origin  [3 days]
+                  ],
+                  allDates: [
+                    DEFAULT BRANCH,
                         main  [20/11/2026 09:00pm],
                     RECENT BRANCHES,
                       ✓ asyncinterfaces-pin-netfx  [21/11/2026 07:00am],
@@ -100,15 +114,15 @@ public class BranchPickerTests
                   ],
                   filtered: [
                     RECENT BRANCHES,
-                        Update-to-TUnit-1.86.6  [18/11/2026 09:00am],
+                        Update-to-TUnit-1.86.6  [3 days],
                     OTHER BRANCHES,
-                        cleanup  [12/10/2026 12:00pm],
-                        feature/sign-in-with-the-new-provider  [stashed changes · 15/11/2026 12:00pm],
-                        origin/feature-on-origin  [18/11/2026 12:00pm]
+                        cleanup  [1 month],
+                        feature/sign-in-with-the-new-provider  [stashed changes · 6 days],
+                        origin/feature-on-origin  [3 days]
                   ],
                   twoWords: [
                     RECENT BRANCHES,
-                      ✓ asyncinterfaces-pin-netfx  [21/11/2026 07:00am]
+                      ✓ asyncinterfaces-pin-netfx  [5 hours]
                   ],
                   noMatch: [
                     No branch matches. Enter makes a new one.
