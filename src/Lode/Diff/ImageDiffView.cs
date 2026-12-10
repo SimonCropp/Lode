@@ -65,6 +65,11 @@ sealed class ImageDiffView : Control
     }
 
     /// <summary>
+    /// Whether it holds a picture, for tests.
+    /// </summary>
+    internal bool HoldsImages => before != null || after != null;
+
+    /// <summary>
     /// Lets go of the images shown.
     /// </summary>
     internal void Clear()

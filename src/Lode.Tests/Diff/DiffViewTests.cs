@@ -1045,6 +1045,49 @@ public class DiffViewTests
         await Assert.That(view.MessageText).IsEqualTo("This diff is too big to show straight away.");
     }
 
+    // What a view doesn't show it lets go of: an image's pictures once a text diff shows, and a
+    // text diff's lines once an image, or something said instead, does. Kept, hidden, they
+    // stayed till another of their kind was shown, 33 MB each of a 4K screenshot.
+    [Test]
+    public async Task WhatIsHiddenIsLetGoOf()
+    {
+        using var stub = DiffSample.Stub();
+        var repo = Unique();
+        var picture = new DiffSource(repo, new("picture.png", null, GitChange.Modified));
+        using var view = await Shown(new(repo, DiffSample.File));
+        var text = view.Canvas.Rows.Count;
+
+        using (DiffSample.Stub(new ImageDiff(Png(), Png())))
+        {
+            view.Show(picture);
+            await Read(view);
+        }
+
+        var image = (view.Images.HoldsImages, view.Canvas.Rows.Count);
+        view.Show(new(repo, DiffSample.File));
+        await Read(view);
+        var textAgain = (view.Images.HoldsImages, view.Canvas.Rows.Count > 0);
+
+        using (DiffSample.Stub(new BinaryDiff()))
+        {
+            view.Show(picture);
+            await Read(view);
+        }
+
+        await Assert.That(text).IsGreaterThan(0);
+        await Assert.That(image).IsEqualTo((true, 0));
+        await Assert.That(textAgain).IsEqualTo((false, true));
+        await Assert.That((view.MessageText, view.Canvas.Rows.Count)).IsEqualTo(("This binary file has changed.", 0));
+    }
+
+    static byte[] Png()
+    {
+        using var bitmap = new Bitmap(40, 30);
+        using var stream = new MemoryStream();
+        bitmap.Save(stream, ImageFormat.Png);
+        return stream.ToArray();
+    }
+
     static string Unique() =>
         $@"C:\Repos\{Guid.NewGuid():N}";
 

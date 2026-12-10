@@ -140,6 +140,8 @@ sealed class DiffView : UserControl
 
     internal DiffCanvas Canvas => canvas;
 
+    internal ImageDiffView Images => images;
+
     /// <summary>
     /// The header's tooltip at a point of it, and how wide it is. For tests.
     /// </summary>
@@ -432,9 +434,22 @@ sealed class DiffView : UserControl
         ShowOnly(message);
     }
 
+    // What isn't shown is let go of. Kept, an image diff's pictures, 33 MB each of a 4K
+    // screenshot, stayed while the text diffs after it were shown, till another image's, and a
+    // text diff's layout while an image or something said instead was.
     void ShowOnly(Control control)
     {
         showing = control;
+        if (control != canvas)
+        {
+            canvas.Clear();
+        }
+
+        if (control != images)
+        {
+            images.Clear();
+        }
+
         canvas.Visible = control == canvas;
         images.Visible = control == images;
         message.Visible = control == message;
