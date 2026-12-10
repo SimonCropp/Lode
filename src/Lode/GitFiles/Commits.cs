@@ -534,7 +534,29 @@ sealed class Commits
     /// has on the right: what of <paramref name="left"/>'s history none of them has, as git
     /// rev-list left --not rights lists it, and what of theirs it hasn't.
     /// </summary>
-    public (List<int> LeftOnly, List<int> RightOnly) Divergence(int left, IReadOnlyList<int> rights)
+    public (List<int> LeftOnly, List<int> RightOnly) Divergence(int left, IReadOnlyList<int> rights) =>
+        Divergence(left, rights, rightsToo: true);
+
+    /// <summary>
+    /// What of <paramref name="left"/>'s history none of <paramref name="rights"/> has, as git
+    /// rev-list left --not rights lists it, walked only as far as that takes: until all left to
+    /// take is a right's, as git's walk is, then as far again as git goes, for one dated before
+    /// its parent. What the rights have of their own keeps it going no further, nor does one of
+    /// the left's that a right has too, a remote's branch it was made from say, though it waits
+    /// to be taken. Walked until the rights' own were all taken too, as for
+    /// <see cref="Divergence(int, IReadOnlyList{int})"/>, whether a branch tracking none had
+    /// been pushed went back to the start of the history of a branch of the remote's that
+    /// shares none of it, gh-pages say, and through all upstream had that the branch hadn't,
+    /// on every read of History.
+    /// </summary>
+    public List<int> LeftOnly(int left, IReadOnlyList<int> rights) =>
+        Divergence(left, rights, rightsToo: false).LeftOnly;
+
+    // As many commits as git rev-list goes on taking once none of interest is left, for one
+    // dated before its parent: its SLOP.
+    const int slop = 5;
+
+    (List<int> LeftOnly, List<int> RightOnly) Divergence(int left, IReadOnlyList<int> rights, bool rightsToo)
     {
         const uint leftFlag = 1;
         const uint rightFlag = 2;
@@ -545,15 +567,32 @@ sealed class Commits
         Flags(left) |= leftFlag;
         queue.Push(left, 1);
         interesting++;
+        var rightCounted = 0;
+        if (rightsToo)
+        {
+            rightCounted = 1;
+        }
+
         foreach (var right in rights)
         {
             Flags(right) |= rightFlag;
-            queue.Push(right, 1);
-            interesting++;
+            queue.Push(right, rightCounted);
+            interesting += rightCounted;
         }
-        while (interesting > 0 &&
+
+        var past = slop;
+        while ((interesting > 0 || (!rightsToo && past > 0)) &&
                queue.TryPop(out var node, out var counted))
         {
+            if (interesting == 0)
+            {
+                past--;
+            }
+            else
+            {
+                past = slop;
+            }
+
             interesting -= counted;
             var flags = Flags(node);
             if (done.TryGetValue(node, out var already) &&
@@ -577,9 +616,13 @@ sealed class Commits
                     continue;
                 }
 
+                // Of interest, for the left's alone, only while no right has it: once one has,
+                // it is as good as taken, as git has it, though the left's and the right's
+                // aren't marked as both's till it is.
                 parentFlags |= flags;
                 var interestingParent = 0;
-                if ((parentFlags & stale) == 0)
+                if ((parentFlags & stale) == 0 &&
+                    (rightsToo || (parentFlags & (leftFlag | rightFlag)) == leftFlag))
                 {
                     interestingParent = 1;
                 }

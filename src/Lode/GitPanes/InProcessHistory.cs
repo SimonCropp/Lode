@@ -220,7 +220,7 @@ static class InProcessHistory
         }
 
         var commits = new Commits(repository);
-        var (ahead, _) = commits.Divergence(commits.Node(head), commits.Node(upstream));
+        var ahead = commits.LeftOnly(commits.Node(head), [commits.Node(upstream)]);
         return ahead
             .Select(_ => commits.IdOf(_).ToString())
             .ToHashSet(StringComparer.Ordinal);
@@ -246,8 +246,7 @@ static class InProcessHistory
 
         var commits = new Commits(repository);
         var start = commits.Node(head);
-        var (headOnly, _) = commits.Divergence(start, remotes.Select(commits.Node).ToList());
-        return headOnly.Contains(start);
+        return commits.LeftOnly(start, remotes.Select(commits.Node).ToList()).Contains(start);
     }
 
     static List<Change>? FilesOf(GitRepository repository, GitCommit commit)

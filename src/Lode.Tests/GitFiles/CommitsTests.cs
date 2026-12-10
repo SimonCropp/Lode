@@ -44,6 +44,56 @@ public class CommitsTests
         return (tag, commits.Count);
     }
 
+    // So many commits, a second apart from at, on the ref, by git fast-import: on what it names
+    // already, given from, or else starting a history of their own.
+    static void Imported(string repo, string reference, int count, long at, string? from = null)
+    {
+        var stream = new StringBuilder();
+        for (var index = 0; index < count; index++)
+        {
+            stream.Append($"commit {reference}\ncommitter C <c@example.com> {at + index} +0000\ndata 2\nc\n");
+            if (index == 0 &&
+                from != null)
+            {
+                stream.Append($"from {from}\n");
+            }
+        }
+
+        var import = GitRun.Run(repo, null, Encoding.UTF8.GetBytes(stream.ToString()), "fast-import", "--quiet");
+        if (!import.Succeeded)
+        {
+            throw new($"git fast-import failed: {import.Error}");
+        }
+    }
+
+    // What of the commit checked out no branch of the remote's has, as git rev-list HEAD --not
+    // --remotes lists it, for whether a branch tracking none was pushed, is walked only as far
+    // as that takes. A branch of the remote's sharing none of its history, gh-pages say, was
+    // walked to its start, 3,000 commits here, on every read of History; and what upstream has
+    // that the branch hasn't, newer than what the branch was made from, which origin has, was
+    // walked through before it, 3,000 more.
+    [Test]
+    public async Task WhatNoRemoteBranchHasIsWalkedNoFurtherThanItTakes()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        GitRun.Output(repo, "update-ref", "refs/remotes/origin/main", "main");
+        Imported(repo, "refs/remotes/origin/gh-pages", 3_000, 1_500_000_000);
+        Imported(repo, "refs/remotes/upstream/main", 3_000, now + 60, "refs/heads/main^0");
+        Imported(repo, "refs/heads/feature", 1, now + 300_000, "refs/heads/main^0");
+        GitRun.Output(repo, "switch", "-q", "feature");
+        using var repository = GitRepository.Open(repo)!;
+        var commits = new Commits(repository);
+
+        var head = commits.Node(repository.Head!.Value);
+        var headOnly = commits.LeftOnly(head, repository.RemoteBranches().Select(commits.Node).ToList());
+
+        await Assert.That(headOnly.Select(_ => commits.IdOf(_).ToString())).IsEquivalentTo(GitRun.Output(repo, "rev-list", "HEAD", "--not", "--remotes").Split('\n'));
+        await Assert.That(headOnly).IsEquivalentTo([head]);
+        await Assert.That(commits.Count).IsLessThan(50);
+    }
+
     // A walk takes room for the commits it reads from the commit graph, rather than for every
     // commit in it: one read of 20,000 took 80 KB, on the large object heap, on every read of
     // the repository.

@@ -160,7 +160,7 @@ public class HistoryBenchmarks
         BenchmarkGit.Git(repo, "gc", "--quiet");
     }
 
-    static void Import(string repo, string history)
+    internal static void Import(string repo, string history)
     {
         var startInfo = new ProcessStartInfo("git")
         {
