@@ -3721,10 +3721,30 @@ sealed class FolderView : UserControl
                                 (repos.Count == 0 || IsSearch);
 
     // Git is for a folder in a repository, its items' changes, a search's from all through it
-    // included, and for one listing repositories, their states. A search of that one finds items
-    // from inside the repositories, which have no state of their own.
+    // included, and for one listing repositories, their states. A search of that one has it
+    // while the filter matches a repository listed, for the branch each is on: what it finds
+    // inside the repositories has no state of its own, so a search that matches none hasn't it.
     bool HasGitColumn => containingRepo != null ||
-                         (repos.Count > 0 && !IsSearch);
+                         (repos.Count > 0 && (!IsSearch || FilterMatchesARepo));
+
+    // Whether the filter matches the name of a repository the folder lists, as of the filter and
+    // the repositories it was worked out for. Kept, as it is asked each time a row is drawn.
+    (string Filter, HashSet<string> Repos, bool Matches) repoMatch = ("", [], false);
+
+    bool FilterMatchesARepo
+    {
+        get
+        {
+            if (repoMatch.Filter != filter ||
+                !ReferenceEquals(repoMatch.Repos, repos))
+            {
+                var matches = repos.Any(_ => Matches(filter, Path.GetFileName(_.AsSpan())));
+                repoMatch = (filter, repos, matches);
+            }
+
+            return repoMatch.Matches;
+        }
+    }
 
     // Tag and Version are for a folder listing repositories alone: in a repository, the files and folders
     // have no tag of their own, and nor do the items a search finds inside the repositories.

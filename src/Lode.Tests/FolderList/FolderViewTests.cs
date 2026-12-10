@@ -4550,6 +4550,31 @@ public class FolderViewTests
         await Assert.That(view.GitText).IsEqualTo("");
     }
 
+    // A search of the code folder keeps the Git column while it matches a repository listed,
+    // which says where it is as it does without the search. What the search finds below, its
+    // origin here, says nothing. A search that matches no repository listed hasn't the column.
+    [Test]
+    public async Task GitColumnShowsEachRepositoryASearchMatches()
+    {
+        using var code = Repositories();
+        using var view = await Open(code.Root, InCode(code));
+        await GitRead(view);
+
+        view.Filter = "Clean";
+        await Pump.Loaded(view);
+        var matched = (columns: view.ColumnTitles.ToList(), cells: GitCells(view));
+
+        view.Filter = "tracked";
+        await Pump.Loaded(view);
+
+        await Assert.That(matched.columns)
+            .IsEquivalentTo(["Name", "Git", "Folder", "Date modified", "Type", "Size"], CollectionOrdering.Matching);
+        await Assert.That(matched.cells)
+            .IsEquivalentTo(["Clean: main", "Clean.git: "], CollectionOrdering.Matching);
+        await Assert.That(view.Entries.Select(_ => _.Name)).Contains("tracked.txt");
+        await Assert.That(view.ColumnTitles).DoesNotContain("Git");
+    }
+
     // Beside Git, each repository's most recent tag. One without a tag, and a folder that isn't
     // a repository, say nothing.
     [Test]
