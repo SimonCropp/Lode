@@ -12,24 +12,31 @@ sealed class TextFile
     /// <summary>
     /// What a search's worker reads files into, kept from one to the next, so reading a file
     /// makes nothing new. Borrowing every buffer from the shared pool instead, many workers each
-    /// reading files of every size, the pool kept making new ones, gigabytes of them. One over
-    /// <see cref="mostKept"/>, a big file that may match, is borrowed from the pool, and given
-    /// back by <see cref="Release"/> once the file is done with.
+    /// reading files of every size, the pool kept making new ones, gigabytes of them. A file over
+    /// <see cref="mostKept"/>, a big file that may match, is read into buffers every worker of
+    /// every search shares, one big file at a time, made as big as the biggest read, and let go
+    /// of as a search ends (<see cref="LetGoOfBig"/>). Borrowed from the shared pool, as they
+    /// were, each worker had its own at once, each rounded up to a power of two, the characters
+    /// twice that again, so a file of 64 MB took 320 MB, for each worker reading one.
     /// </summary>
-    public sealed class Buffers
+    public sealed class Buffers(Cancel cancel = default)
     {
         const int mostKept = 4 * 1024 * 1024;
+
+        // The turn to read a big file, and what one is read into, used only with the turn.
+        static SemaphoreSlim bigFile = new(1);
+        static byte[]? bigBytes;
+        static char[]? bigChars;
         byte[] bytes = new byte[64 * 1024];
         char[] chars = new char[64 * 1024];
-        byte[]? lentBytes;
-        char[]? lentChars;
+        bool holding;
 
         public byte[] Bytes(int length)
         {
             if (length > mostKept)
             {
-                lentBytes ??= ArrayPool<byte>.Shared.Rent(length);
-                return lentBytes;
+                Hold();
+                return Exactly(ref bigBytes, length);
             }
 
             return Grow(ref bytes, length);
@@ -39,11 +46,35 @@ sealed class TextFile
         {
             if (length > mostKept)
             {
-                lentChars ??= ArrayPool<char>.Shared.Rent(length);
-                return lentChars;
+                Hold();
+                return Exactly(ref bigChars, length);
             }
 
             return Grow(ref chars, length);
+        }
+
+        // Waits for the turn to read a big file, unless it has it.
+        void Hold()
+        {
+            if (holding)
+            {
+                return;
+            }
+
+            bigFile.Wait(cancel);
+            holding = true;
+        }
+
+        // As big as a big file asks, made again when one asks for more than any before.
+        static T[] Exactly<T>(ref T[]? buffer, int length)
+        {
+            if (buffer == null ||
+                buffer.Length < length)
+            {
+                buffer = new T[length];
+            }
+
+            return buffer;
         }
 
         static T[] Grow<T>(ref T[] buffer, int length)
@@ -57,22 +88,37 @@ sealed class TextFile
         }
 
         /// <summary>
-        /// Gives back what was borrowed for a big file, once what was read is done with.
+        /// Hands on the turn to read a big file, once what was read is done with.
         /// </summary>
         public void Release()
         {
-            if (lentBytes != null)
+            if (holding)
             {
-                ArrayPool<byte>.Shared.Return(lentBytes);
-                lentBytes = null;
-            }
-
-            if (lentChars != null)
-            {
-                ArrayPool<char>.Shared.Return(lentChars);
-                lentChars = null;
+                holding = false;
+                bigFile.Release();
             }
         }
+
+        /// <summary>
+        /// Lets go of what big files were read into, as a search ends, unless another search is
+        /// reading one, which lets go of it as it ends.
+        /// </summary>
+        public static void LetGoOfBig()
+        {
+            if (!bigFile.Wait(0))
+            {
+                return;
+            }
+
+            bigBytes = null;
+            bigChars = null;
+            bigFile.Release();
+        }
+
+        /// <summary>
+        /// Whether what big files were read into is held, for tests.
+        /// </summary>
+        internal static bool HoldsBig => bigBytes != null || bigChars != null;
     }
 
     // How much of a big file is looked through at a time for whether it could match, before it

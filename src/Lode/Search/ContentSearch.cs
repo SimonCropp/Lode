@@ -132,7 +132,7 @@ sealed class ContentSearch
                 () =>
                 {
                     var matches = new List<(int Start, int Length)>();
-                    var buffers = new TextFile.Buffers();
+                    var buffers = new TextFile.Buffers(cancel);
                     foreach (var (first, files) in batches.GetConsumingEnumerable(cancel))
                     {
                         for (var offset = 0; offset < files.Count; offset++)
@@ -143,7 +143,15 @@ sealed class ContentSearch
                 }))
             .ToList();
 
-        await Task.WhenAll([walking, .. workers]);
+        try
+        {
+            await Task.WhenAll([walking, .. workers]);
+        }
+        finally
+        {
+            TextFile.Buffers.LetGoOfBig();
+        }
+
         cancel.ThrowIfCancellationRequested();
     }
 

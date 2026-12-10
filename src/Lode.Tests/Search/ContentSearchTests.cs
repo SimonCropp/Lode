@@ -1117,6 +1117,117 @@ public class ContentSearchTests
     internal static string Text(FindResults results, string root) =>
         results.ToText().Replace(root, "{root}");
 
+    // A big file is read into buffers as big as it is, rather than borrowed from the shared
+    // pool, which rounded each up to a power of two: made bigger as a bigger one is read, and
+    // shared by every worker of every search, one big file at a time, until a search ends.
+    [Test]
+    [NotInParallel("big files")]
+    public async Task ABigFileIsReadIntoBuffersAsBigAsItIs()
+    {
+        const int big = 5_000_001;
+        var buffers = new TextFile.Buffers();
+        var other = new TextFile.Buffers();
+        byte[] bytes;
+        char[] chars;
+        int more;
+        byte[] shared;
+        try
+        {
+            bytes = buffers.Bytes(big);
+            chars = buffers.Chars(big + 1);
+            more = buffers.Bytes(big + 2).Length;
+        }
+        finally
+        {
+            buffers.Release();
+        }
+
+        try
+        {
+            shared = other.Bytes(big);
+        }
+        finally
+        {
+            other.Release();
+        }
+
+        TextFile.Buffers.LetGoOfBig();
+        var letGo = TextFile.Buffers.HoldsBig;
+
+        await Assert.That((bytes.Length, chars.Length, more, shared.Length)).IsEqualTo((big, big + 1, big + 2, big + 2));
+        await Assert.That(letGo).IsFalse();
+    }
+
+    // A search lets go of what its big files were read into as it ends.
+    [Test]
+    [NotInParallel("big files")]
+    public async Task ASearchLetsGoOfWhatItsBigFilesWereReadInto()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var line = new string('x', 99) + "\n";
+        await File.WriteAllTextAsync(scratch.At("big.txt"), "needle\n" + string.Concat(Enumerable.Repeat(line, 60_000)));
+
+        var results = await Find(new("needle", ""), scratch.Root);
+
+        await Assert.That(results.Files.Count).IsEqualTo(1);
+        await Assert.That(TextFile.Buffers.HoldsBig).IsFalse();
+    }
+
+    // One big file is read at a time, by any worker of any search: another waits its turn
+    // until the first is done with, rather than each worker holding one at once.
+    [Test]
+    [NotInParallel("big files")]
+    public async Task OneBigFileIsReadAtATime()
+    {
+        const int big = 5_000_001;
+        var first = new TextFile.Buffers();
+        var second = new TextFile.Buffers();
+        first.Bytes(big);
+        Task waiting;
+        try
+        {
+            waiting = Task.Run(() => second.Bytes(big));
+            await Task.Delay(300);
+            await Assert.That(waiting.IsCompleted).IsFalse();
+        }
+        finally
+        {
+            first.Release();
+        }
+
+        try
+        {
+            await waiting.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            second.Release();
+        }
+    }
+
+    // Its turn waited for is given up once the search is cancelled.
+    [Test]
+    [NotInParallel("big files")]
+    public async Task WaitingForABigFileEndsWithTheSearch()
+    {
+        const int big = 5_000_001;
+        var first = new TextFile.Buffers();
+        using var cancel = new CancelSource();
+        var second = new TextFile.Buffers(cancel.Token);
+        first.Bytes(big);
+        try
+        {
+            var waiting = Task.Run(() => second.Bytes(big));
+            await cancel.CancelAsync();
+            await Assert.That(async () => await waiting.WaitAsync(TimeSpan.FromSeconds(10))).Throws<OperationCanceledException>();
+        }
+        finally
+        {
+            first.Release();
+            second.Release();
+        }
+    }
+
     static List<string> Paths(FindResults results, string root) =>
         results.Files.Select(_ => Path.GetRelativePath(root, _.Path)).ToList();
 }
