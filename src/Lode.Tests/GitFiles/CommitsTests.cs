@@ -94,6 +94,32 @@ public class CommitsTests
         await Assert.That(commits.Count).IsLessThan(50);
     }
 
+    // How far a fork is behind upstream is counted again only once either moves: 3,000 commits
+    // behind, they were walked again on every read that followed a save.
+    [Test]
+    public async Task HowFarBehindIsCountedAgainOnlyOnceEitherMoves()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        Imported(repo, "refs/remotes/upstream/main", 3_000, 1_900_000_000, "refs/heads/main^0");
+        GitRun.Output(repo, "symbolic-ref", "refs/remotes/upstream/HEAD", "refs/remotes/upstream/main");
+
+        var (first, firstAllocated) = Read(repo);
+        var (again, againAllocated) = Read(repo);
+        Imported(repo, "refs/remotes/upstream/main", 1, 1_900_100_000, "refs/remotes/upstream/main^0");
+        var (moved, _) = Read(repo);
+
+        await Assert.That((first.ForkBehind, again.ForkBehind, moved.ForkBehind)).IsEqualTo((3_000, 3_000, 3_001));
+        await Assert.That(againAllocated * 4).IsLessThan(firstAllocated);
+    }
+
+    static (GitState State, long Allocated) Read(string repo)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var state = InProcessState.FromFiles(repo, Cancel.None)!;
+        return (state, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
     // A walk takes room for the commits it reads from the commit graph, rather than for every
     // commit in it: one read of 20,000 took 80 KB, on the large object heap, on every read of
     // the repository.

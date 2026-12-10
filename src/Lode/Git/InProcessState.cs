@@ -55,23 +55,21 @@ static class InProcessState
             if (upstreamRef != null &&
                 repository.Resolve(upstreamRef) is { } upstream)
             {
-                var (ahead, behind) = commits.Divergence(headNode, commits.Node(upstream));
-                commits.ClearFlags();
+                var (ahead, behind) = Count(repository, commits, headNode, upstream, upstreamCounted);
                 state = state with
                 {
-                    Ahead = ahead.Count,
-                    Behind = behind.Count,
+                    Ahead = ahead,
+                    Behind = behind,
                     UpstreamGone = false
                 };
             }
 
             if (repository.Resolve("refs/remotes/upstream/HEAD") is { } fork)
             {
-                var (_, forkBehind) = commits.Divergence(headNode, commits.Node(fork));
-                commits.ClearFlags();
+                var (_, forkBehind) = Count(repository, commits, headNode, fork, forkCounted);
                 state = state with
                 {
-                    ForkBehind = forkBehind.Count
+                    ForkBehind = forkBehind
                 };
             }
 
@@ -186,6 +184,66 @@ static class InProcessState
 
     static Lock describing = new();
     static Dictionary<string, Described> described = new(StringComparer.OrdinalIgnoreCase);
+
+    // How far the commit checked out and another were apart when last counted, and where a
+    // shallow clone's history stopped then.
+    sealed record Counted(ObjectId Head, ObjectId Other, HashSet<ObjectId>? Shallow, int HeadOnly, int OtherOnly);
+
+    // Of each worktree, against the branch it tracks, and against upstream's default branch,
+    // as a fork is.
+    static Dictionary<string, Counted> upstreamCounted = new(StringComparer.OrdinalIgnoreCase);
+    static Dictionary<string, Counted> forkCounted = new(StringComparer.OrdinalIgnoreCase);
+
+    // How far head and other are apart, as they were last counted while neither has moved, and
+    // where a shallow clone's history stops is as it was. Neither moves as files are saved,
+    // and counted on every read that follows a save, a fork months behind upstream walked the
+    // thousands of commits upstream has since on each.
+    static (int HeadOnly, int OtherOnly) Count(GitRepository repository, Commits commits, int head, ObjectId other, Dictionary<string, Counted> last)
+    {
+        var headId = commits.IdOf(head);
+        var shallow = repository.Shallow;
+        lock (describing)
+        {
+            if (last.TryGetValue(repository.WorkTree, out var was) &&
+                was.Head == headId &&
+                was.Other == other &&
+                SameShallow(was.Shallow, shallow))
+            {
+                return (was.HeadOnly, was.OtherOnly);
+            }
+        }
+
+        var (headOnly, otherOnly) = commits.Divergence(head, commits.Node(other));
+        commits.ClearFlags();
+        lock (describing)
+        {
+            last[repository.WorkTree] = new(headId, other, shallow, headOnly.Count, otherOnly.Count);
+        }
+
+        return (headOnly.Count, otherOnly.Count);
+    }
+
+    /// <summary>
+    /// Lets go of what was last found of each worktree within <paramref name="path"/>, deleted
+    /// or moved: its tag, and how far it was from the branches it is counted against.
+    /// </summary>
+    public static void Gone(string path)
+    {
+        lock (describing)
+        {
+            Forget(described, path);
+            Forget(upstreamCounted, path);
+            Forget(forkCounted, path);
+        }
+    }
+
+    static void Forget<T>(Dictionary<string, T> cache, string path)
+    {
+        foreach (var worktree in cache.Keys.Where(_ => Locations.IsWithin(_, path)).ToList())
+        {
+            cache.Remove(worktree);
+        }
+    }
 
     /// <summary>
     /// The tag, as <see cref="Commits.Describe"/> finds it from <paramref name="head"/>, the

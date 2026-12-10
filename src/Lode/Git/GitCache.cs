@@ -1194,6 +1194,8 @@ static class GitCache
     static void Gone(string path)
     {
         KnownContent.Gone(path);
+        IndexFile.Gone(path);
+        InProcessState.Gone(path);
         List<string>? repos = null;
         foreach (var repo in known.Keys)
         {

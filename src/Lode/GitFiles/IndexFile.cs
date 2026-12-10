@@ -90,6 +90,21 @@ sealed class IndexFile
     // large object heap.
     static ConcurrentDictionary<string, WeakReference<IndexFile>> lastRead = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// Lets go of the index last read of each git folder within <paramref name="path"/>, deleted
+    /// or moved.
+    /// </summary>
+    public static void Gone(string path)
+    {
+        foreach (var (gitDir, _) in lastRead)
+        {
+            if (Locations.IsWithin(gitDir, path))
+            {
+                lastRead.TryRemove(gitDir, out _);
+            }
+        }
+    }
+
     public ByteSpan PathOf(int index) =>
         Paths.AsSpan(Entries[index].PathStart, Entries[index].PathLength);
 
