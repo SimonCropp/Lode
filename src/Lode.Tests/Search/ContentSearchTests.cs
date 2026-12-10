@@ -555,10 +555,55 @@ public class ContentSearchTests
     {
         var listed = string.Concat(Enumerable.Range(0, 10_000).Select(_ => $"src/File{_}.cs\0"));
 
-        var scope = GitScope.Parse(@"C:\Repo", listed);
+        var scope = GitScope.Parse(@"C:\Repo", new StringReader(listed));
 
         await Assert.That(scope.Count).IsEqualTo(10_000);
         await Assert.That(scope.Capacity).IsEqualTo(new HashSet<string>(10_000).Capacity);
+    }
+
+    // What git lists is read as it comes, a few characters at a time, as from its pipe, never as
+    // one string of all of it, which for a large repository went to the large object heap. A
+    // path the characters read end inside of is the same path once the rest come, and the last,
+    // which git didn't end with a nul, is listed too.
+    [Test]
+    [Arguments(1)]
+    [Arguments(3)]
+    [Arguments(7)]
+    [Arguments(8192)]
+    public async Task WhatGitListsIsReadAsItComes(int size)
+    {
+        const string listed = "README.md\0src/App/Program.cs\0src/App/Views/Main.cs\0docs/Guide.md\0Nested/\0src/Last.cs";
+
+        var scope = GitScope.Parse(@"C:\Repo", new Trickle(listed, size));
+
+        await Assert.That(scope.Count).IsEqualTo(5);
+        await Assert.That(scope.HasFile(@"C:\Repo\README.md")).IsTrue();
+        await Assert.That(scope.HasFile(@"C:\Repo\src\App\Program.cs")).IsTrue();
+        await Assert.That(scope.HasFile(@"C:\Repo\src\App\Views\Main.cs")).IsTrue();
+        await Assert.That(scope.HasFile(@"C:\Repo\docs\Guide.md")).IsTrue();
+        await Assert.That(scope.HasFile(@"C:\Repo\src\Last.cs")).IsTrue();
+        await Assert.That(scope.HasFile(@"C:\Repo\src\App")).IsFalse();
+        await Assert.That(scope.HasFolder(@"C:\Repo\src\App\Views")).IsTrue();
+        await Assert.That(scope.HasFolder(@"C:\Repo\Nested")).IsTrue();
+        await Assert.That(scope.HasFile(@"C:\Repo\Nested")).IsFalse();
+    }
+
+    // Gives what it holds a few characters at a time, as a pipe gives git's output, and won't give
+    // it all as one string.
+    sealed class Trickle(string text, int size) : TextReader
+    {
+        int at;
+
+        public override int Read(char[] buffer, int index, int count)
+        {
+            var length = Math.Min(Math.Min(count, size), text.Length - at);
+            text.CopyTo(at, buffer, index, length);
+            at += length;
+            return length;
+        }
+
+        public override string ReadToEnd() =>
+            throw new InvalidOperationException("Read as one string");
     }
 
     // Git not taking the repository, it is searched whole, and the results say so.

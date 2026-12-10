@@ -89,25 +89,23 @@ sealed class GitScope
     }
 
     /// <summary>
-    /// Made from what <c>git ls-files -z</c> wrote: paths from the top, with forward slashes,
-    /// each ended by a nul. A repository nested in it, untracked, ends in a slash.
+    /// Made from what <c>git ls-files -z</c> writes: paths from the top, with forward slashes,
+    /// each ended by a nul. A repository nested in it, untracked, ends in a slash. Read as it
+    /// comes, a path at a time, never as one string of all of it, which for a large repository
+    /// was megabytes, on the large object heap, which isn't compacted, so stayed committed,
+    /// empty, once it had been parsed.
     /// </summary>
-    internal static GitScope Parse(string top, string listed)
+    internal static GitScope Parse(string top, TextReader listed)
     {
-        // Made as large as all it can hold from the start, a path for each nul, rather than
-        // grown as it fills: each time it grew it dropped what it held, which for a large
-        // repository was big enough to go to the large object heap, which isn't compacted, so
-        // stayed committed, empty.
-        var files = new HashSet<string>(listed.AsSpan().Count('\0'), StringComparer.OrdinalIgnoreCase);
+        // Every path first, so the set of files is made once, as large as all it holds, rather
+        // than grown as it fills: each time it grew it dropped what it held, which for a large
+        // repository went to the large object heap too.
+        var paths = ReadPaths(listed);
+        var files = new HashSet<string>(paths.Count, StringComparer.OrdinalIgnoreCase);
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var range in listed.AsSpan().Split('\0'))
+        foreach (var listedPath in paths)
         {
-            var path = listed[range].Replace('/', '\\');
-            if (path.Length == 0)
-            {
-                continue;
-            }
-
+            var path = listedPath;
             if (path[^1] == '\\')
             {
                 path = path[..^1];
@@ -129,6 +127,53 @@ sealed class GitScope
 
         return new(top.TrimEnd('\\'), files, folders);
     }
+
+    // Each path listed, with backslashes, read a buffer at a time, and made a string once. One
+    // the buffer ends inside of is carried into the next.
+    static List<string> ReadPaths(TextReader listed)
+    {
+        var paths = new List<string>();
+        var buffer = new char[8192];
+        var carried = new StringBuilder();
+        int read;
+        while ((read = listed.Read(buffer, 0, buffer.Length)) > 0)
+        {
+            var rest = buffer.AsSpan(0, read);
+            for (var nul = rest.IndexOf('\0'); nul >= 0; nul = rest.IndexOf('\0'))
+            {
+                Add(rest[..nul]);
+                rest = rest[(nul + 1)..];
+            }
+
+            carried.Append(rest);
+        }
+
+        // The last, where git didn't end it with a nul.
+        Add([]);
+        return paths;
+
+        void Add(CharSpan end)
+        {
+            string path;
+            if (carried.Length == 0)
+            {
+                path = Backslashed(end);
+            }
+            else
+            {
+                path = carried.Append(end).Replace('/', '\\').ToString();
+                carried.Clear();
+            }
+
+            if (path.Length > 0)
+            {
+                paths.Add(path);
+            }
+        }
+    }
+
+    static string Backslashed(CharSpan path) =>
+        string.Create(path.Length, path, (target, source) => source.Replace(target, '/', '\\'));
 
     /// <summary>
     /// Lists it, by asking git. Null when git couldn't: it isn't installed, or won't take the
@@ -162,7 +207,7 @@ sealed class GitScope
             // would otherwise run into the last path.
             var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
             using var outputReader = process.StandardOutput;
-            var output = outputReader.ReadToEnd();
+            var scope = Parse(top, outputReader);
             process.WaitForExit();
             _ = error.Result;
             cancel.ThrowIfCancellationRequested();
@@ -171,7 +216,7 @@ sealed class GitScope
                 return null;
             }
 
-            return Parse(top, output);
+            return scope;
         }
         catch (OperationCanceledException)
         {
