@@ -880,6 +880,78 @@ public class FolderViewTests
         await Assert.That(everything).IsEquivalentTo(["Plain/bin/notes.dll", "Repo/bin/notes.dll", "Repo/notes.log", "Repo/notes.md", "Repo/src/notes.cs"], CollectionOrdering.Matching);
     }
 
+    // While its filter searches the subfolders, a view keeps what git lists of each repository,
+    // as Find in Files' strip keeps it open, so a search started again as each letter is typed
+    // doesn't list every repository with git again. Cleared, gone to another folder, let go of
+    // in the tray or closed, it keeps it no longer.
+    [Test]
+    public async Task ASearchKeepsWhatGitListsWhileItSearches()
+    {
+        using var fixture = Fixture.Create();
+        var before = GitCache.SearchableKept;
+        bool searching;
+        bool cleared;
+        bool elsewhere;
+        bool unloaded;
+        using (var view = await Open(fixture.Root))
+        {
+            view.Filter = "a";
+            await Pump.Loaded(view);
+            searching = GitCache.SearchableKept;
+            view.Filter = "";
+            await Pump.Loaded(view);
+            cleared = GitCache.SearchableKept;
+
+            view.Filter = "a";
+            await Pump.Loaded(view);
+            view.Navigate(fixture.At("Source"));
+            await Pump.Loaded(view);
+            elsewhere = GitCache.SearchableKept;
+
+            view.Filter = "a";
+            await Pump.Loaded(view);
+            view.Showing = false;
+            view.Unload();
+            unloaded = GitCache.SearchableKept;
+
+            view.Showing = true;
+            await Pump.Loaded(view);
+            view.Filter = "ma";
+            await Pump.Loaded(view);
+        }
+
+        var closed = GitCache.SearchableKept;
+
+        await Assert.That((before, searching, cleared, elsewhere, unloaded, closed)).IsEqualTo((false, true, false, false, false, false));
+    }
+
+    // A view let go of in the tray holds nothing of the folder it listed: not what its filter
+    // made of it, nor what its search found. What the filter made stayed, the folder's every
+    // entry in it, for as long as the tab was hidden.
+    [Test]
+    public async Task LetGoOfInTheTrayItHoldsNothingOfTheFolder()
+    {
+        using var fixture = Fixture.Create();
+        using var view = await Open(fixture.Root);
+        view.Filter = "a";
+        await Pump.Loaded(view);
+        var listed = Listed(view);
+
+        view.Showing = false;
+        view.Unload();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        await Assert.That(listed.Count).IsGreaterThan(0);
+        await Assert.That(listed.Weak.IsAlive).IsFalse();
+    }
+
+    // Out of line, so nothing of the test holds what the view showed.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    static (int Count, WeakReference Weak) Listed(FolderView view) =>
+        (view.Entries.Count, new(view.Entries));
+
     // A search shows where each item is, beside its name, and starts sorted by it: by how many
     // levels down, then by name. Clearing it takes the column away.
     [Test]

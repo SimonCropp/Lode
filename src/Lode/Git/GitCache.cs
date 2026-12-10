@@ -798,15 +798,17 @@ static class GitCache
     // were when it was listed.
     static Dictionary<string, (GitScope Scope, Known Entry, int Changes, int Forgotten)> searchable = new(StringComparer.OrdinalIgnoreCase);
 
-    // How many keep what Find in Files lists, as KeepSearchable has it: a strip open in a window.
+    // How many keep what Find in Files lists, as KeepSearchable has it: a strip open in a window,
+    // or a folder's filter searching its subfolders.
     static int searchableKeepers;
 
     /// <summary>
     /// Keeps what Find in Files lists, as <see cref="Searchable"/> has it, till what this gives
-    /// is disposed: while the strip is open in a window, as a search starts again from there, as
-    /// what is looked for is typed say. Once nothing keeps it, it is let go of: a path for every
-    /// file of every repository searched, 30 MB of them for the code folder searched once, held
-    /// for as long as Lode ran. A search running on meanwhile keeps nothing it lists after.
+    /// is disposed: while the strip is open in a window, or a folder's filter searches its
+    /// subfolders, as a search starts again from there as what is looked for is typed. Once
+    /// nothing keeps it, it is let go of: a path for every file of every repository searched,
+    /// 30 MB of them for the code folder searched once, held for as long as Lode ran. A search
+    /// running on meanwhile keeps nothing it lists after.
     /// </summary>
     public static IDisposable KeepSearchable()
     {

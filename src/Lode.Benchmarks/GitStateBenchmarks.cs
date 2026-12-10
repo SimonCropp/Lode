@@ -58,7 +58,7 @@ public class GitStateBenchmarks
 
     static readonly string root = Path.Combine(Path.GetTempPath(), "LodeBenchmarks", "GitState");
 
-    static List<string> Repos(string set)
+    internal static List<string> Repos(string set)
     {
         if (set == "Code")
         {

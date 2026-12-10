@@ -1156,6 +1156,7 @@ sealed class FolderView : UserControl
         CurrentPath = normalized;
         filter = "";
         StopSearch();
+        LetGoOfListed();
         StopGitState();
         error = null;
 
@@ -1248,10 +1249,15 @@ sealed class FolderView : UserControl
         Unwatch();
         Clear();
 
-        // What a search found goes too, and is searched for again.
+        // And its repositories' states, with the cells drawn of every changed file, read again
+        // once the folder is.
+        StopGitState();
+
+        // What a search found goes too, and is searched for again, and what it listed.
         if (IsSearch)
         {
             StopSearch();
+            LetGoOfListed();
             searchStale = true;
         }
     }
@@ -1263,6 +1269,10 @@ sealed class FolderView : UserControl
         loadVersion++;
         loading = false;
         entries = [];
+
+        // What the filter made of them goes with them. Kept, a tab let go of in the tray held
+        // all it had listed, and what its search found, in it.
+        filtered = null;
         ShowRows([]);
         thumbnails?.Drop();
         QueueStatusChanged();
@@ -2892,6 +2902,18 @@ sealed class FolderView : UserControl
         return new(entry.FileName.ToString(), entry.ToFullPath(), isDirectory, size, entry.LastWriteTimeUtc.LocalDateTime, entry.Attributes);
     }
 
+    // What git doesn't ignore in each repository searched, as Find in Files lists it, kept while
+    // the filter searches, as GitCache.KeepSearchable has it: a search starts again as each
+    // letter is typed, and without it every repository it went through was listed by git again,
+    // a path for every file, 30 MB of them for the code folder, each time.
+    IDisposable? listedKept;
+
+    void LetGoOfListed()
+    {
+        listedKept?.Dispose();
+        listedKept = null;
+    }
+
     // Lets go of the search of the subfolders, and of what it found.
     void StopSearch()
     {
@@ -2917,6 +2939,7 @@ sealed class FolderView : UserControl
         {
             if (showing)
             {
+                listedKept ??= GitCache.KeepSearchable();
                 var cancel = new CancelSource();
                 search = cancel;
                 searching = true;
@@ -2926,6 +2949,10 @@ sealed class FolderView : UserControl
             {
                 searchStale = true;
             }
+        }
+        else
+        {
+            LetGoOfListed();
         }
 
         UpdateEmptyText();
@@ -7214,6 +7241,7 @@ sealed class FolderView : UserControl
             CutItems.Changed -= OnCutChanged;
             GitCache.Stale -= OnGitStale;
             search?.Cancel();
+            LetGoOfListed();
             gitCancel?.Cancel();
             changes.Dispose();
             parentChanges.Dispose();
