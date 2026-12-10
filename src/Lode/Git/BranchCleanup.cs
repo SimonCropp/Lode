@@ -65,7 +65,10 @@ static class BranchCleanup
             return new(repo, [], listing.Error);
         }
 
-        var locals = listing.Recent
+        // Those with long-lived names too, as git says which of them are kept for good: dev
+        // where git flow is set up, master once its remote has deleted it.
+        var locals = listing.LongLived
+            .Concat(listing.Recent)
             .Concat(listing.Other)
             .Where(_ => !_.Remote &&
                         _.Name != listing.Current &&
