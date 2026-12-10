@@ -367,7 +367,36 @@ public class BranchPickerTests
 
         await Assert.That(picker.Chosen).IsNull();
         await Assert.That(picker.NewBranchName).IsNull();
+        await Assert.That(picker.CleanUpAsked).IsFalse();
         await Assert.That(picker.Visible).IsFalse();
+    }
+
+    // Clean up closes it, then cleans up, so its dialog has the window to itself; nothing is
+    // switched to, nor made.
+    [Test]
+    public async Task CleanUpClosesThenAsks()
+    {
+        using var picker = await Open();
+
+        picker.CleanUp.PerformClick();
+
+        await Assert.That(picker.CleanUpAsked).IsTrue();
+        await Assert.That(picker.Chosen).IsNull();
+        await Assert.That(picker.NewBranchName).IsNull();
+        await Assert.That(picker.Visible).IsFalse();
+    }
+
+    // Enter on Clean up is the button's, not the branch highlighted's.
+    [Test]
+    public async Task EnterOnCleanUpIsLeftToIt()
+    {
+        using var picker = await Open();
+        picker.CleanUp.Focus();
+
+        var handled = picker.Press(Keys.Enter);
+
+        await Assert.That(handled).IsFalse();
+        await Assert.That(picker.Chosen).IsNull();
     }
 
     // A right-click entry closes the list, then runs, so a dialog it opens has the window to

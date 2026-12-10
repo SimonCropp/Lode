@@ -109,6 +109,9 @@ static class Icons
 
     public const char Discard = '\uE7A7';
 
+    // An eraser: the branches done with rubbed out. Purge has the broom.
+    public const char CleanUpBranches = '\uE75C';
+
     // A broom.
     public const char Purge = '\uEA99';
     public const char Package = '\uE7B8';

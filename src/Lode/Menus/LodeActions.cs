@@ -50,7 +50,7 @@ static class LodeActions
     /// The git actions. Pull, push, discard and purge were one, Git, a submenu of them. See
     /// <see cref="Settings"/>.
     /// </summary>
-    public static IReadOnlyList<string> GitIds { get; } = ["gitFetch", "gitPull", "gitSyncFork", "gitSwitchBranch", "gitSwitchToDefault", "gitUpdateFromDefault", "gitMerge", "gitMergeInto", "gitSquashMerge", "gitRebase", "gitPush", "gitTag", "gitDiscard", "gitPurge"];
+    public static IReadOnlyList<string> GitIds { get; } = ["gitFetch", "gitPull", "gitSyncFork", "gitSwitchBranch", "gitSwitchToDefault", "gitUpdateFromDefault", "gitMerge", "gitMergeInto", "gitSquashMerge", "gitRebase", "gitCleanUpBranches", "gitPush", "gitTag", "gitDiscard", "gitPurge"];
 
     /// <summary>
     /// Windows Explorer menu: the full Windows menu. Not a command of its own in the menus, which
@@ -100,6 +100,7 @@ static class LodeActions
         new("gitMergeInto", "Git merge current branch into", Icons.MergeInto, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Merge current branch into…"),
         new("gitSquashMerge", "Git squash and merge into current branch", Icons.Squash, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Squash and merge into current branch…"),
         new("gitRebase", "Git rebase current branch", Icons.Rebase, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Rebase current branch…"),
+        new("gitCleanUpBranches", "Git clean up branches", Icons.CleanUpBranches, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Clean up branches…"),
         new("gitPush", "Git push", Icons.Push, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Push…"),
         new("gitTag", "Git tag", Icons.Tag, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Tag…"),
         new("gitDiscard", "Git discard", Icons.Discard, 4, Button: true, Menu: true, Parent: git, MenuNested: true, ButtonNested: true, NestedText: "Discard…"),

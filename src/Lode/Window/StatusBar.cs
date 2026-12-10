@@ -866,6 +866,7 @@ sealed class StatusBar : IDisposable
             branches,
             branch => WorktreeMenu.SwitchBranch(window, repo, state, branch, goTo, fetching),
             name => CodeMenu.NewBranch(window, repo, name),
+            () => CodeMenu.StartCleanUpBranches(window, settings, repo),
             (listing, branch) => CodeMenu.BranchCommands(window, repo, listing, branch, openTab),
             settings.ShowGitAges,
             GitBranches.ReadOnceFetched(repo, fetching));

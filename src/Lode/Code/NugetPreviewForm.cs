@@ -404,14 +404,7 @@ class NugetPreviewForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-        for (var index = 0; index < list.Columns.Count; index++)
-        {
-            list.AutoResizeColumn(index, ColumnHeaderAutoResizeStyle.ColumnContent);
-            var content = list.Columns[index].Width;
-            list.AutoResizeColumn(index, ColumnHeaderAutoResizeStyle.HeaderSize);
-            list.Columns[index].Width = Math.Max(content, list.Columns[index].Width);
-        }
-
+        DialogLayout.FitColumns(list);
         FitToColumns(WorkingArea);
     }
 
@@ -421,37 +414,11 @@ class NugetPreviewForm : Form
     protected virtual Rectangle WorkingArea => Screen.FromControl(this).WorkingArea;
 
     /// <summary>
-    /// The dialog widened, where its columns are wider than the list, until they fit beside room
-    /// for the list's scroll bar, so none is cut short, but no wider than <paramref name="area"/>,
-    /// and kept centred where it was, within it. Never made narrower.
+    /// The dialog widened until its columns fit, no wider than <paramref name="area"/>: see
+    /// <see cref="DialogLayout.WidenToColumns"/>.
     /// </summary>
-    internal void FitToColumns(Rectangle area)
-    {
-        var columns = list.Columns.Cast<ColumnHeader>().Sum(_ => _.Width);
-        var room = list.ClientSize.Width;
-
-        // Room for the scroll bar where the list doesn't scroll yet, as all it takes is more
-        // updates than this or a shorter dialog
-        var scrollBar = SystemInformation.GetVerticalScrollBarWidthForDpi(DeviceDpi);
-        if (list.Width - room < scrollBar)
-        {
-            room -= scrollBar;
-        }
-
-        var grow = Math.Min(columns - room, area.Width - Width);
-        if (grow <= 0)
-        {
-            return;
-        }
-
-        Width += grow;
-
-        // Not one placed off every screen on purpose, as the tests place theirs.
-        if (area.IntersectsWith(Bounds))
-        {
-            Left = Math.Max(area.Left, Math.Min(Left - grow / 2, area.Right - Width));
-        }
-    }
+    internal void FitToColumns(Rectangle area) =>
+        DialogLayout.WidenToColumns(this, list, area);
 
     /// <summary>
     /// What the dialog says above the minimum publish age: how many updates were found, what to

@@ -102,4 +102,48 @@ static class DialogLayout
         button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
         button.MinimumSize = new(75, 23);
     }
+
+    // A list's columns as wide as what is in them, but no narrower than their headings, once the
+    // list has been scaled for the screen, as a dialog listing what it found loads.
+    public static void FitColumns(ListView list)
+    {
+        for (var index = 0; index < list.Columns.Count; index++)
+        {
+            list.AutoResizeColumn(index, ColumnHeaderAutoResizeStyle.ColumnContent);
+            var content = list.Columns[index].Width;
+            list.AutoResizeColumn(index, ColumnHeaderAutoResizeStyle.HeaderSize);
+            list.Columns[index].Width = Math.Max(content, list.Columns[index].Width);
+        }
+    }
+
+    // The dialog widened, where the list's columns are wider than it, until they fit beside room
+    // for its scroll bar, so none is cut short, but no wider than area, and kept centred where it
+    // was, within it. Never made narrower.
+    public static void WidenToColumns(Form form, ListView list, Rectangle area)
+    {
+        var columns = list.Columns.Cast<ColumnHeader>().Sum(_ => _.Width);
+        var room = list.ClientSize.Width;
+
+        // Room for the scroll bar where the list doesn't scroll yet, as all it takes is more
+        // rows than this or a shorter dialog
+        var scrollBar = SystemInformation.GetVerticalScrollBarWidthForDpi(form.DeviceDpi);
+        if (list.Width - room < scrollBar)
+        {
+            room -= scrollBar;
+        }
+
+        var grow = Math.Min(columns - room, area.Width - form.Width);
+        if (grow <= 0)
+        {
+            return;
+        }
+
+        form.Width += grow;
+
+        // Not one placed off every screen on purpose, as the tests place theirs.
+        if (area.IntersectsWith(form.Bounds))
+        {
+            form.Left = Math.Max(area.Left, Math.Min(form.Left - grow / 2, area.Right - form.Width));
+        }
+    }
 }

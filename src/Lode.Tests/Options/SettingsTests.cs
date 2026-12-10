@@ -170,6 +170,7 @@ public class SettingsTests
                   "NuGetIntegration": true,
                   "NpmIntegration": true,
                   "NuGetMinPublishAgeHours": 24,
+                  "BranchStaleDays": 90,
                   "PurgePermanently": false,
                   "PurgeKeeps": [
                     ".env",
@@ -290,6 +291,7 @@ public class SettingsTests
                   NuGetIntegration: true,
                   NpmIntegration: true,
                   NuGetMinPublishAgeHours: 24,
+                  BranchStaleDays: 90,
                   PurgePermanently: false,
                   PurgeKeeps: [
                     .env,
@@ -474,6 +476,13 @@ public class SettingsTests
                       menuNested: true
                     },
                     {
+                      id: gitCleanUpBranches,
+                      button: true,
+                      menu: false,
+                      buttonNested: true,
+                      menuNested: true
+                    },
+                    {
                       id: gitPush,
                       button: true,
                       menu: false,
@@ -580,6 +589,7 @@ public class SettingsTests
                   NuGetIntegration: true,
                   NpmIntegration: true,
                   NuGetMinPublishAgeHours: 24,
+                  BranchStaleDays: 90,
                   PurgePermanently: false,
                   PurgeKeeps: [
                     .env,

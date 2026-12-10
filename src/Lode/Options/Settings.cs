@@ -437,6 +437,11 @@ sealed class Settings
     // ticks every update. A day at first. See NugetPreviewForm.
     public int NuGetMinPublishAgeHours { get; set; } = 24;
 
+    // How many days without a commit make a branch stale, for Git clean up branches: one stale
+    // that its remote has every commit of starts ticked to be deleted. Picked in the dialog. 3
+    // months at first, as GitHub's branches page has it. See CleanUpBranchesForm.
+    public int BranchStaleDays { get; set; } = 90;
+
     /// <summary>
     /// Whether the action is offered, as NuGetIntegration and NpmIntegration have it.
     /// </summary>

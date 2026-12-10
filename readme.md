@@ -11,7 +11,7 @@ Alternative to Windows Explorer with a built in Git client and package manager.
 ## Highlights
 
  * [A right-click menu that opens at once](#right-click-menu), touching no shell extension, with the full Windows menu a click away.
- * [Git on the folder](#code-folder): fetch, pull, push, tag, discard and purge every repository under it, bring in the default branch, merge, squash and merge, or rebase onto another branch, and sync every fork with the repository it was made from, from the right-click menu, the actions bar or the command palette.
+ * [Git on the folder](#code-folder): fetch, pull, push, tag, discard and purge every repository under it, bring in the default branch, merge, squash and merge, or rebase onto another branch, [clean up branches](#clean-up-branches) that look done with, and sync every fork with the repository it was made from, from the right-click menu, the actions bar or the command palette.
  * [The state of each repository and file](#git-state) in a Git column, in changed files' names, and in the status bar, kept current by [fetching in the background](#background-fetch), with [Create pull request](#create-pull-request) (Ctrl+R) for the branch.
  * [Worktrees](#worktrees), as GitHub Desktop has them: each one's branch and changes, gone to, made, renamed and deleted from the status bar.
  * [Changes and History panes](#changes-and-history) on the right edge, as GitHub Desktop's tabs: pick the files to commit, stash changes and restore them, and see the commits and what each changed, with GitHub Desktop's [diff](#diff), [lines picked to commit](#pick-lines), [lines and hunks discarded](#discard-lines) and all.
@@ -621,6 +621,22 @@ A branch right-clicked in the status bar's branches:
 ![A branch's right-click menu](src/Lode.Tests/Menus/MenuTests.BranchMenu.verified.png)
 
 
+### Clean up branches
+
+**Clean up branches…**, in the Git menu, lists the local branches of every repository the folder is or holds, and **Clean up**, in the status bar's [branches](#switch-branch), those of the repository the status bar shows, each under its repository where there are several, with how long ago it was last committed to, how it stands with its remote, how far it is from the default branch, and why it looks done with or not. None starts ticked. **Tick suggested** ticks those that look done with, leaving the rest as they are. **Delete** deletes those ticked, here only: what they track on the remote is left there. It all runs in one entry of the [Actions panel](#actions-panel), which stays, with the commit each branch was at, to get it back.
+
+ * Done with, whatever their age, as nothing would be lost, or the remote let them go: those merged into the default branch, origin's or the local one; those whose changes are in it, though not their commits, squashed or rebased in, found as git would merge them, without touching the folder; and those deleted from their remote, as a pull request's branch is once merged.
+ * Stale ones, with no commit for as long as **Stale after** says, are done with where their remote has every commit, so they can be checked out again from there. Those never published, or with commits not pushed, aren't. 3 months at first, as GitHub's branches page has it. Pick another, from 2 weeks to a year, and why each looks done with or not is said again by it. The one picked is kept for next time.
+ * A branch with changes left on it, stashed by [Switch branch](#switch-branch), isn't done with, as they wait for it.
+ * One ticked with commits neither its default branch nor its remote has is warned of under the list, by name.
+ * The box beside how many are ticked ticks every one, or unticks them all where every one is ticked.
+ * The default branch, the branch checked out, and one another [worktree](#worktrees) has checked out, which git won't delete, aren't listed. A repository and its worktrees share their branches, so they are listed once.
+ * Nor are those kept for good: the default branch of any remote, upstream's of a fork say, beside origin's, and those [git flow](https://github.com/gittower/git-flow-next) keeps, its master and develop, as git flow AVH or git-flow-next record them. Where git flow isn't set up, those named main, master, develop, development, dev or trunk are kept, master in a repository whose default is develop say. Not one its remote has deleted, as master is once renamed main.
+ * Nothing to clean up, nothing is asked.
+
+![Clean up branches](src/Lode.Tests/Git/CleanUpBranchesFormTests.Dialog.verified.png)
+
+
 ### Tag
 
 **Tag** tags the commit checked out and pushes the tag to origin, offering the one after the latest, 2.0.1 after 2.0.0. The tag is annotated, its name its message, and signed where your git config says, `tag.gpgSign`.
@@ -706,7 +722,7 @@ As they open, the remote the branch checked out tracks, origin otherwise, is fet
 
 Uncommitted changes can be left on the branch, stashed, or brought along; those left wait in [Stashed changes](#stashes). Should git stash them but not clear them from the folder, over a file another program has open, nothing is switched, and the changes are as they were, with no stash left over.
 
-It also makes, renames and deletes branches, copies a branch's name, and checks one out in a new worktree. Right-click the branch checked out for what the Git menu does with it: switch to or update from the default branch, merge, squash and merge, rebase, and tag.
+**Clean up**, beside **New branch**, [cleans up the repository's branches](#clean-up-branches). It also makes, renames and deletes branches, copies a branch's name, and checks one out in a new worktree. Right-click the branch checked out for what the Git menu does with it: switch to or update from the default branch, merge, squash and merge, rebase, and tag.
 
 A branch another [worktree](#worktrees) has checked out, which git won't check out twice, says which after its name, and picking it goes to that worktree instead, as GitHub Desktop does. Where that worktree's folder has gone, it asks to remove the worktree, then switches.
 

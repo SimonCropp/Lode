@@ -1,9 +1,9 @@
 /// <summary>
 /// The right-click entries for folders under the code folder: git fetch, pull, sync fork, switch
-/// branch, switch to the default branch, update from it, merge, merge current branch into another, squash and merge, rebase, push, tag, discard and purge across their repositories, Update NuGets and Update npm packages (optionally
+/// branch, switch to the default branch, update from it, merge, merge current branch into another, squash and merge, rebase, clean up branches, push, tag, discard and purge across their repositories, Update NuGets and Update npm packages (optionally
 /// then building), and Preview NuGet updates. With several folders selected, each command takes in all of them at once,
 /// as one entry in the actions panel. Each runs in the background and shows in the actions panel under the tree, without
-/// holding up the rest of Lode. Push, discard and purge ask first, and Preview NuGet updates asks which to make.
+/// holding up the rest of Lode. Push, discard and purge ask first, and Clean up branches and Preview NuGet updates ask which.
 /// </summary>
 static class CodeMenu
 {
@@ -100,6 +100,8 @@ static class CodeMenu
             ]);
         }
 
+        commands.Add(Once("gitCleanUpBranches", folders, () => CleanUpBranches(owner, settings, folders), "Git clean up branches…"));
+
         if (!nothingToPush)
         {
             commands.Add(Once("gitPush", folders, () => Push(owner, folders, settings), "Git push…"));
@@ -180,6 +182,13 @@ static class CodeMenu
     /// </summary>
     internal static void StartMergeBranch(Control owner, string repo, GitMerging.Kind kind, string? branch = null) =>
         Underway.Start(MergeId(kind), [repo], () => MergeBranch(owner, repo, kind, branch));
+
+    /// <summary>
+    /// Clean up branches for <paramref name="repo"/>, from the status bar's branches, once at a
+    /// time, as the Git menu's is.
+    /// </summary>
+    internal static void StartCleanUpBranches(Control owner, Settings settings, string repo) =>
+        Underway.Start("gitCleanUpBranches", [repo], () => CleanUpBranches(owner, settings, [repo]));
 
     static string MergeId(GitMerging.Kind kind) =>
         kind switch
@@ -2186,6 +2195,91 @@ static class CodeMenu
                 }
 
                 return await CodeCommands.ApplyNugets(folders, form.Picked, progress, form.Build);
+            });
+
+    /// <summary>
+    /// Clean up branches: reads, in the Actions panel, the local branches of every repository the
+    /// folders are or hold, weighing each as <see cref="BranchCleanup"/> does, several repositories
+    /// at once, then asks which to delete, saying which look done with, and deletes those ticked,
+    /// here only: what they track on the remote is left there. The entry stays, with the
+    /// commit each branch was at, which is what gets one back. How long without a commit makes a
+    /// branch stale is kept for next time, cancelled or not. With nothing to weigh, nothing is
+    /// asked. Repositories whose branches couldn't be read are among those that failed.
+    /// </summary>
+    internal static Task<ActionLog.Entry> CleanUpBranches(Control owner, Settings settings, IReadOnlyList<string> folders) =>
+        ActionLog.Run(
+            "Git clean up branches",
+            folders,
+            async (progress, cancel) =>
+            {
+                var listings = await Task.Run(
+                    () =>
+                    {
+                        // A repository and its worktrees share their branches, so only the
+                        // first of them is read, or each branch would be listed once for each.
+                        var found = CodeCommands.FindRepos(folders, settings.CodeDirectory);
+                        var repos = CodeCommands.SharingRepository(found)
+                            .Select(_ => found[_[0]])
+                            .ToList();
+                        return CodeCommands.InParallel(
+                            repos,
+                            _ => BranchCleanup.Read(_, cancel),
+                            _ =>
+                            {
+                                if (repos.Count > 1)
+                                {
+                                    progress.Report($"{_} of {repos.Count} read");
+                                }
+                            },
+                            cancel);
+                    },
+                    cancel);
+                cancel.ThrowIfCancellationRequested();
+                var unread = listings
+                    .Where(_ => _.Error != null)
+                    .Select(BranchCleanup.Unread)
+                    .ToList();
+                var branches = listings
+                    .SelectMany(_ => _.Branches)
+                    .ToList();
+                if (branches.Count == 0)
+                {
+                    if (unread.Count > 0)
+                    {
+                        return CodeCommands.GitOutcome(unread);
+                    }
+
+                    if (listings.Count == 0)
+                    {
+                        return CodeCommands.GitOutcome([]);
+                    }
+
+                    return new(true, "No branches to clean up", "");
+                }
+
+                if (StillOpen(owner) is not { } over)
+                {
+                    return new(false, "Cancelled", "");
+                }
+
+                progress.Report("Asking which to delete");
+                using var form = new CleanUpBranchesForm(branches, settings.BranchStaleDays, ActionLog.Time.GetUtcNow());
+                var answer = await ShowingForm(form, over);
+                if (form.StaleDays != settings.BranchStaleDays)
+                {
+                    settings.BranchStaleDays = form.StaleDays;
+                    settings.Save();
+                }
+
+                if (answer != DialogResult.OK)
+                {
+                    return new(false, "Cancelled", "");
+                }
+
+                var picked = form.Picked;
+                var results = await BranchCleanup.Delete(picked, progress, cancel);
+                GitCache.MarkStale([.. results.Select(_ => _.Repo)]);
+                return BranchCleanup.Outcome([.. unread, .. results], picked.Count);
             });
 
     // The window to ask over: the one clicked in, or, closed while what to ask was found, another

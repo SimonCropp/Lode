@@ -1,8 +1,8 @@
 /// <summary>
 /// The status bar's branch drop-up, as GitHub Desktop's Current branch list is: a box to filter
-/// the branches by, with New branch beside it, over the branches, grouped as the default branch,
-/// those switched to recently, and the rest. Enter, or a click, switches to the highlighted one;
-/// Escape, or clicking elsewhere, closes it.
+/// the branches by, with New branch and Clean up beside it, over the branches, grouped as the
+/// default branch, those switched to recently, and the rest. Enter, or a click, switches to the
+/// highlighted one; Escape, or clicking elsewhere, closes it.
 /// </summary>
 sealed class BranchPicker : Form
 {
@@ -11,13 +11,14 @@ sealed class BranchPicker : Form
     /// </summary>
     internal sealed record Row(string Text, GitBranches.Branch? Branch = null, bool Heading = false);
 
-    // Drawn as the Clone dialog's boxes are, lined up with New branch beside it.
+    // Drawn as the Clone dialog's boxes are, lined up with New branch and Clean up beside it.
     FramedTextBox filterFrame = new()
     {
         Outlined = true,
         BesideButtons = true
     };
     Button newButton = new();
+    Button cleanUpButton = new();
     ListBox list = new();
     GitBranches.Listing? listing;
     List<Row> shown = [];
@@ -83,6 +84,11 @@ sealed class BranchPicker : Form
     public string? NewBranchName { get; private set; }
 
     /// <summary>
+    /// Set when Clean up was clicked, once it has closed, for the branches to be cleaned up.
+    /// </summary>
+    public bool CleanUpAsked { get; private set; }
+
+    /// <summary>
     /// The right-click entries for a branch, as GitHub Desktop has them: rename, copy its name,
     /// and so on. None without.
     /// </summary>
@@ -121,18 +127,27 @@ sealed class BranchPicker : Form
         newButton.Margin = Padding.Empty;
         newButton.Click += (_, _) => AskForNewBranch();
 
+        cleanUpButton.Name = "cleanUp";
+        cleanUpButton.Text = "Clean up";
+        cleanUpButton.AccessibleName = "Clean up branches";
+        cleanUpButton.AutoSize = true;
+        cleanUpButton.Margin = new(6, 0, 0, 0);
+        cleanUpButton.Click += (_, _) => AskForCleanUp();
+
         var top = new TableLayoutPanel
         {
             Dock = DockStyle.Top,
             AutoSize = true,
             AutoSizeMode = AutoSizeMode.GrowAndShrink,
-            ColumnCount = 2,
+            ColumnCount = 3,
             RowCount = 1
         };
         top.ColumnStyles.Add(new(SizeType.Percent, 100));
         top.ColumnStyles.Add(new(SizeType.AutoSize));
+        top.ColumnStyles.Add(new(SizeType.AutoSize));
         top.Controls.Add(filterFrame, 0, 0);
         top.Controls.Add(newButton, 1, 0);
+        top.Controls.Add(cleanUpButton, 2, 0);
 
         list.Dock = DockStyle.Fill;
         list.BorderStyle = BorderStyle.None;
@@ -186,9 +201,10 @@ sealed class BranchPicker : Form
 
     /// <summary>
     /// Shows the branches above <paramref name="opener"/>, finding them while it is open, and
-    /// once it has closed switches to the one picked, or asks for a new branch. With
-    /// <paramref name="ages"/>, each says how long ago it was committed to, not the date. Once
-    /// <paramref name="refreshed"/> has the branches as a fetch left them, it shows those.
+    /// once it has closed switches to the one picked, asks for a new branch, or cleans up the
+    /// branches. With <paramref name="ages"/>, each says how long ago it was committed to, not
+    /// the date. Once <paramref name="refreshed"/> has the branches as a fetch left them, it shows
+    /// those.
     /// </summary>
     public static BranchPicker Show(
         Form owner,
@@ -196,6 +212,7 @@ sealed class BranchPicker : Form
         Task<GitBranches.Listing> branches,
         Action<GitBranches.Branch> switchTo,
         Action<string> newBranch,
+        Action cleanUp,
         Func<GitBranches.Listing, GitBranches.Branch, IReadOnlyList<QuickMenu.Command?>>? menuFor = null,
         bool ages = true,
         Task<GitBranches.Listing?>? refreshed = null)
@@ -209,6 +226,7 @@ sealed class BranchPicker : Form
         {
             var chosen = picker.Chosen;
             var name = picker.NewBranchName;
+            var cleanUpAsked = picker.CleanUpAsked;
             var followUp = picker.FollowUp;
             owner.BeginInvoke(
                 () =>
@@ -223,6 +241,12 @@ sealed class BranchPicker : Form
                     if (name != null)
                     {
                         newBranch(name);
+                        return;
+                    }
+
+                    if (cleanUpAsked)
+                    {
+                        cleanUp();
                         return;
                     }
 
@@ -420,8 +444,8 @@ sealed class BranchPicker : Form
     }
 
     /// <summary>
-    /// Acts on a key pressed anywhere in it, giving whether it did. Enter on New branch is left
-    /// to that button.
+    /// Acts on a key pressed anywhere in it, giving whether it did. Enter on New branch, or Clean
+    /// up, is left to that button.
     /// </summary>
     internal bool Press(Keys keyData)
     {
@@ -431,7 +455,8 @@ sealed class BranchPicker : Form
                 CloseOnce();
                 return true;
             case Keys.Enter:
-                if (newButton.Focused)
+                if (newButton.Focused ||
+                    cleanUpButton.Focused)
                 {
                     return false;
                 }
@@ -602,6 +627,18 @@ sealed class BranchPicker : Form
         NewBranchName = SuggestedName(filterFrame.Box.Text);
         CloseOnce();
     }
+
+    // Closed first, as a right-click entry is, so the dialog it opens has the window to itself.
+    void AskForCleanUp()
+    {
+        CleanUpAsked = true;
+        CloseOnce();
+    }
+
+    /// <summary>
+    /// Clean up, for tests to click as someone would.
+    /// </summary>
+    internal Button CleanUp => cleanUpButton;
 
     /// <summary>
     /// What was typed made into a branch's name, as GitHub Desktop does: words joined by dashes,
