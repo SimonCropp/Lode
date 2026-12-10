@@ -61,7 +61,7 @@ public class FolderSearchBenchmarks
         var listed = 0;
         Parallel.ForEach(
             repos,
-            new ParallelOptions
+            new()
             {
                 MaxDegreeOfParallelism = Math.Clamp(Environment.ProcessorCount, 2, 8)
             },

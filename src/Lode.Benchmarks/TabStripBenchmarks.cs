@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// A window's row of 30 tabs, each with its folder's icon, the pointer moving along it from the
 /// first tab to the last: at each tab it crosses, the strip is painted as Windows would paint it

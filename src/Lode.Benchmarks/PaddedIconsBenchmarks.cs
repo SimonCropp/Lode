@@ -1,5 +1,3 @@
-using System.Runtime.InteropServices;
-
 /// <summary>
 /// The padded icons every list draws its rows' icons from (ShellListView.PaddedIcons), each
 /// icon its own, as a program's, an icon file's or a shortcut's is. SwitchScale is a list that
