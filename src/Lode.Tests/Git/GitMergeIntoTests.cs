@@ -211,7 +211,7 @@ public class GitMergeIntoTests
         using var form = new QuietBranchForm(
             "Merge current branch into, in 4 repositories",
             "Merge",
-            new(null, null, [], choices),
+            new(null, null, [], [], choices),
             (_, _) => new(
                 """
                 This will merge develop into master in 2 repositories, leaving each on the branch it has checked out.

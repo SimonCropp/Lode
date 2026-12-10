@@ -45,9 +45,17 @@ public class GitBranchesTests
         {
             listing.Current,
             Default = listing.Default?.Name,
+            LongLived = listing.LongLived.Select(Describe),
             Recent = listing.Recent.Select(Describe),
             Other = listing.Other.Select(Describe)
         };
+
+    // The names of the branches a branch dialog, Merge into another branch say, lists to pick
+    // from, in order.
+    static List<string> ToPick(GitBranches.Listing listing) =>
+        BranchActionForm.BranchesOf(listing)
+            .Select(_ => _.Name)
+            .ToList();
 
     // Origin's default branch on its own; then those switched to, newest first, each once, not
     // the default again, nor a commit HEAD was detached at, nor a branch since deleted; then the
@@ -84,6 +92,7 @@ public class GitBranchesTests
                 {
                   Current: feature-b,
                   Default: main,
+                  LongLived: [],
                   Recent: [
                     feature-b,
                     feature-a (stashed)
@@ -123,6 +132,129 @@ public class GitBranchesTests
         await Assert.That(none.Default).IsNull();
         await Assert.That(remote.Default).IsEqualTo(new("origin/trunk", true, DateTimeOffset.FromUnixTimeSeconds(1_700_000_000), false));
         await Assert.That(remote.Other.Select(_ => _.Name)).IsEquivalentTo(["feature"]);
+    }
+
+    // Git-flow's: origin's HEAD is develop, and develop is checked out, so a branch dialog lists
+    // master first, long-lived, before the fixes switched to recently. Switched to more recently
+    // than them, it takes none of their five places.
+    [Test]
+    public async Task GitFlowListsMasterBeforeTheRecent()
+    {
+        var refs = Lines(
+            Ref("refs/heads/develop", "refs/remotes/origin/develop", current: true),
+            Ref("refs/heads/fix/access-group-membership-scope"),
+            Ref("refs/heads/fix/commitment-link-lists"),
+            Ref("refs/heads/fix/filter-permission-guard"),
+            Ref("refs/heads/master", "refs/remotes/origin/master"),
+            Ref("refs/remotes/origin/HEAD"),
+            Ref("refs/remotes/origin/batch-read-checks"),
+            Ref("refs/remotes/origin/develop"),
+            Ref("refs/remotes/origin/master"));
+        var reflog = Lines(
+            "checkout: moving from master to develop",
+            "checkout: moving from fix/filter-permission-guard to master",
+            "checkout: moving from fix/access-group-membership-scope to fix/filter-permission-guard",
+            "checkout: moving from fix/commitment-link-lists to fix/access-group-membership-scope",
+            "checkout: moving from develop to fix/commitment-link-lists");
+
+        var listing = GitBranches.Parse(refs, "develop", reflog, "");
+
+        await Verify(Describe(listing))
+            .Snapshot(
+                """
+                {
+                  Current: develop,
+                  Default: develop,
+                  LongLived: [
+                    master
+                  ],
+                  Recent: [
+                    fix/filter-permission-guard,
+                    fix/access-group-membership-scope,
+                    fix/commitment-link-lists
+                  ],
+                  Other: [
+                    origin/batch-read-checks (remote)
+                  ]
+                }
+                """);
+        await Assert.That(ToPick(listing)[0]).IsEqualTo("master");
+    }
+
+    // With main checked out, the default, develop is first to pick, before feature, switched to
+    // more recently.
+    [Test]
+    public async Task DevelopFirstToPickOnMain()
+    {
+        var refs = Lines(
+            Ref("refs/heads/develop"),
+            Ref("refs/heads/feature"),
+            Ref("refs/heads/main", current: true));
+        var reflog = Lines(
+            "checkout: moving from feature to main",
+            "checkout: moving from develop to feature");
+
+        foreach (var recorded in (string?[]) ["main", null])
+        {
+            var listing = GitBranches.Parse(refs, recorded, reflog, "");
+
+            await Assert.That(ToPick(listing)).IsEquivalentTo(["develop", "feature"], CollectionOrdering.Matching);
+        }
+    }
+
+    // With both main and master: recorded nowhere, main is the default and master long-lived;
+    // with master recorded, master is, and main long-lived.
+    [Test]
+    public async Task MainAndMaster()
+    {
+        var refs = Lines(
+            Ref("refs/heads/feature", current: true),
+            Ref("refs/heads/main"),
+            Ref("refs/heads/master"));
+
+        var unrecorded = GitBranches.Parse(refs, null, "", "");
+        var recorded = GitBranches.Parse(refs, "master", "", "");
+
+        await Assert.That(unrecorded.Default?.Name).IsEqualTo("main");
+        await Assert.That(unrecorded.LongLived.Select(_ => _.Name)).IsEquivalentTo(["master"]);
+        await Assert.That(recorded.Default?.Name).IsEqualTo("master");
+        await Assert.That(recorded.LongLived.Select(_ => _.Name)).IsEquivalentTo(["main"]);
+        await Assert.That(ToPick(recorded)).IsEquivalentTo(["master", "main"], CollectionOrdering.Matching);
+    }
+
+    // Long-lived branches only on origin are listed as origin's, in the order of their names,
+    // after a local branch of the name that tracks nothing; another remote's stay with the rest.
+    [Test]
+    public Task LongLivedOnlyOnOrigin()
+    {
+        var refs = Lines(
+            Ref("refs/heads/develop", current: true),
+            Ref("refs/heads/feature", "refs/remotes/origin/feature"),
+            Ref("refs/remotes/origin/HEAD"),
+            Ref("refs/remotes/origin/develop"),
+            Ref("refs/remotes/origin/feature"),
+            Ref("refs/remotes/origin/main"),
+            Ref("refs/remotes/origin/trunk"),
+            Ref("refs/remotes/upstream/master"));
+
+        return Verify(Describe(GitBranches.Parse(refs, "main", "", "")))
+            .Snapshot(
+                """
+                {
+                  Current: develop,
+                  Default: origin/main,
+                  LongLived: [
+                    develop,
+                    origin/develop (remote),
+                    origin/trunk (remote)
+                  ],
+                  Recent: [],
+                  Other: [
+                    feature,
+                    upstream/master (remote)
+                  ]
+                }
+                """);
     }
 
     [Test]

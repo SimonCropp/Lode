@@ -192,22 +192,13 @@ class BranchActionForm : Form
 
     /// <summary>
     /// The branches to pick from, as the status bar lists them, the default branch first, then
-    /// those switched to recently, then the rest, less the one checked out.
+    /// those long-lived by name, main, master, develop and the like, then those switched to
+    /// recently, then the rest, less the one checked out.
     /// </summary>
-    internal static List<GitBranches.Branch> BranchesOf(GitBranches.Listing listing)
-    {
-        var all = new List<GitBranches.Branch>();
-        if (listing.Default != null)
-        {
-            all.Add(listing.Default);
-        }
-
-        all.AddRange(listing.Recent);
-        all.AddRange(listing.Other);
-        return all
+    internal static List<GitBranches.Branch> BranchesOf(GitBranches.Listing listing) =>
+        listing.All
             .Where(_ => _.Remote || _.Name != listing.Current)
             .ToList();
-    }
 
     protected override void OnShown(EventArgs args)
     {

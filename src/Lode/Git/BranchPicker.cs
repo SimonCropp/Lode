@@ -340,7 +340,7 @@ sealed class BranchPicker : Form
         using var graphics = list.CreateGraphics();
         var notes = new Dictionary<string, int>(StringComparer.Ordinal);
         var longest = 0;
-        foreach (var branch in AllBranches(listing))
+        foreach (var branch in listing.All)
         {
             var row = Measure(graphics, branch.Name);
             var note = Note(branch, Time, Ages);
@@ -377,19 +377,6 @@ sealed class BranchPicker : Form
         if (area is { } onScreen)
         {
             Location = Place(opener, Size, onScreen);
-        }
-    }
-
-    static IEnumerable<GitBranches.Branch> AllBranches(GitBranches.Listing listing)
-    {
-        if (listing.Default != null)
-        {
-            yield return listing.Default;
-        }
-
-        foreach (var branch in listing.Recent.Concat(listing.Other))
-        {
-            yield return branch;
         }
     }
 
@@ -728,6 +715,7 @@ sealed class BranchPicker : Form
         }
 
         AddGroup(rows, "Default branch", defaultBranch, search);
+        AddGroup(rows, "Long-lived branches", listing.LongLived, search);
         AddGroup(rows, "Recent branches", listing.Recent, search);
         AddGroup(rows, "Other branches", listing.Other, search);
         if (rows.Count > 0)

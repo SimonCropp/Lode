@@ -410,10 +410,10 @@ static class CodeMenu
     }
 
     // Merge current branch into, for the repositories the folders are or hold: for one, its own
-    // branches; for several, those every one has, the one with the most recent commit first, as
-    // Switch branch lists them, saying what each repository would come to. Each merges the
-    // branch it has checked out into the one picked, staying on it. One on the branch picked,
-    // or on none, is left out.
+    // branches; for several, those every one has, the default and long-lived ones first, then
+    // the one with the most recent commit, as Switch branch lists them, saying what each
+    // repository would come to. Each merges the branch it has checked out into the one picked,
+    // staying on it. One on the branch picked, or on none, is left out.
     static async Task MergeIntoAll(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
         var reads = await Task.Run(() => CodeCommands.InParallel(
@@ -446,7 +446,7 @@ static class CodeMenu
         using var form = new BranchActionForm(
             $"Merge current branch into, in {Repositories(reads.Count)}",
             "Merge",
-            new(null, null, [], choices),
+            new(null, null, [], [], choices),
             (name, cancel) => MergeIntoPreview(reads, name, cancel),
             pushOffer: name => $"Push {name} afterwards, in each");
         if (await ShowingForm(form, owner) != DialogResult.OK ||
@@ -874,33 +874,42 @@ static class CodeMenu
 
     /// <summary>
     /// The branches to pick from: those every repository has, by the name each is checked out
-    /// as, feature for origin/feature, the one with the most recent commit first. Not one every
-    /// repository is on already, as nothing would switch.
+    /// as, feature for origin/feature, ordered as the status bar's list starts: the default
+    /// branch of every one first, then those long-lived by name, in the order of
+    /// <see cref="GitBranches.LongLivedNames"/>, then the one with the most recent commit. Not
+    /// one every repository is on already, as nothing would switch.
     /// </summary>
     internal static List<GitBranches.Branch> SwitchChoices(IReadOnlyList<SwitchRead> reads) =>
         reads
-            .SelectMany(_ => AllBranches(_.Listing)
+            .SelectMany(_ => _.Listing.All
                 .DistinctBy(GitBranches.LocalName)
                 .Select(branch => (repo: _.Repo, branch)))
             .GroupBy(_ => GitBranches.LocalName(_.branch), StringComparer.Ordinal)
             .Where(_ => _.Count() == reads.Count)
             .Select(_ => new GitBranches.Branch(_.Key, false, _.Max(entry => entry.branch.Committed), false))
             .Where(_ => SwitchTargets(reads, _.Name).Count > 0)
-            .OrderByDescending(_ => _.Committed)
+            .OrderBy(_ => ChoiceGroup(reads, _.Name))
+            .ThenByDescending(_ => _.Committed)
             .ThenBy(_ => _.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-    internal static IEnumerable<GitBranches.Branch> AllBranches(GitBranches.Listing listing)
+    // Where a branch every repository has is listed: the default branch of every one first,
+    // then each long-lived name in turn, then the rest.
+    static int ChoiceGroup(IReadOnlyList<SwitchRead> reads, string name)
     {
-        if (listing.Default != null)
+        if (reads.All(_ => _.Listing.Default is { } defaultBranch &&
+                           GitBranches.LocalName(defaultBranch) == name))
         {
-            yield return listing.Default;
+            return -1;
         }
 
-        foreach (var branch in listing.Recent.Concat(listing.Other))
+        var longLived = Array.IndexOf(GitBranches.LongLivedNames, name);
+        if (longLived >= 0)
         {
-            yield return branch;
+            return longLived;
         }
+
+        return GitBranches.LongLivedNames.Length;
     }
 
     /// <summary>
@@ -918,7 +927,7 @@ static class CodeMenu
 
     static GitBranches.Branch? BranchFor(SwitchRead read, string picked)
     {
-        var all = AllBranches(read.Listing).ToList();
+        var all = read.Listing.All.ToList();
         var named = all
             .Where(_ => _.Name == picked)
             .OrderBy(_ => _.Remote)
@@ -1313,21 +1322,11 @@ static class CodeMenu
 
     /// <summary>
     /// The branch to switch to before deleting <paramref name="branch"/>, the one checked out:
-    /// the default branch, else the one switched to most recently, else any other. Null when
-    /// it is the only one.
+    /// the first other branch the list has: the default branch, else a long-lived one, develop
+    /// say, else the one switched to most recently, else any other. Null when it is the only one.
     /// </summary>
-    internal static GitBranches.Branch? SwitchOffTo(GitBranches.Listing listing, GitBranches.Branch branch)
-    {
-        if (listing.Default is { } defaultBranch &&
-            defaultBranch.Name != branch.Name)
-        {
-            return defaultBranch;
-        }
-
-        return listing.Recent
-            .Concat(listing.Other)
-            .FirstOrDefault(_ => _.Name != branch.Name);
-    }
+    internal static GitBranches.Branch? SwitchOffTo(GitBranches.Listing listing, GitBranches.Branch branch) =>
+        listing.All.FirstOrDefault(_ => _.Name != branch.Name);
 
     /// <summary>
     /// Asks whether to delete <paramref name="branch"/>, switching first to

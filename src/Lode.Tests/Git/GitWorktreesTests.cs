@@ -354,8 +354,8 @@ public class GitWorktreesTests
 
         var listing = GitBranches.Read(repo, Cancel.None);
         var fromFeature = GitBranches.Read(feature, Cancel.None);
-        var branches = CodeMenu.AllBranches(listing).ToDictionary(_ => _.Name);
-        var fromThere = CodeMenu.AllBranches(fromFeature).ToDictionary(_ => _.Name);
+        var branches = listing.All.ToDictionary(_ => _.Name);
+        var fromThere = fromFeature.All.ToDictionary(_ => _.Name);
 
         await Assert.That(branches["main"].Worktree).IsNull();
         await Assert.That(branches["free"].Worktree).IsNull();
@@ -377,7 +377,7 @@ public class GitWorktreesTests
             " \0refs/heads/old\0\0400");
 
         var listing = GitBranches.Parse(refs, null, "", "");
-        var branches = CodeMenu.AllBranches(listing).ToDictionary(_ => _.Name, _ => _.Worktree);
+        var branches = listing.All.ToDictionary(_ => _.Name, _ => _.Worktree);
 
         await Assert.That(listing.Current).IsEqualTo("main");
         await Assert.That(branches["main"]).IsNull();

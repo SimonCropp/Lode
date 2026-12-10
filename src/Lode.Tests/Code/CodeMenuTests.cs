@@ -188,6 +188,7 @@ public class CodeMenuTests
     static readonly GitBranches.Listing listing = new(
         "feature",
         Branch("main"),
+        [],
         [Branch("feature"), Branch("fix")],
         [Branch("origin/elsewhere", remote: true)]);
 
@@ -302,14 +303,21 @@ public class CodeMenuTests
         await Assert.That(copied).IsEquivalentTo(["origin/elsewhere"]);
     }
 
-    // Deleting the branch checked out switches to the default branch first, or, deleting that,
-    // the one switched to most recently, as GitHub Desktop does; with no other, it can't be.
+    // Deleting the branch checked out switches to the default branch first, as GitHub Desktop
+    // does, or, deleting that, a long-lived one, develop say, else the one switched to most
+    // recently; with no other, it can't be.
     [Test]
     public async Task DeletingTheBranchCheckedOutSwitchesToTheDefault()
     {
         await Assert.That(CodeMenu.SwitchOffTo(listing, listing.Recent[0])?.Name).IsEqualTo("main");
         await Assert.That(CodeMenu.SwitchOffTo(listing with { Current = "main" }, listing.Default!)?.Name).IsEqualTo("feature");
-        await Assert.That(CodeMenu.SwitchOffTo(new("main", Branch("main"), [], []), Branch("main"))).IsNull();
+        var withDevelop = listing with
+        {
+            Current = "main",
+            LongLived = [Branch("develop")]
+        };
+        await Assert.That(CodeMenu.SwitchOffTo(withDevelop, listing.Default!)?.Name).IsEqualTo("develop");
+        await Assert.That(CodeMenu.SwitchOffTo(new("main", Branch("main"), [], [], []), Branch("main"))).IsNull();
     }
 
     // Tag for a repository, a folder in one, or several picked, but not for a folder only
@@ -631,6 +639,7 @@ public class CodeMenuTests
     static readonly GitBranches.Listing readmeListing = new(
         "main",
         Branch("main"),
+        [],
         [Branch("feature/pin-network-folders"), Branch("fix/drive-letters")],
         [Branch("docs/clone-dialog"), Branch("origin/release-1.0", remote: true)]);
 

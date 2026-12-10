@@ -17,22 +17,51 @@ static class GitBranches
     public sealed record Branch(string Name, bool Remote, DateTimeOffset? Committed, bool Stashed, string? Upstream = null, string? Worktree = null);
 
     /// <summary>
-    /// The branches, grouped as GitHub Desktop groups them: origin's default branch, those
-    /// switched to most recently, newest first, then the rest, local before remote, by name.
-    /// Each branch is in one group only. <paramref name="Current"/> is the branch checked out,
-    /// null when detached. <paramref name="Error"/> says why there are none, when git failed.
+    /// The branches, grouped as GitHub Desktop groups them, with those named as long-lived ones
+    /// after the default: origin's default branch, the others named in
+    /// <see cref="LongLivedNames"/>, in that order, each local before origin's, those switched
+    /// to most recently, newest first, then the rest, local before remote, by name. Each branch
+    /// is in one group only. <paramref name="Current"/> is the branch checked out, null when
+    /// detached. <paramref name="Error"/> says why there are none, when git failed.
     /// </summary>
-    public sealed record Listing(string? Current, Branch? Default, IReadOnlyList<Branch> Recent, IReadOnlyList<Branch> Other, string? Error = null)
+    public sealed record Listing(string? Current, Branch? Default, IReadOnlyList<Branch> LongLived, IReadOnlyList<Branch> Recent, IReadOnlyList<Branch> Other, string? Error = null)
     {
         public bool IsEmpty => Default == null &&
+                               LongLived.Count == 0 &&
                                Recent.Count == 0 &&
                                Other.Count == 0;
+
+        /// <summary>
+        /// Every branch, in the order the groups list them.
+        /// </summary>
+        public IEnumerable<Branch> All
+        {
+            get
+            {
+                if (Default != null)
+                {
+                    yield return Default;
+                }
+
+                foreach (var branch in LongLived.Concat(Recent).Concat(Other))
+                {
+                    yield return branch;
+                }
+            }
+        }
     }
 
     /// <summary>
     /// How many recently switched to branches are listed, as GitHub Desktop has.
     /// </summary>
     internal const int RecentCount = 5;
+
+    /// <summary>
+    /// The names of the branches long-lived by convention, git-flow's develop among them, listed
+    /// after the default branch and before those switched to recently, in this order: in a
+    /// repository whose default is develop, master is the branch most often merged into.
+    /// </summary>
+    internal static readonly string[] LongLivedNames = ["main", "master", "develop", "development", "dev", "trunk"];
 
     // Ahead of the branch's name in the message of the stash its changes are left in. A colon
     // can't be in a branch's name, so no branch's name ends another's marker.
@@ -61,7 +90,7 @@ static class GitBranches
             "refs/remotes");
         if (!refs.Succeeded)
         {
-            return new(null, null, [], [], refs.Output);
+            return new(null, null, [], [], [], refs.Output);
         }
 
         // A repository with no commits yet has no reflog, and one never stashed in no stashes,
@@ -161,6 +190,7 @@ static class GitBranches
             .ToList();
 
         var defaultBranch = DefaultOf(branches, localNames, recordedDefault);
+        var longLived = LongLivedOf(branches, defaultBranch);
         var recent = new List<Branch>();
         foreach (var name in SwitchedTo(reflog))
         {
@@ -169,9 +199,11 @@ static class GitBranches
                 break;
             }
 
-            // A detached HEAD's commit, or a branch since deleted, is no branch to switch to.
+            // A detached HEAD's commit, or a branch since deleted, is no branch to switch to. A
+            // local branch with a long-lived name is the default or long-lived, so listed already.
             if (!localNames.Contains(name) ||
-                name == defaultBranch?.Name)
+                name == defaultBranch?.Name ||
+                LongLivedNames.Contains(name))
             {
                 continue;
             }
@@ -181,9 +213,27 @@ static class GitBranches
 
         var other = branches
             .Where(_ => _ != defaultBranch &&
+                        !longLived.Contains(_) &&
                         !recent.Contains(_))
             .ToList();
-        return new(current, defaultBranch, recent, other);
+        return new(current, defaultBranch, longLived, recent, other);
+    }
+
+    // The branches named in LongLivedNames, other than the default, in that order, the local
+    // branch of a name before origin's. Origin's is there only where no local branch tracks it,
+    // so is listed where there is no local branch of its name, or one tracking something else.
+    static List<Branch> LongLivedOf(List<Branch> branches, Branch? defaultBranch)
+    {
+        var longLived = new List<Branch>();
+        foreach (var name in LongLivedNames)
+        {
+            var onOrigin = $"origin/{name}";
+            var local = branches.Where(_ => !_.Remote && _.Name == name);
+            var remote = branches.Where(_ => _.Remote && _.Name == onOrigin);
+            longLived.AddRange(local.Concat(remote).Where(_ => _ != defaultBranch));
+        }
+
+        return longLived;
     }
 
     static DateTimeOffset? Committed(string seconds)
@@ -424,9 +474,8 @@ static class GitBranches
     // by init and never pushed say, there is nothing to fetch.
     static string? RemoteToFetch(string repo, Listing listing)
     {
-        IEnumerable<Branch?> all = [listing.Default, .. listing.Recent, .. listing.Other];
-        var current = all.FirstOrDefault(_ => _ is {Remote: false} &&
-                                              _.Name == listing.Current);
+        var current = listing.All.FirstOrDefault(_ => !_.Remote &&
+                                                      _.Name == listing.Current);
         if (current != null &&
             RemoteOf(current) is { } remote)
         {
