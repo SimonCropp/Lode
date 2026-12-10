@@ -38,7 +38,7 @@ public class SwitchBranchesTests
         static GitBranches.Branch Branch(string name, int day) =>
             new(name, false, new DateTimeOffset(2026, 11, day, 0, 0, 0, TimeSpan.Zero), false);
 
-        CodeMenu.SwitchRead Read(string repo, int newest) =>
+        static CodeMenu.SwitchRead Read(string repo, int newest) =>
             new(
                 repo,
                 new("feature", Branch("develop", 1), [Branch("master", 2), Branch("trunk", 3)], [Branch("feature", 27)], [Branch("newest", newest), Branch("older", 4)]),
@@ -87,9 +87,9 @@ public class SwitchBranchesTests
         await Assert.That(preview.Text).IsEqualTo("Switch 2 of 2 repositories to feature: Has and Fetched.");
 
         var targets = CodeMenu.SwitchTargets(reads, "feature");
-        foreach (var target in targets)
+        foreach (var ((repo, _, gitState), branch) in targets)
         {
-            var result = GitBranches.Switch(target.Read.Repo, target.Read.State?.Branch, target.Branch, false, Cancel.None);
+            var result = GitBranches.Switch(repo, gitState?.Branch, branch, false, Cancel.None);
             await Assert.That(result.Succeeded).IsTrue();
         }
 

@@ -245,7 +245,7 @@ public partial class GitPanesCaptureTests
         // Read from the repository's config, as the site the status bar links to is.
         if (origin != null)
         {
-            File.WriteAllText(fixture.At(".git", "config"), $"[remote \"origin\"]\n\turl = {origin}\n");
+            await File.WriteAllTextAsync(fixture.At(".git", "config"), $"[remote \"origin\"]\n\turl = {origin}\n");
         }
 
         settings.SetPaneTab(fixture.Root, tab);
