@@ -470,7 +470,9 @@ public class FolderViewTests
 
     // A folder of very many items is sorted by another column off the UI thread, the rows
     // changing once it is: the same order as one sorted where it is, and the other way from
-    // there only turned round.
+    // there only turned round. The sort is held until the rows have been read: eight items,
+    // sorted before the sort is awaited, have the rest of it run there and then, giving the list
+    // its rows before SortBy returns, as they once did in CI.
     [Test]
     public async Task ALargeFolderIsSortedOffTheUIThread()
     {
@@ -481,12 +483,22 @@ public class FolderViewTests
         here.SortBy(sizeColumn);
         var turnedHere = Names(here);
         using var view = await Open(fixture.Root);
+        var uiThread = Environment.CurrentManagedThreadId;
+        using var release = new ManualResetEventSlim();
         var from = FolderView.SortOffThreadFrom;
         FolderView.SortOffThreadFrom = 0;
+        FolderView.Sorting = (_, _) =>
+        {
+            if (Environment.CurrentManagedThreadId != uiThread)
+            {
+                release.Wait(TimeSpan.FromSeconds(10));
+            }
+        };
         try
         {
             view.SortBy(sizeColumn);
             var atOnce = Names(view);
+            release.Set();
             await Pump.Until(() => Names(view).SequenceEqual(sortedHere));
             view.SortBy(sizeColumn);
 
@@ -495,6 +507,8 @@ public class FolderViewTests
         }
         finally
         {
+            release.Set();
+            FolderView.Sorting = null;
             FolderView.SortOffThreadFrom = from;
         }
     }
