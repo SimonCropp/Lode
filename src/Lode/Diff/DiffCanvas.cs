@@ -473,6 +473,39 @@ sealed class DiffCanvas : Control
     }
 
     /// <summary>
+    /// Lets go of the diff shown, and of all laid out of it, rows, colours and what was found
+    /// in it, for nothing to show, as when it was made.
+    /// </summary>
+    public void Clear()
+    {
+        diff = null;
+        syntax = null;
+        newLines = null;
+        hunks = [];
+        unexpanded = [];
+        rows = [];
+        widest = 0;
+        numberDigits = 3;
+        picks = null;
+        pickHint = null;
+        dragBase = null;
+        dragging = false;
+        firstLines = null;
+        leftPieces = [];
+        rightPieces = [];
+        wrappedFor = null;
+        matches = [];
+        currentMatch = -1;
+        hoverRow = -1;
+        anchor = null;
+        active = default;
+        selecting = false;
+        Arrange();
+        Invalidate();
+        MatchesChanged?.Invoke();
+    }
+
+    /// <summary>
     /// Shows the diff <paramref name="layout"/> laid out, the arrows that show more of the file
     /// only given the file's lines, and lines to pick only given <paramref name="linePicks"/>.
     /// <paramref name="hint"/>, when there is one, is said when the numbers are clicked instead:

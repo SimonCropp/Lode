@@ -564,6 +564,47 @@ public partial class DiffPlacementTests
         await Assert.That(host.Overlaid).IsFalse();
     }
 
+    // The diff over the folder list, put away, lets go of what it showed, and isn't read again
+    // as its repository changes. Kept, it was read and laid out again, unseen, on every change.
+    [Test]
+    public async Task FolderPutAwayLetsGo()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Folder;
+        using var form = await Show(fixture.Root, settings);
+        var host = form.DiffHost;
+        await Pick(form, 0);
+        await Pump.Until(() => host.Overlaid);
+        var overlay = host.Overlay!;
+        await Pump.Until(() => overlay.Canvas.Rows.Count > 0);
+
+        host.CloseOverlay(focus: true);
+        var read = DiffView.Read;
+        var reads = 0;
+        DiffView.Read = (source, hideWhitespace, evenIfLarge, cancel) =>
+        {
+            Interlocked.Increment(ref reads);
+            return read(source, hideWhitespace, evenIfLarge, cancel);
+        };
+        try
+        {
+            host.ChangesRead(fixture.Root);
+            await overlay.Reading;
+            await Pump.For(TimeSpan.FromMilliseconds(100));
+        }
+        finally
+        {
+            DiffView.Read = read;
+        }
+
+        await Assert.That(reads).IsEqualTo(0);
+        await Assert.That(overlay.Source).IsNull();
+        await Assert.That(overlay.Canvas.Rows).IsEmpty();
+    }
+
     // The window opens for a file asked for outright, and then follows what is picked; picking
     // alone opens none.
     [Test]

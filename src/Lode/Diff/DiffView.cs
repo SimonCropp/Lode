@@ -200,13 +200,26 @@ sealed class DiffView : UserControl
     /// </summary>
     public void ShowMessage(string text)
     {
+        LetGo();
+        ShowOnly(message);
+        message.Show(text, null);
+    }
+
+    /// <summary>
+    /// Lets go of the diff shown, all laid out of it, and of reading one: the diff over the
+    /// folder list put away, or something else said instead. Kept, what was laid out of the last
+    /// diff stayed, unseen, till the next was shown, and the diff over the folder list, put away,
+    /// was read and laid out again whenever anything in its repository changed.
+    /// </summary>
+    public void LetGo()
+    {
         version++;
         source = null;
         shown = null;
         held = null;
         header.Visible = false;
-        ShowOnly(message);
-        message.Show(text, null);
+        canvas.Clear();
+        images.Clear();
         Reading = Task.CompletedTask;
     }
 

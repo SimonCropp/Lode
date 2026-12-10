@@ -258,6 +258,7 @@ sealed class DiffHost : IDisposable
 
         var hadFocus = overlay.ContainsFocus;
         parent.Controls.Remove(overlay);
+        overlay.LetGo();
         hidden?.Visible = true;
         hidden = null;
 

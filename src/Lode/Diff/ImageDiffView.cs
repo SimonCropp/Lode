@@ -64,7 +64,10 @@ sealed class ImageDiffView : Control
         }
     }
 
-    void Clear()
+    /// <summary>
+    /// Lets go of the images shown.
+    /// </summary>
+    internal void Clear()
     {
         before?.Dispose();
         after?.Dispose();
