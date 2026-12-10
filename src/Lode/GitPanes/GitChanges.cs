@@ -357,8 +357,8 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
                 };
             }
 
-            var text = File.ReadAllText(path);
-            if (text.Contains('\0'))
+            using var reader = new StreamReader(path, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            if (CountMarkers(reader) is not { } markers)
             {
                 return change with
                 {
@@ -373,7 +373,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
             {
                 Conflict = conflict with
                 {
-                    Markers = CountMarkers(text)
+                    Markers = markers
                 }
             };
         }
@@ -390,14 +390,57 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
     /// <summary>
     /// How many conflicts git marked in <paramref name="text"/>: lines starting <<<<<<<.
     /// </summary>
-    internal static int CountMarkers(string text)
+    internal static int CountMarkers(string text) =>
+        CountMarkers(new StringReader(text), textOnly: false) ?? 0;
+
+    // How many lines start <<<<<<<, as the text is read, a piece at a time, as many as it has
+    // whatever its size, ending at what ends a line as EnumerateLines has it. Null for a NUL in
+    // it, the moment one is read, when textOnly. Read whole, as it was, every conflicted file was
+    // decoded into a string on each read of the changes, a binary one too, for its NUL, the first
+    // of which is usually in its first bytes.
+    internal static int? CountMarkers(TextReader reader, bool textOnly = true)
     {
+        const string marker = "<<<<<<<";
+        Span<char> buffer = stackalloc char[4096];
         var count = 0;
-        foreach (var line in text.AsSpan().EnumerateLines())
+
+        // How many characters of the marker the line has started with, or -1 once it is clear
+        // it doesn't start with it.
+        var matched = 0;
+        int read;
+        while ((read = reader.Read(buffer)) > 0)
         {
-            if (line.StartsWith("<<<<<<<", StringComparison.Ordinal))
+            foreach (var character in buffer[..read])
             {
-                count++;
+                if (character == '\0' &&
+                    textOnly)
+                {
+                    return null;
+                }
+
+                if (character is '\r' or '\n' or '\f' or '\u0085' or '\u2028' or '\u2029')
+                {
+                    matched = 0;
+                    continue;
+                }
+
+                if (matched < 0)
+                {
+                    continue;
+                }
+
+                if (character != '<')
+                {
+                    matched = -1;
+                    continue;
+                }
+
+                matched++;
+                if (matched == marker.Length)
+                {
+                    count++;
+                    matched = -1;
+                }
             }
         }
 

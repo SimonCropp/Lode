@@ -493,6 +493,58 @@ public class GitChangesTests
         return repo;
     }
 
+    // A conflicted file is read a piece at a time for its markers, however big, rather than
+    // whole, on every read of the changes; and one with a NUL in it, binary, no further than
+    // that, the first of which is near its start.
+    [Test]
+    public async Task ConflictedFilesAreReadAPieceAtATime()
+    {
+        using var scratch = new Scratch();
+        var repo = await Conflicting(scratch);
+        var tracked = Path.Combine(repo, "tracked.txt");
+        var line = new string('x', 99) + "\n";
+        await using (var writer = new StreamWriter(tracked))
+        {
+            for (var index = 0; index < 200_000; index++)
+            {
+                if (index % 70_000 == 0)
+                {
+                    await writer.WriteAsync("<<<<<<< HEAD\n");
+                }
+
+                await writer.WriteAsync(line);
+            }
+        }
+
+        var (text, textAllocated) = Read(repo);
+        await File.WriteAllBytesAsync(tracked, [1, 0, .. Enumerable.Repeat((byte) 'x', 20_000_000)]);
+        var (binary, binaryAllocated) = Read(repo);
+
+        await Assert.That(text.Files.Single(_ => _.Path == "tracked.txt").Conflict!.Markers).IsEqualTo(3);
+        await Assert.That(binary.Files.Single(_ => _.Path == "tracked.txt").Conflict!.Manual).IsTrue();
+        await Assert.That(textAllocated).IsLessThan(4_000_000);
+        await Assert.That(binaryAllocated).IsLessThan(4_000_000);
+    }
+
+    static (GitChanges Changes, long Allocated) Read(string repo)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var changes = GitChanges.Read(repo, Cancel.None)!;
+        return (changes, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    // Markers are counted however the text is read a piece at a time: one across where a piece
+    // ends, and a line of only the marker; six of its characters aren't one.
+    [Test]
+    public async Task CountsMarkersAcrossThePiecesRead()
+    {
+        var text = new string('x', 4093) + "\n<<<<<<< HEAD\r\n" + new string('y', 5000) + "\n<<<<<<<\n<<<<<< not\n";
+
+        await Assert.That(GitChanges.CountMarkers(text)).IsEqualTo(2);
+        await Assert.That(GitChanges.CountMarkers(new StringReader(text))).IsEqualTo(2);
+        await Assert.That(GitChanges.CountMarkers(new StringReader(text + "\0"))).IsNull();
+    }
+
     [Test]
     public async Task CountsMarkersAndNamesTheBranch()
     {
