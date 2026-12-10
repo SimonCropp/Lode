@@ -351,6 +351,45 @@ public partial class FolderTreeTests
         await Assert.That(tree.IsWatched(fixture.At("Source"))).IsFalse();
     }
 
+    // Collapsed, a folder stops watching the folders expanded beneath it, which stay expanded
+    // but show no more than it does, and This PC the drives and folders under it; expanded
+    // again, each is watched again, as the folder itself is.
+    [Test]
+    public async Task CollapsedWhatIsExpandedBeneathIsWatchedNoLonger()
+    {
+        using var fixture = Fixture.Create();
+        using var tree = Create(fixture, new()
+        {
+            ShowHidden = false
+        });
+        tree.SelectPath(fixture.At("Source", "Deep"));
+        await Pump.Loaded(tree);
+        var source = tree.SelectedNode!.Parent!;
+        var root = source.Parent!;
+        var computer = tree.Nodes.Cast<TreeNode>().Last();
+        var drive = Path.GetDirectoryName(fixture.Root)!;
+        var expanded = (tree.IsWatched(fixture.At("Source")), tree.IsWatched(drive));
+
+        // As the expander collapses it, the folders beneath left expanded, rather than as
+        // Collapse() does, which collapses them too.
+        root.Collapse(ignoreChildren: true);
+        var rootCollapsed = (source.IsExpanded, tree.IsWatched(fixture.At("Source")));
+        root.Expand();
+        await Pump.Loaded(tree);
+        var rootExpanded = tree.IsWatched(fixture.At("Source"));
+
+        computer.Collapse(ignoreChildren: true);
+        var computerCollapsed = (tree.IsWatched(drive), tree.IsWatched(fixture.At("Source")));
+        computer.Expand();
+        await Pump.Loaded(tree);
+
+        await Assert.That(expanded).IsEqualTo((true, true));
+        await Assert.That(rootCollapsed).IsEqualTo((true, false));
+        await Assert.That(rootExpanded).IsTrue();
+        await Assert.That(computerCollapsed).IsEqualTo((false, false));
+        await Assert.That((tree.IsWatched(drive), tree.IsWatched(fixture.At("Source")))).IsEqualTo((true, true));
+    }
+
     // A pin, an unpin or a pin moved makes Pinned again, and leaves the folders under This PC
     // as they were: what was expanded stays so, and is still watched, rather than the whole tree
     // being built again and collapsed.

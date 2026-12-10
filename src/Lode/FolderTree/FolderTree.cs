@@ -1675,25 +1675,58 @@ sealed class FolderTree : TreeView
 
     protected override void OnBeforeExpand(TreeViewCancelEventArgs args)
     {
-        if (args.Node is { } node &&
-            IsFolder(node))
+        if (args.Node is { } node)
         {
-            if (NeedsLoading(node))
+            if (IsFolder(node) &&
+                NeedsLoading(node))
             {
                 // Not until it has been read, which is done off the UI thread. It expands then.
                 args.Cancel = true;
                 Track(ExpandOnceRead(node));
             }
-            else if (!watched.ContainsKey(node))
+            else
             {
-                // Read before, but not watched while collapsed. It expands as it was, and is
-                // brought up to date once it has been read again.
-                Watch(node);
-                Track(SyncAsync([node]));
+                // Read before, but not watched while collapsed, nor the folders expanded beneath
+                // it, which show again as they were. Each is brought up to date once it has been
+                // read again.
+                var unwatched = ExpandedBeneath(node)
+                    .Prepend(node)
+                    .Where(_ => IsFolder(_) &&
+                                !watched.ContainsKey(_))
+                    .ToList();
+                if (unwatched.Count > 0)
+                {
+                    foreach (var folder in unwatched)
+                    {
+                        Watch(folder);
+                    }
+
+                    Track(SyncAsync(unwatched));
+                }
             }
         }
 
         base.OnBeforeExpand(args);
+    }
+
+    // The folders expanded beneath the node, which show what is in them while it is expanded,
+    // and stay expanded, unseen, while it is collapsed.
+    static IEnumerable<TreeNode> ExpandedBeneath(TreeNode node)
+    {
+        foreach (TreeNode child in node.Nodes)
+        {
+            if (!child.IsExpanded ||
+                !IsFolder(child))
+            {
+                continue;
+            }
+
+            yield return child;
+            foreach (var below in ExpandedBeneath(child))
+            {
+                yield return below;
+            }
+        }
     }
 
     protected override void OnAfterCollapse(TreeViewEventArgs args)
@@ -1705,10 +1738,23 @@ sealed class FolderTree : TreeView
             settings.CollapsedSections.Add(heading);
         }
 
-        if (args.Node is { } node &&
-            IsFolder(node))
+        if (args.Node is not { } node)
+        {
+            return;
+        }
+
+        if (IsFolder(node))
         {
             UnwatchUnlessSelected(node);
+        }
+
+        // Nor the folders expanded beneath it, This PC's drives and folders say, which stay
+        // expanded but show no more than it does. Kept watched, each held a handle and a buffer,
+        // and was read again whenever it changed, unseen, for every folder opened on the way to
+        // another.
+        foreach (var below in ExpandedBeneath(node))
+        {
+            UnwatchUnlessSelected(below);
         }
     }
 
