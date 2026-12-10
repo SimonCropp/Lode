@@ -20,8 +20,9 @@ static partial class DiffParser
 
     /// <summary>
     /// Text bigger than this is not shown at all: GitHub Desktop's MaxDiffBufferSize, 70 MB.
+    /// No more of what git writes is read.
     /// </summary>
-    const int maxLength = 70 * 1024 * 1024;
+    internal const int MaxLength = 70 * 1024 * 1024;
 
     [GeneratedRegex(@"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")]
     private static partial Regex HunkHeaderRegex();
@@ -31,7 +32,7 @@ static partial class DiffParser
     /// </summary>
     public static FileDiff Parse(string patch, bool evenIfLarge = false)
     {
-        if (patch.Length > maxLength)
+        if (patch.Length > MaxLength)
         {
             return new UnrenderableDiff();
         }

@@ -179,6 +179,31 @@ public class GitFileDiffTests
         await Assert.That(Read(repo, new("data.bin", null, GitChange.Untracked))).IsTypeOf<BinaryDiff>();
     }
 
+    // Too big to show, of a file of 75 MB, read no further than a diff shows: read whole, what
+    // git wrote was read into a string as big as it was, on top of what it was read with, only
+    // to be found too big.
+    [Test]
+    public async Task TooBigIsReadNoFurtherThanShown()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var line = new string('x', 99) + "\n";
+        await using (var writer = new StreamWriter(Path.Combine(repo, "big.txt")))
+        {
+            for (var index = 0; index < 750_000; index++)
+            {
+                await writer.WriteAsync(line);
+            }
+        }
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var diff = Read(repo, new("big.txt", null, GitChange.Untracked));
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        await Assert.That(diff).IsTypeOf<UnrenderableDiff>();
+        await Assert.That(allocated).IsLessThan(3L * DiffParser.MaxLength);
+    }
+
     static void WritePng(string path, Color color)
     {
         using var bitmap = new Bitmap(4, 3);

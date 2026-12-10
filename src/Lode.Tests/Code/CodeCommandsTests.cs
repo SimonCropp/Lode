@@ -414,6 +414,30 @@ public class CodeCommandsTests
         return process.HandleCount;
     }
 
+    // Git writing more than is to be read of it, as git show of a file of 200 KB with room for
+    // 100 KB, is stopped, nothing it wrote kept, read as UTF-8 or as bytes; what fits is read
+    // whole.
+    [Test]
+    public async Task ReadsNoMoreOfGitThanAsked()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, "big.txt"), new string('x', 200_000));
+        Scratch.Git(repo, "add", "big.txt");
+        Scratch.Git(repo, "commit", "-q", "-m", "Big");
+        string[] show = ["show", "HEAD:big.txt"];
+
+        var text = CodeCommands.GitOutput(repo, Cancel.None, show, most: 100_000);
+        var bytes = CodeCommands.GitOutput(repo, Cancel.None, show, encoding: Encoding.Latin1, most: 100_000);
+        var wholeText = CodeCommands.GitOutput(repo, Cancel.None, show, most: 200_000);
+        var wholeBytes = CodeCommands.GitOutput(repo, Cancel.None, show, encoding: Encoding.Latin1, most: 200_000);
+
+        await Assert.That((text.TooLong, text.Succeeded, text.Output)).IsEqualTo((true, false, ""));
+        await Assert.That((bytes.TooLong, bytes.Succeeded, bytes.Output)).IsEqualTo((true, false, ""));
+        await Assert.That((wholeText.TooLong, wholeText.Succeeded, wholeText.Output.Length)).IsEqualTo((false, true, 200_000));
+        await Assert.That((wholeBytes.TooLong, wholeBytes.Succeeded, wholeBytes.Output.Length)).IsEqualTo((false, true, 200_000));
+    }
+
     // Run on a thread whose synchronization context posts back to it, as the UI thread's does,
     // the read of git's error stream ends without being taken back there: the thread waits on
     // what it read meanwhile, so would never take it.

@@ -1843,16 +1843,20 @@ static class CodeCommands
     /// </summary>
     /// <param name="ExitCode">What git ended with: 1 from diff --no-index when the files differ,
     /// which is what it was asked to find out rather than a failure.</param>
-    internal sealed record GitRead(bool Succeeded, string Output, string Error, int ExitCode = 0);
+    /// <param name="TooLong">Whether git wrote more than was to be read of it, so was stopped,
+    /// nothing of what it wrote kept.</param>
+    internal sealed record GitRead(bool Succeeded, string Output, string Error, int ExitCode = 0, bool TooLong = false);
 
     /// <summary>
     /// Runs git reading its output alone, as <see cref="GitRead"/> has it. <paramref name="input"/>,
     /// when given, is written to git, as git credential fill reads what it is asked for.
     /// <paramref name="encoding"/>, when given, is what the output is read as, in place of UTF-8:
     /// Latin-1, say, for each byte as the character of the same number. <paramref name="environment"/>,
-    /// when given, is set for git beside what every git Lode runs has.
+    /// when given, is set for git beside what every git Lode runs has. <paramref name="most"/> is
+    /// the most of its output read, in characters, or in bytes given an encoding: git writing
+    /// more is stopped, as <see cref="GitRead.TooLong"/> says.
     /// </summary>
-    internal static GitRead GitOutput(string repo, Cancel cancel, string[] arguments, string? input = null, Encoding? encoding = null, IReadOnlyDictionary<string, string>? environment = null)
+    internal static GitRead GitOutput(string repo, Cancel cancel, string[] arguments, string? input = null, Encoding? encoding = null, IReadOnlyDictionary<string, string>? environment = null, int most = int.MaxValue)
     {
         if (cancel.IsCancellationRequested)
         {
@@ -1878,18 +1882,11 @@ static class CodeCommands
             }
 
             using var outputReader = process.StandardOutput;
-            string output;
-            if (encoding == null)
+            if (ReadAtMost(outputReader, encoding, most) is not { } output)
             {
-                output = outputReader.ReadToEnd();
-            }
-            else
-            {
-                // Decoded from the bytes rather than by the reader, which would take bytes at the
-                // start that look like a byte order mark to say what the rest are, and drop them.
-                using var bytes = new MemoryStream();
-                outputReader.BaseStream.CopyTo(bytes);
-                output = encoding.GetString(bytes.GetBuffer(), 0, (int) bytes.Length);
+                Stop(process);
+                process.WaitForExit();
+                return new(false, "", error.Result.Trim(), process.ExitCode, TooLong: true);
             }
 
             process.WaitForExit();
@@ -1904,6 +1901,53 @@ static class CodeCommands
         {
             return new(false, "", exception.Message);
         }
+    }
+
+    // What git wrote, read as encoding says, or UTF-8. Null once it is more than most characters,
+    // or bytes given an encoding, read no further than that: a diff of a file of 200 MB, read
+    // whole, took 800 MB, the reader's copies and the string made of them, to say it was too big
+    // to show.
+    static string? ReadAtMost(StreamReader reader, Encoding? encoding, int most)
+    {
+        if (encoding != null)
+        {
+            // Decoded from the bytes rather than by the reader, which would take bytes at the
+            // start that look like a byte order mark to say what the rest are, and drop them.
+            using var bytes = new MemoryStream();
+            var buffer = new byte[81920];
+            int read;
+            while ((read = reader.BaseStream.Read(buffer)) > 0)
+            {
+                if (bytes.Length + read > most)
+                {
+                    return null;
+                }
+
+                bytes.Write(buffer, 0, read);
+            }
+
+            return encoding.GetString(bytes.GetBuffer(), 0, (int) bytes.Length);
+        }
+
+        if (most == int.MaxValue)
+        {
+            return reader.ReadToEnd();
+        }
+
+        var text = new StringBuilder();
+        var chunk = new char[8192];
+        int count;
+        while ((count = reader.Read(chunk)) > 0)
+        {
+            if (text.Length + count > most)
+            {
+                return null;
+            }
+
+            text.Append(chunk, 0, count);
+        }
+
+        return text.ToString();
     }
 
     /// <summary>

@@ -88,7 +88,12 @@ static class GitFileDiff
     /// </summary>
     public static FileDiff Read(DiffSource source, bool hideWhitespace, bool evenIfLarge, Cancel cancel)
     {
-        var patch = ReadPatch(source, hideWhitespace, cancel, out var error);
+        var patch = ReadPatch(source, hideWhitespace, cancel, out var error, out var tooLong);
+        if (tooLong)
+        {
+            return new UnrenderableDiff();
+        }
+
         if (patch == null)
         {
             return new FailedDiff(error);
@@ -116,7 +121,7 @@ static class GitFileDiff
     /// </summary>
     public static TextDiff? ReadToCommit(DiffSource source, string patchHash, Cancel cancel)
     {
-        var patch = ReadPatch(source, hideWhitespace: false, cancel, out _, Encoding.Latin1);
+        var patch = ReadPatch(source, hideWhitespace: false, cancel, out _, out _, Encoding.Latin1);
         if (patch == null ||
             TextDiff.HashOf(Encoding.UTF8.GetString(Encoding.Latin1.GetBytes(patch))) != patchHash)
         {
@@ -128,9 +133,11 @@ static class GitFileDiff
 
     /// <summary>
     /// What git writes for the diff of <paramref name="source"/>, or null, with what it said,
-    /// when it couldn't. Read as UTF-8, unless <paramref name="encoding"/> says otherwise.
+    /// when it couldn't, or, as <paramref name="tooLong"/> says, when it wrote more than a diff
+    /// shows, which is read no further. Read as UTF-8, unless <paramref name="encoding"/> says
+    /// otherwise.
     /// </summary>
-    static string? ReadPatch(DiffSource source, bool hideWhitespace, Cancel cancel, out string error, Encoding? encoding = null)
+    static string? ReadPatch(DiffSource source, bool hideWhitespace, Cancel cancel, out string error, out bool tooLong, Encoding? encoding = null)
     {
         var file = source.File;
         var paths = new List<string>
@@ -171,6 +178,7 @@ static class GitFileDiff
             if (!File.Exists(Path.Combine(source.Repo, file.Path)))
             {
                 error = "";
+                tooLong = false;
                 return "";
             }
 
@@ -199,8 +207,9 @@ static class GitFileDiff
             ];
         }
 
-        var read = CodeCommands.GitOutput(source.Repo, cancel, arguments, encoding: encoding);
+        var read = CodeCommands.GitOutput(source.Repo, cancel, arguments, encoding: encoding, most: DiffParser.MaxLength);
         error = read.Error;
+        tooLong = read.TooLong;
         if (read.Succeeded ||
             (noIndex &&
              read.ExitCode == 1 &&
