@@ -247,7 +247,7 @@ sealed class NoChanges : Panel
         var graphics = args.Graphics;
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         using var shape = ExplorerStyle.RoundedRectangle(new(0, 0, card.Width - 1, card.Height - 1), LogicalToDeviceUnits(DesktopStyle.Radius));
-        using var pen = new Pen(DesktopStyle.Border);
+        using var pen = PaintWith.Pen(DesktopStyle.Border);
         graphics.DrawPath(pen, shape);
     }
 

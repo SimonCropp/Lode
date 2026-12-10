@@ -293,7 +293,7 @@ sealed class PaneHeader : Panel
 
             if (pane == hovered)
             {
-                using var hover = new SolidBrush(DesktopStyle.Hover);
+                using var hover = PaintWith.Brush(DesktopStyle.Hover);
                 graphics.FillRectangle(hover, bounds.Left, 0, bounds.Width, Height - 1);
             }
 
@@ -324,12 +324,12 @@ sealed class PaneHeader : Panel
         }
 
         // The line along the foot, and the blue line under the tab chosen.
-        using (var pen = new Pen(DesktopStyle.Border))
+        using (var pen = PaintWith.Pen(DesktopStyle.Border))
         {
             graphics.DrawLine(pen, 0, Height - 1, Width, Height - 1);
         }
 
-        using var blue = new SolidBrush(DesktopStyle.Blue);
+        using var blue = PaintWith.Brush(DesktopStyle.Blue);
         graphics.FillRectangle(blue, chosen.Left, Height - bar, chosen.Width, bar);
     }
 
@@ -972,7 +972,7 @@ sealed class RowList : ListView
     /// </summary>
     public static void DrawRowLine(Graphics graphics, Rectangle bounds)
     {
-        using var pen = new Pen(DesktopStyle.Border);
+        using var pen = PaintWith.Pen(DesktopStyle.Border);
         graphics.DrawLine(pen, bounds.Left, bounds.Bottom - 1, bounds.Right, bounds.Bottom - 1);
     }
 
@@ -1220,20 +1220,20 @@ static class Ticks
         if (ticked == false)
         {
             using var outline = ExplorerStyle.RoundedRectangle(Rectangle.FromLTRB(box.Left, box.Top, box.Right - 1, box.Bottom - 1), radius);
-            using (var inside = new SolidBrush(DesktopStyle.Background))
+            using (var inside = PaintWith.Brush(DesktopStyle.Background))
             {
                 // White inside on the blue of a row picked, as a tick box is.
                 graphics.FillPath(inside, outline);
             }
 
-            using var pen = new Pen(DesktopStyle.BoxBorder);
+            using var pen = PaintWith.Pen(DesktopStyle.BoxBorder);
             graphics.DrawPath(pen, outline);
             graphics.SmoothingMode = SmoothingMode.Default;
             return;
         }
 
         using (var shape = ExplorerStyle.RoundedRectangle(box, radius))
-        using (var brush = new SolidBrush(accent))
+        using (var brush = PaintWith.Brush(accent))
         {
             graphics.FillPath(brush, shape);
         }
@@ -1246,7 +1246,7 @@ static class Ticks
             return;
         }
 
-        using var dash = new SolidBrush(mark);
+        using var dash = PaintWith.Brush(mark);
         var thickness = Math.Max(2, control.LogicalToDeviceUnits(2));
         var inset = control.LogicalToDeviceUnits(4);
         graphics.FillRectangle(dash, box.Left + inset, box.Top + (box.Height - thickness) / 2, box.Width - inset * 2, thickness);

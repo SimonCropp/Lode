@@ -252,6 +252,56 @@ public class BranchPickerTests
         await Assert.That(picker.Rows[picker.SelectedRow].Text).IsEqualTo("asyncinterfaces-pin-netfx");
     }
 
+    // Once the fetch the branches started as they opened has brought something, they are shown
+    // again as it left them, the branch highlighted staying highlighted, though rows came above.
+    [Test]
+    public async Task ShowsTheBranchesAgainOnceFetched()
+    {
+        using var picker = new BranchPicker
+        {
+            Location = new(-20000, -20000)
+        };
+        picker.Show();
+        var refreshing = new TaskCompletionSource<GitBranches.Listing?>();
+        var filling = picker.Fill(Task.FromResult(Listing), refreshing.Task);
+        await Pump.Until(() => picker.Rows.Count > 1);
+        for (var down = 0; down < 4; down++)
+        {
+            picker.Press(Keys.Down);
+        }
+
+        var highlighted = picker.Rows[picker.SelectedRow].Text;
+        var row = picker.SelectedRow;
+        var fetched = Listing with
+        {
+            Other = [Branch("origin/aaa-pushed-since", 1, remote: true), .. Listing.Other]
+        };
+
+        refreshing.SetResult(fetched);
+        await filling;
+
+        await Assert.That(highlighted).IsEqualTo("feature/sign-in-with-the-new-provider");
+        await Assert.That(picker.Rows.ToList().FindIndex(_ => _.Text == "origin/aaa-pushed-since")).IsLessThan(row);
+        await Assert.That(picker.SelectedRow).IsEqualTo(row + 1);
+        await Assert.That(picker.Rows[picker.SelectedRow].Text).IsEqualTo(highlighted);
+    }
+
+    // A fetch that brought nothing leaves the branches, and the one highlighted, as they are.
+    [Test]
+    public async Task StaysAsItIsWhenTheFetchBroughtNothing()
+    {
+        using var picker = new BranchPicker
+        {
+            Location = new(-20000, -20000)
+        };
+        picker.Show();
+
+        await picker.Fill(Task.FromResult(Listing), Task.FromResult<GitBranches.Listing?>(null));
+
+        await Assert.That(picker.Rows.Select(_ => _.Text)).DoesNotContain("origin/aaa-pushed-since");
+        await Assert.That(picker.Rows[picker.SelectedRow].Text).IsEqualTo("asyncinterfaces-pin-netfx");
+    }
+
     // Up and down step over the headings, and stop at the ends.
     [Test]
     public async Task ArrowsSkipHeadings()

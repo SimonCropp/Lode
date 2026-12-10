@@ -187,7 +187,8 @@ sealed class BranchPicker : Form
     /// <summary>
     /// Shows the branches above <paramref name="opener"/>, finding them while it is open, and
     /// once it has closed switches to the one picked, or asks for a new branch. With
-    /// <paramref name="ages"/>, each says how long ago it was committed to, not the date.
+    /// <paramref name="ages"/>, each says how long ago it was committed to, not the date. Once
+    /// <paramref name="refreshed"/> has the branches as a fetch left them, it shows those.
     /// </summary>
     public static BranchPicker Show(
         Form owner,
@@ -196,7 +197,8 @@ sealed class BranchPicker : Form
         Action<GitBranches.Branch> switchTo,
         Action<string> newBranch,
         Func<GitBranches.Listing, GitBranches.Branch, IReadOnlyList<QuickMenu.Command?>>? menuFor = null,
-        bool ages = true)
+        bool ages = true,
+        Task<GitBranches.Listing?>? refreshed = null)
     {
         var picker = new BranchPicker(opener)
         {
@@ -228,14 +230,17 @@ sealed class BranchPicker : Form
                 });
         };
         picker.Show(owner);
-        _ = picker.Fill(branches);
+        _ = picker.Fill(branches, refreshed);
         return picker;
     }
 
     /// <summary>
-    /// Shows the branches once they are found. Until then it says it is finding them.
+    /// Shows the branches once they are found. Until then it says it is finding them. Then, once
+    /// <paramref name="refreshed"/> has them again, as a fetch left them, shows those, keeping
+    /// what was typed, and the branch highlighted where it is still there. Null, a fetch brought
+    /// nothing, and the branches stay as they are.
     /// </summary>
-    internal async Task Fill(Task<GitBranches.Listing> branches)
+    internal async Task Fill(Task<GitBranches.Listing> branches, Task<GitBranches.Listing?>? refreshed = null)
     {
         var found = await branches;
         if (IsDisposed)
@@ -243,9 +248,36 @@ sealed class BranchPicker : Form
             return;
         }
 
+        ShowListing(found);
+        if (refreshed == null ||
+            await refreshed is not { } again ||
+            IsDisposed)
+        {
+            return;
+        }
+
+        ShowListing(again);
+    }
+
+    void ShowListing(GitBranches.Listing found)
+    {
+        var highlighted = Highlighted;
         listing = found;
-        Refill();
+        Refill(highlighted);
         FitWidth();
+    }
+
+    GitBranches.Branch? Highlighted
+    {
+        get
+        {
+            if (list.SelectedIndex < 0)
+            {
+                return null;
+            }
+
+            return shown[list.SelectedIndex].Branch;
+        }
     }
 
     protected override void OnLoad(EventArgs args)
@@ -590,7 +622,8 @@ sealed class BranchPicker : Form
         Close();
     }
 
-    void Refill()
+    // With keep, that branch highlighted again, by its name, where it is still shown.
+    void Refill(GitBranches.Branch? keep = null)
     {
         shown = RowsFor(listing, filterFrame.Box.Text);
         using (list.SuspendPainting())
@@ -601,14 +634,25 @@ sealed class BranchPicker : Form
                 list.Items.Add(row.Text);
             }
 
-            list.SelectedIndex = FirstSelected();
+            list.SelectedIndex = FirstSelected(keep);
         }
     }
 
-    // With nothing typed, the branch checked out, as GitHub Desktop has it; otherwise the best
-    // match, which is first.
-    int FirstSelected()
+    // The branch to keep, where it is still shown. Otherwise, with nothing typed, the branch
+    // checked out, as GitHub Desktop has it; or else the best match, which is first.
+    int FirstSelected(GitBranches.Branch? keep)
     {
+        if (keep != null)
+        {
+            var kept = shown.FindIndex(_ => _.Branch is { } branch &&
+                                            branch.Name == keep.Name &&
+                                            branch.Remote == keep.Remote);
+            if (kept >= 0)
+            {
+                return kept;
+            }
+        }
+
         if (filterFrame.Box.Text.Trim().Length == 0)
         {
             var current = shown.FindIndex(_ => _.Branch is { } branch && IsCurrent(branch));
@@ -796,7 +840,7 @@ sealed class BranchPicker : Form
         if (row.Branch is not { } branch)
         {
             // A heading or a message: never highlighted, as it can't be picked.
-            using var background = new SolidBrush(list.BackColor);
+            using var background = PaintWith.Brush(list.BackColor);
             args.Graphics.FillRectangle(background, args.Bounds);
             var font = list.Font;
             if (row.Heading &&

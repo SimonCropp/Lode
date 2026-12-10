@@ -5053,6 +5053,112 @@ public class FolderViewTests
         await Assert.That(itsTime).IsEqualTo((false, true));
     }
 
+    // A worktree's git folder deleted, as removing the worktree does, nothing of the worktree is
+    // kept: not what was read of it, nor where its git folder is. A repository deleted or moved
+    // is let go of too, and each in a folder that is. Kept, each stayed for as long as Lode ran.
+    // The repository the worktree was of is kept.
+    [Test]
+    public async Task WhatIsGoneIsLetGoOf()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var main = code.At("Main");
+        var tree = code.At("Tree");
+        var moved = code.At("Moved");
+        var nested = code.At("Group", "Nested");
+        var own = Path.Combine(main, ".git", "worktrees", "Tree");
+        Directory.CreateDirectory(own);
+        Directory.CreateDirectory(tree);
+        Directory.CreateDirectory(moved);
+        Directory.CreateDirectory(nested);
+        await File.WriteAllTextAsync(Path.Combine(own, "commondir"), "../..");
+        await File.WriteAllTextAsync(Path.Combine(tree, ".git"), $"gitdir: {own.Replace('\\', '/')}");
+        GitCache.Watch(code.Root);
+        ReadNow(main, tree, moved, nested);
+        var before = (GitCache.Keeps(main), GitCache.Keeps(tree), GitCache.Keeps(moved), GitCache.Keeps(nested));
+
+        GitCache.ChangedAt(own, WatcherChangeTypes.Deleted);
+        GitCache.ChangedAt(moved, WatcherChangeTypes.Renamed);
+        GitCache.ChangedAt(code.At("Group"), WatcherChangeTypes.Deleted);
+
+        await Assert.That(before).IsEqualTo((true, true, true, true));
+        await Assert.That(GitCache.Keeps(tree)).IsFalse();
+        await Assert.That(GitCache.Keeps(moved)).IsFalse();
+        await Assert.That(GitCache.Keeps(nested)).IsFalse();
+        await Assert.That(GitCache.Keeps(main)).IsTrue();
+    }
+
+    // What the in-process reader found of a repository's files, written again unchanged, is let
+    // go of with it, as is a worktree's once its git folder is deleted. Kept by git folder, it
+    // stayed for as long as Lode ran. The repository the worktree was of keeps its own.
+    [Test]
+    public async Task WhatWasFoundOfItsFilesIsLetGoOfWithIt()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var main = code.CreateRepo("Main");
+        var tree = code.At("Tree");
+        var moved = code.At("Moved");
+        var own = Path.Combine(main, ".git", "worktrees", "Tree");
+        Directory.CreateDirectory(own);
+        Directory.CreateDirectory(tree);
+        Directory.CreateDirectory(moved);
+        await File.WriteAllTextAsync(Path.Combine(own, "commondir"), "../..");
+        await File.WriteAllTextAsync(Path.Combine(tree, ".git"), $"gitdir: {own.Replace('\\', '/')}");
+        GitCache.Watch(code.Root);
+        ReadNow(main, tree, moved);
+        var repository = GitRepository.Open(main)!;
+        var index = IndexFile.Read(repository.GitDir);
+        var found = new Dictionary<string, KnownContent.Unchanged>
+        {
+            ["tracked.txt"] = new(8, 0, 0, index.Entries[0].Id, new())
+        };
+        var movedGit = Path.Combine(moved, ".git");
+        KnownContent.Keep(repository.GitDir, index, repository.Config, found);
+        KnownContent.Keep(own, index, repository.Config, found);
+        KnownContent.Keep(movedGit, index, repository.Config, found);
+        var before = (Kept(repository.GitDir), Kept(own), Kept(movedGit));
+
+        GitCache.ChangedAt(own, WatcherChangeTypes.Deleted);
+        GitCache.ChangedAt(moved, WatcherChangeTypes.Renamed);
+
+        await Assert.That(before).IsEqualTo((true, true, true));
+        await Assert.That(Kept(own)).IsFalse();
+        await Assert.That(Kept(movedGit)).IsFalse();
+        await Assert.That(Kept(repository.GitDir)).IsTrue();
+
+        bool Kept(string gitDir) =>
+            KnownContent.Of(gitDir, index, repository.Config) != null;
+    }
+
+    // A read begun before the repository was let go of, deleted say, and ended once it is known
+    // again, isn't kept: what it found is of what was there then, and kept as of more changes
+    // than are counted afresh, it would be taken for fresh once as many more had been.
+    [Test]
+    public async Task AReadOfWhatWasGoneMeanwhileIsNotKept()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.At("Repo");
+        var file = Path.Combine(repo, "file.txt");
+        Directory.CreateDirectory(repo);
+        GitCache.Watch(code.Root);
+        ReadNow(repo);
+        GitCache.ChangedAt(file);
+        GitCache.ChangedAt(file);
+        var begun = GitCache.Changes(repo);
+
+        GitCache.ChangedAt(repo, WatcherChangeTypes.Deleted);
+        var afresh = GitCache.Changes(repo);
+        GitCache.Store(repo, new("main", null, 0, 0, []), null, begun);
+        for (var change = afresh; change < begun; change++)
+        {
+            GitCache.ChangedAt(file);
+        }
+
+        GitCache.TryGet(repo, out _, out _, out var fresh);
+
+        await Assert.That(afresh).IsLessThan(begun);
+        await Assert.That(fresh).IsFalse();
+    }
+
     // A repository that ignores bin and obj, with nothing to commit.
     static string IgnoringOutput(CodeCommandsTests.Scratch code)
     {

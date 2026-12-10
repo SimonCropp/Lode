@@ -16,7 +16,7 @@ public class PowerShellTests
         ];
         var script = $"""
                       [Console]::OutputEncoding = [Text.Encoding]::UTF8
-                      {string.Join("\n", values.Select(_ => $"Write-Output {PowerShell.Quote(_)}"))}
+                      {string.Join('\n', values.Select(_ => $"Write-Output {PowerShell.Quote(_)}"))}
                       """;
         var startInfo = new ProcessStartInfo("powershell.exe")
         {

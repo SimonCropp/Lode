@@ -363,7 +363,18 @@ static class CodeCommands
     /// Fetch asks as git does.
     /// </summary>
     internal static RepoResult FetchQuietly(string repo, Cancel cancel) =>
-        Git(repo, cancel, network: true, null, ["-c", "credential.interactive=false", .. FetchArguments(repo)], quietly);
+        AskingNothing(repo, FetchArguments(repo), cancel);
+
+    /// <summary>
+    /// <paramref name="remote"/> alone fetched, as quietly as <see cref="FetchQuietly"/>, for
+    /// switching branches, which fetches without being asked to. A branch deleted there goes
+    /// from here too, as with <see cref="Fetch"/>.
+    /// </summary>
+    internal static RepoResult FetchRemoteQuietly(string repo, string remote, Cancel cancel) =>
+        AskingNothing(repo, ["fetch", "--prune", remote], cancel);
+
+    static RepoResult AskingNothing(string repo, string[] fetch, Cancel cancel) =>
+        Git(repo, cancel, network: true, null, ["-c", "credential.interactive=false", .. fetch], quietly);
 
     static Dictionary<string, string> quietly = new()
     {
@@ -1725,16 +1736,24 @@ static class CodeCommands
             using var stopping = cancel.Register(() => Stop(process));
             // Cancel.None, not the token: cancelled, git is stopped, which ends its output, and
             // what it said till then goes in the details. Given the token, reading would throw
-            // instead, and the details would say only that a task was cancelled. Each stream is
-            // closed once read, which disposing the process doesn't do: see Redirected.
+            // instead, and the details would say only that a task was cancelled.
             Task<string> error;
             if (progress == null)
             {
-                error = Redirected.ReadToEndClosing(process.StandardError);
+                error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
             }
             else
             {
-                error = Redirected.ReadClosing(process.StandardError, _ => ReadReporting(_, progress));
+                var errorReader = process.StandardError;
+                error = Task.Run(
+                    () =>
+                    {
+                        using (errorReader)
+                        {
+                            return ReadReporting(errorReader, progress);
+                        }
+                    },
+                    Cancel.None);
             }
 
             using var outputReader = process.StandardOutput;
@@ -1851,9 +1870,7 @@ static class CodeCommands
 
             using var process = Process.Start(startInfo)!;
             using var stopping = cancel.Register(() => Stop(process));
-            // Each stream closed once read, which disposing the process doesn't do: see
-            // Redirected.
-            var error = Redirected.ReadToEndClosing(process.StandardError);
+            var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
             if (input != null)
             {
                 process.StandardInput.Write(input);
@@ -1913,10 +1930,8 @@ static class CodeCommands
             var startInfo = StartInfo(repo, arguments);
             using var process = Process.Start(startInfo)!;
             using var stopping = cancel.Register(() => Stop(process));
-            // Each stream closed once read, which disposing the process doesn't do: see
-            // Redirected.
-            var error = Redirected.ReadToEndClosing(process.StandardError);
-            using (var outputReader = process.StandardOutput)
+            var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
+            using var outputReader = process.StandardOutput;
             using (var file = File.Create(path))
             {
                 outputReader.BaseStream.CopyTo(file);
@@ -2158,9 +2173,7 @@ static class CodeCommands
         {
             var startInfo = BareStartInfo(folder, ["config", "--get", "core.sshCommand"]);
             using var process = Process.Start(startInfo)!;
-            // Each stream closed once read, which disposing the process doesn't do: see
-            // Redirected.
-            var error = Redirected.ReadToEndClosing(process.StandardError);
+            var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
             using var outputReader = process.StandardOutput;
             var output = outputReader.ReadToEnd();
             process.WaitForExit();

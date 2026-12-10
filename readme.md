@@ -702,6 +702,8 @@ It opens the site's page that creates one from the branch, GitLab's a merge requ
 
 Click the branch in the status bar, or press Ctrl+B, for the repository's branches, as GitHub Desktop lists them, each with how long ago it was last committed to, or the date and time, as [History](#history) is switched to. Type to filter; Enter switches.
 
+As they open, the remote the branch checked out tracks, origin otherwise, is fetched, and the branches are shown again once it has brought anything, the one highlighted staying highlighted. Switching waits for that fetch, then fetches the remote the branch picked is on, where that is another, so a branch only on the remote gets its local branch at the commit the remote has now, and the status bar says how far behind its remote a branch is. Nothing is pulled. Like [fetching in the background](#background-fetch), it never asks for a password or a sign-in: a fetch that fails, offline say, doesn't stop the switch, and the switch's details in the **Actions** panel say why. **Git switch branch…**, on the right-click menu, fetches each repository's remote before switching too.
+
 Uncommitted changes can be left on the branch, stashed, or brought along; those left wait in [Stashed changes](#stashes). Should git stash them but not clear them from the folder, over a file another program has open, nothing is switched, and the changes are as they were, with no stash left over.
 
 It also makes, renames and deletes branches, copies a branch's name, and checks one out in a new worktree. Right-click the branch checked out for what the Git menu does with it: switch to or update from the default branch, merge, squash and merge, rebase, and tag.
@@ -948,13 +950,13 @@ A fork on GitHub gets the repository it was made from as its `upstream` remote, 
 
 **Preview NuGet updates…** finds every update **Update NuGets** would make, making none, then lists them, each under the file it is in, with the version it is at, the version it would move to, how long ago that was published, and the [minimum publish age](https://learn.microsoft.com/nuget/consume-packages/minimum-package-publish-age) it is held to. **Update** makes those ticked, at the versions listed, even where a newer one has come out since, and with **Build afterwards** ticked, builds each solution whose packages changed. It all runs in one entry of the [Actions panel](#actions-panel).
 
- * Where `nuget.config` sets a minimum publish age for a source, with `minPublishAgeHours`, it decides. A version that hasn't reached it, newer than any that has, is still offered, but starts unticked, and the rest start ticked. So does a package `minPublishAgeExceptions` exempts, ticked whatever its age.
+ * Where `nuget.config` sets a minimum publish age for a source, with `minPublishAgeHours`, it decides. A version that hasn't reached it, and is newer than any that has, is offered all the same, but starts unticked, to be picked knowingly, as restore wouldn't take it unasked. Those that have reached it start ticked, as does a package `minPublishAgeExceptions` exempts, whatever its age.
  * Elsewhere, each starts ticked but those to a version that hasn't reached the dialog's **Minimum publish age**, 1 day at first, as a version only just out is the likeliest to be pulled again, or to have been published by someone who shouldn't have. Pick another, from none to 30 days, and the list is ticked again by it. The one picked is kept for next time, whether **Update** is pressed or not, and can be changed on the **Code** page of [Options](#options) too. Where `nuget.config` sets one for every update listed, it is greyed out.
  * A version whose feed doesn't say when it was published starts unticked, as NuGet never takes one to have reached a minimum publish age.
  * One ticked by hand whose version hasn't reached its minimum publish age is warned of under the list, by name.
  * The box beside how many are ticked, under the list, ticks every one, whatever its age, or unticks them all where every one is ticked.
  * **Reset** puts the **Minimum publish age** and the ticks back as they were when the dialog opened, leaving **Build afterwards** as it is.
- * A package changed in its file since it was listed is left as it is.
+ * A package changed in its file since it was listed is left as it is. One ticked is updated even where the minimum publish age `nuget.config` sets holds its version back, as it was picked.
  * Nothing to update, nothing is asked.
 
 ![Preview NuGet updates](src/Lode.Tests/Code/NugetPreviewTests.Dialog.verified.png)

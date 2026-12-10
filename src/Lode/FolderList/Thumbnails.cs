@@ -105,6 +105,11 @@ sealed partial class Thumbnails : IDisposable
             .ToList();
 
     /// <summary>
+    /// How many types' icons are kept, for items whose pictures are yet to be read. For tests.
+    /// </summary>
+    internal int TypeIcons => placeholders.Count;
+
+    /// <summary>
     /// Whether any picture is still to be read, or being read. For tests.
     /// </summary>
     internal bool Busy
@@ -144,6 +149,8 @@ sealed partial class Thumbnails : IDisposable
             letGo();
         }
 
+        // Copied in, the image list's handle being made already, so the placeholder can be let go
+        // of while the list shows it.
         var index = images.Images.Count;
         images.Images.Add(Placeholder(icon, overlay));
         places[entry.FullPath] = new(index, entry.Modified, overlay);
@@ -215,6 +222,15 @@ sealed partial class Thumbnails : IDisposable
             reading.Clear();
         }
 
+        // Each type's icon too, copied into the image list where shown: kept, there was one, as
+        // big as a picture, for every program's icon the tab had shown, for as long as it was
+        // open.
+        foreach (var placeholder in placeholders.Values)
+        {
+            placeholder.Dispose();
+        }
+
+        placeholders.Clear();
         if (places.Count == 0)
         {
             return;

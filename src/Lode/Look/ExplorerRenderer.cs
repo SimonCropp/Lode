@@ -192,7 +192,7 @@ sealed class ExplorerRenderer : ToolStripSystemRenderer
     static void Shade(Graphics graphics, Rectangle bounds, Color color, int radius)
     {
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using var brush = new SolidBrush(color);
+        using var brush = PaintWith.Brush(color);
         using var shape = ExplorerStyle.RoundedRectangle(bounds, radius);
         graphics.FillPath(brush, shape);
         graphics.SmoothingMode = SmoothingMode.Default;
@@ -206,7 +206,7 @@ sealed class ExplorerRenderer : ToolStripSystemRenderer
             color = ExplorerStyle.MenuBackground;
         }
 
-        using var brush = new SolidBrush(color);
+        using var brush = PaintWith.Brush(color);
         args.Graphics.FillRectangle(brush, args.AffectedBounds);
     }
 
@@ -226,7 +226,7 @@ sealed class ExplorerRenderer : ToolStripSystemRenderer
             return;
         }
 
-        using var pen = new Pen(ExplorerStyle.Divider);
+        using var pen = PaintWith.Pen(ExplorerStyle.Divider);
 
         // Along the top of the status bar, between it and the panes, which are as white as it is.
         if (strip is StatusStrip)
@@ -343,13 +343,13 @@ sealed class ExplorerRenderer : ToolStripSystemRenderer
         {
             // Down the middle, as tall as the buttons beside it, in place of Windows' etched
             // line, which is much darker than Explorer's.
-            using var barPen = new Pen(ExplorerStyle.BarSeparator);
+            using var barPen = PaintWith.Pen(ExplorerStyle.BarSeparator);
             var x = item.Width / 2;
             args.Graphics.DrawLine(barPen, x, 0, x, item.Height);
             return;
         }
 
-        using var pen = new Pen(ExplorerStyle.MenuSeparator);
+        using var pen = PaintWith.Pen(ExplorerStyle.MenuSeparator);
         var y = item.Height / 2;
         args.Graphics.DrawLine(pen, 0, y, item.Width, y);
     }

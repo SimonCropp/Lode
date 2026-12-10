@@ -699,8 +699,11 @@ static class CodeMenu
     /// branches. With anything uncommitted, as <paramref name="state"/> has it, asks first, as
     /// GitHub Desktop does, whether to leave the changes on the branch, stashed till it is come
     /// back to, or bring them along. Detached, there is no branch to leave them on, so they come.
+    /// The remote the branch is on is fetched first, as <see cref="GitBranches.FetchAndSwitch"/>
+    /// does, once <paramref name="fetching"/>, the fetch the branches started as they opened, has
+    /// ended.
     /// </summary>
-    public static void SwitchBranch(Control owner, string repo, GitState? state, GitBranches.Branch target)
+    public static void SwitchBranch(Control owner, string repo, GitState? state, GitBranches.Branch target, Task<GitBranches.RemoteFetch?>? fetching = null)
     {
         var current = state?.Branch;
         var leave = false;
@@ -715,7 +718,8 @@ static class CodeMenu
             leave = answer;
         }
 
-        _ = RunOnBranch($"Git switch to {target.Name}", repo, cancel => GitBranches.Switch(repo, current, target, leave, cancel));
+        fetching ??= Task.FromResult<GitBranches.RemoteFetch?>(null);
+        _ = RunOnBranch($"Git switch to {target.Name}", repo, cancel => GitBranches.SwitchOnceFetched(repo, current, target, leave, fetching, cancel));
     }
 
     /// <summary>
@@ -732,7 +736,8 @@ static class CodeMenu
 
     // Reads each repository afresh, off the UI thread, then asks which branch, from those of
     // every one, saying which would switch, then whether to leave what is uncommitted or bring
-    // it, where anything is. A repository on it already stays as it is.
+    // it, where anything is. A repository on it already stays as it is. Each fetches the remote
+    // its branch is on first, as GitBranches.FetchAndSwitch does.
     static async Task SwitchBranches(Control owner, IReadOnlyList<string> folders, string? codeFolder)
     {
         var reads = await Task.Run(() => CodeCommands.InParallel(
@@ -832,7 +837,7 @@ static class CodeMenu
                     repo =>
                     {
                         var target = byRepo[repo];
-                        return GitBranches.Switch(repo, target.Read.State?.Branch, target.Branch, leave, cancel);
+                        return GitBranches.FetchAndSwitch(repo, target.Read.State?.Branch, target.Branch, leave, null, cancel);
                     });
                 GitCache.MarkStale(repos);
                 return CodeCommands.GitOutcome(results);
@@ -1029,12 +1034,17 @@ static class CodeMenu
     // ends, which has the windows read the states again: the watch may not have heard of the
     // change yet, and the state would still be fresh.
     internal static Task<ActionLog.Entry> RunOnBranch(string title, string repo, Func<Cancel, CodeCommands.RepoResult> work, bool stays = false) =>
+        RunOnBranch(title, repo, cancel => Task.Run(() => work(cancel), cancel), stays);
+
+    // Work that waits on something first, as a switch waits on the fetch the status bar's
+    // branches started, then goes off the UI thread itself.
+    internal static Task<ActionLog.Entry> RunOnBranch(string title, string repo, Func<Cancel, Task<CodeCommands.RepoResult>> work, bool stays = false) =>
         ActionLog.Run(
             title,
             [repo],
             async (_, cancel) =>
             {
-                var result = await Task.Run(() => work(cancel), cancel);
+                var result = await work(cancel);
                 GitCache.MarkStale([repo]);
                 return CodeCommands.GitOutcome([result]) with
                 {

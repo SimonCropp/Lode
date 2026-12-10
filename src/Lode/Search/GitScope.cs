@@ -31,6 +31,11 @@ sealed class GitScope
     public int Count => files.Set.Count;
 
     /// <summary>
+    /// How many files it has room for.
+    /// </summary>
+    internal int Capacity => files.Set.Capacity;
+
+    /// <summary>
     /// Whether the walk goes into a folder in the repository: one holding a file git doesn't
     /// ignore, or a repository of its own.
     /// </summary>
@@ -89,7 +94,11 @@ sealed class GitScope
     /// </summary>
     internal static GitScope Parse(string top, string listed)
     {
-        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        // Made as large as all it can hold from the start, a path for each nul, rather than
+        // grown as it fills: each time it grew it dropped what it held, which for a large
+        // repository was big enough to go to the large object heap, which isn't compacted, so
+        // stayed committed, empty.
+        var files = new HashSet<string>(listed.AsSpan().Count('\0'), StringComparer.OrdinalIgnoreCase);
         var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var range in listed.AsSpan().Split('\0'))
         {
@@ -150,9 +159,8 @@ sealed class GitScope
             using var stopping = cancel.Register(() => Stop(process));
 
             // Only what it lists: what it says on the side, a folder it couldn't open say,
-            // would otherwise run into the last path. Each stream closed once read, which
-            // disposing the process doesn't do: see Redirected.
-            var error = Redirected.ReadToEndClosing(process.StandardError);
+            // would otherwise run into the last path.
+            var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
             using var outputReader = process.StandardOutput;
             var output = outputReader.ReadToEnd();
             process.WaitForExit();

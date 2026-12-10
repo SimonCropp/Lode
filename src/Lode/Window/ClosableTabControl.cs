@@ -588,7 +588,7 @@ sealed class ClosableTabControl : TabControl
 
         // The line the tabs sit on, along the top of the page. The selected tab is painted over
         // it, so it reads as joined to the page below.
-        using var border = new Pen(ExplorerStyle.TabBorder);
+        using var border = PaintWith.Pen(ExplorerStyle.TabBorder);
         var baseline = DisplayRectangle.Top - 1;
         graphics.DrawLine(border, 0, baseline, Width, baseline);
 
@@ -632,14 +632,14 @@ sealed class ClosableTabControl : TabControl
             var foot = LogicalToDeviceUnits(footRadius);
             body.AddLine(tab.Right + foot, baseline + 1, tab.Left - foot, baseline + 1);
             body.CloseFigure();
-            using var window = new SolidBrush(ExplorerStyle.Window);
+            using var window = PaintWith.Brush(ExplorerStyle.Window);
             graphics.FillPath(window, body);
             graphics.DrawPath(border, outline);
         }
         else if (index == hoveredTab)
         {
             background = ExplorerStyle.Hover(SystemColors.Control);
-            using var brush = new SolidBrush(background);
+            using var brush = PaintWith.Brush(background);
             using var shape = TopRounded(Rectangle.FromLTRB(tab.Left, tab.Top, tab.Right, baseline), radius);
             graphics.FillPath(brush, shape);
         }
@@ -733,7 +733,7 @@ sealed class ClosableTabControl : TabControl
         var top = box.Top + inset;
         var right = box.Right - inset;
         var bottom = box.Bottom - inset;
-        using var pen = new Pen(SystemColors.ControlText, LogicalToDeviceUnits(10) / 8f);
+        using var pen = PaintWith.Pen(SystemColors.ControlText, LogicalToDeviceUnits(10) / 8f);
         graphics.DrawLine(pen, left, top, right, bottom);
         graphics.DrawLine(pen, left, bottom, right, top);
         graphics.SmoothingMode = SmoothingMode.Default;

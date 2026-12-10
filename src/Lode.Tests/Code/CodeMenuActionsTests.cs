@@ -204,6 +204,34 @@ public class CodeMenuActionsTests
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo(leave ? "original" : "changed");
     }
 
+    // A branch picked in the status bar's branches while the fetch they started as they opened is
+    // still going waits for it, then switches, fetching nothing more, that fetch being of the
+    // remote the branch is on.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task SwitchBranchWaitsForTheFetchTheBranchesStarted()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "work");
+        var main = Branch(GitBranches.Read(repo, Cancel.None), "main");
+        using var owner = new Control();
+        using var answers = new Answers();
+        var fetching = new TaskCompletionSource<GitBranches.RemoteFetch?>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        CodeMenu.SwitchBranch(owner, repo, GitState.FromGit(repo, Cancel.None), main, fetching.Task);
+        await Pump.For(TimeSpan.FromMilliseconds(500));
+        var whileFetching = Current(repo);
+        fetching.SetResult(new("origin", new(repo, true, "")));
+        var entry = await Ended();
+
+        await Assert.That(whileFetching).IsEqualTo("work");
+        await Assert.That(Said(entry)).IsEqualTo("Git switch to main: Succeeded");
+        await Assert.That(Current(repo)).IsEqualTo("main");
+        await Assert.That(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD"))).IsFalse();
+    }
+
     // Git switch branch…, for two repositories, offers the branch both have, by the name each
     // checks it out as, a local branch in one and only origin's in the other, and switches each,
     // asking first where the changes of the one with any go.

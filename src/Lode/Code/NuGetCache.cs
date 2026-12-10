@@ -103,8 +103,7 @@ static class NuGetCache
     static (int ExitCode, string Output) RunProcess(ProcessStartInfo startInfo)
     {
         using var process = Process.Start(startInfo)!;
-        // Each stream closed once read, which disposing the process doesn't do: see Redirected.
-        var error = Redirected.ReadToEndClosing(process.StandardError);
+        var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
         using var outputReader = process.StandardOutput;
         var output = outputReader.ReadToEnd();
         process.WaitForExit();

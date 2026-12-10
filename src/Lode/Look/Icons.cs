@@ -276,7 +276,7 @@ static class Icons
     {
         // Icon font glyphs fill the em square, so a font as many pixels high as the bounds fits it.
         using var font = new Font(fontName.Value, bounds.Height, GraphicsUnit.Pixel);
-        using var brush = new SolidBrush(color);
+        using var brush = PaintWith.Brush(color);
         using var format = new StringFormat(StringFormat.GenericTypographic)
         {
             Alignment = StringAlignment.Center,
@@ -303,7 +303,7 @@ static class Icons
         var inset = (size - 100 * scale) / 2;
         using var matrix = new Matrix(scale, 0, 0, scale, inset, inset);
         path.Transform(matrix);
-        using var brush = new SolidBrush(color);
+        using var brush = PaintWith.Brush(color);
         graphics.FillPath(brush, path);
     }
 
@@ -320,7 +320,7 @@ static class Icons
         var inset = (size - 100 * scale) / 2;
         graphics.TranslateTransform(inset, inset);
         graphics.ScaleTransform(scale, scale);
-        using var pen = new Pen(color, 9.5f);
+        using var pen = PaintWith.Pen(color, 9.5f);
         // Each ring kept its half a line in from the edge.
         const float radius = 12;
         const float trunk = 25;

@@ -4,10 +4,11 @@
 /// <see href="https://learn.microsoft.com/nuget/consume-packages/minimum-package-publish-age">minimum publish age</see>
 /// it is held to, each ticked to be made but those whose version hasn't reached it. Where
 /// nuget.config sets a minimum publish age for the source a version was found in, or exempts the
-/// package from it, nuget.config's holds it. Elsewhere the minimum publish age picked here holds
-/// it, which ticks them again by it, and is kept in the settings for next time. One ticked that
-/// hasn't reached its minimum publish age, by hand, is warned of under the list. Under that, how
-/// many are ticked has a box that ticks every one, whatever its age, or unticks them all where
+/// package from it, nuget.config decides: a version newer than any that has reached it is offered
+/// all the same, unticked, to be picked knowingly. Elsewhere the minimum publish age picked here
+/// holds it, which ticks them again by it, and is kept in the settings for next time. One ticked
+/// that hasn't reached its minimum publish age, by hand, is warned of under the list. Under that,
+/// how many are ticked has a box that ticks every one, whatever its age, or unticks them all where
 /// every one is ticked, and Reset puts the minimum publish age and the ticks back as they were when
 /// it opened. Update makes those ticked, then builds where Build afterwards is ticked.
 /// </summary>
@@ -564,9 +565,10 @@ class NugetPreviewForm : Form
     /// <summary>
     /// Whether <paramref name="change"/> moves to a version that has reached the minimum publish age
     /// it is held to, from when it was published to <paramref name="now"/>: nuget.config's, where it
-    /// sets one for its source, and none where it exempts the package, otherwise
-    /// <paramref name="hours"/>. With none, every one has, and one whose source doesn't say when it
-    /// was published never has, as NuGet doesn't take it to have either.
+    /// sets one for its source, which PackageUpdateLib offers a version that hasn't reached all the
+    /// same, where it is newer than any that has, so it can be picked knowingly; otherwise
+    /// <paramref name="hours"/>. One exempt, or held to none, has. One whose source doesn't say when
+    /// it was published never has, as NuGet doesn't take it to have either.
     /// </summary>
     internal static bool HasReachedMinPublishAge(PackageChange change, int hours, DateTimeOffset now)
     {

@@ -631,8 +631,8 @@ sealed class ShellListView : ListView
         var right = icon.Left + (icon.Width + imageWidth) / 2;
         var bottom = icon.Top + (icon.Height + imageHeight) / 2;
         var badge = Rectangle.FromLTRB(right - text.Width - 2 * padding, bottom - text.Height, right, bottom);
-        using var background = new SolidBrush(BackColor);
-        using var edge = new Pen(mark.Color);
+        using var background = PaintWith.Brush(BackColor);
+        using var edge = PaintWith.Pen(mark.Color);
         graphics.FillRectangle(background, badge);
         graphics.DrawRectangle(edge, badge with
         {

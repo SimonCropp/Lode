@@ -403,7 +403,7 @@ static class ActionLog
             them = "it";
         }
 
-        var message = $"{heading}\n\n{string.Join("\n", lines)}";
+        var message = $"{heading}\n\n{string.Join('\n', lines)}";
         if (running.Count > listed)
         {
             message += $"\n  and {running.Count - listed} more";

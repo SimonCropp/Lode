@@ -224,11 +224,9 @@ sealed class ActionsPanel : Panel
             var milliseconds = Clock();
             var turn = milliseconds % 1000 / 1000f * 360;
             var sweep = 140 + 100 * MathF.Sin(milliseconds % 2000 / 2000f * 2 * MathF.PI);
-            using var pen = new Pen(colour, thickness)
-            {
-                StartCap = LineCap.Round,
-                EndCap = LineCap.Round
-            };
+            using var pen = PaintWith.Pen(colour, thickness);
+            pen.StartCap = LineCap.Round;
+            pen.EndCap = LineCap.Round;
             canvas.DrawArc(pen, circle, turn - 90, sweep);
         }
 
@@ -251,7 +249,7 @@ sealed class ActionsPanel : Panel
     protected override void OnPaint(PaintEventArgs args)
     {
         base.OnPaint(args);
-        using var pen = new Pen(SystemColors.ControlLight);
+        using var pen = PaintWith.Pen(SystemColors.ControlLight);
         args.Graphics.DrawLine(pen, 0, 0, Width, 0);
     }
 

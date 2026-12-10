@@ -111,6 +111,37 @@ public partial class LargeIconsTests
         await Assert.That(view.ThumbnailsRead).IsEquivalentTo(shown);
     }
 
+    // Each type's icon, which an item shows until its picture is read, is let go of with the
+    // pictures as the list shows another folder: kept, there was one, as big as a picture, for
+    // every program's icon the tab had shown, for as long as it was open.
+    [Test]
+    public async Task TypeIconsAreLetGoOfWithThePictures()
+    {
+        using var thumbnails = new Thumbnails(Thumbnails.UnscaledSize, NoPicture, new(), NoneArrived, NoneLetGo);
+        var modified = DateTime.Now;
+        for (var icon = 0; icon < 3; icon++)
+        {
+            thumbnails.Slot(new($"{icon}.aleph", $@"C:\Folder\{icon}.aleph", false, 0, modified, FileAttributes.Normal), icon, 0);
+        }
+
+        var shown = thumbnails.TypeIcons;
+
+        thumbnails.Drop();
+
+        await Assert.That(shown).IsEqualTo(3);
+        await Assert.That(thumbnails.TypeIcons).IsEqualTo(0);
+
+        static Bitmap? NoPicture(string path, int size) => null;
+
+        static void NoneArrived(string path)
+        {
+        }
+
+        static void NoneLetGo()
+        {
+        }
+    }
+
     // Kept while the folder is open: drawn again, scrolled past and back, shown in Details and
     // in Large icons again, the folder read again, each is read once. Written since, it is read
     // again.

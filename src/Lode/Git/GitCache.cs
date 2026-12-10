@@ -770,11 +770,7 @@ static class GitCache
                 // What was learned of it goes with it: known no longer, no change to its
                 // .gitignore is heard, so kept, a folder unignored meanwhile was taken for
                 // ignored, and changes in it dropped, until Lode started again.
-                if (known.Remove(repo, out var gone))
-                {
-                    Forget(gone);
-                }
-
+                Remove(repo);
                 return;
             }
 
@@ -783,6 +779,14 @@ static class GitCache
                 entry = new(changesBefore);
                 known[repo] = entry;
                 TakeOver(repo);
+            }
+
+            // Begun before it was known no longer, gone and back since: what it found is of what
+            // was there then, and kept as of more changes than are counted afresh, it would be
+            // taken for fresh once as many more had been.
+            if (changesBefore > entry.Changes)
+            {
+                return;
             }
 
             entry.Read(state, site, changesBefore, Environment.TickCount64);
@@ -794,29 +798,87 @@ static class GitCache
     // were when it was listed.
     static Dictionary<string, (GitScope Scope, Known Entry, int Changes, int Forgotten)> searchable = new(StringComparer.OrdinalIgnoreCase);
 
+    // How many keep what Find in Files lists, as KeepSearchable has it: a strip open in a window.
+    static int searchableKeepers;
+
+    /// <summary>
+    /// Keeps what Find in Files lists, as <see cref="Searchable"/> has it, till what this gives
+    /// is disposed: while the strip is open in a window, as a search starts again from there, as
+    /// what is looked for is typed say. Once nothing keeps it, it is let go of: a path for every
+    /// file of every repository searched, 30 MB of them for the code folder searched once, held
+    /// for as long as Lode ran. A search running on meanwhile keeps nothing it lists after.
+    /// </summary>
+    public static IDisposable KeepSearchable()
+    {
+        lock (gate)
+        {
+            searchableKeepers++;
+        }
+
+        return new SearchableKeeper();
+    }
+
+    /// <summary>
+    /// Whether anything keeps what Find in Files lists.
+    /// </summary>
+    internal static bool SearchableKept
+    {
+        get
+        {
+            lock (gate)
+            {
+                return searchableKeepers > 0;
+            }
+        }
+    }
+
+    sealed class SearchableKeeper : IDisposable
+    {
+        bool disposed;
+
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                if (disposed)
+                {
+                    return;
+                }
+
+                disposed = true;
+                searchableKeepers--;
+                if (searchableKeepers == 0)
+                {
+                    searchable.Clear();
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// What git doesn't ignore in <paramref name="repo"/>, for Find in Files: listed by
-    /// <paramref name="list"/>, and kept, in the code folder, until something changes in the
-    /// repository, so searching it again, as what is looked for is typed say, doesn't start git
-    /// every time. Anywhere else nothing hears its changes, so it is listed every time. Null when
-    /// it couldn't be listed.
+    /// <paramref name="list"/>, and kept, in the code folder, while <see cref="KeepSearchable"/>
+    /// keeps it, until something changes in the repository, so searching it again, as what is
+    /// looked for is typed say, doesn't start git every time. Anywhere else nothing hears its
+    /// changes, so it is listed every time. Null when it couldn't be listed.
     /// </summary>
     public static GitScope? Searchable(string repo, Func<GitScope?> list)
     {
         // Listing starts git, so never under the gate, which the UI thread and the watch wait
         // on: held for it, several repositories listed at once took turns, and the window
         // waited on git with them.
-        bool heard;
+        bool keep;
         lock (gate)
         {
-            heard = Heard(repo);
-            if (!heard)
+            keep = searchableKeepers > 0 &&
+                   Heard(repo);
+            if (!keep)
             {
                 searchable.Remove(repo);
             }
         }
 
-        if (!heard)
+        if (!keep)
         {
             return list();
         }
@@ -859,8 +921,10 @@ static class GitCache
             // As of the changes heard by the time it was listed, not before: listing changes
             // .git\refs itself, which counts as a change, and kept as of before it, it would be
             // listed every time. One made to the files while it was listed may be missed, till
-            // the next change, or Refresh.
-            if (known.TryGetValue(repo, out var now) &&
+            // the next change, or Refresh. Nor kept once nothing keeps it, Find in Files closed
+            // while it was listed.
+            if (searchableKeepers > 0 &&
+                known.TryGetValue(repo, out var now) &&
                 now == entry &&
                 entry.Forgotten == forgotten)
             {
@@ -984,7 +1048,9 @@ static class GitCache
             // The innermost repository it is in: one nested in another is its own. In a .git, it
             // may be in the git folder of a worktree or a submodule, which is then the one
             // changed, or be a branch or the config that worktrees share with what they are of.
+            // Itself deleted or moved, what was read of it is let go of: see Gone.
             var now = Environment.TickCount64;
+            var gone = change is WatcherChangeTypes.Deleted or WatcherChangeTypes.Renamed;
             if (inGit &&
                 change != WatcherChangeTypes.Changed &&
                 IsWorktreesOwn(inside))
@@ -1043,6 +1109,11 @@ static class GitCache
                     }
 
                     Mark(own.Repo, inGit, ChangesHistory(Beneath(path, current)), now);
+                    if (gone &&
+                        current.Length == path.Length)
+                    {
+                        Gone(path);
+                    }
 
                     // A worktree's index and HEAD are its own alone. A submodule's HEAD is also
                     // the commit the repository it is in has it at, so that is changed too.
@@ -1095,8 +1166,90 @@ static class GitCache
                 }
 
                 Mark(repo, entry, inGit, ofHistory, now);
+                if (gone &&
+                    current.Length == path.Length)
+                {
+                    Gone(path);
+                }
+
                 return;
             }
+
+            // In no repository known, it may be a folder they are in.
+            if (gone)
+            {
+                Gone(path);
+            }
+        }
+    }
+
+    // What was at path is gone, deleted or moved away, or another is moved there: each
+    // repository known there, or in it, is known no longer, nor is each worktree or submodule
+    // whose git folder was there, which git won't take now. Kept, what was read of each, its
+    // changed files with it, stayed for as long as Lode ran, as did every worktree added and
+    // removed. Its views are told first, as of any change, and one there again is read afresh.
+    // What the in-process reader found of their files goes too. Under the gate.
+    static void Gone(string path)
+    {
+        KnownContent.Gone(path);
+        List<string>? repos = null;
+        foreach (var repo in known.Keys)
+        {
+            if (Locations.IsWithin(repo, path))
+            {
+                (repos ??= []).Add(repo);
+            }
+        }
+
+        foreach (var (repo, own) in ownGitFolders)
+        {
+            if (Locations.IsWithin(own.Git, path))
+            {
+                (repos ??= []).Add(repo);
+            }
+        }
+
+        if (repos == null)
+        {
+            return;
+        }
+
+        foreach (var repo in repos)
+        {
+            Remove(repo);
+        }
+    }
+
+    // All that is kept of a repository: what was read of it and learned of its folders, what
+    // Find in Files listed of it, and where its git folder is, if not in it. Under the gate.
+    static void Remove(string repo)
+    {
+        if (known.Remove(repo, out var entry))
+        {
+            Forget(entry);
+        }
+
+        searchable.Remove(repo);
+        if (!ownGitFolders.Remove(repo, out var own))
+        {
+            return;
+        }
+
+        if (gitFolders.TryGetValue(own.Git, out var its) &&
+            string.Equals(its.Repo, repo, StringComparison.OrdinalIgnoreCase))
+        {
+            gitFolders.Remove(own.Git);
+        }
+
+        if (!sharing.TryGetValue(own.Common, out var worktrees))
+        {
+            return;
+        }
+
+        worktrees.RemoveAll(_ => string.Equals(_, repo, StringComparison.OrdinalIgnoreCase));
+        if (worktrees.Count == 0)
+        {
+            sharing.Remove(own.Common);
         }
     }
 
@@ -1318,6 +1471,21 @@ static class GitCache
         if (historyStale.Count > 0)
         {
             HistoryStale?.Invoke(historyStale);
+        }
+    }
+
+    /// <summary>
+    /// Whether anything is kept of <paramref name="repo"/>: what was read of it, or where its git
+    /// folder is, or that it shares that folder's branches. For tests.
+    /// </summary>
+    internal static bool Keeps(string repo)
+    {
+        lock (gate)
+        {
+            return known.ContainsKey(repo) ||
+                   ownGitFolders.ContainsKey(repo) ||
+                   gitFolders.Values.Any(_ => string.Equals(_.Repo, repo, StringComparison.OrdinalIgnoreCase)) ||
+                   sharing.Values.Any(_ => _.Contains(repo, StringComparer.OrdinalIgnoreCase));
         }
     }
 

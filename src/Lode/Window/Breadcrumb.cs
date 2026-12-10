@@ -685,7 +685,7 @@ sealed class Breadcrumb : Control
             return;
         }
 
-        using var brush = new SolidBrush(shade);
+        using var brush = PaintWith.Brush(shade);
         using var shape = ExplorerStyle.RoundedRectangle(bounds, LogicalToDeviceUnits(4));
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
         graphics.FillPath(brush, shape);

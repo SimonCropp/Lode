@@ -68,7 +68,7 @@ sealed class PaneSplitContainer : SplitContainer
             colour = ExplorerStyle.Divider;
         }
 
-        using var pen = new Pen(colour);
+        using var pen = PaintWith.Pen(colour);
         if (Orientation == Orientation.Vertical)
         {
             var x = bounds.Left + bounds.Width / 2;

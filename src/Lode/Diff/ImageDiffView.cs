@@ -75,7 +75,7 @@ sealed class ImageDiffView : Control
     protected override void OnPaint(PaintEventArgs args)
     {
         var graphics = args.Graphics;
-        using (var background = new SolidBrush(DiffStyle.Background))
+        using (var background = PaintWith.Brush(DiffStyle.Background))
         {
             graphics.FillRectangle(background, ClientRectangle);
         }
@@ -137,7 +137,7 @@ sealed class ImageDiffView : Control
         }
 
         graphics.DrawImage(image, shown);
-        using (var pen = new Pen(colour, thickness))
+        using (var pen = PaintWith.Pen(colour, thickness))
         {
             var frame = Rectangle.Inflate(shown, thickness, thickness);
             graphics.DrawRectangle(pen, frame.Left, frame.Top, frame.Width - 1, frame.Height - 1);
@@ -152,7 +152,7 @@ sealed class ImageDiffView : Control
     {
         var size = Math.Max(2, LogicalToDeviceUnits(check));
         var light = ExplorerStyle.Blend(DiffStyle.Background, DiffStyle.Border, 0.5f);
-        using var brush = new SolidBrush(light);
+        using var brush = PaintWith.Brush(light);
         var state = graphics.Save();
         graphics.SetClip(bounds);
         for (var y = bounds.Top; y < bounds.Bottom; y += size)

@@ -135,7 +135,7 @@ sealed class PageList : Control
             }
 
             graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var brush = new SolidBrush(ExplorerStyle.Blend(BackColor, ForeColor, amount)))
+            using (var brush = PaintWith.Brush(ExplorerStyle.Blend(BackColor, ForeColor, amount)))
             using (var path = ExplorerStyle.RoundedRectangle(shading, LogicalToDeviceUnits(4)))
             {
                 graphics.FillPath(brush, path);
@@ -149,7 +149,7 @@ sealed class PageList : Control
                     shading.Top + (shading.Height - barHeight) / 2,
                     LogicalToDeviceUnits(3),
                     barHeight);
-                using var accent = new SolidBrush(ExplorerStyle.Accent);
+                using var accent = PaintWith.Brush(ExplorerStyle.Accent);
                 using var barPath = ExplorerStyle.RoundedRectangle(bar, bar.Width / 2);
                 graphics.FillPath(accent, barPath);
             }

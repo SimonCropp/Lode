@@ -21,6 +21,38 @@ public class FindInFilesWindowTests
         await Assert.That(form.FindHost.Panel.WhereBox.Text).IsEqualTo($"{fixture.Root}, *.aleph");
     }
 
+    // What Find in Files lists of each repository is kept while the strip is open, in this
+    // window or another, as a search starts again from there: once every strip is closed, or
+    // its window is, it is let go of.
+    [Test]
+    public async Task WhatIsListedIsKeptWhileAStripIsOpen()
+    {
+        using var fixture = Fixture.Create();
+        using var one = await Show(fixture, new(), fixture.Root);
+        using var other = await Show(fixture, new(), fixture.Root);
+        var before = GitCache.SearchableKept;
+
+        one.FindHost.Open();
+        one.FindHost.Open();
+        var whileOpen = GitCache.SearchableKept;
+        other.FindHost.Open();
+        one.FindHost.Panel.Close();
+        var whileOpenInTheOther = GitCache.SearchableKept;
+        other.FindHost.Panel.Close();
+        var bothClosed = GitCache.SearchableKept;
+        one.FindHost.Open();
+        var openAgain = GitCache.SearchableKept;
+        one.Close();
+        var itsWindowClosed = GitCache.SearchableKept;
+
+        await Assert.That(before).IsFalse();
+        await Assert.That(whileOpen).IsTrue();
+        await Assert.That(whileOpenInTheOther).IsTrue();
+        await Assert.That(bothClosed).IsFalse();
+        await Assert.That(openAgain).IsTrue();
+        await Assert.That(itsWindowClosed).IsFalse();
+    }
+
     // Results go in a tab of their own, which isn't a folder's: it isn't saved with the tabs,
     // closed it isn't offered to reopen, and the tab before it is the one to open on.
     [Test]

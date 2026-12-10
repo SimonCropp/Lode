@@ -519,6 +519,151 @@ public class GitBranchesTests
         await Assert.That(Stashes(repo)).IsEqualTo("On feature: Lode:feature");
     }
 
+    // A commit pushed from elsewhere, to the branch a clone has, and to one it has only as
+    // origin's: switching fetches origin first, so the one only on origin gets its local branch
+    // at the commit origin has now, and the local one is behind origin by what it hasn't, as the
+    // status bar counts it, though it isn't moved.
+    [Test]
+    public async Task FetchesTheRemoteBeforeSwitching()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "feature");
+        Scratch.Git(repo, "push", "origin", "feature");
+        Scratch.Git(repo, "switch", "main");
+        Scratch.Git(repo, "branch", "-D", "feature");
+        Scratch.Git(repo, "switch", "-c", "work");
+        var elsewhere = code.Clone("Repo", "Elsewhere");
+        var onMain = await CommitAndPush(elsewhere, "main");
+        Scratch.Git(elsewhere, "switch", "feature");
+        var onFeature = await CommitAndPush(elsewhere, "feature");
+
+        var toMain = GitBranches.FetchAndSwitch(repo, "work", Tracking("main"), leave: false, null, Cancel.None);
+        var toFeature = GitBranches.FetchAndSwitch(repo, "main", new("origin/feature", true, null, false), leave: false, null, Cancel.None);
+
+        await Assert.That(toMain.Succeeded).IsTrue();
+        await Assert.That(toFeature.Succeeded).IsTrue();
+        await Assert.That(Scratch.Git(repo, "rev-parse", "origin/main")).IsEqualTo(onMain);
+        await Assert.That(Scratch.Git(repo, "rev-list", "--count", "main..origin/main")).IsEqualTo("1");
+        await Assert.That(Branch(repo)).IsEqualTo("feature");
+        await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(onFeature);
+    }
+
+    // A local branch tracking nothing has no remote to fetch, so none is.
+    [Test]
+    public async Task ABranchTrackingNothingIsSwitchedToWithoutFetching()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "branch", "feature");
+
+        var result = GitBranches.FetchAndSwitch(repo, "main", Local("feature"), leave: false, null, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Branch(repo)).IsEqualTo("feature");
+        await Assert.That(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD"))).IsFalse();
+    }
+
+    // The fetch the branches started as they opened, of the remote the branch is on, isn't made
+    // again: what was pushed since stays unfetched.
+    [Test]
+    public async Task AFetchOfTheSameRemoteIsNotMadeAgain()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "work");
+        var before = Scratch.Git(repo, "rev-parse", "origin/main");
+        var elsewhere = code.Clone("Repo", "Elsewhere");
+        await CommitAndPush(elsewhere, "main");
+        var fetched = new GitBranches.RemoteFetch("origin", new(repo, true, ""));
+
+        var result = GitBranches.FetchAndSwitch(repo, "work", Tracking("main"), leave: false, fetched, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Branch(repo)).IsEqualTo("main");
+        await Assert.That(Scratch.Git(repo, "rev-parse", "origin/main")).IsEqualTo(before);
+    }
+
+    // Offline, or as the fetch would have to ask for a sign-in, it switches all the same, and
+    // says why what origin has is as of its last fetch.
+    [Test]
+    public async Task AFetchThatFailsStillSwitches()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "work");
+        Scratch.Git(repo, "remote", "set-url", "origin", code.At("missing.git"));
+
+        var result = GitBranches.FetchAndSwitch(repo, "work", Tracking("main"), leave: false, null, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(result.Output).StartsWith("Couldn't fetch origin first, so what origin has is as of its last fetch:");
+        await Assert.That(Branch(repo)).IsEqualTo("main");
+    }
+
+    // As the branches open: origin, which the branch checked out tracks, is fetched, and the
+    // branches read again have the one pushed from elsewhere since. A fetch that brought nothing
+    // has the branches stay as they are.
+    [Test]
+    public async Task FetchesAsTheBranchesOpenThenReadsThemAgain()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var elsewhere = code.Clone("Repo", "Elsewhere");
+        Scratch.Git(elsewhere, "switch", "-c", "pushed");
+        await CommitAndPush(elsewhere, "pushed");
+
+        var fetching = GitBranches.FetchAsOpened(repo, Task.FromResult(GitBranches.Read(repo, Cancel.None)));
+        var again = await GitBranches.ReadOnceFetched(repo, fetching);
+        var nothingNew = GitBranches.FetchAsOpened(repo, Task.FromResult(GitBranches.Read(repo, Cancel.None)));
+        var notAgain = await GitBranches.ReadOnceFetched(repo, nothingNew);
+
+        var fetched = (await fetching)!;
+        await Assert.That(fetched.Remote).IsEqualTo("origin");
+        await Assert.That(fetched.Result.Succeeded).IsTrue();
+        await Assert.That(again!.Other.Select(Describe)).Contains("origin/pushed (remote)");
+        await Assert.That((await nothingNew)!.Result.Succeeded).IsTrue();
+        await Assert.That(notAgain).IsNull();
+    }
+
+    // With no remote, nothing is fetched as the branches open.
+    [Test]
+    public async Task NothingIsFetchedAsTheBranchesOpenWithNoRemote()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "remote", "remove", "origin");
+
+        var fetched = await GitBranches.FetchAsOpened(repo, Task.FromResult(GitBranches.Read(repo, Cancel.None)));
+
+        await Assert.That(fetched).IsNull();
+    }
+
+    // The remote a branch is on: the one only on it, the one a local branch tracks, or none.
+    [Test]
+    [Arguments("origin/feature", true, null, "origin")]
+    [Arguments("main", false, "upstream/main", "upstream")]
+    [Arguments("feature", false, null, null)]
+    public async Task TheRemoteABranchIsOn(string name, bool remote, string? upstream, string? expected)
+    {
+        var branch = new GitBranches.Branch(name, remote, null, false, upstream);
+
+        await Assert.That(GitBranches.RemoteOf(branch)).IsEqualTo(expected);
+    }
+
+    static GitBranches.Branch Tracking(string name) =>
+        new(name, false, null, false, $"origin/{name}");
+
+    // A commit made on the branch checked out, and pushed to origin's branch of that name.
+    static async Task<string> CommitAndPush(string repo, string branch)
+    {
+        await File.WriteAllTextAsync(Path.Combine(repo, $"{branch}.txt"), branch);
+        Scratch.Git(repo, "add", ".");
+        Scratch.Git(repo, "commit", "-m", branch);
+        Scratch.Git(repo, "push", "origin", branch);
+        return Scratch.Git(repo, "rev-parse", "HEAD");
+    }
+
     [Test]
     public async Task CreateMakesABranchAndSwitchesToIt()
     {

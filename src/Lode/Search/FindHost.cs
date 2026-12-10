@@ -17,6 +17,9 @@ sealed class FindHost
     // in while Find Results, which has none, shows.
     string? folder;
 
+    // What Find in Files lists, kept while the strip is open, as GitCache.KeepSearchable has it.
+    IDisposable? listedKept;
+
     /// <param name="owner">The window the strip and Find Results are in, which Replace asks over.</param>
     /// <param name="activeView">The tab showing's view, null while there is none.</param>
     /// <param name="views">The window's folders' views, for &lt;open folders&gt;.</param>
@@ -38,6 +41,7 @@ sealed class FindHost
         Panel.CurrentFolder = SearchableFolder;
         Panel.CloseRequested += () =>
         {
+            LetGoOfListed();
             if (ResultsShowing)
             {
                 ResultsView?.FocusList();
@@ -46,6 +50,22 @@ sealed class FindHost
 
             activeView()?.FocusList();
         };
+
+        // The window closed with the strip open.
+        Panel.Disposed += (_, _) => LetGoOfListed();
+    }
+
+    // Opens the strip, keeping what it lists while it is open.
+    void OpenPanel(string? folderOpen)
+    {
+        Panel.Open(folderOpen);
+        listedKept ??= GitCache.KeepSearchable();
+    }
+
+    void LetGoOfListed()
+    {
+        listedKept?.Dispose();
+        listedKept = null;
     }
 
     /// <summary>
@@ -125,7 +145,7 @@ sealed class FindHost
             folder = searchable;
         }
 
-        Panel.Open(searchable);
+        OpenPanel(searchable);
     }
 
     /// <summary>
@@ -135,7 +155,7 @@ sealed class FindHost
     public void FindInFolder(string path, string find, bool regex)
     {
         folder = path;
-        Panel.Open(path);
+        OpenPanel(path);
         Panel.SetFind(find, regex);
         Find();
     }

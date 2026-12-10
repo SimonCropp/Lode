@@ -360,7 +360,7 @@ sealed class EdgeStrip : Control
     {
         var graphics = args.Graphics;
         graphics.Clear(BackColor);
-        using (var divider = new Pen(ExplorerStyle.Divider))
+        using (var divider = PaintWith.Pen(ExplorerStyle.Divider))
         {
             graphics.DrawLine(divider, 0, 0, 0, Height);
         }
@@ -375,7 +375,7 @@ sealed class EdgeStrip : Control
             {
                 var shade = ExplorerStyle.Highlighted(BackColor, pressed: pane == open && pane != hovered);
                 graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using var brush = new SolidBrush(shade);
+                using var brush = PaintWith.Brush(shade);
                 using var shape = ExplorerStyle.RoundedRectangle(inner, LogicalToDeviceUnits(4));
                 graphics.FillPath(brush, shape);
                 graphics.SmoothingMode = SmoothingMode.Default;
@@ -385,7 +385,7 @@ sealed class EdgeStrip : Control
             // A line down the open one's side, as a selected tab has along its edge.
             if (pane == open)
             {
-                using var accent = new SolidBrush(ExplorerStyle.Accent);
+                using var accent = PaintWith.Brush(ExplorerStyle.Accent);
                 var line = LogicalToDeviceUnits(2);
                 var inset = LogicalToDeviceUnits(5);
                 graphics.FillRectangle(accent, inner.Right - line, inner.Top + inset, line, inner.Height - inset * 2);
@@ -422,7 +422,7 @@ sealed class EdgeStrip : Control
                 var x = bounds.Left + (bounds.Width - size) / 2;
                 var top = bounds.Top + LogicalToDeviceUnits(10);
                 graphics.DrawImageUnscaled(icon, x, top);
-                using var textBrush = new SolidBrush(text);
+                using var textBrush = PaintWith.Brush(text);
                 var measured = graphics.MeasureString(TextOf(pane), Font, PointF.Empty, vertical);
                 var textX = bounds.Left + (bounds.Width - measured.Width) / 2;
                 graphics.DrawString(TextOf(pane), Font, textBrush, textX, top + size + LogicalToDeviceUnits(6), vertical);
@@ -492,14 +492,14 @@ sealed class EdgeStrip : Control
         }
 
         graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var brush = new SolidBrush(fill))
+        using (var brush = PaintWith.Brush(fill))
         using (var shape = ExplorerStyle.RoundedRectangle(bounds, height / 2))
         {
             // Where the tab is too narrow for it to clear the icon, a ring of the strip's colour
             // round it, so it stands off the icon under it.
             if (bounds.IntersectsWith(icon))
             {
-                using var ring = new Pen(BackColor, LogicalToDeviceUnits(2));
+                using var ring = PaintWith.Pen(BackColor, LogicalToDeviceUnits(2));
                 graphics.DrawPath(ring, shape);
             }
 

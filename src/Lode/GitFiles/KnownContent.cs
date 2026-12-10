@@ -60,6 +60,23 @@ sealed class KnownContent
     }
 
     /// <summary>
+    /// Lets go of what was found of each repository whose git folder was at
+    /// <paramref name="path"/>, or in it: deleted or moved, as GitCache hears. A read keeps or
+    /// drops what is found for the repository read, so one never read again, being gone, was kept
+    /// for as long as Lode ran.
+    /// </summary>
+    public static void Gone(string path)
+    {
+        foreach (var (gitDir, _) in repositories)
+        {
+            if (Locations.IsWithin(gitDir, path))
+            {
+                repositories.TryRemove(gitDir, out _);
+            }
+        }
+    }
+
+    /// <summary>
     /// Whether a file is as it was when found unchanged: the same size and times, the same blob
     /// staged for it, and the same attributes.
     /// </summary>
