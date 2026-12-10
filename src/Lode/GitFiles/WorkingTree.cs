@@ -286,7 +286,7 @@ sealed class WorkingTree
     // A path the index has that HEAD hasn't: conflicted, or added, unless only intended to be.
     void AddedToIndex(int entry)
     {
-        ref var e = ref index.Entries[entry];
+        ref readonly var e = ref index.Entries[entry];
         if (e.Stage != 0)
         {
             StatusOf(index.PathText(entry)).Conflicted = true;
@@ -315,7 +315,7 @@ sealed class WorkingTree
             }
         }
 
-        ref var e = ref index.Entries[start];
+        ref readonly var e = ref index.Entries[start];
         if ((e.Extended & IndexFile.IntentToAdd) != 0)
         {
             StatusOf(index.PathText(start)).Staged = 'D';
@@ -747,7 +747,7 @@ sealed class WorkingTree
     // says not to look, or the file was only meant to be added.
     void Gone(int entry)
     {
-        ref var e = ref index.Entries[entry];
+        ref readonly var e = ref index.Entries[entry];
         if (e.Stage != 0)
         {
             StatusOf(index.PathText(entry)).Conflicted = true;
@@ -777,7 +777,7 @@ sealed class WorkingTree
             }
         }
 
-        ref var e = ref index.Entries[start];
+        ref readonly var e = ref index.Entries[start];
         if ((e.Flags & IndexFile.AssumeValid) != 0 ||
             (e.Extended & IndexFile.SkipWorktree) != 0)
         {

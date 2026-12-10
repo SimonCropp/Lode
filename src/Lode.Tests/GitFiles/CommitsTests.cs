@@ -44,6 +44,39 @@ public class CommitsTests
         return (tag, commits.Count);
     }
 
+    // A walk takes room for the commits it reads from the commit graph, rather than for every
+    // commit in it: one read of 20,000 took 80 KB, on the large object heap, on every read of
+    // the repository.
+    [Test]
+    public async Task AWalkTakesRoomForWhatItReads()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var stream = new StringBuilder();
+        for (var index = 0; index < 20_000; index++)
+        {
+            stream.Append($"commit refs/heads/main\ncommitter C <c@example.com> {1_600_000_000 + index} +0000\ndata 2\nc\n");
+            if (index == 0)
+            {
+                stream.Append("from refs/heads/main^0\n");
+            }
+        }
+
+        var import = GitRun.Run(repo, null, Encoding.UTF8.GetBytes(stream.ToString()), "fast-import", "--quiet");
+        await Assert.That(import.Succeeded).IsTrue();
+        GitRun.Output(repo, "commit-graph", "write", "--reachable");
+        using var repository = GitRepository.Open(repo)!;
+        var commits = new Commits(repository);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var head = commits.Node(repository.Head!.Value);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        await Assert.That(repository.Graph!.Count).IsGreaterThan(20_000);
+        await Assert.That(commits.IdOf(head)).IsEqualTo(repository.Head!.Value);
+        await Assert.That(allocated).IsLessThan(10_000);
+    }
+
     // Authors without an email, without its closing bracket, with spaces before it, without a
     // date or with one that isn't a number; or no author at all, or no committer, or a header
     // before the author's or between it and the committer's, or no header but the tree and

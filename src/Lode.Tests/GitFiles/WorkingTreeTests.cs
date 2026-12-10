@@ -602,6 +602,35 @@ public class WorkingTreeTests
             WorkingTree.Hashing -= Counted;
     }
 
+    // The index read again as git left it is the one read before, rather than every path in it
+    // read anew; once git writes another, that one. Where git writes no checksum, with
+    // index.skipHash, it is read anew each time: one written in the same tick of the clock, as
+    // long, couldn't be told from it.
+    [Test]
+    public async Task IndexReadAgainAsGitLeftItIsTheOneRead()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var gitDir = Path.Combine(repo, ".git");
+
+        var first = IndexFile.Read(gitDir);
+        await Assert.That(IndexFile.Read(gitDir)).IsSameReferenceAs(first);
+
+        await File.WriteAllTextAsync(Path.Combine(repo, "new.txt"), "new");
+        Git(repo, "add", "new.txt");
+        var staged = IndexFile.Read(gitDir);
+        await Assert.That(staged).IsNotSameReferenceAs(first);
+        await Assert.That(staged.Entries.Length).IsEqualTo(first.Entries.Length + 1);
+        await Assert.That(IndexFile.Read(gitDir)).IsSameReferenceAs(staged);
+
+        Git(repo, "config", "index.skipHash", "true");
+        await File.WriteAllTextAsync(Path.Combine(repo, "other.txt"), "other");
+        Git(repo, "add", "other.txt");
+        var unhashed = IndexFile.Read(gitDir);
+        await Assert.That(unhashed.Entries.Length).IsEqualTo(staged.Entries.Length + 1);
+        await Assert.That(IndexFile.Read(gitDir)).IsNotSameReferenceAs(unhashed);
+    }
+
     // An index cut short, of a version not known, with more entries than it holds, or more than
     // it has room for, as many as an int goes to, flagged extended in version 2, a path without
     // its end, or a version 4 path dropping more than the one before had, is refused. The

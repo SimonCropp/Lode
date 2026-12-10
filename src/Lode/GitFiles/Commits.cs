@@ -300,7 +300,11 @@ sealed class Commits
     readonly CommitGraph? graph;
     readonly HashSet<ObjectId>? shallow;
     readonly Dictionary<ObjectId, int> byId = [];
-    int[]? byPosition;
+
+    // Each commit read from the commit graph, by where it is in it: as many as a walk takes,
+    // rather than room for every commit in the graph, made for each walk, 4 bytes a commit,
+    // 600 KB for one of 150,000, on the large object heap, on every read of the repository.
+    readonly Dictionary<int, int> byPosition = [];
     CommitNode[] nodes = new CommitNode[64];
     int count;
     readonly List<int> graphParents = [];
@@ -375,22 +379,18 @@ sealed class Commits
 
     int NodeAt(int position)
     {
-        var commitGraph = graph!;
-        byPosition ??= new int[commitGraph.Count];
-        var mapped = byPosition[position];
-        if (mapped > 0)
+        if (byPosition.TryGetValue(position, out var node))
         {
-            return mapped - 1;
+            return node;
         }
 
-        return AddFromGraph(commitGraph.IdAt(position), position);
+        return AddFromGraph(graph!.IdAt(position), position);
     }
 
     int AddFromGraph(ObjectId id, int position)
     {
         var node = Add(id, graph!.DateAt(position), position);
-        byPosition ??= new int[graph.Count];
-        byPosition[position] = node + 1;
+        byPosition[position] = node;
         return node;
     }
 
@@ -665,10 +665,9 @@ sealed class Commits
             graph!.Parents(nodes[node].Position, graphParents);
             foreach (var position in graphParents)
             {
-                var mapped = byPosition![position];
-                if (mapped > 0)
+                if (byPosition.TryGetValue(position, out var parent))
                 {
-                    into.Add(mapped - 1);
+                    into.Add(parent);
                 }
             }
 

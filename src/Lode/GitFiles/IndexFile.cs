@@ -66,14 +66,29 @@ sealed class IndexFile
     /// </summary>
     public long Length { get; }
 
-    IndexFile(byte[] paths, Entry[] entries, CacheTree? tree, (long, long) timestamp, long length)
+    /// <summary>
+    /// What git writes at the end of the index, a hash of all before it, so it is another for any
+    /// other index. All zeros where git was told to write none, with index.skipHash.
+    /// </summary>
+    ObjectId Checksum { get; }
+
+    IndexFile(byte[] paths, Entry[] entries, CacheTree? tree, (long, long) timestamp, long length, ObjectId checksum = default)
     {
         Paths = paths;
         Entries = entries;
         Tree = tree;
         Timestamp = timestamp;
         Length = length;
+        Checksum = checksum;
     }
+
+    // The index last read of each git folder, for as long as something holds it, as a read of
+    // the repository does, or the garbage collector is yet to let go of it: held weakly, so no
+    // longer than it would be anyway. Read again, as it is on every read of the repository, and
+    // nearly always as it was, as a file saved changes nothing in it, every path in it was read
+    // anew, and an entry made for each, 2 MB or more for a repository of 15,000 files, on the
+    // large object heap.
+    static ConcurrentDictionary<string, WeakReference<IndexFile>> lastRead = new(StringComparer.OrdinalIgnoreCase);
 
     public ByteSpan PathOf(int index) =>
         Paths.AsSpan(Entries[index].PathStart, Entries[index].PathLength);
@@ -94,6 +109,11 @@ sealed class IndexFile
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
             written = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
+            if (Unchanged(gitDir, stream, UnixTime(written)) is { } kept)
+            {
+                return kept;
+            }
+
             bytes = new byte[stream.Length];
             stream.ReadExactly(bytes);
         }
@@ -106,7 +126,38 @@ sealed class IndexFile
             return new([], [], null, (0, 0), 0);
         }
 
-        return Parse(bytes, UnixTime(written));
+        var index = Parse(bytes, UnixTime(written));
+        lastRead.GetOrAdd(gitDir, static (_, read) => new(read), index).SetTarget(index);
+        return index;
+    }
+
+    // The index last read of the git folder, where it is still held and git hasn't written
+    // another since: one as long, written at the same time, and with the same checksum. Not one
+    // git wrote no checksum for: two written in one tick of the clock file times come from, as
+    // long as each other, as staging a file again leaves it, would be taken for the same. The
+    // stream is left where it began.
+    static IndexFile? Unchanged(string gitDir, FileStream stream, (long, long) timestamp)
+    {
+        if (!lastRead.TryGetValue(gitDir, out var weak) ||
+            !weak.TryGetTarget(out var kept) ||
+            kept.Length != stream.Length ||
+            kept.Timestamp != timestamp ||
+            stream.Length < ObjectId.Length)
+        {
+            return null;
+        }
+
+        Span<byte> checksum = stackalloc byte[ObjectId.Length];
+        stream.Position = stream.Length - ObjectId.Length;
+        stream.ReadExactly(checksum);
+        stream.Position = 0;
+        if (!checksum.ContainsAnyExcept((byte) 0) ||
+            new ObjectId(checksum) != kept.Checksum)
+        {
+            return null;
+        }
+
+        return kept;
     }
 
     /// <summary>
@@ -257,7 +308,7 @@ sealed class IndexFile
             position += 8 + size;
         }
 
-        return new(paths, entries, tree, timestamp, bytes.Length);
+        return new(paths, entries, tree, timestamp, bytes.Length, new(span[end..]));
     }
 
     static long DecodeVarint(ByteSpan span, ref int position)
