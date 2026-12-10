@@ -175,6 +175,25 @@ public class GitWorktreesTests
         await Assert.That(GitWorktrees.MainFolder(code.Root)).IsEqualTo(code.Root);
     }
 
+    // One added, but not the main one, a submodule, or a folder that isn't a repository.
+    [Test]
+    public async Task TellsAWorktreeAdded()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var feature = code.At("Feature");
+        Scratch.Git(repo, "worktree", "add", "-b", "feature", feature);
+        Directory.CreateDirectory(Path.Combine(repo, ".git", "modules", "lib"));
+        var submodule = Path.Combine(repo, "lib");
+        Directory.CreateDirectory(submodule);
+        await File.WriteAllTextAsync(Path.Combine(submodule, ".git"), "gitdir: ../.git/modules/lib\n");
+
+        await Assert.That(GitWorktrees.IsAdded(feature)).IsTrue();
+        await Assert.That(GitWorktrees.IsAdded(repo)).IsFalse();
+        await Assert.That(GitWorktrees.IsAdded(submodule)).IsFalse();
+        await Assert.That(GitWorktrees.IsAdded(code.Root)).IsFalse();
+    }
+
     // Read from the files, for the status bar's menu: the main one, one added, and one locked.
     [Test]
     public async Task OfTheFolderShown()

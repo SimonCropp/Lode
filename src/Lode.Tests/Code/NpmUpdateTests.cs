@@ -326,9 +326,10 @@ public class NpmUpdateTests
     }
 
     // Several folders are updated in turn, each step reported with which folder of how many it
-    // is in, and where in that folder the package is. A fork among them is skipped.
+    // is in, and where in that folder the package is. A fork or a worktree added to a repository
+    // among them is skipped.
     [Test]
-    public async Task SeveralFoldersAreUpdatedInTurnButAFork()
+    public async Task SeveralFoldersAreUpdatedInTurnButAForkOrAWorktree()
     {
         using var folder = new Folder();
         folder.Repository("site");
@@ -340,17 +341,20 @@ public class NpmUpdateTests
         folder.Fork("fork");
         folder.Write(@"fork\package.json", "{}");
         folder.Write(@"fork\package-lock.json", "{}");
+        folder.Worktree("tool", "tool-feature");
+        folder.Write(@"tool-feature\package.json", "{}");
+        folder.Write(@"tool-feature\yarn.lock", "");
         using var npm = new FakeNpm();
         var reports = new Reports();
 
-        var outcome = await NpmUpdate.Update([folder.At("site"), folder.At("tool"), folder.At("fork")], reports, build: true);
+        var outcome = await NpmUpdate.Update([folder.At("site"), folder.At("tool"), folder.At("fork"), folder.At("tool-feature")], reports, build: true);
 
         await Assert.That(outcome).IsEqualTo(new(true, "Nothing to update", ""));
         await Assert.That(reports.Items).IsEquivalentTo(
         [
-            "1 of 3: web: npm install",
-            "1 of 3: web: npm run build",
-            "2 of 3: tool: yarn install"
+            "1 of 4: web: npm install",
+            "1 of 4: web: npm run build",
+            "2 of 4: tool: yarn install"
         ], CollectionOrdering.Matching);
         await Assert.That(npm.Started).IsEquivalentTo(
         [
@@ -540,6 +544,14 @@ public class NpmUpdateTests
                 [remote "upstream"]
                 	url = https://example.com/upstream.git
                 """);
+
+        // A worktree added to the repository in main, laid out as git worktree add lays one out.
+        public void Worktree(string main, string folder)
+        {
+            var git = Path.Combine(Root, main, ".git", "worktrees", folder);
+            Write(Path.Combine(git, "commondir"), @"..\..");
+            Write(Path.Combine(folder, ".git"), $"gitdir: {git}");
+        }
 
         public string At(string folder) =>
             Path.Combine(Root, folder);

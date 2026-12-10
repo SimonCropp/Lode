@@ -82,9 +82,9 @@ static partial class NpmUpdate
 
     /// <summary>
     /// Updates every one of <paramref name="folders"/> in turn, as one update, as Update NuGets
-    /// does: one inside another is left out, as updating that one updates it too, and a fork among
-    /// them is skipped, as being one of several is not targeting it. One selected alone is
-    /// updated, by the single folder overload.
+    /// does: one inside another is left out, as updating that one updates it too, and a fork or a
+    /// worktree added to a repository among them is skipped, as being one of several is not
+    /// targeting it. One selected alone is updated, by the single folder overload.
     /// </summary>
     public static async Task<ActionLog.Outcome> Update(IReadOnlyList<string> folders, IProgress<string>? progress = null, bool build = false)
     {
@@ -103,7 +103,8 @@ static partial class NpmUpdate
             for (var index = 0; index < folders.Count; index++)
             {
                 var folder = folders[index];
-                if (CodeCommands.IsFork(folder))
+                if (CodeCommands.IsFork(folder) ||
+                    GitWorktrees.IsAdded(folder))
                 {
                     continue;
                 }

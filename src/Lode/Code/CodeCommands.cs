@@ -2364,9 +2364,9 @@ static class CodeCommands
 
     // Runs run over every one of the folders in turn, as one, under NugetGate. One inside another
     // is left out, as running over that one runs over it too. One alone is run over as targeted,
-    // a fork included, and what it throws is thrown. Of several, each is told it is one of several,
-    // so a fork among them is skipped, as being one of several is not targeting it, and one that
-    // throws is a problem, the rest still being run over.
+    // a fork or worktree included, and what it throws is thrown. Of several, each is told it is one
+    // of several, so a fork or a worktree added to a repository among them is skipped, as being one
+    // of several is not targeting it, and one that throws is a problem, the rest still being run over.
     static async Task<NugetRun> EachNugetFolder(IReadOnlyList<string> folders, IProgress<string>? progress, Func<string, IProgress<UpdateProgress>?, bool, Task<UpdateResult>> run)
     {
         folders = Outermost(folders);

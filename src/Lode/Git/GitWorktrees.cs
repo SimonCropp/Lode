@@ -295,7 +295,7 @@ static class GitWorktrees
     /// </summary>
     internal static Worktree Of(string repo, GitState? state)
     {
-        var main = SameFolder(MainFolder(repo), repo);
+        var main = !IsAdded(repo);
         var locked = false;
         if (!main)
         {
@@ -312,6 +312,13 @@ static class GitWorktrees
 
         return new(Normalize(repo), state?.Commit, state?.Branch, main, locked);
     }
+
+    /// <summary>
+    /// Whether <paramref name="repo"/> is a worktree added to a repository, rather than its main
+    /// one, without running git. Not a submodule, nor a folder that isn't a repository.
+    /// </summary>
+    internal static bool IsAdded(string repo) =>
+        !SameFolder(MainFolder(repo), repo);
 
     /// <summary>
     /// The main worktree of the repository at <paramref name="repo"/>, without running git: the
