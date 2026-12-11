@@ -18,6 +18,7 @@ sealed class WorkingTree
     readonly Untracked untracked;
     readonly bool checkStat;
     readonly bool trustCtime;
+    readonly bool ignoreCase;
     readonly bool symlinks;
 
     // In a sparse checkout, a file it left out that is there all the same is looked at, as git
@@ -72,6 +73,7 @@ sealed class WorkingTree
         ignore = new(repository, workTree);
         checkStat = !string.Equals(config.Get("core.checkstat"), "minimal", StringComparison.OrdinalIgnoreCase);
         trustCtime = config.GetBool("core.trustctime", true);
+        ignoreCase = config.GetBool("core.ignorecase", false);
         // On unless it is set off, as git has it: git for Windows' installer sets it off unless
         // told to make links, and git init does where Windows makes it none, so where Windows
         // does, for an administrator say, a repository can have it on.
@@ -657,6 +659,17 @@ sealed class WorkingTree
                 matched[found])
             {
                 throw new GitFilesException($"The index has '{disk[found].Name}' under two names that differ only in case.");
+            }
+
+            // A name the folder has in another case than the index, a file or folder renamed
+            // so, where core.ignoreCase is off, set so to have git see such a rename: git
+            // tells the names apart, a file gone and one untracked, a folder untracked whole,
+            // where here they are one, and nothing showed as changed. Left to git.
+            if (found >= 0 &&
+                !ignoreCase &&
+                !disk[found].Name.AsSpan().SequenceEqual(chars[..length]))
+            {
+                throw new GitFilesException($"'{disk[found].Name}' is in another case in the index, and core.ignoreCase is off.");
             }
 
             if (child.IsFolder)

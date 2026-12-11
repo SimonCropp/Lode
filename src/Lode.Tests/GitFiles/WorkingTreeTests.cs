@@ -94,6 +94,37 @@ public class WorkingTreeTests
         await GitRun.LeftToGit(repo);
     }
 
+    // A file or folder renamed to its name in another case, with core.ignoreCase off, as it
+    // is set to have git see such a rename: git then tells the names apart, a file gone and
+    // one untracked, a folder untracked whole. Read here the names were one, nothing changed.
+    // Left to git, which has ways of its own with it. With core.ignoreCase on, the names are
+    // one to git too, and it is read here.
+    [Test]
+    [Arguments("tracked.txt", "Tracked.txt", "false", true)]
+    [Arguments("Folder", "folder", "false", true)]
+    [Arguments("tracked.txt", "Tracked.txt", "true", false)]
+    [Arguments("Folder", "folder", "true", false)]
+    public async Task LeavesANameInAnotherCaseToGitWhereCaseCounts(string from, string to, string ignoreCase, bool leftToGit)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        Directory.CreateDirectory(Path.Combine(repo, "Folder"));
+        await File.WriteAllTextAsync(Path.Combine(repo, "Folder", "inner.txt"), "inner");
+        Git(repo, "add", ".");
+        Git(repo, "commit", "-q", "-m", "Folder");
+        Directory.Move(Path.Combine(repo, from), Path.Combine(repo, "between"));
+        Directory.Move(Path.Combine(repo, "between"), Path.Combine(repo, to));
+        Git(repo, "config", "core.ignorecase", ignoreCase);
+
+        if (leftToGit)
+        {
+            await GitRun.LeftToGit(repo);
+            return;
+        }
+
+        await GitRun.Agree(repo);
+    }
+
     // In a sparse checkout, a file outside what is checked out that is there all the same, made
     // again say, is looked at, as git looks at it: it takes the file's being there to mean it
     // is wanted, unless sparse.expectFilesOutsideOfPatterns says otherwise. It was never
