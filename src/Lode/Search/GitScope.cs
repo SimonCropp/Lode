@@ -51,6 +51,61 @@ sealed class GitScope
                files.Contains(relative);
     }
 
+    // Folders with nothing in them git lists, by whether git ignores them.
+    readonly ConcurrentDictionary<string, bool> unlisted = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether git doesn't ignore a folder in the repository: one <see cref="HasFolder"/> has,
+    /// or one with nothing in it git lists, an empty one, or one holding only empty folders or
+    /// files it ignores, that no pattern leaves out, as the repository's ignore files are read
+    /// here. Where they can't be read here, it is taken as ignored.
+    /// </summary>
+    public bool AllowsFolder(string fullPath)
+    {
+        if (HasFolder(fullPath))
+        {
+            return true;
+        }
+
+        var relative = Relative(fullPath);
+        if (relative.IsEmpty)
+        {
+            return false;
+        }
+
+        return unlisted.GetOrAdd(relative.ToString(), static (path, top) => !IsIgnored(top, path), Top);
+    }
+
+    static bool IsIgnored(string top, string relative)
+    {
+        try
+        {
+            using var repository = GitRepository.Open(top);
+            if (repository == null)
+            {
+                return true;
+            }
+
+            var rules = new IgnoreRules(repository, top);
+            var parts = relative.Split('\\');
+            var folder = rules.Top();
+            foreach (var part in parts[..^1])
+            {
+                folder = rules.Enter(folder, part);
+            }
+
+            return rules.IsIgnored(folder, parts[^1], true);
+        }
+        catch (Exception exception)
+            when (exception is
+                      GitFilesException or
+                      IOException or
+                      UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+
     /// <summary>
     /// Whether git doesn't ignore a file in the repository.
     /// </summary>

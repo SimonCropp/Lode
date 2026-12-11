@@ -3342,7 +3342,7 @@ sealed class FolderView : UserControl
         void Push(string folder, GitScope? scope)
         {
             if (scope != null &&
-                !scope.HasFolder(folder))
+                !scope.AllowsFolder(folder))
             {
                 return;
             }
@@ -3415,12 +3415,13 @@ sealed class FolderView : UserControl
         }
     }
 
-    // Whether git doesn't ignore what matched.
+    // Whether git doesn't ignore what matched. A folder with nothing in it git lists, an empty
+    // one say, isn't ignored for that.
     static bool IsNotIgnored(GitScope scope, FileEntry match)
     {
         if (match.IsDirectory)
         {
-            return scope.HasFolder(match.FullPath);
+            return scope.AllowsFolder(match.FullPath);
         }
 
         return scope.HasFile(match.FullPath);

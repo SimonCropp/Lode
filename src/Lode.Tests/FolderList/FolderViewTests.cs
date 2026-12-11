@@ -841,6 +841,35 @@ public class FolderViewTests
                 """);
     }
 
+    // A folder with nothing in it git doesn't ignore, as it doesn't a folder holding only one,
+    // or only files it ignores: it has no file for git to list, which is all it lists. Such
+    // folders were taken as ignored, so one just made wasn't found by its name. One git does
+    // ignore, and what is in it, still isn't.
+    [Test]
+    public async Task SearchFindsAFolderWithNothingGitListsInIt()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, ".gitignore"), "bin/\nNewIgnored/\n*.log\n");
+        Directory.CreateDirectory(Path.Combine(repo, "src", "NewFeature"));
+        await File.WriteAllTextAsync(Path.Combine(repo, "src", "notes.cs"), "");
+        Directory.CreateDirectory(Path.Combine(repo, "Deep", "Deeper", "NewInner"));
+        Directory.CreateDirectory(Path.Combine(repo, "src", "NewLogs"));
+        await File.WriteAllTextAsync(Path.Combine(repo, "src", "NewLogs", "run.log"), "");
+        Directory.CreateDirectory(Path.Combine(repo, "bin", "NewBuild"));
+        Directory.CreateDirectory(Path.Combine(repo, "src", "NewIgnored"));
+        using var view = await Open(repo, new() {ShowHidden = true});
+
+        view.Filter = "New";
+        await Pump.Loaded(view);
+        var found = view.Entries
+            .Select(_ => code.Relative(_.FullPath))
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        await Assert.That(found).IsEquivalentTo(["Repo/Deep/Deeper/NewInner", "Repo/src/NewFeature", "Repo/src/NewLogs"], CollectionOrdering.Matching);
+    }
+
     // In a repository, the search box leaves out what git ignores, as Find in Files does, and
     // never goes into .git; a folder in no repository is searched whole. With Search what git
     // ignores too ticked in Options, the ignored is found as well.
