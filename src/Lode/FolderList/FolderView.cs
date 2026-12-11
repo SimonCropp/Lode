@@ -5661,7 +5661,11 @@ sealed class FolderView : UserControl
             newName += entry.Name[^hiddenExtension.Length..];
         }
 
-        if (newName == entry.Name)
+        // Windows takes the dots and spaces off the end of a name, so the item is named
+        // without them: the row would otherwise take the name typed, which nothing has.
+        newName = newName.TrimEnd('.', ' ');
+        if (newName.Length == 0 ||
+            newName == entry.Name)
         {
             args.CancelEdit = true;
             return;

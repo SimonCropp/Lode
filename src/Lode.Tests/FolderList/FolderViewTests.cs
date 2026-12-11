@@ -3277,6 +3277,31 @@ public class FolderViewTests
         await Assert.That(File.Exists(fixture.At("renamed.aleph"))).IsTrue();
     }
 
+    // Windows takes the dots and spaces off the end of a name: renamed to "renamed.", a file
+    // is renamed. The row takes the name it has, not the one typed, which no file has: it was
+    // shown, and selected, under that name till the folder was read again, when something else
+    // was selected. A name of dots alone, or the item's own with dots after it, renames nothing.
+    [Test]
+    public async Task RenamingTakesTheNameWithoutTheDotsWindowsTakesOffItsEnd()
+    {
+        using var fixture = Fixture.Create();
+        using var view = await Open(fixture.Root);
+        var index = Names(view).IndexOf("notes.aleph");
+
+        var dots = new LabelEditEventArgs(index, "...");
+        view.OnAfterLabelEdit(null, dots);
+        var own = new LabelEditEventArgs(index, "notes.aleph. .");
+        view.OnAfterLabelEdit(null, own);
+        view.OnAfterLabelEdit(null, new(index, "renamed. ."));
+        var atOnce = view.Entries[index];
+
+        await Assert.That(dots.CancelEdit).IsTrue();
+        await Assert.That(own.CancelEdit).IsTrue();
+        await Assert.That(atOnce.Name).IsEqualTo("renamed");
+        await Assert.That(atOnce.FullPath).IsEqualTo(fixture.At("renamed"));
+        await Assert.That(Directory.GetFiles(fixture.Root, "renamed*").Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["renamed"]);
+    }
+
     // The list says only which row an edit was on, and the rows can be shown again under it: a
     // read of the folder landing, here with a file made that sorts above. The item renamed is
     // the one the edit was begun on, not the one now in its row.
