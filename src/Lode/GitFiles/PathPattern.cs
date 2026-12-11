@@ -141,13 +141,17 @@ sealed class PathPattern
                 return false;
             }
 
-            pattern = pattern[prefix..];
-            name = name[prefix..];
-            if (pattern.Length == 0 &&
-                name.Length == 0)
+            if (pattern.Length == prefix &&
+                name.Length == prefix)
             {
                 return true;
             }
+
+            // The last character of the part compared stays, as git keeps it: ** straight
+            // after it, logs**/*.log, is then not at the start of what wildmatch is given,
+            // where it would be taken for any folders deep, but one * that stops at a slash.
+            pattern = pattern[(prefix - 1)..];
+            name = name[(prefix - 1)..];
         }
 
         return Wildmatch.Match(pattern, name, Wildmatch.PathName | CaseFold(ignoreCase));

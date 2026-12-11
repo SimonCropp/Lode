@@ -204,6 +204,11 @@ public class IgnoreRulesTests
     [Arguments("a[[:alpha")]
     [Arguments("dir?sub/c.log")]
     [Arguments("x/*?z")]
+    [Arguments("x**/deep.tmp")]
+    [Arguments("/di**/c.log")]
+    [Arguments("x/y**/deep.tmp")]
+    [Arguments("x/**/deep.tmp")]
+    [Arguments("node_modules**/*.js")]
     public async Task IgnoresWhatGitIgnores(string gitignore)
     {
         using var scratch = new CodeCommandsTests.Scratch();
