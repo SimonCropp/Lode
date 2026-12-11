@@ -54,19 +54,52 @@ public class ImageCopyTests
         await Assert.That(File.Exists(temp.Files[0])).IsTrue();
     }
 
-    // A name git takes and Windows doesn't: no file is written, least of all a stream of another
-    // file, as one with a colon would be, and the picture is copied without it.
+    // A name Windows takes is left as it is, one only like a device's too. What it doesn't take
+    // of one git does is an underscore, the dots and spaces at its end are dropped, a device's
+    // name has an underscore before it, and one with nothing left is image.
+    [Test]
+    [Arguments("logo.png", "logo.png")]
+    [Arguments("My logo (2).final.png", "My logo (2).final.png")]
+    [Arguments("console.png", "console.png")]
+    [Arguments("logo:large.png", "logo_large.png")]
+    [Arguments("what?*<is>|\"this\".png", "what___is___this_.png")]
+    [Arguments("logo.png. .", "logo.png")]
+    [Arguments("con.png", "_con.png")]
+    [Arguments("COM1", "_COM1")]
+    [Arguments("nul .txt", "_nul .txt")]
+    [Arguments(". .", "image")]
+    public async Task ANameMadeOneWindowsTakes(string name, string expected) =>
+        await Assert.That(ImageCopy.FileName(name)).IsEqualTo(expected);
+
+    // A name git takes and Windows doesn't: the file is written under the name made of it, not
+    // as a stream of another file, as one with a colon would be.
     [Test]
     public async Task ANameWindowsDoesNotTake()
     {
         using var temp = new Temp();
         using var bitmap = new Bitmap(4, 4);
+        byte[] bytes = [1, 2, 3];
 
-        ImageCopy.Copy(bitmap, [1, 2, 3], "logo:large.png");
+        ImageCopy.Copy(bitmap, bytes, "logo:large.png");
+
+        await Assert.That(temp.Files.Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["logo_large.png"]);
+        await Assert.That(File.ReadAllBytes(temp.Files[0]).SequenceEqual(bytes)).IsTrue();
+        await Assert.That(Directory.EnumerateFiles(ImageCopy.TempRoot, "*", SearchOption.AllDirectories).Count()).IsEqualTo(1);
+    }
+
+    // Where the file can't be written, a file being where its folder would go here, the picture
+    // is copied without it.
+    [Test]
+    public async Task APictureWhoseFileCannotBeWritten()
+    {
+        using var temp = new Temp();
+        using var bitmap = new Bitmap(4, 4);
+        await File.WriteAllBytesAsync(ImageCopy.TempRoot, []);
+
+        ImageCopy.Copy(bitmap, [1, 2, 3], "logo.png");
 
         await Assert.That(temp.Files).IsEmpty();
         await Assert.That(temp.Pictures).IsEquivalentTo([new Size(4, 4)]);
-        await Assert.That(Directory.Exists(ImageCopy.TempRoot) && Directory.EnumerateFileSystemEntries(ImageCopy.TempRoot).Any()).IsFalse();
     }
 
     // Stands in for the clipboard, and has the files written to a folder of its own, till

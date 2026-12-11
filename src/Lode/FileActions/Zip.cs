@@ -1389,7 +1389,7 @@ static class Zip
     /// aux.c or con.h as C sources made on Linux have them say, rather than a file. The digit may
     /// be ¹, ² or ³ too, which Windows takes for digits there.
     /// </summary>
-    static bool IsDevice(string segment)
+    internal static bool IsDevice(string segment)
     {
         var dot = segment.IndexOf('.');
         if (dot < 0)
