@@ -249,6 +249,56 @@ public class CloneDialogTests
         }
     }
 
+    // GitHub's listing, kept while Lode runs, is of the servers there were when it was read:
+    // a GitHub Enterprise server added in Options since, or taken away, and Clone opened again
+    // lists them afresh, rather than showing github.com alone, or a server's repositories
+    // still, till Refresh. With the servers as they were, the listing kept is shown.
+    [Test]
+    public async Task GitHubIsListedAgainOnceItsServersChange()
+    {
+        using var fixture = Fixture.Create();
+        var askedFor = new List<string>();
+        var list = HostedRepos.ListGitHub;
+        HostedRepos.ListGitHub = (hosts, _) =>
+        {
+            askedFor.Add(string.Join(' ', hosts));
+            return Task.FromResult(listing);
+        };
+        CloneDialog.Forget();
+        try
+        {
+            async Task Open(params string[] servers)
+            {
+                using var dialog = new CloneDialog(
+                    new()
+                    {
+                        CodeDirectory = fixture.Root,
+                        GitHubEnterpriseHosts = [.. servers]
+                    },
+                    fixture.Root)
+                {
+                    ShowInTaskbar = false,
+                    StartPosition = FormStartPosition.Manual,
+                    Location = new(-20000, -20000)
+                };
+                dialog.Show();
+                await Pump.Until(() => dialog.Rows.Count > 1 && dialog.Loaded.IsCompleted);
+            }
+
+            await Open();
+            await Open();
+            await Open("github.contoso.com");
+            await Open("github.contoso.com");
+            await Open();
+
+            await Assert.That(askedFor).IsEquivalentTo(["", "github.contoso.com", ""], CollectionOrdering.Matching);
+        }
+        finally
+        {
+            HostedRepos.ListGitHub = list;
+        }
+    }
+
     const string finding = "Finding repositories…";
 
     static List<string> Texts(CloneDialog dialog) =>

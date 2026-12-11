@@ -73,6 +73,11 @@ sealed partial class CloneDialog : Form
     // ended, and Refresh asks again.
     static Dictionary<Source, Task<HostedListing>> listings = [];
 
+    // The GitHub Enterprise servers GitHub's listing is of. One added in Options since, or
+    // taken away, the listing is read again when Clone next opens, rather than showing
+    // github.com alone, or a server's repositories still, till Refresh.
+    static string serversListed = "";
+
     /// <summary>
     /// Forgets what the sites listed. For tests.
     /// </summary>
@@ -134,6 +139,13 @@ sealed partial class CloneDialog : Form
         var codeFolder = settings.CodeDirectory;
         cloned = Task.Run(() => HostedRepos.Cloned(codeFolder));
         ForgetFailed();
+        var servers = string.Join(' ', RemoteSite.EnterpriseHosts(settings.GitHubEnterpriseHosts));
+        if (servers != serversListed)
+        {
+            serversListed = servers;
+            listings.Remove(Source.GitHub);
+        }
+
         bold = new(Font, FontStyle.Bold);
 
         Text = "Clone a repository";
