@@ -100,10 +100,13 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
     /// <summary>
     /// Whether Git push would have nothing to do: no change, staged or not, for it to commit,
     /// new files included, which it adds, and no commit the branch it tracks hasn't got. Never
-    /// without a branch tracked, as the push could be what makes it.
+    /// without a branch tracked, as the push could be what makes it; nor with the one tracked
+    /// gone, there to count no commits against, where every commit is one it hasn't got: the
+    /// first in a clone of an empty repository, or one on a branch deleted on origin.
     /// </summary>
     public bool NothingToPush =>
         Upstream &&
+        (!UpstreamGone || Commit == null) &&
         Ahead == 0 &&
         Files.Count == 0;
 

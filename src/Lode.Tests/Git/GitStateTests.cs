@@ -130,6 +130,22 @@ public class GitStateTests
         await Assert.That(otherRemote.OriginBranch).IsNull();
     }
 
+    // A branch whose tracked branch is gone has commits to push, however many, as none is
+    // there to count them against: the first commit in a clone of an empty repository, or one
+    // on a branch merged and deleted on origin. With nothing changed it was taken to have
+    // nothing to push, so Push wasn't offered, and said so without asking git. With no commit
+    // yet, there is nothing.
+    [Test]
+    public async Task ABranchWhoseTrackedBranchIsGoneHasCommitsToPush()
+    {
+        var gone = new GitState("main", commit, 0, 0, []) with { UpstreamName = "origin/main", UpstreamGone = true };
+
+        await Assert.That(gone.NothingToPush).IsFalse();
+        await Assert.That((gone with { Commit = null }).NothingToPush).IsTrue();
+        await Assert.That((gone with { UpstreamGone = false }).NothingToPush).IsTrue();
+        await Assert.That((gone with { UpstreamName = null, UpstreamGone = false }).NothingToPush).IsFalse();
+    }
+
     [Test]
     public async Task ParsesDetached()
     {
