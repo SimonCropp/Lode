@@ -44,6 +44,30 @@ static class DiffExpansion
         return HunkExpansion.Both;
     }
 
+    // The number the first line of a hunk has, or would have, on the side before: where it
+    // has no line on that side, lines added only, git names the line before, -29,0 being after
+    // line 29, and the first would be the next.
+    static int OldFirst(HunkHeader header)
+    {
+        if (header.OldCount == 0)
+        {
+            return header.OldStart + 1;
+        }
+
+        return header.OldStart;
+    }
+
+    // As OldFirst, on the side after: +0,0, of a file emptied, is before line 1.
+    static int NewFirst(HunkHeader header)
+    {
+        if (header.NewCount == 0)
+        {
+            return header.NewStart + 1;
+        }
+
+        return header.NewStart;
+    }
+
     /// <summary>
     /// <paramref name="hunks"/> with a hunk of no lines after the last, for the arrow that shows
     /// the rest of the file, when the last ends before the file does.
@@ -57,13 +81,13 @@ static class DiffExpansion
         }
 
         var last = hunks[^1].Header;
-        var newEnd = last.NewStart + last.NewCount;
+        var newEnd = NewFirst(last) + last.NewCount;
         if (newEnd > newLineCount)
         {
             return hunks;
         }
 
-        var oldStart = last.OldStart + last.OldCount;
+        var oldStart = OldFirst(last) + last.OldCount;
         var header = new HunkHeader(oldStart, oldLineCount - oldStart + 1, newEnd, newLineCount - newEnd + 1);
         return [.. hunks, new(header, "", [], HunkExpansion.Down)];
     }

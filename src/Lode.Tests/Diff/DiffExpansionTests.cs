@@ -50,6 +50,19 @@ public class DiffExpansionTests
         await Assert.That(atEnd.Count).IsEqualTo(2);
     }
 
+    // A file emptied has no rest of the file to show below its lines, all deleted: none was
+    // counted as one, so it had an arrow down, and an Expand whole file, that did nothing.
+    [Test]
+    public async Task NoBottomForAFileEmptied()
+    {
+        var emptied = ((TextDiff) DiffParser.Parse("--- a/f\n+++ b/f\n@@ -1,3 +0,0 @@\n-one\n-two\n-three\n")).Hunks;
+
+        var hunks = DiffExpansion.WithBottom(emptied, 3, 0);
+
+        await Assert.That(hunks.Count).IsEqualTo(1);
+        await Assert.That(hunks[0].Expansion).IsEqualTo(HunkExpansion.None);
+    }
+
     // Up from the first hunk: 20 lines above it, as context, numbered on both sides and never to
     // pick.
     [Test]
