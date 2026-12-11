@@ -617,17 +617,19 @@ sealed class GitRepository : IDisposable
             return $"refs/heads/{merge}";
         }
 
-        string? mapped = null;
-        foreach (var raw in Config.GetAll($"remote.{remote}.fetch"))
+        var refspecs = Config.GetAll($"remote.{remote}.fetch")
+            .Select(_ => _.Trim().TrimStart('+'))
+            .ToList();
+        if (LeftOut(refspecs, merge))
         {
-            var refspec = raw.Trim().TrimStart('+');
+            return null;
+        }
+
+        string? mapped = null;
+        foreach (var refspec in refspecs)
+        {
             if (refspec.StartsWith('^'))
             {
-                if (RefspecMatches(refspec[1..], merge) != null)
-                {
-                    return null;
-                }
-
                 continue;
             }
 
@@ -654,6 +656,61 @@ sealed class GitRepository : IDisposable
         }
 
         return mapped;
+    }
+
+    // Whether a negative refspec leaves the ref out, as git's query_matches_negative_refspec
+    // has it for a ref looked up by its name on the remote: the negative ones are tried on
+    // what the others give for the name read backwards, a pattern's destination matched to it
+    // and its source filled in, or a source that is the name itself. So ^refs/heads/main beside
+    // refs/heads/*:refs/remotes/origin/*, whose destination no branch's name matches, leaves
+    // main tracked, where taken as leaving it out, the branch read as never published.
+    static bool LeftOut(List<string> refspecs, string merge)
+    {
+        var reversed = new List<string>();
+        foreach (var refspec in refspecs)
+        {
+            if (refspec.StartsWith('^'))
+            {
+                continue;
+            }
+
+            var colon = refspec.IndexOf(':');
+            var source = refspec;
+            var destination = refspec;
+            if (colon >= 0)
+            {
+                source = refspec[..colon];
+                destination = refspec[(colon + 1)..];
+            }
+
+            var star = source.IndexOf('*');
+            if (star < 0)
+            {
+                if (source == merge)
+                {
+                    reversed.Add(source);
+                }
+
+                continue;
+            }
+
+            if (destination.Contains('*') &&
+                RefspecMatches(destination, merge) is { } middle)
+            {
+                reversed.Add(source[..star] + middle + source[(star + 1)..]);
+            }
+        }
+
+        foreach (var refspec in refspecs)
+        {
+            if (refspec.StartsWith('^') &&
+                reversed.Any(_ => RefspecMatches(refspec[1..], _) != null))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // What a refspec's source matches of a name: the part its * stands for, or "" for one without

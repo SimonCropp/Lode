@@ -203,8 +203,10 @@ public class RepositoryTests
     }
 
     // The branch a branch tracks: one of origin's by its fetch refspec, one of its own with
-    // remote ".", by its name or its whole ref, worktree's own refs among them; none where a
-    // negative refspec leaves it out, no refspec fetches it, or no remote is named.
+    // remote ".", by its name or its whole ref, worktree's own refs among them; none where no
+    // refspec fetches it, or no remote is named. A negative refspec leaves it out only as git
+    // has it: where a refspec names the ref itself, or its pattern's other side matches it, not
+    // for a ref the usual refs/heads/*:refs/remotes/origin/* maps, which it tracks all the same.
     [Test]
     [Arguments(".", "refs/heads/base", null)]
     [Arguments(".", "base", null)]
@@ -215,6 +217,9 @@ public class RepositoryTests
     [Arguments("origin", "refs/heads/main", "refs/tags/*:refs/remotes/origin/tags/*")]
     [Arguments("origin", "refs/heads/main", "+refs/heads/ma*:refs/remotes/origin/x*")]
     [Arguments("origin", "refs/heads/main", "^refs/heads/other|+refs/heads/*:refs/remotes/origin/*")]
+    [Arguments("origin", "refs/heads/main", "+refs/heads/*:refs/remotes/origin/*|^refs/heads/main")]
+    [Arguments("origin", "refs/heads/main", "+refs/heads/*:refs/remotes/origin/*|^refs/heads/ma*")]
+    [Arguments("origin", "refs/heads/main", "refs/heads/main:refs/remotes/origin/main|^refs/heads/main")]
     [Arguments("origin", "refs/heads/main", "refs/heads/other:refs/remotes/origin/other")]
     [Arguments(null, "refs/heads/main", null)]
     public async Task TracksAsGitDoes(string? remote, string merge, string? fetch)
