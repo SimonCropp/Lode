@@ -1714,8 +1714,11 @@ public class OptionsFormTests
                 """);
     }
 
-    // Update starts the update and closes Options, for the window to exit Lode, which the update
-    // waits for.
+    // Update closes Options, for Lode to update as it does from the tray, and starts nothing
+    // itself: the tray's asks first where an action is running, and only then starts the
+    // update, which kills Lode half a minute on, and keeps every window to open again. Started
+    // here, the update was under way before anything was asked, so answering No still had
+    // Lode killed, and only one window came back.
     [Test]
     public async Task UpdatingClosesOptions()
     {
@@ -1736,8 +1739,7 @@ public class OptionsFormTests
                 new
                 {
                     before,
-                    form.UpdatesStarted,
-                    form.UpdateStarted,
+                    form.UpdateAsked,
                     closed = !form.Visible
                 })
             .Snapshot(
@@ -1748,8 +1750,7 @@ public class OptionsFormTests
                     updateEnabled: true,
                     checkEnabled: true
                   },
-                  UpdatesStarted: 1,
-                  UpdateStarted: true,
+                  UpdateAsked: true,
                   closed: true
                 }
                 """);
@@ -2003,8 +2004,6 @@ public class OptionsFormTests
         public QuietForm(ExplorerReplacement replacement, Settings settings, Updates updates, WindowsSearchStub windowsSearch, float scale = 1) :
             base(replacement, settings, editors, updates, RegistryScratch.LinksFor(replacement.ClassesPath, replacement.Command), windowsSearch.Read)
         {
-            // Never the real update, which would update Lode once the tests end.
-            StartUpdate = () => UpdatesStarted++;
             // Never the real Settings.
             OpenSettings = SettingsOpened.Add;
             // Designed for less than the screen has, so scaled up by the difference.
@@ -2013,8 +2012,6 @@ public class OptionsFormTests
                 AutoScaleDimensions = new(96F / scale, 96F / scale);
             }
         }
-
-        public int UpdatesStarted { get; private set; }
 
         public List<string> SettingsOpened { get; } = [];
 

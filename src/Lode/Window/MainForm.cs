@@ -72,6 +72,11 @@ class MainForm : Form
     public static event Action? ExitRequested;
 
     /// <summary>
+    /// Update was pressed in Options: Lode is to update and start again, as from the tray.
+    /// </summary>
+    public static event Action? UpdateRequested;
+
+    /// <summary>
     /// Exit Lode, chosen from a window's menu or the command palette.
     /// </summary>
     internal static void RequestExit() =>
@@ -1631,10 +1636,10 @@ class MainForm : Form
             AddTab(folder, true);
         }
 
-        // The update waits for Lode to exit, so it goes as Exit Lode does, once Options has.
-        if (options.UpdateStarted)
+        // As the tray's Update, once Options has closed.
+        if (options.UpdateAsked)
         {
-            ExitRequested?.Invoke();
+            UpdateRequested?.Invoke();
         }
     }
 

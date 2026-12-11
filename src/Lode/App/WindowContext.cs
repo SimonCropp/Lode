@@ -77,6 +77,7 @@ sealed class WindowContext : ApplicationContext
         ShellWindows.Enabled = true;
         global::MainForm.WindowOpened += Track;
         global::MainForm.ExitRequested += Exit;
+        global::MainForm.UpdateRequested += ApplyUpdate;
 
         // Each shown in turn, so the last ends up in front.
         foreach (var window in starting)
@@ -313,6 +314,7 @@ sealed class WindowContext : ApplicationContext
     }
 
     // The update waits for Lode to exit, so it goes as Exit does, once the shell is started.
+    // From the tray, or Options' Update, once Options has closed.
     void ApplyUpdate()
     {
         if (!MayStopActions("Update Lode"))
@@ -420,6 +422,7 @@ sealed class WindowContext : ApplicationContext
         {
             global::MainForm.WindowOpened -= Track;
             global::MainForm.ExitRequested -= Exit;
+            global::MainForm.UpdateRequested -= ApplyUpdate;
             backgroundFetch.Dispose();
             tray.Dispose();
             trayIcon.Dispose();

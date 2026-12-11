@@ -442,15 +442,11 @@ class OptionsForm : Form
     };
 
     /// <summary>
-    /// Starts the update. Replaced in tests, which must never update anything.
+    /// Update was pressed: the caller's to do once this has closed, as the tray's Update does
+    /// it. Nothing is started here: where an action is running, that asks before it starts the
+    /// update, which kills Lode half a minute after, whatever is answered then.
     /// </summary>
-    internal Action StartUpdate;
-
-    /// <summary>
-    /// The update was started, and waits for Lode to exit, which is the caller's to do once this
-    /// has closed.
-    /// </summary>
-    public bool UpdateStarted { get; private set; }
+    public bool UpdateAsked { get; private set; }
 
     /// <summary>
     /// The folder to open in a tab, the settings folder, which Options closed for. The caller's
@@ -563,7 +559,6 @@ class OptionsForm : Form
         this.settings = settings;
         this.editors = editors;
         this.updates = updates;
-        StartUpdate = updates.Apply;
         applyUpdate.Click += (_, _) => OnApplyUpdate();
         openSettingsFolder.Click += (_, _) =>
         {
@@ -1466,21 +1461,7 @@ class OptionsForm : Form
 
     void OnApplyUpdate()
     {
-        try
-        {
-            StartUpdate();
-        }
-        catch (Exception exception)
-            when (
-                exception is
-                    Win32Exception or
-                    InvalidOperationException)
-        {
-            MessageBoxes.Show(this, $"Lode couldn't start the update: {exception.Message}", "Lode", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            return;
-        }
-
-        UpdateStarted = true;
+        UpdateAsked = true;
         Close();
     }
 
