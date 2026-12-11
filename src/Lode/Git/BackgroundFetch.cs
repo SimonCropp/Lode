@@ -6,8 +6,9 @@
 /// credential helper's, for nobody asked for it, and nobody may be there to answer. A
 /// repository is fetched once <see cref="Settings.FetchMinutes"/> have passed since it was last
 /// fetched, by anything, as git's FETCH_HEAD says, or last tried here; never two at once, a
-/// repository and its worktree being one, nor while the Actions panel runs anything on it. Only
-/// in the code folder, as all of Lode's git is.
+/// repository and its worktree being one, nor while the Actions panel runs anything on it, nor
+/// as a Pull or Fetch begun since fetches it, each waiting its turn: see <see cref="FetchTurn"/>.
+/// Only in the code folder, as all of Lode's git is.
 /// </summary>
 sealed class BackgroundFetch : IDisposable
 {
@@ -161,7 +162,15 @@ sealed class BackgroundFetch : IDisposable
 
         try
         {
-            CodeCommands.InParallel(due, _ => fetch(_.Repo, Cancel.None));
+            CodeCommands.InParallel(
+                due,
+                _ =>
+                {
+                    // A Pull or Fetch begun since the tick asked what was running has its
+                    // turn first: see FetchTurn.
+                    using var turn = FetchTurn.Take(_.Repo, Cancel.None);
+                    return fetch(_.Repo, Cancel.None);
+                });
         }
         finally
         {

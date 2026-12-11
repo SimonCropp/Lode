@@ -233,6 +233,8 @@ static class CodeCommands
             return new(repo, false, PartWay(before, notDone));
         }
 
+        // Not while the background fetch is fetching it: see FetchTurn.
+        using var turn = FetchTurn.Take(repo, cancel);
         var pull = GitPull.Run(repo, cancel);
         if (!pull.Succeeded &&
             Unfinished(repo) is { } unfinished)
@@ -409,7 +411,15 @@ static class CodeCommands
     /// here too, rather than staying as origin/x for ever.
     /// </summary>
     public static Task<List<RepoResult>> Fetch(IReadOnlyList<string> repos, IProgress<string>? progress = null, Cancel cancel = default) =>
-        ForEach(repos, progress, cancel, repo => Git(repo, cancel, network: true, FetchArguments(repo)));
+        ForEach(
+            repos,
+            progress,
+            cancel,
+            repo =>
+            {
+                using var turn = FetchTurn.Take(repo, cancel);
+                return Git(repo, cancel, network: true, FetchArguments(repo));
+            });
 
     static string[] FetchArguments(string repo)
     {

@@ -210,6 +210,50 @@ public class BackgroundFetchTests
         await Assert.That(started).IsEquivalentTo([repo, repo]);
     }
 
+    // A Pull begun after the tick asked what was running, with more due than are fetched at
+    // once say, has the repository's turn, and its worktree's: the background fetch waits for
+    // it to end, rather than fetch beside it, the two racing to write origin's branches and
+    // FETCH_HEAD, and the pull failing. And a Pull begun as the background fetch is going
+    // waits for that.
+    [Test]
+    public async Task TakesTurnsWithAPull()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        var worktree = code.At("Repo-feature");
+        CodeCommandsTests.Scratch.Git(repo, "worktree", "add", "-b", "feature", worktree);
+        var started = new ConcurrentQueue<string>();
+        var release = new TaskCompletionSource();
+        using var fetcher = Fetcher(
+            InCode(code),
+            [repo],
+            new Clock(DateTimeOffset.UtcNow),
+            (fetching, cancel) =>
+            {
+                started.Enqueue(fetching);
+                release.Task.Wait(cancel);
+                return new(fetching, true, "");
+            });
+
+        Task tick;
+        using (FetchTurn.Take(worktree, Cancel.None))
+        {
+            tick = fetcher.Tick();
+            await Task.Delay(500);
+            await Assert.That(started).IsEmpty();
+        }
+
+        await WaitFor(() => !started.IsEmpty);
+        var pull = CodeCommands.Pull([worktree]);
+        await Task.Delay(500);
+        var pulledBeside = pull.IsCompleted;
+        release.SetResult();
+        await tick;
+        await pull.WaitAsync(TimeSpan.FromSeconds(60));
+
+        await Assert.That(pulledBeside).IsFalse();
+    }
+
     // Not while the Actions panel runs anything on it, one of Lode's git actions say: on a
     // worktree of it, which shares its branches, or a folder inside it, or one holding it. Once
     // those have ended, it is. The Actions panel is every window's, so this takes turns with the
