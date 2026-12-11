@@ -106,10 +106,13 @@ static class Npm
             CreateNoWindow = true,
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
-            RedirectStandardError = true
+            RedirectStandardError = true,
+            Environment =
+            {
+                ["LODE_NPM_FOLDER"] = folder,
+                ["LODE_NPM_PROGRAM"] = program
+            }
         };
-        startInfo.Environment["LODE_NPM_FOLDER"] = folder;
-        startInfo.Environment["LODE_NPM_PROGRAM"] = program;
         for (var index = 0; index < arguments.Length; index++)
         {
             var name = $"LODE_NPM_ARGUMENT_{index}";

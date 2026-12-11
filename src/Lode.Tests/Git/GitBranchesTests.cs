@@ -415,19 +415,19 @@ public class GitBranchesTests
     [Test]
     public async Task AStashIsPutBackByItsCommitNotItsPlace()
     {
-        using var code = new CodeCommandsTests.Scratch();
+        using var code = new Scratch();
         var repo = code.CreateRepo("Repo");
         await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "mine");
-        CodeCommandsTests.Scratch.Git(repo, "stash", "push", "-m", "mine");
-        var mine = CodeCommandsTests.Scratch.Git(repo, "rev-parse", "refs/stash");
+        Scratch.Git(repo, "stash", "push", "-m", "mine");
+        var mine = Scratch.Git(repo, "rev-parse", "refs/stash");
         await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "another worktree's");
-        CodeCommandsTests.Scratch.Git(repo, "stash", "push", "-m", "theirs");
+        Scratch.Git(repo, "stash", "push", "-m", "theirs");
 
         var popped = GitBranches.Pop(repo, mine, Cancel.None);
 
         await Assert.That(popped.Succeeded).IsTrue();
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("mine");
-        await Assert.That(CodeCommandsTests.Scratch.Git(repo, "stash", "list", "--format=%gs")).IsEqualTo("On main: theirs");
+        await Assert.That(Scratch.Git(repo, "stash", "list", "--format=%gs")).IsEqualTo("On main: theirs");
     }
 
     // The changes are never left hidden in a stash on a branch that wasn't left.
