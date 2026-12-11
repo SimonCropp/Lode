@@ -756,7 +756,7 @@ static class GitBranches
             return switched;
         }
 
-        var status = CodeCommands.Git(repo, cancel, network: false, "status", "--porcelain");
+        var status = CodeCommands.Listed(repo, cancel, "status", "--porcelain");
         if (!status.Succeeded ||
             status.Output.Length > 0)
         {
@@ -790,7 +790,7 @@ static class GitBranches
     // its mark, to be put back another time. Gives where it is kept, as git names it.
     static string KeepAside(string repo, string stash, string branch)
     {
-        var status = CodeCommands.Git(repo, "status", "--porcelain");
+        var status = CodeCommands.Listed(repo, "status", "--porcelain");
         if (status is not
             {
                 Succeeded: true,

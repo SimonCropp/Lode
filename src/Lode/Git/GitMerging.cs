@@ -759,7 +759,7 @@ static class GitMerging
             return why;
         }
 
-        var status = CodeCommands.Git(repo, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty");
+        var status = CodeCommands.Listed(repo, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty");
         if (status is
             {
                 Succeeded: true,

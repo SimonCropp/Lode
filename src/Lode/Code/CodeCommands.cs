@@ -728,7 +728,7 @@ static class CodeCommands
             cancel,
             repo =>
             {
-                var status = Git(repo, cancel, network: false, "status", "--porcelain");
+                var status = Listed(repo, cancel, "status", "--porcelain");
                 if (!status.Succeeded)
                 {
                     return status;
@@ -1025,7 +1025,7 @@ static class CodeCommands
     // Push adds them.
     static bool HasChanges(string repo)
     {
-        var status = Git(repo, "status", "--porcelain", "--ignore-submodules=dirty");
+        var status = Listed(repo, "status", "--porcelain", "--ignore-submodules=dirty");
         return status is
         {
             Succeeded: true,
@@ -1284,7 +1284,7 @@ static class CodeCommands
     // no branch has, which there is nowhere to send, and the next switch leaves behind.
     internal static string? WhyNotChange(string repo, string notDone)
     {
-        var unmerged = Git(repo, "ls-files", "--unmerged");
+        var unmerged = Listed(repo, "ls-files", "--unmerged");
         if (unmerged is
             {
                 Succeeded: true,
@@ -1395,7 +1395,7 @@ static class CodeCommands
     // being told to leave it out. Nor do changes inside a submodule count, which add leaves too.
     static bool NothingToCommit(string repo)
     {
-        var status = Git(repo, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty");
+        var status = Listed(repo, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty");
         return status is
         {
             Succeeded: true,
@@ -1902,6 +1902,26 @@ static class CodeCommands
         startInfo.Environment["LC_ALL"] = "C";
         return startInfo;
     }
+
+    /// <summary>
+    /// What git lists, the changes of a status or the files of ls-files, and nothing it warns
+    /// of on its error stream, for whoever asks whether there is anything: a setting it no
+    /// longer likes, or a folder it can't open, is no change and no file in conflict. Failed,
+    /// what it said of why.
+    /// </summary>
+    internal static RepoResult Listed(string repo, Cancel cancel, params string[] arguments)
+    {
+        var read = GitOutput(repo, cancel, arguments);
+        if (!read.Succeeded)
+        {
+            return new(repo, false, read.Error.Trim());
+        }
+
+        return new(repo, true, read.Output.Trim());
+    }
+
+    internal static RepoResult Listed(string repo, params string[] arguments) =>
+        Listed(repo, Cancel.None, arguments);
 
     /// <summary>
     /// What git wrote to its output, kept apart from what it wrote to its error stream, for a

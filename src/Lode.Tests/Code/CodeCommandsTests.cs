@@ -2282,6 +2282,28 @@ public class CodeCommandsTests
         await Assert.That(Scratch.Git(clone, "rev-parse", "--abbrev-ref", "trunk@{upstream}")).IsEqualTo("origin/trunk");
     }
 
+    // What git warns of, on its error stream, is no change and no file in conflict: a setting
+    // it no longer likes, core.useBuiltinFSMonitor here, a folder it can't open. It was read
+    // with what git lists, so a clean repository was never switched, for its uncommitted
+    // changes, the warning, and never committed to, pushed or merged into, for its conflicts.
+    [Test]
+    public async Task WhatGitWarnsOfIsNoChange()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "feature");
+        Scratch.Git(repo, "config", "core.useBuiltinFSMonitor", "true");
+        var warned = CodeCommands.Git(repo, "status", "--porcelain");
+
+        var conflicts = CodeCommands.WhyNotChange(repo, "it wasn't committed to");
+        var results = await CodeCommands.SwitchToDefaultBranch([repo]);
+
+        await Assert.That(warned.Output).Contains("core.useBuiltinFSMonitor");
+        await Assert.That(conflicts).IsNull();
+        await Assert.That(results.Single().Succeeded).IsTrue();
+        await Assert.That(Scratch.Git(repo, "branch", "--show-current")).IsEqualTo("main");
+    }
+
     // A repository made by init, then given an origin, has no default branch recorded, so
     // origin is asked.
     [Test]
