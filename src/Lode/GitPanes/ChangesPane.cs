@@ -1560,7 +1560,9 @@ sealed class ChangesPane : UserControl
         commitButton.Invalidate();
     }
 
-    // Amending, the summary alone can be changed, with no file ticked. Nothing is, where git
+    // Amending, the summary alone can be changed, with no file ticked. Part way through a
+    // merge, the merge is what is committed, every file with it, ticked or not, and with no
+    // file at all where each conflict was settled as the branch had it. Nothing is, where git
     // couldn't read the files, which are hidden then. Part way through a rebase, going on with
     // it needs neither, the commit being replayed keeping its own message, and taking whatever
     // there is, nothing where the conflicts were settled as what it goes onto had it; and so
@@ -1574,7 +1576,7 @@ sealed class ChangesPane : UserControl
         (Continued(changes) != null ||
          (summaryFrame.Box.Text.Trim().Length > 0 &&
           CoAuthors.Parse(coAuthorsFrame.Box.Text) != null &&
-          (Amending || changes.Files.Any(IsTicked))));
+          (Amending || changes.Merging || changes.Files.Any(IsTicked))));
 
     /// <summary>
     /// Whether the commit goes in place of the last, as Amend commit asked: never part way

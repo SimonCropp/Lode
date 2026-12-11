@@ -1805,6 +1805,30 @@ public partial class GitPanesTests
         await Assert.That((pane.AbortButton.Text, pane.ContinueButton.Visible)).IsEqualTo(("Abort merge", false));
     }
 
+    // A merge whose conflicts were each settled as the branch checked out had the file leaves
+    // no file changed, and is still to be committed: Commit merge is there, with no file to
+    // tick. It was held back for want of one, and only Abort merge was left.
+    [Test]
+    public async Task AMergeLeavingNoFileChangedIsCommitted()
+    {
+        using var stubs = new PaneStubs();
+        ChangesPane.Read = (_, _) => PaneStubs.Conflicted with
+        {
+            Files = []
+        };
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.ChangesPane;
+
+        await Assert.That(pane.SummaryBox.Text).IsEqualTo("Merge branch 'feature'");
+        await Assert.That((pane.CommitButton.Text, pane.CommitButton.Enabled)).IsEqualTo(("Commit merge", true));
+    }
+
     // Part way through a rebase stopped by conflicts, as git pull --rebase from a terminal
     // leaves one: the bar over the files says what is rebased onto what, with Continue rebase and
     // Abort rebase, and git's sides are named for what they are then, ours what it goes onto and
