@@ -93,7 +93,18 @@ public class DiffViewTests
         hunk.Action();
         await Assert.That(asked).IsEqualTo(0);
 
-        canvas.MenuCommands(added, right: false).Single(_ => _?.Text == "Discard line…")!.Action();
+        // One opened on the diff now shown asks, as ever: not answered here, nothing goes.
+        var ask = ChangesPane.AskDiscard;
+        ChangesPane.AskDiscard = (_, _) => DialogResult.Cancel;
+        try
+        {
+            canvas.MenuCommands(added, right: false).Single(_ => _?.Text == "Discard line…")!.Action();
+        }
+        finally
+        {
+            ChangesPane.AskDiscard = ask;
+        }
+
         await Assert.That(asked).IsEqualTo(1);
     }
 
