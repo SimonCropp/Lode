@@ -243,9 +243,9 @@ static class WorktreeMenu
     internal static string DeleteText(GitWorktrees.Worktree worktree, GitState? state)
     {
         var text = $"Its folder, {worktree.Path}, is deleted.";
-        if (state is { Changes: > 0 } changed)
+        if (state is { Changes: > 0 })
         {
-            text += $" It has {GitState.CountOf(changed.Changes, "change")} not committed, which are lost. This can't be undone.";
+            text += $" It has {GitState.CountOf(state.Changes, "change")} not committed, which are lost. This can't be undone.";
         }
 
         if (worktree.Branch is { } branch)

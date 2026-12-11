@@ -34,9 +34,9 @@ static class GitWorktrees
                     return Branch;
                 }
 
-                if (Commit is { Length: >= 7 } commit)
+                if (Commit is { Length: >= 7 })
                 {
-                    return $"Detached at {commit[..7]}";
+                    return $"Detached at {Commit[..7]}";
                 }
 
                 return "";
