@@ -570,8 +570,9 @@ static class RepositoryClone
             return [];
         }
 
-        // Each "submodule.<name>.url <url>", whatever the name holds.
-        var read = CodeCommands.GitOutput(repo, Cancel.None, ["config", "--file", ".gitmodules", "--get-regexp", @"^submodule\..*\.url$"]);
+        // Each "submodule.<name>.url", a line end, the url, then a nul, as -z writes them: the
+        // name can hold a space, or anything else, so the url isn't what follows the first.
+        var read = CodeCommands.GitOutput(repo, Cancel.None, ["config", "--file", ".gitmodules", "-z", "--get-regexp", @"^submodule\..*\.url$"]);
         if (!read.Succeeded)
         {
             return [];
@@ -579,22 +580,22 @@ static class RepositoryClone
 
         var origin = CodeCommands.GitOutput(repo, Cancel.None, ["remote", "get-url", "origin"]).Output.Trim();
         return read.Output
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Split('\0', StringSplitOptions.RemoveEmptyEntries)
             .Select(UrlOf)
             .Where(_ => _.Length > 0)
             .Select(_ => SubmoduleUrl(_, origin))
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        static string UrlOf(string line)
+        static string UrlOf(string entry)
         {
-            var space = line.IndexOf(' ');
-            if (space < 0)
+            var end = entry.IndexOf('\n');
+            if (end < 0)
             {
                 return "";
             }
 
-            return line[(space + 1)..].Trim();
+            return entry[(end + 1)..].Trim();
         }
     }
 

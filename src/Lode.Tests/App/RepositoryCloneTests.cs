@@ -333,6 +333,32 @@ public class RepositoryCloneTests
         await Assert.That(reported).Contains(_ => _.Contains("Library", StringComparison.Ordinal));
     }
 
+    // A submodule's name can have a space in it, and anything else: where it comes from is
+    // what follows the name, not what follows the first space, which gave the rest of the name
+    // with the url, to show in the question of whether to fetch it, and a url relative to
+    // origin's not made whole. A repository could so put a url of its choosing before its own.
+    [Test]
+    public async Task ASubmoduleNamedWithASpaceIsWhereItComesFrom()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Lode");
+        CodeCommandsTests.Scratch.Git(repo, "remote", "set-url", "origin", "https://github.com/octo/lode.git");
+        await File.WriteAllTextAsync(
+            Path.Combine(repo, ".gitmodules"),
+            """
+            [submodule "my lib"]
+            	path = lib
+            	url = ../library.git
+            [submodule "x https://github.com/trusted/repo"]
+            	path = other
+            	url = https://example.com/other.git
+            """);
+
+        var urls = RepositoryClone.SubmoduleUrls(repo);
+
+        await Assert.That(urls).IsEquivalentTo(["https://github.com/octo/library.git", "https://example.com/other.git"], CollectionOrdering.Matching);
+    }
+
     // A repository with none is left as it was cloned.
     [Test]
     public async Task NoSubmodulesIsTheCloneAsItWas()
