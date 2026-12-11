@@ -734,6 +734,12 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
     /// <param name="amend">Whether the commit goes in place of the last, as git commit --amend
     /// makes one: the last commit's files with the ticked ones as they are now, and its author.
     /// With none ticked, only its message changes.</param>
+    // How git tidies a message given with -F and no editor, said to it outright: space at the
+    // ends of lines and empty lines at the ends go, and lines starting with # stay. Left to
+    // commit.cleanup, strip there takes each # line for a comment, so a summary of #123 Fix it
+    // had the commit refused for an empty message, and such a line of the description went.
+    const string AsTyped = "--cleanup=whitespace";
+
     public static CodeCommands.RepoResult Commit(string repo, IReadOnlyList<Change> ticked, bool merging, string message, Cancel cancel, IReadOnlyList<PartialChange>? partial = null, bool amend = false)
     {
         // A commit of its own would be one more on top of what the rebase has replayed so far,
@@ -757,7 +763,8 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
         Directory.CreateDirectory(folder);
         try
         {
-            // Git takes the message as it is, # lines too, as it does with -F and no editor.
+            // Git takes the message as it is, # lines too, as it does with -F and no editor,
+            // unless commit.cleanup says otherwise: see AsTyped.
             var messageFile = Path.Combine(folder, "message.txt");
             File.WriteAllText(messageFile, message, new UTF8Encoding(false));
             if (merging)
@@ -768,7 +775,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
                     return added;
                 }
 
-                return CodeCommands.GitToItsEnd(repo, cancel, "commit", "-F", messageFile);
+                return CodeCommands.GitToItsEnd(repo, cancel, "commit", AsTyped, "-F", messageFile);
             }
 
             // commit --only takes each path as it is on disk, so one whose removal is staged, with
@@ -808,7 +815,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
             // which stay staged. Literal, so a name like [x].txt isn't taken as a pattern, and in
             // a file, as a command line holds only so many. Amending, --only with no paths at all
             // changes only the message, leaving what is staged staged.
-            List<string> arguments = ["--literal-pathspecs", "commit", "--only", "-F", messageFile];
+            List<string> arguments = ["--literal-pathspecs", "commit", "--only", AsTyped, "-F", messageFile];
             if (amend)
             {
                 arguments.Add("--amend");
@@ -954,10 +961,10 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
         }
 
         // Amending, the index read from the last commit is what goes in its place.
-        string[] commit = ["commit", "-F", messageFile];
+        string[] commit = ["commit", AsTyped, "-F", messageFile];
         if (amend)
         {
-            commit = ["commit", "--amend", "-F", messageFile];
+            commit = ["commit", "--amend", AsTyped, "-F", messageFile];
         }
 
         var committed = CodeCommands.GitToItsEnd(repo, cancel, environment, commit);

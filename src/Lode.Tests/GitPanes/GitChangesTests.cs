@@ -779,6 +779,24 @@ public class GitChangesTests
         await Assert.That(File.Exists(renamedTo)).IsFalse();
     }
 
+    // The message goes in as typed where commit.cleanup is strip, which takes every line
+    // starting with # for a comment: a summary of #123 Fix it had the commit refused, "Aborting
+    // commit due to empty commit message", and such a line of the description was dropped.
+    [Test]
+    public async Task ASummaryStartingWithAHashIsCommittedWhereCommentsAreStripped()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        Git(repo, "config", "commit.cleanup", "strip");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "changed");
+        var files = GitChanges.Read(repo, Cancel.None)!.Files;
+
+        var result = GitChanges.Commit(repo, files, merging: false, "#123 Fix it\n\n# not a comment", Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Git(repo, "log", "-1", "--format=%B").ReplaceLineEndings("\n").Trim()).IsEqualTo("#123 Fix it\n\n# not a comment");
+    }
+
     // A submodule checked out at another commit than the one recorded is a row like any file's,
     // and its folder is the submodule, not a folder in the way of a file the last commit has:
     // discarding the row leaves it to git, and nothing of it goes to the Recycle Bin. The
