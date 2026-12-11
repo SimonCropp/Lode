@@ -224,6 +224,11 @@ static class GitFileDiff
              read.ExitCode == 1 &&
              !cancel.IsCancellationRequested))
         {
+            if (paths.Count > 1)
+            {
+                return OfTheNewName(read.Output);
+            }
+
             return read.Output;
         }
 
@@ -233,6 +238,36 @@ static class GitFileDiff
         }
 
         return null;
+    }
+
+    // The diff of a renamed file where git wrote two for it: renamed, then mostly rewritten,
+    // it is no longer like the file it was, to git, which writes the old name's deleted and
+    // the new one's added, whichever name sorts first first. The new one's is the one to
+    // show, the lines the file has now, not the first, which may be all the old one's, gone.
+    static string OfTheNewName(string patch)
+    {
+        const string start = "diff --git ";
+        var second = patch.IndexOf($"\n{start}", StringComparison.Ordinal);
+        if (second < 0 ||
+            !patch.StartsWith(start, StringComparison.Ordinal))
+        {
+            return patch;
+        }
+
+        var first = patch[..(second + 1)];
+        var hunks = first.IndexOf("\n@@ ", StringComparison.Ordinal);
+        var header = first;
+        if (hunks >= 0)
+        {
+            header = first[..hunks];
+        }
+
+        if (header.Contains("\ndeleted file mode ", StringComparison.Ordinal))
+        {
+            return patch[(second + 1)..];
+        }
+
+        return first;
     }
 
     // The image as the commit before had it and as it is now, or as the commit left it. Neither

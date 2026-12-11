@@ -83,6 +83,28 @@ public class GitFileDiffTests
         await Assert.That(diff.Deleted).IsEqualTo(1);
     }
 
+    // Renamed, staged, then mostly rewritten, the file is no longer like the one it was, to
+    // git, which writes the old one deleted and the new one added, as two diffs. The new one's
+    // is shown, its lines as they are now: whichever came first was, the old one's deletion
+    // where its name sorts first, with none of the lines the file has. Whichever way they sort.
+    [Test]
+    [Arguments("alpha.txt", "beta.txt")]
+    [Arguments("beta.txt", "alpha.txt")]
+    public async Task RenamedThenRewritten(string old, string renamed)
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        await File.WriteAllLinesAsync(Path.Combine(repo, old), Enumerable.Range(1, 40).Select(_ => $"old line {_}"));
+        Git(repo, "add", ".");
+        Git(repo, "commit", "-m", "Old");
+        Git(repo, "mv", old, renamed);
+        await File.WriteAllLinesAsync(Path.Combine(repo, renamed), Enumerable.Range(1, 66).Select(_ => $"written anew {_}"));
+
+        var diff = (TextDiff) Read(repo, new(renamed, old, GitChange.Renamed));
+
+        await Assert.That((diff.Added, diff.Deleted)).IsEqualTo((66, 0));
+    }
+
     // Spaces changed alone are nothing once whitespace is hidden.
     [Test]
     public async Task HideWhitespace()
