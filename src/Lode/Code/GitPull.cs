@@ -177,24 +177,20 @@ static class GitPull
         return CodeCommands.GitToItsEnd(repo, cancel, environment, [.. arguments]);
     }
 
-    // Rebased as git pull rebases: onto what was fetched, from where the branch and it last met,
-    // as far back as where the branch tracked was before the fetch, should that have been
-    // rewritten since, a force push say.
+    // Rebased as git pull rebases: onto what was fetched, the commits rebased being those since
+    // where the branch tracked was before the fetch, should it have been rewritten since, a
+    // force push say, so that what was taken off it is left out, rather than kept for the next
+    // push to put back. Where it hasn't been, that being where the branch and what was fetched
+    // last met, or where it can't be told, they are those what was fetched hasn't got.
     static CodeCommands.RepoResult Rebase(string repo, Cancel cancel, IReadOnlyDictionary<string, string> environment, Rebasing rebasing, string? autoStash, string head, string mergeHead, string? forkPoint)
     {
-        List<string> bases = ["merge-base", "--octopus", head, mergeHead];
-        if (forkPoint != null)
+        var upstream = mergeHead;
+        if (forkPoint != null &&
+            forkPoint != LastMet(repo, head, mergeHead, forkPoint))
         {
-            bases.Add(forkPoint);
+            upstream = forkPoint;
         }
 
-        var found = CodeCommands.GitOutput(repo, Cancel.None, [.. bases]);
-        var upstream = found.Output
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .FirstOrDefault();
-
-        // Without one, git pull gives rebase no commit, which rebase refuses.
-        upstream ??= new('0', mergeHead.Length);
         List<string> arguments = ["rebase"];
         if (rebasing == Rebasing.Merges)
         {
@@ -212,6 +208,16 @@ static class GitPull
 
         arguments.AddRange(["--onto", mergeHead, upstream]);
         return CodeCommands.GitToItsEnd(repo, cancel, environment, [.. arguments]);
+    }
+
+    // Where the branch, what was fetched and where the branch tracked was before the fetch last
+    // met, all three. Null where they never did.
+    static string? LastMet(string repo, string head, string mergeHead, string forkPoint)
+    {
+        var found = CodeCommands.GitOutput(repo, Cancel.None, ["merge-base", "--octopus", head, mergeHead, forkPoint]);
+        return found.Output
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .FirstOrDefault();
     }
 
     // The environment given, with the reflog saying pull, as of git pull's merge or rebase,

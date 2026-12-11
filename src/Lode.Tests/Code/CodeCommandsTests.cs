@@ -1228,6 +1228,76 @@ public class CodeCommandsTests
         }
     }
 
+    // A commit origin's branch had when the branch last took from it, and has had taken off it
+    // since, a force push say, is left out by a pull that rebases, as git pull leaves it out. The
+    // branch's own commits are those since where origin's was, not those since where the two
+    // last met, which kept the commit, for the next push to put back.
+    [Test]
+    public async Task PullRebasingLeavesOutWhatOriginTookOff()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, "dropped.txt"), "dropped");
+        Scratch.Git(repo, "add", "dropped.txt");
+        Scratch.Git(repo, "commit", "-m", "Dropped");
+        Scratch.Git(repo, "push");
+        var byGit = code.Clone("Repo", "ByGit");
+        var byLode = code.Clone("Repo", "ByLode");
+        Scratch.Git(repo, "reset", "--hard", "HEAD~1");
+        await File.WriteAllTextAsync(Path.Combine(repo, "theirs.txt"), "theirs");
+        Scratch.Git(repo, "add", "theirs.txt");
+        Scratch.Git(repo, "commit", "-m", "Theirs");
+        Scratch.Git(repo, "push", "--force");
+        foreach (var clone in (string[]) [byGit, byLode])
+        {
+            await File.WriteAllTextAsync(Path.Combine(clone, "ours.txt"), "ours");
+            Scratch.Git(clone, "add", "ours.txt");
+            Scratch.Git(clone, "commit", "-m", "Ours");
+            Scratch.Git(clone, "config", "pull.rebase", "true");
+        }
+
+        var git = await Task.Run(() => CodeCommands.GitToItsEnd(byGit, Cancel.None, "pull"));
+        var lode = await Task.Run(() => GitPull.Run(byLode, Cancel.None));
+
+        await Assert.That(git.Succeeded).IsTrue();
+        await Assert.That(lode.Succeeded).IsTrue();
+        await Assert.That(Scratch.Git(byGit, "log", "--format=%s")).IsEqualTo("Ours\nTheirs\nInitial");
+        await Assert.That(Scratch.Git(byLode, "log", "--format=%s")).IsEqualTo("Ours\nTheirs\nInitial");
+        await Assert.That(File.Exists(Path.Combine(byLode, "dropped.txt"))).IsFalse();
+    }
+
+    // A branch with nothing in common with origin's, made here rather than cloned say, is
+    // rebased onto it whole by a pull that rebases, as git pull rebases it.
+    [Test]
+    public async Task PullRebasingTakesABranchWithNothingInCommon()
+    {
+        using var code = new Scratch();
+        code.CreateRepo("Repo");
+        var apart = new List<string>();
+        foreach (var name in (string[]) ["ByGit", "ByLode"])
+        {
+            var made = Directory.CreateDirectory(code.At(name)).FullName;
+            Scratch.Git(made, "init", "--initial-branch=main");
+            Scratch.Identify(made);
+            await File.WriteAllTextAsync(Path.Combine(made, "ours.txt"), "ours");
+            Scratch.Git(made, "add", "ours.txt");
+            Scratch.Git(made, "commit", "-m", "Ours");
+            Scratch.Git(made, "remote", "add", "origin", code.Origin("Repo"));
+            Scratch.Git(made, "config", "branch.main.remote", "origin");
+            Scratch.Git(made, "config", "branch.main.merge", "refs/heads/main");
+            Scratch.Git(made, "config", "pull.rebase", "true");
+            apart.Add(made);
+        }
+
+        var git = await Task.Run(() => CodeCommands.GitToItsEnd(apart[0], Cancel.None, "pull"));
+        var lode = await Task.Run(() => GitPull.Run(apart[1], Cancel.None));
+
+        await Assert.That(git.Succeeded).IsTrue();
+        await Assert.That(lode.Succeeded).IsTrue();
+        await Assert.That(Scratch.Git(apart[0], "log", "--format=%s")).IsEqualTo("Ours\nInitial");
+        await Assert.That(Scratch.Git(apart[1], "log", "--format=%s")).IsEqualTo("Ours\nInitial");
+    }
+
     // Origin given a commit the repository hasn't got, from another clone, adding a file.
     static void PushTheirs(Scratch code, string file)
     {
