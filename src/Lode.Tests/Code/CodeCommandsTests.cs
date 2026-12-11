@@ -968,6 +968,42 @@ public class CodeCommandsTests
         await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("");
     }
 
+    // A branch another worktree is part way through rebasing is left where it is, though only
+    // behind what it tracks. The worktree is on no branch meanwhile, so git names none as having
+    // it checked out, and it was fast-forwarded: but the rebase, done, puts the branch at what
+    // it made of where it began, and what the branch was moved to meanwhile was lost with it.
+    [Test]
+    public async Task PullLeavesABranchAnotherWorktreeIsRebasing()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "second");
+        Scratch.Git(repo, "commit", "-am", "Second");
+        Scratch.Git(repo, "push", "origin", "main");
+        Scratch.Git(repo, "branch", "feature");
+        Scratch.Git(repo, "push", "-u", "origin", "feature");
+        var other = code.Clone("Repo", "Other");
+        Scratch.Git(other, "switch", "feature");
+        await File.WriteAllTextAsync(Path.Combine(other, "tracked.txt"), "from elsewhere");
+        Scratch.Git(other, "commit", "-am", "Theirs");
+        Scratch.Git(other, "push", "origin", "feature");
+        var worktree = code.At("Worktree");
+        Scratch.Git(repo, "worktree", "add", worktree, "feature");
+
+        // Stopped after its one commit, by a command that fails, as a conflict would stop it
+        var rebase = CodeCommands.Git(worktree, "rebase", "--force-rebase", "--exec", "exit 1", "HEAD~1");
+        var before = Scratch.Git(repo, "rev-parse", "feature");
+
+        var result = (await CodeCommands.Pull([repo])).Single();
+
+        await Assert.That(rebase.Succeeded).IsFalse();
+        await Assert.That(Scratch.Git(worktree, "branch", "--show-current")).IsEqualTo("");
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(result.Output).DoesNotContain("Fast-forwarded");
+        await Assert.That(Scratch.Git(repo, "rev-parse", "feature")).IsEqualTo(before);
+        await Assert.That(Scratch.Git(repo, "rev-parse", "origin/feature")).IsNotEqualTo(before);
+    }
+
     // The repository and origin each changed the same line since they last agreed, as a
     // package bumped both here and on origin is: a pull would conflict, merging or rebasing as
     // pull.rebase says.

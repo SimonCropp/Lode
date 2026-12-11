@@ -271,11 +271,17 @@ static class CodeCommands
     /// after the pull's fetch, so a pull brings every branch up to date where nothing needs
     /// merging. A branch with commits of its own, one whose tracked branch is gone, and one
     /// checked out, here or in another worktree, whose files would be left behind, are left as
-    /// they are. Each is moved only from where it was, so one changed meanwhile is left too.
-    /// Null where none was behind.
+    /// they are. So is one a worktree is part way through rebasing, which git names no worktree
+    /// as having checked out: see <see cref="BeingRebased"/>. Each is moved only from where it
+    /// was, so one changed meanwhile is left too. Null where none was behind.
     /// </summary>
     internal static string? FastForwardOthers(string repo)
     {
+        if (BeingRebased(repo) is not { } rebasing)
+        {
+            return null;
+        }
+
         var read = GitOutput(
             repo,
             Cancel.None,
@@ -302,6 +308,7 @@ static class CodeCommands
         {
             if (fields is not [var name, var commit, var upstream, var upstreamShort, "<", ""] ||
                 !name.StartsWith("refs/heads/", StringComparison.Ordinal) ||
+                rebasing.Contains(name) ||
                 !commits.TryGetValue(upstream, out var to))
             {
                 continue;
@@ -333,6 +340,65 @@ static class CodeCommands
 
         lines.AddRange(failed);
         return string.Join('\n', lines);
+    }
+
+    /// <summary>
+    /// The branches a worktree of the repository is part way through rebasing, by ref, as the
+    /// files git keeps in each worktree's own git folder say: the branch the rebase began on,
+    /// and those it moves along with it, with --update-refs. The worktree is on no branch
+    /// meanwhile, so git names none as having them checked out, yet the rebase, done, puts each
+    /// at what it made of where it began: moved meanwhile, what it was moved to is lost. Null
+    /// where they can't be read.
+    /// </summary>
+    internal static HashSet<string>? BeingRebased(string repo)
+    {
+        const string heads = "refs/heads/";
+        string[] files = [@"rebase-merge\head-name", @"rebase-apply\head-name", @"rebase-merge\update-refs"];
+        var branches = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            if (GitDirectory(repo) is not { } git)
+            {
+                return null;
+            }
+
+            var common = CommonDirectory(git);
+            List<string> folders = [common];
+            var worktrees = Path.Combine(common, "worktrees");
+            if (Directory.Exists(worktrees))
+            {
+                folders.AddRange(Directory.EnumerateDirectories(worktrees));
+            }
+
+            foreach (var folder in folders)
+            {
+                foreach (var file in files)
+                {
+                    var path = Path.Combine(folder, file);
+                    if (!File.Exists(path))
+                    {
+                        continue;
+                    }
+
+                    // update-refs has each branch's ref on a line of its own, then where it was
+                    // and where it goes
+                    branches.UnionWith(
+                        File.ReadLines(path)
+                            .Select(_ => _.Trim())
+                            .Where(_ => _.StartsWith(heads, StringComparison.Ordinal)));
+                }
+            }
+
+            return branches;
+        }
+        catch (Exception exception)
+            when (
+                exception is
+                    IOException or
+                    UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
