@@ -1430,6 +1430,40 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
         }
     }
 
+    // A file whose lines all ended with a line feed alone has them end so still, once git has
+    // taken lines out of it. Git writes the whole file again as core.autocrlf, or a text
+    // attribute, has it, each line ending a carriage return and a line feed, and the diff, read
+    // through the same, shows none of it. One with any Windows line ending is left as git
+    // wrote it.
+    static void KeepLineFeeds(string held, string path)
+    {
+        if (File.ReadAllBytes(held).AsSpan().Contains((byte) '\r'))
+        {
+            return;
+        }
+
+        var written = File.ReadAllBytes(path);
+        if (!written.AsSpan().Contains((byte) '\r'))
+        {
+            return;
+        }
+
+        var kept = new List<byte>(written.Length);
+        for (var index = 0; index < written.Length; index++)
+        {
+            if (written[index] == '\r' &&
+                index + 1 < written.Length &&
+                written[index + 1] == '\n')
+            {
+                continue;
+            }
+
+            kept.Add(written[index]);
+        }
+
+        File.WriteAllBytes(path, [.. kept]);
+    }
+
     /// <summary>
     /// Discards some lines of a file's uncommitted change, as GitHub Desktop's Discard line and
     /// Discard hunk do: <paramref name="lines"/>, by their <see cref="DiffLine.Index"/> in the
@@ -1478,7 +1512,11 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
                     File.Copy(held, path);
                     var applied = CodeCommands.GitToItsEnd(repo, Cancel.None, "apply", "--reverse", "--unidiff-zero", "--whitespace=nowarn", patchFile);
                     var output = $"Moved {name} as it was to the Recycle Bin\n{applied.Output}".Trim();
-                    if (!applied.Succeeded)
+                    if (applied.Succeeded)
+                    {
+                        KeepLineFeeds(held, path);
+                    }
+                    else
                     {
                         output += "\nSo nothing was discarded: the file is still as it was.";
                     }

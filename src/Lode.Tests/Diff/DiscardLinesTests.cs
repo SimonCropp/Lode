@@ -214,6 +214,22 @@ public class DiscardLinesTests
         await Assert.That(OnDisk(deleted)).IsEqualTo("one\r\ntwo\r\n2\r\nthree\r\nfour\r\n");
     }
 
+    // With core.autocrlf on, a file whose lines end with a line feed keeps them: git taking the
+    // lines out writes the whole file again as that setting has it, every line ending a
+    // carriage return and a line feed, which the diff, read through the same setting, never
+    // showed.
+    [Test]
+    public async Task AFileOfLineFeedsKeepsThemWithAutoCrLf()
+    {
+        using var scratch = new Scratch();
+        var repo = Repo(scratch, "one\ntwo\nthree\n", "one\n2\nthree\nfour\n", autocrlf: "true");
+
+        var result = await Discard(repo, new(scratch), "+four");
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(OnDisk(repo)).IsEqualTo("one\n2\nthree\n");
+    }
+
     // With core.autocrlf on, as git for Windows has it unless told otherwise, the file committed
     // with Newlines alone, as git commits it, and on disk with Windows line endings: git's diff
     // has no carriage returns, and the file keeps its own.
