@@ -281,7 +281,8 @@ static class ReplaceInFiles
             var last = 0;
             foreach (Match match in regex.Matches(text))
             {
-                if (lines.IsOnAny(match.Index, match.Length, leave))
+                if (matcher.SplitsLineEnding(text, match.Index, match.Length) ||
+                    lines.IsOnAny(match.Index, match.Length, leave))
                 {
                     continue;
                 }

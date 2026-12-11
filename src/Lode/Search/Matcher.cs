@@ -245,6 +245,30 @@ sealed class Matcher
     }
 
     /// <summary>
+    /// Whether a pattern's match starts or ends between the carriage return and the line feed
+    /// of a line ended as Windows ends it, so is no match: \s and [^;] can each be the line
+    /// feed alone, where $ follows it, before an empty line or the end, and replaced, it left
+    /// the carriage return there with no line feed. Not of a pattern that names the carriage
+    /// return, \r to take them out of a file, which is asking for it.
+    /// </summary>
+    public bool SplitsLineEnding(CharSpan text, int start, int length)
+    {
+        if (find.Contains(@"\r", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return Inside(text, start) ||
+               Inside(text, start + length);
+
+        static bool Inside(CharSpan text, int at) =>
+            at > 0 &&
+            at < text.Length &&
+            text[at - 1] == '\r' &&
+            text[at] == '\n';
+    }
+
+    /// <summary>
     /// Adds where each match is in <paramref name="text"/> to <paramref name="matches"/>, in
     /// order. A regular expression taking too long throws
     /// <see cref="RegexMatchTimeoutException"/>.
@@ -255,7 +279,10 @@ sealed class Matcher
         {
             foreach (var match in Regex.EnumerateMatches(text))
             {
-                matches.Add((match.Index, match.Length));
+                if (!SplitsLineEnding(text, match.Index, match.Length))
+                {
+                    matches.Add((match.Index, match.Length));
+                }
             }
 
             return;

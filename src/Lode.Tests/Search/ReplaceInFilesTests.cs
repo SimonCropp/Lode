@@ -60,6 +60,28 @@ public class ReplaceInFilesTests
         await Assert.That(await File.ReadAllTextAsync(ends)).IsEqualTo("one();\r\ntwo();\r\n");
     }
 
+    // A pattern never finds half of a line ending as Windows ends lines, its line feed without
+    // its carriage return, which \s and [^;] can each be: \s$, to take the space off the ends
+    // of lines, found the line feed of a line ending before an empty line, or before the end,
+    // and replaced, left a carriage return alone there. A pattern that names the carriage
+    // return, to take them out of a file, finds each still.
+    [Test]
+    [Arguments(@"\s$", "", "a \r\n\r\nb\r\n", "a\r\n\r\nb\r\n")]
+    [Arguments("([^;])$", "$1;", "a\r\nb;\r\n", "a;\r\nb;\r\n")]
+    [Arguments(@"\r", "", "a\r\nb\r\n", "a\nb\n")]
+    public async Task APatternFindsNoHalfOfALineEnding(string pattern, string replacement, string text, string expected)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var file = scratch.At("notes.txt");
+        await File.WriteAllTextAsync(file, text);
+        var results = await ContentSearchTests.Find(new(pattern, "", Regex: true), scratch.Root);
+
+        var outcome = Replace(results, replacement);
+
+        await Assert.That(outcome.Failed).IsEmpty();
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo(expected);
+    }
+
     // ^ and $ find nothing after the line break a file ends with, as well as on each line: it
     // was counted and replaced, on a line the results never listed, so ^ replaced, to comment
     // each line out, left a comment after the last, which couldn't be taken out of the results
