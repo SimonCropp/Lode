@@ -750,8 +750,9 @@ static class CodeCommands
                 }
 
                 // Where there is no local branch of that name yet, git makes one tracking
-                // origin's.
-                return GitToItsEnd(repo, cancel, "switch", branch.Output);
+                // origin's: told that origin's is the one, as in a fork upstream has a branch
+                // of the name too, and git, finding it on two remotes, makes none.
+                return GitToItsEnd(repo, cancel, "-c", "checkout.defaultRemote=origin", "switch", branch.Output);
             });
 
     const string originHead = "refs/remotes/origin/";

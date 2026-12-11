@@ -2336,6 +2336,27 @@ public class CodeCommandsTests
         await Assert.That(Scratch.Git(repo, "branch", "--show-current")).IsEqualTo("main");
     }
 
+    // In a fork, with origin and upstream both fetched, and no branch here of the default
+    // branch's name, the one made tracks origin's. Git, asked to switch to main, found it on
+    // two remotes and stopped, so the repository stayed on the branch it was on.
+    [Test]
+    public async Task SwitchMakesTheDefaultBranchFromOriginsInAFork()
+    {
+        using var code = new Scratch();
+        var source = code.CreateRepo("Repo");
+        var clone = code.Clone("Repo", "Clone");
+        Scratch.Git(clone, "remote", "add", "upstream", source);
+        Scratch.Git(clone, "fetch", "-q", "upstream");
+        Scratch.Git(clone, "switch", "-c", "feature");
+        Scratch.Git(clone, "branch", "-D", "main");
+
+        var results = await CodeCommands.SwitchToDefaultBranch([clone]);
+
+        await Assert.That(results.Single().Succeeded).IsTrue();
+        await Assert.That(Scratch.Git(clone, "branch", "--show-current")).IsEqualTo("main");
+        await Assert.That(Scratch.Git(clone, "rev-parse", "--abbrev-ref", "main@{upstream}")).IsEqualTo("origin/main");
+    }
+
     // A repository made by init, then given an origin, has no default branch recorded, so
     // origin is asked.
     [Test]
