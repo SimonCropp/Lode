@@ -3720,6 +3720,25 @@ public class FolderViewTests
                 """);
     }
 
+    // A zip in a zip is copied out before it is gone into, which a large one takes a while
+    // over. Gone somewhere else meanwhile, the view stays there: it was taken into the zip
+    // once the copy was made, wherever it had got to, as if it had been opened from there.
+    [Test]
+    public async Task AZipInAZipIsNotGoneIntoOnceTheViewHasGoneElsewhere()
+    {
+        using var fixture = Fixture.Create();
+        var zip = MakeZip(fixture, "Outer.zip", "Inner.zip", "readme.aleph");
+        using var view = await Open(zip);
+        var inner = view.Entries.Single(_ => _.Name == "Inner.zip");
+
+        var opening = view.OpenFromArchive(inner, here: true);
+        view.Navigate(fixture.Root);
+        await Pump.Until(() => opening.IsCompleted);
+        await Pump.Loaded(view);
+
+        await Assert.That(view.CurrentPath).IsEqualTo(fixture.Root);
+    }
+
     // Opened, a zip is gone into, as in Explorer, and so is a folder in it. Up from inside comes
     // back out with what led there selected.
     [Test]

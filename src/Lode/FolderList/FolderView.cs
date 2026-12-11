@@ -4816,6 +4816,7 @@ sealed class FolderView : UserControl
     /// </summary>
     internal async Task OpenFromArchive(FileEntry entry, bool here)
     {
+        var folder = CurrentPath;
         string extracted;
         try
         {
@@ -4844,7 +4845,13 @@ sealed class FolderView : UserControl
 
         if (here)
         {
-            Navigate(extracted);
+            // Unless the view has gone somewhere else meanwhile, a large zip taking a while to
+            // copy out: it isn't taken from there into a zip opened where it was.
+            if (Locations.Same(folder, CurrentPath))
+            {
+                Navigate(extracted);
+            }
+
             return;
         }
 
