@@ -277,6 +277,30 @@ public class GitWorktreesTests
             .IsEquivalentTo(["Repo", "Renamed"], CollectionOrdering.Matching);
     }
 
+    // Renamed to the name of a folder already there, it stays where it is, and says why: git
+    // moves a worktree into a folder that is there, as mv does, rather than to it, so it went
+    // inside the other folder, Other\Feature, a repository's say, with the tab sent to Other.
+    [Test]
+    public async Task OneIsNotMovedIntoAFolderAlreadyThere()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var from = code.At("Feature");
+        var to = code.At("Other");
+        Scratch.Git(repo, "worktree", "add", "-b", "feature", from);
+        Directory.CreateDirectory(to);
+        await File.WriteAllTextAsync(Path.Combine(to, "kept.txt"), "kept");
+
+        var result = GitWorktrees.Move(repo, from, to, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsFalse();
+        await Assert.That(result.Output).IsEqualTo("There is a folder named Other there already.");
+        await Assert.That(Directory.GetFileSystemEntries(to).Select(_ => code.Relative(_))).IsEquivalentTo(["Other/kept.txt"]);
+        await Assert.That(Scratch.Git(from, "branch", "--show-current")).IsEqualTo("feature");
+        await Assert.That(GitWorktrees.Read(repo, Cancel.None).Worktrees.Select(_ => code.Relative(_.Path)))
+            .IsEquivalentTo(["Repo", "Feature"], CollectionOrdering.Matching);
+    }
+
     // Git won't lose what isn't committed unless made to. Removed, its folder goes and its
     // branch stays.
     [Test]

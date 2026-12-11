@@ -257,9 +257,20 @@ static class GitWorktrees
     /// Moves a worktree from <paramref name="from"/> to <paramref name="to"/>, renaming it,
     /// with git run in <paramref name="from"/>'s main worktree: Windows won't rename a folder
     /// a process, git itself, has as its working folder. Its branch and changes go with it.
+    /// Where there is a folder at <paramref name="to"/> already, it stays where it is, and
+    /// says so: git moves a worktree into a folder that is there, as mv does, rather than to it,
+    /// so one renamed to another folder's name would go inside that folder.
     /// </summary>
-    public static CodeCommands.RepoResult Move(string main, string from, string to, Cancel cancel) =>
-        CodeCommands.GitToItsEnd(main, cancel, "worktree", "move", "--", from, to);
+    public static CodeCommands.RepoResult Move(string main, string from, string to, Cancel cancel)
+    {
+        if (Directory.Exists(to) &&
+            !SameFolder(from, to))
+        {
+            return new(main, false, $"There is a folder named {Path.GetFileName(to)} there already.");
+        }
+
+        return CodeCommands.GitToItsEnd(main, cancel, "worktree", "move", "--", from, to);
+    }
 
     /// <summary>
     /// Removes the worktree at <paramref name="folder"/>, its folder deleted and its branch
