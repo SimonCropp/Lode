@@ -814,13 +814,40 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
                 arguments.Add("--amend");
             }
 
-            if (ticked.Count > 0)
+            if (ticked.Count == 0)
             {
-                var pathsFile = PathsFile(folder, "paths", ticked.SelectMany(_ => _.Paths()).ToList());
-                arguments.AddRange([$"--pathspec-from-file={pathsFile}", "--pathspec-file-nul"]);
+                return CodeCommands.GitToItsEnd(repo, cancel, arguments.ToArray());
             }
 
-            return CodeCommands.GitToItsEnd(repo, cancel, arguments.ToArray());
+            var pathsFile = PathsFile(folder, "paths", ticked.SelectMany(_ => _.Paths()).ToList());
+            arguments.AddRange([$"--pathspec-from-file={pathsFile}", "--pathspec-file-nul"]);
+            var committed = CodeCommands.GitToItsEnd(repo, cancel, arguments.ToArray());
+            if (!committed.Succeeded)
+            {
+                return committed;
+            }
+
+            // A pre-commit hook that rewrites the files and adds them, a formatter say, adds
+            // them to an index git made for the commit, so the repository's has them as they
+            // were before it, and each would show as changed still: it takes the commit's
+            // version of each. Not cancelled: the commit is made.
+            var reset = CodeCommands.GitToItsEnd(
+                repo,
+                Cancel.None,
+                "--literal-pathspecs",
+                "reset",
+                "-q",
+                $"--pathspec-from-file={pathsFile}",
+                "--pathspec-file-nul");
+            if (!reset.Succeeded)
+            {
+                return committed with
+                {
+                    Output = $"{committed.Output}\n{reset.Output}".Trim()
+                };
+            }
+
+            return committed;
         }
         finally
         {

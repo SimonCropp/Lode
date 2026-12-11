@@ -341,6 +341,29 @@ public class GitChangesTests
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("settled\n");
     }
 
+    // A pre-commit hook that rewrites what is being committed and adds it, a formatter say,
+    // has the commit hold the files as it left them, and nothing shows as changed after. Git
+    // gives such a hook an index of the commit's own, so the repository's kept the files as
+    // they were before the hook, and each showed as modified still, staged, after its commit.
+    [Test]
+    public async Task ACommitAHookRewroteLeavesNothingChanged()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "as  typed\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "new.txt"), "as  typed\n");
+        await File.WriteAllTextAsync(
+            Path.Combine(repo, ".git", "hooks", "pre-commit"),
+            "#!/bin/sh\nfor file in tracked.txt new.txt\ndo\n  printf 'formatted\\n' > $file\n  git add $file\ndone\n");
+        var read = GitChanges.Read(repo, Cancel.None)!;
+
+        var commit = GitChanges.Commit(repo, read.Files, merging: false, "Formatted", Cancel.None);
+
+        await Assert.That(commit.Succeeded).IsTrue();
+        await Assert.That(Git(repo, "show", "HEAD:tracked.txt")).IsEqualTo("formatted");
+        await Assert.That(Git(repo, "status", "--porcelain")).IsEqualTo("");
+    }
+
     // A file one side renamed to one name and the other to another is in conflict at each
     // name, with a file from one side only: the other has none there, which is a deletion, as
     // where it deleted it. It was read as having a file on both, so Use the file from the side
