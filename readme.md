@@ -879,7 +879,7 @@ Wrapped, a long line goes on down onto as many lines as it takes, broken after a
 
 The arrows in a hunk's heading show 20 more lines of the file above or below it, or all of a short gap at once. Right-click for **Expand whole file** or **Collapse expanded lines**.
 
-A picture shows as it was beside as it is. Right-click either for **Copy image**. A binary file, an empty one, one only renamed, and a diff too big to show straight away say so, the last with **Show diff**.
+A picture shows as it was beside as it is. Right-click either for **Copy image**, which pastes as a picture, or, into a folder, as the file. A binary file, an empty one, one only renamed, and a diff too big to show straight away say so, the last with **Show diff**.
 
 The old file beside the new:
 

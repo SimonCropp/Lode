@@ -3,7 +3,7 @@
 /// them: each under its label, red for the one deleted, green for the one added, on a checked
 /// ground where it is see-through, no bigger than it is, and smaller to fit, with its size in
 /// pixels and bytes beneath. One added or deleted shows alone. A right-click has Copy image, of
-/// the one on the side clicked.
+/// the one on the side clicked: the picture, and the file it is. See <see cref="ImageCopy"/>.
 /// </summary>
 sealed class ImageDiffView : Control
 {
@@ -13,10 +13,11 @@ sealed class ImageDiffView : Control
     const int border = 1;
     const int check = 8;
 
-    Image? before;
-    Image? after;
-    long beforeLength;
-    long afterLength;
+    // A picture shown: the image, the file it is, and what the file is called.
+    sealed record Picture(Bitmap Image, byte[] Bytes, string Name);
+
+    Picture? before;
+    Picture? after;
     Font bold;
 
     public ImageDiffView()
@@ -29,23 +30,22 @@ sealed class ImageDiffView : Control
     }
 
     /// <summary>
-    /// Shows <paramref name="diff"/>. False when neither image could be read as one, which is
-    /// then said to be binary.
+    /// Shows <paramref name="diff"/>, of <paramref name="file"/>. False when neither image could
+    /// be read as one, which is then said to be binary.
     /// </summary>
-    public bool Show(ImageDiff diff)
+    public bool Show(ImageDiff diff, Change file)
     {
         Clear();
-        before = Load(diff.Old);
-        after = Load(diff.New);
-        beforeLength = diff.Old?.LongLength ?? 0;
-        afterLength = diff.New?.LongLength ?? 0;
+        before = Load(diff.Old, file.OldPath ?? file.Path);
+        after = Load(diff.New, file.Path);
         Invalidate();
         return before != null || after != null;
     }
 
     // A copy of the image, as GDI+ needs the stream an image is read from kept open for as long
-    // as the image is.
-    static Bitmap? Load(byte[]? bytes)
+    // as the image is. With the file it was read from, and its name, a renamed one's as it was
+    // called then, to copy.
+    static Picture? Load(byte[]? bytes, string path)
     {
         if (bytes == null)
         {
@@ -56,7 +56,7 @@ sealed class ImageDiffView : Control
         {
             using var stream = new MemoryStream(bytes);
             using var image = Image.FromStream(stream);
-            return new(image);
+            return new(new(image), bytes, Path.GetFileName(path));
         }
         catch (Exception exception)
             when (exception is ArgumentException or ExternalException or OutOfMemoryException)
@@ -75,8 +75,8 @@ sealed class ImageDiffView : Control
     /// </summary>
     internal void Clear()
     {
-        before?.Dispose();
-        after?.Dispose();
+        before?.Image.Dispose();
+        after?.Image.Dispose();
         before = null;
         after = null;
     }
@@ -102,25 +102,26 @@ sealed class ImageDiffView : Control
         {
             var between = LogicalToDeviceUnits(gap);
             var half = (room.Width - between) / 2;
-            DrawImage(graphics, new(room.Left, room.Top, half, room.Height), before, beforeLength, "Deleted", DiffStyle.DeletedCount);
-            DrawImage(graphics, new(room.Left + half + between, room.Top, half, room.Height), after, afterLength, "Added", DiffStyle.AddedCount);
+            DrawImage(graphics, new(room.Left, room.Top, half, room.Height), before, "Deleted", DiffStyle.DeletedCount);
+            DrawImage(graphics, new(room.Left + half + between, room.Top, half, room.Height), after, "Added", DiffStyle.AddedCount);
             return;
         }
 
         if (before != null)
         {
-            DrawImage(graphics, room, before, beforeLength, "Deleted", DiffStyle.DeletedCount);
+            DrawImage(graphics, room, before, "Deleted", DiffStyle.DeletedCount);
             return;
         }
 
         if (after != null)
         {
-            DrawImage(graphics, room, after, afterLength, "Added", DiffStyle.AddedCount);
+            DrawImage(graphics, room, after, "Added", DiffStyle.AddedCount);
         }
     }
 
-    void DrawImage(Graphics graphics, Rectangle room, Image image, long length, string label, Color colour)
+    void DrawImage(Graphics graphics, Rectangle room, Picture picture, string label, Color colour)
     {
+        var image = picture.Image;
         const TextFormatFlags flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.HorizontalCenter | TextFormatFlags.EndEllipsis;
         var labelHeight = bold.Height + LogicalToDeviceUnits(8);
         var detailsHeight = Font.Height + LogicalToDeviceUnits(8);
@@ -152,7 +153,7 @@ sealed class ImageDiffView : Control
             graphics.DrawRectangle(pen, frame.Left, frame.Top, frame.Width - 1, frame.Height - 1);
         }
 
-        var details = $"{image.Width:N0} × {image.Height:N0} px · {Formatting.Size(length)}";
+        var details = $"{image.Width:N0} × {image.Height:N0} px · {Formatting.Size(picture.Bytes.LongLength)}";
         TextRenderer.DrawText(graphics, details, Font, new Rectangle(room.Left, shown.Bottom + LogicalToDeviceUnits(6), room.Width, detailsHeight), DesktopStyle.SecondaryText, flags);
     }
 
@@ -188,8 +189,8 @@ sealed class ImageDiffView : Control
 
     /// <summary>
     /// The menu for a right-click at <paramref name="location"/>: Copy image, of the picture on
-    /// that side of the middle, where there are two, or of the one alone, wherever it is clicked.
-    /// Nothing while no picture shows.
+    /// that side of the middle, where there are two, or of the one alone, wherever it is clicked,
+    /// and of the file it is. Nothing while no picture shows.
     /// </summary>
     internal List<QuickMenu.Command?> MenuCommands(Point location)
     {
@@ -214,47 +215,17 @@ sealed class ImageDiffView : Control
     // the one that was there as it opened: the diff read again meanwhile lets go of that one.
     void Copy(bool old)
     {
-        var image = after;
+        var picture = after;
         if (old)
         {
-            image = before;
+            picture = before;
         }
 
-        if (image == null)
+        if (picture != null)
         {
-            return;
-        }
-
-        try
-        {
-            SetClipboard(ClipboardData(image));
-        }
-        catch (ExternalException)
-        {
-            // Another process is holding the clipboard open.
+            ImageCopy.Copy(picture.Image, picture.Bytes, picture.Name);
         }
     }
-
-    /// <summary>
-    /// A picture for the clipboard: as a PNG, first, which keeps what is see-through of it, for
-    /// what pastes one, a browser or Office say, and as a bitmap, which doesn't, for the rest.
-    /// </summary>
-    internal static DataObject ClipboardData(Image image)
-    {
-        var png = new MemoryStream();
-        image.Save(png, ImageFormat.Png);
-        png.Position = 0;
-        var data = new DataObject();
-        data.SetData("PNG", false, png);
-        data.SetImage(image);
-        return data;
-    }
-
-    /// <summary>
-    /// Puts a picture on the clipboard, to stay there once Lode has gone, and copied to it now,
-    /// while the picture is still held. Tests swap it, leaving the clipboard alone.
-    /// </summary>
-    internal static Action<DataObject> SetClipboard = data => Clipboard.SetDataObject(data, true);
 
     protected override void Dispose(bool disposing)
     {

@@ -316,7 +316,7 @@ sealed class DiffView : UserControl
 
         switch (diff)
         {
-            case ImageDiff image when images.Show(image):
+            case ImageDiff image when images.Show(image, file.File):
                 ShowOnly(images);
                 return;
             case ImageDiff or BinaryDiff:

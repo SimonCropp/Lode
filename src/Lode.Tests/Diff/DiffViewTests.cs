@@ -1081,18 +1081,24 @@ public class DiffViewTests
     }
 
     // A right-click copies the picture on its side of the middle: as it was on the left, as it
-    // is on the right. On the clipboard as a PNG, still see-through where it was, and as a
-    // bitmap.
+    // is on the right. On the clipboard as a PNG, still see-through where it was, as a bitmap,
+    // and as the file it is, under its own name, a renamed one's as it was called then.
     [Test]
     public async Task CopyingEitherPicture()
     {
-        using var stub = DiffSample.Stub(new ImageDiff(Png(), Png(60)));
-        using var view = await Shown(new(Unique(), new("picture.png", null, GitChange.Modified)));
+        var (old, current) = (Png(), Png(60));
+        using var stub = DiffSample.Stub(new ImageDiff(old, current));
+        using var view = await Shown(new(Unique(), new("images/logo.png", "art/emblem.png", GitChange.Renamed)));
+        using var copies = new Copies();
         var images = view.Images;
 
-        var copied = CopyAt(images, images.Width / 4, images.Width * 3 / 4);
+        CopyAt(images, images.Width / 4, images.Width * 3 / 4);
 
-        await Assert.That(copied).IsEquivalentTo(["bitmap 40x30, PNG 40x30, alpha 0", "bitmap 60x30, PNG 60x30, alpha 0"], CollectionOrdering.Matching);
+        await Assert.That(copies.Pictures).IsEquivalentTo(["bitmap 40x30, PNG 40x30, alpha 0", "bitmap 60x30, PNG 60x30, alpha 0"], CollectionOrdering.Matching);
+        await Assert.That(copies.Files.Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["emblem.png", "logo.png"], CollectionOrdering.Matching);
+        await Assert.That(copies.Files.All(_ => _.StartsWith(ImageCopy.TempRoot, StringComparison.OrdinalIgnoreCase))).IsTrue();
+        await Assert.That(File.ReadAllBytes(copies.Files[0]).SequenceEqual(old)).IsTrue();
+        await Assert.That(File.ReadAllBytes(copies.Files[1]).SequenceEqual(current)).IsTrue();
     }
 
     // One added or deleted shows alone, and is the one copied whichever side of the middle is
@@ -1104,15 +1110,15 @@ public class DiffViewTests
         var picture = new DiffSource(repo, new("picture.png", null, GitChange.Modified));
         using var stub = DiffSample.Stub(new ImageDiff(null, Png(60)));
         using var view = await Shown(picture);
+        using var copies = new Copies();
         var images = view.Images;
-        var added = CopyAt(images, images.Width / 4);
+        CopyAt(images, images.Width / 4);
 
-        List<string> deleted;
         using (DiffSample.Stub(new ImageDiff(Png(), null)))
         {
             view.Show(picture);
             await Read(view);
-            deleted = CopyAt(images, images.Width * 3 / 4);
+            CopyAt(images, images.Width * 3 / 4);
         }
 
         using (DiffSample.Stub())
@@ -1121,40 +1127,55 @@ public class DiffViewTests
             await Read(view);
         }
 
-        await Assert.That(added).IsEquivalentTo(["bitmap 60x30, PNG 60x30, alpha 0"]);
-        await Assert.That(deleted).IsEquivalentTo(["bitmap 40x30, PNG 40x30, alpha 0"]);
+        await Assert.That(copies.Pictures).IsEquivalentTo(["bitmap 60x30, PNG 60x30, alpha 0", "bitmap 40x30, PNG 40x30, alpha 0"], CollectionOrdering.Matching);
+        await Assert.That(copies.Files.Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["picture.png", "picture.png"], CollectionOrdering.Matching);
         await Assert.That(images.MenuCommands(new(images.Width / 4, images.Height / 2))).IsEmpty();
     }
 
-    // Copy image, from a right-click at each place across the pictures: what each puts on the
-    // clipboard, the bitmap's size, and the PNG's, with how see-through its first pixel is.
-    static List<string> CopyAt(ImageDiffView images, params int[] across)
+    // Stands in for the clipboard, and has the files of the pictures copied written to a folder
+    // of its own, till disposed. What each copy put on the clipboard: the bitmap's size, and the
+    // PNG's, with how see-through its first pixel is; and where the file is.
+    sealed class Copies : IDisposable
     {
-        var copied = new List<string>();
-        var setClipboard = ImageDiffView.SetClipboard;
-        ImageDiffView.SetClipboard = data =>
+        Action<DataObject> setClipboard = ImageCopy.SetClipboard;
+        string tempRoot = ImageCopy.TempRoot;
+        CodeCommandsTests.Scratch scratch = new();
+
+        public List<string> Pictures { get; } = [];
+
+        public List<string> Files { get; } = [];
+
+        public Copies()
         {
-            var bitmap = data.GetImage()!;
-            data.TryGetData<MemoryStream>("PNG", false, out var stream);
-            using var png = new Bitmap(stream!);
-            copied.Add($"bitmap {bitmap.Width}x{bitmap.Height}, PNG {png.Width}x{png.Height}, alpha {png.GetPixel(0, 0).A}");
-        };
-        try
-        {
-            foreach (var x in across)
+            ImageCopy.TempRoot = scratch.At("Images");
+            ImageCopy.SetClipboard = data =>
             {
-                images
-                    .MenuCommands(new(x, images.Height / 2))
-                    .Single(_ => _?.Text == "Copy image")!
-                    .Action();
-            }
-        }
-        finally
-        {
-            ImageDiffView.SetClipboard = setClipboard;
+                var bitmap = data.GetImage()!;
+                data.TryGetData<MemoryStream>("PNG", false, out var stream);
+                using var png = new Bitmap(stream!);
+                Pictures.Add($"bitmap {bitmap.Width}x{bitmap.Height}, PNG {png.Width}x{png.Height}, alpha {png.GetPixel(0, 0).A}");
+                Files.AddRange(data.GetFileDropList().Cast<string>());
+            };
         }
 
-        return copied;
+        public void Dispose()
+        {
+            ImageCopy.SetClipboard = setClipboard;
+            ImageCopy.TempRoot = tempRoot;
+            scratch.Dispose();
+        }
+    }
+
+    // Copy image, from a right-click at each place across the pictures.
+    static void CopyAt(ImageDiffView images, params int[] across)
+    {
+        foreach (var x in across)
+        {
+            images
+                .MenuCommands(new(x, images.Height / 2))
+                .Single(_ => _?.Text == "Copy image")!
+                .Action();
+        }
     }
 
     static byte[] Png(int width = 40)

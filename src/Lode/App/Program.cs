@@ -208,9 +208,11 @@ static class Program
             }
         };
 
-        // What was extracted from zips to be opened, copied or dragged more than a day ago.
+        // What was extracted from zips to be opened, copied or dragged more than a day ago, what
+        // Replace kept, and the files of pictures copied from diffs.
         _ = Task.Run(Zip.ClearOldTemp);
         _ = Task.Run(ReplaceInFiles.ClearOldTemp);
+        _ = Task.Run(ImageCopy.ClearOldTemp);
 
         JumpList.Follow(places, settings);
         Application.Run(new WindowContext(MainForm.ForStart(paths.ToArray(), settings, places), settings, places, instance));
