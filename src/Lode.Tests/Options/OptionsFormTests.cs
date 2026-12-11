@@ -1569,6 +1569,33 @@ public class OptionsFormTests
                 """);
     }
 
+    // The code folder chosen, or cleared, applies straight away, as any change in Options
+    // does: the folders open are read again, which is when each finds the repositories it is
+    // in. Unsaid, a tab open in the folder chosen had no Git column, states or branch till it
+    // was refreshed, and one in a folder cleared went on showing what nothing watched.
+    [Test]
+    public async Task TheCodeFolderChangedReadsTheFoldersAgain()
+    {
+        using var scratch = new RegistryScratch();
+        var settings = new Settings();
+        using var form = Show(scratch.Replacement(), settings);
+        form.ShowPage("Code");
+        form.BrowseForCodeDirectory = () => @"D:\Code";
+        form.ConfirmCodeDirectory = _ => true;
+        var changes = new List<SettingsChange>();
+        form.SettingsChanged += changes.Add;
+
+        Click(form, "browseCodeDirectory");
+        var chosen = changes.ToList();
+        Click(form, "browseCodeDirectory");
+        var chosenAgain = changes.ToList();
+        Click(form, "clearCodeDirectory");
+
+        await Assert.That(chosen).IsEquivalentTo([SettingsChange.Listing]);
+        await Assert.That(chosenAgain).IsEquivalentTo([SettingsChange.Listing]);
+        await Assert.That(changes).IsEquivalentTo([SettingsChange.Listing, SettingsChange.Listing]);
+    }
+
     [Test]
     public async Task ChoosingAndClearingTheCodeFolder()
     {

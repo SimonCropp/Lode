@@ -1748,10 +1748,14 @@ class OptionsForm : Form
         return MessageBoxes.ShowDialog(this, page) == use;
     }
 
-    // The one it was is watched no longer, so nothing of Lode's holds it.
+    // The one it was is watched no longer, so nothing of Lode's holds it. The folders open are
+    // read again, which is when each finds the repositories it is in: one in the folder chosen
+    // had no Git column, states or branch till refreshed, and one in a folder cleared went on
+    // showing what nothing watched.
     void SetCodeDirectory(string? path)
     {
-        if (settings.CodeDirectory is { } was &&
+        var was = settings.CodeDirectory;
+        if (was != null &&
             !Locations.Same(was, path))
         {
             GitCache.LetGo(was);
@@ -1759,6 +1763,11 @@ class OptionsForm : Form
 
         settings.CodeDirectory = path;
         UpdateCodeDirectory();
+        if (was != path &&
+            !Locations.Same(was, path))
+        {
+            SettingsChanged?.Invoke(SettingsChange.Listing);
+        }
     }
 
     void UpdateCodeDirectory()
