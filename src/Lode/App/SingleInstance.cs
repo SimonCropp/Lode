@@ -117,24 +117,26 @@ sealed class SingleInstance : IDisposable
                 {
                     try
                     {
-                        await using var server = new NamedPipeServerStream(
+                        // As many at once as there are launches: each is answered only once
+                        // the window gets to it, and the next is let in meanwhile, rather than
+                        // kept waiting until it gives up and runs beside this copy.
+                        var server = new NamedPipeServerStream(
                             pipeName,
                             PipeDirection.InOut,
-                            1,
+                            NamedPipeServerStream.MaxAllowedServerInstances,
                             PipeTransmissionMode.Byte,
                             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
-                        await server.WaitForConnectionAsync(token);
-                        using var reader = new StreamReader(server, leaveOpen: true);
-                        var paths = new List<string>();
-                        while (await reader.ReadLineAsync(token) is {Length: > 0} line)
+                        try
                         {
-                            paths.Add(line);
+                            await server.WaitForConnectionAsync(token);
+                        }
+                        catch
+                        {
+                            await server.DisposeAsync();
+                            throw;
                         }
 
-                        if (await Received(paths.ToArray()))
-                        {
-                            await Answer(server, token);
-                        }
+                        _ = Serve(server, token);
                     }
                     catch (Exception) when (token.IsCancellationRequested)
                     {
@@ -157,6 +159,32 @@ sealed class SingleInstance : IDisposable
                 }
             },
             token);
+    }
+
+    // A launch's paths read, handed on, and the launch answered. One that went away
+    // mid-message, or as Lode closes, is let go.
+    async Task Serve(NamedPipeServerStream server, Cancel token)
+    {
+        await using (server)
+        {
+            try
+            {
+                using var reader = new StreamReader(server, leaveOpen: true);
+                var paths = new List<string>();
+                while (await reader.ReadLineAsync(token) is {Length: > 0} line)
+                {
+                    paths.Add(line);
+                }
+
+                if (await Received(paths.ToArray()))
+                {
+                    await Answer(server, token);
+                }
+            }
+            catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+            }
+        }
     }
 
     // Tells the launch its paths are taken. One that has gone meanwhile is told nothing.

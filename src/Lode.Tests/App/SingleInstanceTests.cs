@@ -71,4 +71,64 @@ public class SingleInstanceTests
         await Assert.That(handedOver).IsFalse();
         await Assert.That(opened).IsEmpty();
     }
+
+    // Folders opened together, each a launch of its own, with the running copy's window busy:
+    // each is taken as it comes, and answered once the window gets to it. One was taken at a
+    // time, the next not let in until the window had answered the one before, and a launch
+    // kept waiting three seconds gave up, and ran as a second Lode beside the first.
+    [Test]
+    public async Task LaunchesTogetherAreEachTakenWhileTheWindowIsBusy()
+    {
+        var name = $"Lode-Tests-{Guid.NewGuid()}";
+        var opened = new ConcurrentQueue<string[]>();
+        var window = new Busy();
+        bool[] handedOver;
+        var before = SynchronizationContext.Current;
+        using (var running = new SingleInstance(name))
+        {
+            SynchronizationContext.SetSynchronizationContext(window);
+            try
+            {
+                running.Listen();
+                running.HandTo(opened.Enqueue);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(before);
+            }
+
+            var launches = new[] {@"C:\One", @"C:\Two"}
+                .Select(
+                    path => Task.Run(
+                        () =>
+                        {
+                            using var later = new SingleInstance(name);
+                            return later.TryHandOff([path]);
+                        }))
+                .ToList();
+            Thread.Sleep(4000);
+            window.Free();
+            handedOver = Task.WhenAll(launches).GetAwaiter().GetResult();
+        }
+
+        await Assert.That(handedOver).IsEquivalentTo([true, true]);
+        await Assert.That(opened.SelectMany(_ => _)).IsEquivalentTo([@"C:\One", @"C:\Two"]);
+    }
+
+    // A window's thread that runs nothing posted to it until it is free.
+    sealed class Busy : SynchronizationContext
+    {
+        ManualResetEventSlim free = new();
+
+        public void Free() =>
+            free.Set();
+
+        public override void Post(SendOrPostCallback callback, object? state) =>
+            Task.Run(
+                () =>
+                {
+                    free.Wait();
+                    callback(state);
+                });
+    }
 }
