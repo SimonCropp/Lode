@@ -101,6 +101,29 @@ public class DiffExpansionTests
         await Assert.That(whole[0].Lines.Select(_ => _.NewNumber).OfType<int>()).IsEquivalentTo(Enumerable.Range(1, 100), CollectionOrdering.Matching);
     }
 
+    // With no context, diff.context=0, a hunk of lines only added names the line before it,
+    // -29,0: read again, what was shown above it is shown again, all 20 lines, and nothing
+    // below it, where nothing was. Taken for the hunk's own first line, the line named was
+    // left out of what is above, one line fewer, and found below the hunk, one line more.
+    [Test]
+    public async Task AsShownWithNoContext()
+    {
+        static IReadOnlyList<DiffHunk> Read() =>
+            DiffExpansion.WithBottom(
+                ((TextDiff) DiffParser.Parse("--- a/f\n+++ b/f\n@@ -29,0 +30,1 @@\n+line 30\n@@ -60,1 +60,0 @@\n-gone\n")).Hunks,
+                100,
+                100);
+
+        var shown = DiffExpansion.Expand(Read(), 1, up: true, FileLines())!;
+        shown = DiffExpansion.Expand(shown, 0, up: true, FileLines())!;
+
+        var expanded = DiffExpansion.ExpandAsShown(Read(), shown, FileLines());
+
+        await Assert.That(shown[0].Header).IsEqualTo(new(10, 20, 10, 21));
+        await Assert.That(expanded.Select(_ => _.Header))
+            .IsEquivalentTo<IEnumerable<HunkHeader>, HunkHeader>(shown.Select(_ => _.Header), CollectionOrdering.Matching);
+    }
+
     // Up from the first hunk: 20 lines above it, as context, numbered on both sides and never to
     // pick.
     [Test]

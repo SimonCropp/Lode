@@ -354,13 +354,15 @@ static class DiffExpansion
             else if (index == 0)
             {
                 gapStart = 1;
-                gapEnd = hunk.Header.OldStart - 1;
+                gapEnd = OldFirst(hunk.Header) - 1;
             }
             else
             {
+                // By the first line each has, or would have: one with no line in the last
+                // commit, lines added only, names the line before it, which is the gap's.
                 var previous = result[index - 1].Header;
-                gapStart = previous.OldStart + previous.OldCount;
-                gapEnd = hunk.Header.OldStart - 1;
+                gapStart = OldFirst(previous) + previous.OldCount;
+                gapEnd = OldFirst(hunk.Header) - 1;
             }
 
             // Above the hunk: none for the bottom, which shows only what is below the one before.
