@@ -71,6 +71,22 @@ public class DiscardLinesTests
         await Assert.That(Git(repo, "diff", "--cached", "--name-only")).IsEqualTo("");
     }
 
+    // However git is set to name the files of a diff: with diff.noprefix, no a/ and b/ before
+    // them, git taking the lines out took the folder off the name instead, and refused a file
+    // in none.
+    [Test]
+    public async Task HoweverGitNamesADiffsFiles()
+    {
+        using var scratch = new Scratch();
+        var repo = Twenty(scratch);
+        Git(repo, "config", "diff.noprefix", "true");
+
+        var result = await Discard(repo, new(scratch), "+added");
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(OnDisk(repo)).IsEqualTo(Lines([.. Numbered(1, 2), "line three", "line 4", .. Numbered(6, 14), "line fifteen", "line 16", .. Numbered(18, 20)]));
+    }
+
     // A deleted line discarded is put back where it was.
     [Test]
     public async Task ADeletedLineIsPutBack()

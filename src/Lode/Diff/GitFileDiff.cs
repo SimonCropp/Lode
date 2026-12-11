@@ -78,6 +78,12 @@ static class GitFileDiff
         yield return "--no-ext-diff";
         yield return "--no-color";
         yield return "--no-textconv";
+
+        // Each file named after a/ and b/, however git is set to name them, by diff.noprefix,
+        // diff.mnemonicPrefix or diff.srcPrefix: git applying lines picked from the diff takes
+        // what is before the first slash off each name, which with none was the file's folder.
+        yield return "--src-prefix=a/";
+        yield return "--dst-prefix=b/";
         if (hideWhitespace)
         {
             yield return "-w";

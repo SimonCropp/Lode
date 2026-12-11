@@ -35,9 +35,9 @@ public class PartialCommitTests
     }
 
     // The fifteenth line's change picked, not the third's.
-    static PartialChange Partial(string repo)
+    static PartialChange Partial(string repo, string path = "file.txt")
     {
-        var change = new Change("file.txt", null, GitChange.Modified);
+        var change = new Change(path, null, GitChange.Modified);
         var diff = (TextDiff) GitFileDiff.Read(new(repo, change), false, true, Cancel.None);
         var unpicked = diff.Hunks
             .SelectMany(_ => _.Lines)
@@ -67,6 +67,43 @@ public class PartialCommitTests
         await Assert.That(Git(repo, "diff", "-U0", "file.txt")).Contains("+line three");
         await Assert.That(Git(repo, "diff", "--cached", "--name-only")).IsEqualTo("staged.txt");
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "file.txt"))).IsEqualTo(Twenty(true));
+    }
+
+    // The lines picked go in the file they were picked from, however git is set to name the
+    // files of a diff: with diff.noprefix, no a/ and b/ before them, git applying the lines took
+    // the folder off the name instead, and those of docs/file.txt went in file.txt beside docs,
+    // or, for a file in no folder, were refused.
+    [Test]
+    public async Task ThePickedLinesGoInTheirFileHoweverGitNamesADiffsFiles()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        Directory.CreateDirectory(Path.Combine(repo, "docs"));
+        string[] files = [Path.Combine(repo, "file.txt"), Path.Combine(repo, "docs", "file.txt")];
+        foreach (var file in files)
+        {
+            await File.WriteAllTextAsync(file, Twenty(false));
+        }
+
+        Git(repo, "add", ".");
+        Git(repo, "commit", "-m", "Twenty");
+        foreach (var file in files)
+        {
+            await File.WriteAllTextAsync(file, Twenty(true));
+        }
+
+        Git(repo, "config", "diff.noprefix", "true");
+
+        var inFolder = GitChanges.Commit(repo, [], false, "In the folder", Cancel.None, [Partial(repo, "docs/file.txt")]);
+        var inFolderNames = Git(repo, "show", "--name-only", "--format=", "HEAD");
+        var inNone = GitChanges.Commit(repo, [], false, "In none", Cancel.None, [Partial(repo)]);
+
+        await Assert.That(inFolder.Succeeded).IsTrue();
+        await Assert.That(inFolderNames).IsEqualTo("docs/file.txt");
+        await Assert.That(inNone.Succeeded).IsTrue();
+        await Assert.That(Git(repo, "show", "--name-only", "--format=", "HEAD")).IsEqualTo("file.txt");
+        await Assert.That(Git(repo, "show", "HEAD:docs/file.txt")).Contains("line fifteen");
+        await Assert.That(Git(repo, "show", "HEAD:file.txt")).Contains("line fifteen");
     }
 
     // Amending, the lines picked go in the last commit, in its place; the rest stay changed, and
