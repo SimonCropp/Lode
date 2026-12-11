@@ -130,9 +130,12 @@ sealed class Matcher
         if (query.Regex)
         {
             var pattern = EitherLineEnding(query.Find);
+            // No letter, digit or underscore either side, as of plain text, rather than a
+            // word's edge either side, \b, which a pattern starting or ending with none of them,
+            // \$foo say, has only against one: it was found run into a word, and not alone.
             if (query.WholeWord)
             {
-                pattern = $@"\b(?:{pattern})\b";
+                pattern = $@"(?<![\p{{L}}\p{{Nd}}_])(?:{pattern})(?![\p{{L}}\p{{Nd}}_])";
             }
 
             // Compiled, as it is made once a search and run over every file searched, whole.

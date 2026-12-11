@@ -366,6 +366,28 @@ public class ContentSearchTests
                 """);
     }
 
+    // Whole word wants no letter, digit or underscore either side of what a pattern finds, as
+    // of plain text, whatever it starts and ends with. A word's edge was asked for either side,
+    // which a $, a # or a ( has only against a word: \$foo was found run into one, x$foo, which
+    // Replace then replaced, and not where it stood alone.
+    [Test]
+    [Arguments("a $foo b x$foo $foo_", "$foo", @"\$foo", "2")]
+    [Arguments("#region A\n x#region", "#region", "#region", "0")]
+    [Arguments("foo() foo(x", "foo(", @"foo\(", "0")]
+    [Arguments("née nées née", "née", "n.e", "0, 9")]
+    public async Task WholeWordIsOfAPatternAsOfText(string text, string plain, string pattern, string starts)
+    {
+        string Found(FindQuery query)
+        {
+            var matches = new List<(int Start, int Length)>();
+            Matcher.Create(query, out _)!.Find(text, matches);
+            return string.Join(", ", matches.Select(_ => _.Start));
+        }
+
+        await Assert.That(Found(new(plain, "", WholeWord: true))).IsEqualTo(starts);
+        await Assert.That(Found(new(pattern, "", Regex: true, WholeWord: true))).IsEqualTo(starts);
+    }
+
     // In a repository, only what git doesn't ignore: a tracked file in an ignored folder still,
     // and a repository nested in it by what that one ignores. Asked to, everything.
     [Test]
