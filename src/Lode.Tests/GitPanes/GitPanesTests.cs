@@ -1810,9 +1810,7 @@ public partial class GitPanesTests
     // the summary of the next commit, Merge branch 'feature' for two files changed. One typed
     // over is the user's, and stays.
     [Test]
-    [Arguments(null, "")]
-    [Arguments("Typed", "Typed")]
-    public async Task TheSummaryAMergeFilledInGoesWithTheMerge(string? typed, string left)
+    public async Task TheSummaryAMergeFilledInGoesWithTheMerge()
     {
         using var stubs = new PaneStubs();
         var read = PaneStubs.Conflicted;
@@ -1825,18 +1823,26 @@ public partial class GitPanesTests
         using var form = await Show(fixture.At("Docs"), settings);
         await PaneStubs.Settled(form);
         var pane = form.GitPanes.ChangesPane;
-        var filled = pane.SummaryBox.Text;
-        if (typed != null)
+
+        async Task<string> Reread(GitChanges changes)
         {
-            pane.SummaryBox.Text = typed;
+            read = changes;
+            pane.Reload();
+            await PaneStubs.Settled(form);
+            return pane.SummaryBox.Text;
         }
 
-        read = new("main", true, false, PaneStubs.Files);
-        pane.Reload();
-        await PaneStubs.Settled(form);
+        var filled = pane.SummaryBox.Text;
+        var over = await Reread(new("main", true, false, PaneStubs.Files));
+        var filledAgain = await Reread(PaneStubs.Conflicted);
+        pane.SummaryBox.Text = "Typed";
+        var typed = await Reread(new("main", true, false, PaneStubs.Files));
+        pane.SummaryBox.Text = "";
 
         await Assert.That(filled).IsEqualTo("Merge branch 'feature'");
-        await Assert.That(pane.SummaryBox.Text).IsEqualTo(left);
+        await Assert.That(over).IsEqualTo("");
+        await Assert.That(filledAgain).IsEqualTo("Merge branch 'feature'");
+        await Assert.That(typed).IsEqualTo("Typed");
     }
 
     // A merge whose conflicts were each settled as the branch checked out had the file leaves
