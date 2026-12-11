@@ -2,7 +2,8 @@
 /// An image as it was beside the image as it is, as GitHub Desktop's two-up image diff shows
 /// them: each under its label, red for the one deleted, green for the one added, on a checked
 /// ground where it is see-through, no bigger than it is, and smaller to fit, with its size in
-/// pixels and bytes beneath. One added or deleted shows alone.
+/// pixels and bytes beneath. One added or deleted shows alone. A right-click has Copy image, of
+/// the one on the side clicked.
 /// </summary>
 sealed class ImageDiffView : Control
 {
@@ -173,6 +174,87 @@ sealed class ImageDiffView : Control
 
         graphics.Restore(state);
     }
+
+    protected override void OnMouseUp(MouseEventArgs args)
+    {
+        base.OnMouseUp(args);
+        if (args.Button == MouseButtons.Right)
+        {
+            PaneMenu.Show(this, args.Location, MenuCommands(args.Location), _ =>
+            {
+            });
+        }
+    }
+
+    /// <summary>
+    /// The menu for a right-click at <paramref name="location"/>: Copy image, of the picture on
+    /// that side of the middle, where there are two, or of the one alone, wherever it is clicked.
+    /// Nothing while no picture shows.
+    /// </summary>
+    internal List<QuickMenu.Command?> MenuCommands(Point location)
+    {
+        if (before == null &&
+            after == null)
+        {
+            return [];
+        }
+
+        var old = after == null ||
+                  (before != null && location.X < ClientSize.Width / 2);
+        return
+        [
+            new("Copy image", () => Copy(old))
+            {
+                Glyph = Icons.Copy
+            }
+        ];
+    }
+
+    // The picture on the side asked for as it is by the time the menu has closed, rather than
+    // the one that was there as it opened: the diff read again meanwhile lets go of that one.
+    void Copy(bool old)
+    {
+        var image = after;
+        if (old)
+        {
+            image = before;
+        }
+
+        if (image == null)
+        {
+            return;
+        }
+
+        try
+        {
+            SetClipboard(ClipboardData(image));
+        }
+        catch (ExternalException)
+        {
+            // Another process is holding the clipboard open.
+        }
+    }
+
+    /// <summary>
+    /// A picture for the clipboard: as a PNG, first, which keeps what is see-through of it, for
+    /// what pastes one, a browser or Office say, and as a bitmap, which doesn't, for the rest.
+    /// </summary>
+    internal static DataObject ClipboardData(Image image)
+    {
+        var png = new MemoryStream();
+        image.Save(png, ImageFormat.Png);
+        png.Position = 0;
+        var data = new DataObject();
+        data.SetData("PNG", false, png);
+        data.SetImage(image);
+        return data;
+    }
+
+    /// <summary>
+    /// Puts a picture on the clipboard, to stay there once Lode has gone, and copied to it now,
+    /// while the picture is still held. Tests swap it, leaving the clipboard alone.
+    /// </summary>
+    internal static Action<DataObject> SetClipboard = data => Clipboard.SetDataObject(data, true);
 
     protected override void Dispose(bool disposing)
     {

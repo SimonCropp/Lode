@@ -1080,9 +1080,86 @@ public class DiffViewTests
         await Assert.That((view.MessageText, view.Canvas.Rows.Count)).IsEqualTo(("This binary file has changed.", 0));
     }
 
-    static byte[] Png()
+    // A right-click copies the picture on its side of the middle: as it was on the left, as it
+    // is on the right. On the clipboard as a PNG, still see-through where it was, and as a
+    // bitmap.
+    [Test]
+    public async Task CopyingEitherPicture()
     {
-        using var bitmap = new Bitmap(40, 30);
+        using var stub = DiffSample.Stub(new ImageDiff(Png(), Png(60)));
+        using var view = await Shown(new(Unique(), new("picture.png", null, GitChange.Modified)));
+        var images = view.Images;
+
+        var copied = CopyAt(images, images.Width / 4, images.Width * 3 / 4);
+
+        await Assert.That(copied).IsEquivalentTo(["bitmap 40x30, PNG 40x30, alpha 0", "bitmap 60x30, PNG 60x30, alpha 0"], CollectionOrdering.Matching);
+    }
+
+    // One added or deleted shows alone, and is the one copied whichever side of the middle is
+    // right-clicked. With no picture showing there is nothing to copy, and no menu.
+    [Test]
+    public async Task CopyingAPictureAlone()
+    {
+        var repo = Unique();
+        var picture = new DiffSource(repo, new("picture.png", null, GitChange.Modified));
+        using var stub = DiffSample.Stub(new ImageDiff(null, Png(60)));
+        using var view = await Shown(picture);
+        var images = view.Images;
+        var added = CopyAt(images, images.Width / 4);
+
+        List<string> deleted;
+        using (DiffSample.Stub(new ImageDiff(Png(), null)))
+        {
+            view.Show(picture);
+            await Read(view);
+            deleted = CopyAt(images, images.Width * 3 / 4);
+        }
+
+        using (DiffSample.Stub())
+        {
+            view.Show(new(repo, DiffSample.File));
+            await Read(view);
+        }
+
+        await Assert.That(added).IsEquivalentTo(["bitmap 60x30, PNG 60x30, alpha 0"]);
+        await Assert.That(deleted).IsEquivalentTo(["bitmap 40x30, PNG 40x30, alpha 0"]);
+        await Assert.That(images.MenuCommands(new(images.Width / 4, images.Height / 2))).IsEmpty();
+    }
+
+    // Copy image, from a right-click at each place across the pictures: what each puts on the
+    // clipboard, the bitmap's size, and the PNG's, with how see-through its first pixel is.
+    static List<string> CopyAt(ImageDiffView images, params int[] across)
+    {
+        var copied = new List<string>();
+        var setClipboard = ImageDiffView.SetClipboard;
+        ImageDiffView.SetClipboard = data =>
+        {
+            var bitmap = data.GetImage()!;
+            data.TryGetData<MemoryStream>("PNG", false, out var stream);
+            using var png = new Bitmap(stream!);
+            copied.Add($"bitmap {bitmap.Width}x{bitmap.Height}, PNG {png.Width}x{png.Height}, alpha {png.GetPixel(0, 0).A}");
+        };
+        try
+        {
+            foreach (var x in across)
+            {
+                images
+                    .MenuCommands(new(x, images.Height / 2))
+                    .Single(_ => _?.Text == "Copy image")!
+                    .Action();
+            }
+        }
+        finally
+        {
+            ImageDiffView.SetClipboard = setClipboard;
+        }
+
+        return copied;
+    }
+
+    static byte[] Png(int width = 40)
+    {
+        using var bitmap = new Bitmap(width, 30);
         using var stream = new MemoryStream();
         bitmap.Save(stream, ImageFormat.Png);
         return stream.ToArray();
