@@ -269,6 +269,28 @@ static class GitWorktrees
             return new(main, false, $"There is a folder named {Path.GetFileName(to)} there already.");
         }
 
+        // To its own name in another case, Feature to feature, the folder there already is
+        // itself, which git would move it into, and can't: by way of a name nothing has. Should
+        // the second move fail, it goes back to where it was.
+        if (Directory.Exists(to) &&
+            !string.Equals(from, to, StringComparison.Ordinal))
+        {
+            var between = $"{to}.{Guid.NewGuid():N}";
+            var aside = CodeCommands.GitToItsEnd(main, cancel, "worktree", "move", "--", from, between);
+            if (!aside.Succeeded)
+            {
+                return aside;
+            }
+
+            var moved = CodeCommands.GitToItsEnd(main, Cancel.None, "worktree", "move", "--", between, to);
+            if (!moved.Succeeded)
+            {
+                CodeCommands.GitToItsEnd(main, Cancel.None, "worktree", "move", "--", between, from);
+            }
+
+            return moved;
+        }
+
         return CodeCommands.GitToItsEnd(main, cancel, "worktree", "move", "--", from, to);
     }
 

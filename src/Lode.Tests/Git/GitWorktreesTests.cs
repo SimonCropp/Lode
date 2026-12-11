@@ -277,6 +277,27 @@ public class GitWorktreesTests
             .IsEquivalentTo(["Repo", "Renamed"], CollectionOrdering.Matching);
     }
 
+    // Renamed to its own name in another case, Feature to feature: the folder there already
+    // is itself, which git would move it into, and can't, "failed to move ... Invalid
+    // argument". It goes by way of a name nothing has.
+    [Test]
+    public async Task MovesOneToItsNameInAnotherCase()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var from = code.At("Feature");
+        var to = code.At("feature");
+        Scratch.Git(repo, "worktree", "add", "-b", "feature", from);
+        await File.WriteAllTextAsync(Path.Combine(from, "new.txt"), "new");
+
+        var result = GitWorktrees.Move(repo, from, to, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Directory.GetDirectories(code.Root, "feature").Select(_ => code.Relative(_))).IsEquivalentTo(["feature"]);
+        await Assert.That(File.Exists(Path.Combine(to, "new.txt"))).IsTrue();
+        await Assert.That(Scratch.Git(to, "branch", "--show-current")).IsEqualTo("feature");
+    }
+
     // Renamed to the name of a folder already there, it stays where it is, and says why: git
     // moves a worktree into a folder that is there, as mv does, rather than to it, so it went
     // inside the other folder, Other\Feature, a repository's say, with the tab sent to Other.
