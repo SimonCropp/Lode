@@ -305,12 +305,13 @@ sealed partial record RemoteSite(string Name, string Url)
             return null;
         }
 
+        // The slashes first: a remote ending .git/ is the repository without its .git too.
+        path = path.Trim('/');
         if (path.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
         {
             path = path[..^4];
         }
 
-        path = path.Trim('/');
         var parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
         host = host.ToLowerInvariant();
 
@@ -329,8 +330,8 @@ sealed partial record RemoteSite(string Name, string Url)
                 return new("GitLab", $"https://gitlab.com/{path}");
             case "bitbucket.org" when parts.Length >= 2:
                 return new("Bitbucket", $"https://bitbucket.org/{parts[0]}/{parts[1]}");
-            case "dev.azure.com" when parts.Length >= 4:
-                return new("Azure DevOps", $"https://dev.azure.com/{path}");
+            case "dev.azure.com" when AzureRepository(parts, 1) is { } repository:
+                return new("Azure DevOps", $"https://dev.azure.com/{repository}");
 
             // Over ssh: v3/organization/project/repository.
             case "ssh.dev.azure.com" or "vs-ssh.visualstudio.com" when parts is ["v3", var organization, var project, var repository]:
@@ -338,12 +339,28 @@ sealed partial record RemoteSite(string Name, string Url)
         }
 
         if (host.EndsWith(".visualstudio.com", StringComparison.Ordinal) &&
-            parts.Length >= 3)
+            AzureRepository(parts, 0) is { } inCollection)
         {
-            return new("Azure DevOps", $"https://{host}/{path}");
+            return new("Azure DevOps", $"https://{host}/{inCollection}");
         }
 
         return null;
+    }
+
+    // An Azure DevOps path up to its repository, the name after _git, whatever page of it
+    // follows, a pull request say: organization/Project/_git/repo, or without the project
+    // where the repository has its name. At least <paramref name="before"/> parts come before
+    // the _git, the organization under dev.azure.com. Null with no _git, or no name after it.
+    static string? AzureRepository(string[] parts, int before)
+    {
+        var git = Array.IndexOf(parts, "_git");
+        if (git < before ||
+            git + 1 >= parts.Length)
+        {
+            return null;
+        }
+
+        return string.Join('/', parts[..(git + 2)]);
     }
 
     // A url's host and path, or those of git's scp-like user@host:path.

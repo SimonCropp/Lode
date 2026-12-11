@@ -29,6 +29,32 @@ public class RemoteSiteTests
         await Assert.That(Site("https://org.visualstudio.com/DefaultCollection/Project/_git/repo")).IsEqualTo("Azure DevOps https://org.visualstudio.com/DefaultCollection/Project/_git/repo");
     }
 
+    // A remote ending in a slash after its .git is the repository still, without the .git: it
+    // was kept, so every page made of it wasn't found. And Azure DevOps' is its address up to
+    // the repository's name after _git, whatever page of it a link names, a pull request say,
+    // with the project left out where the repository has its name, as Azure DevOps leaves it.
+    // One with no _git in it, the older ssh address say, is none, rather than a page not there.
+    [Test]
+    [Arguments("https://github.com/octo/repo.git/", "GitHub https://github.com/octo/repo")]
+    [Arguments("git@github.com:octo/repo.git/", "GitHub https://github.com/octo/repo")]
+    [Arguments("https://gitlab.com/group/sub/repo.git/", "GitLab https://gitlab.com/group/sub/repo")]
+    [Arguments("https://dev.azure.com/org/Project/_git/repo/pullrequest/12", "Azure DevOps https://dev.azure.com/org/Project/_git/repo")]
+    [Arguments("https://dev.azure.com/org/_git/Repo", "Azure DevOps https://dev.azure.com/org/_git/Repo")]
+    [Arguments("https://org.visualstudio.com/_git/Repo", "Azure DevOps https://org.visualstudio.com/_git/Repo")]
+    [Arguments("https://org.visualstudio.com/Project/_git/repo/commit/abc", "Azure DevOps https://org.visualstudio.com/Project/_git/repo")]
+    [Arguments("ssh://org@vs-ssh.visualstudio.com:22/DefaultCollection/Project/_ssh/repo", null)]
+    [Arguments("https://dev.azure.com/org/Project/_git", null)]
+    public async Task ARemoteIsItsRepositoryWhateverFollowsIt(string remote, string? site)
+    {
+        string? found = null;
+        if (RemoteSite.For(remote) is { } read)
+        {
+            found = $"{read.Name} {read.Url}";
+        }
+
+        await Assert.That(found).IsEqualTo(site);
+    }
+
     // A host has no slash in it: in git's own user@host:path, a slash before the colon makes
     // the whole a path. Everything before the colon was taken as the host, so a repository
     // link naming evil.example/x.visualstudio.com:Project/_git/Repo read as Azure DevOps',
