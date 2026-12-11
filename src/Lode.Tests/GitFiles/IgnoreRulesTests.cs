@@ -265,6 +265,19 @@ public class IgnoreRulesTests
         await AgreeWithGit(repo);
     }
 
+    // Only the one carriage return before a line break goes with it: the Icon line of GitHub's
+    // macOS .gitignore ends with two, the name of a file with one at its end, and is no
+    // pattern for a file or folder named icon, which went unseen as ignored.
+    [Test]
+    public async Task ACarriageReturnBeforeTheLinesOwnIsOfThePattern()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = Layout(scratch);
+        await File.WriteAllTextAsync(Path.Combine(repo, ".gitignore"), "abc\r\r\nDebug\r\r\n*.log\r\n");
+
+        await AgreeWithGit(repo);
+    }
+
     // A core.excludesFile that isn't there ignores nothing more, as with git.
     [Test]
     public async Task IgnoresNothingMoreForAnExcludesFileNotThere()

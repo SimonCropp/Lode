@@ -176,7 +176,8 @@ sealed class PathPattern
     /// <summary>
     /// The lines of a .gitignore, as git's add_patterns_from_buffer takes them, its BOM passed
     /// over as it was read: none blank or starting #, a carriage return before the line break
-    /// dropped, and spaces at the end unless escaped.
+    /// dropped, the one, as another before it is of the name, and spaces at the end unless
+    /// escaped.
     /// </summary>
     public static IEnumerable<string> Lines(string text)
     {
@@ -188,7 +189,13 @@ sealed class PathPattern
                 continue;
             }
 
-            var line = TrimTrailingSpaces(raw.TrimEnd('\r'));
+            var ended = raw;
+            if (ended[^1] == '\r')
+            {
+                ended = ended[..^1];
+            }
+
+            var line = TrimTrailingSpaces(ended);
             if (line.Length > 0)
             {
                 yield return line;
