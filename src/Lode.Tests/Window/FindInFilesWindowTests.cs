@@ -248,6 +248,40 @@ public class FindInFilesWindowTests
                 """);
     }
 
+    // Context switched on or off since the search, which changes what the results show and
+    // nothing of what was searched for, or where: a line taken out of them is still left by
+    // Replace. The results were taken for another search's, searched again, the line back
+    // among them, and replaced.
+    [Test]
+    public async Task ReplaceLeavesALineTakenOutWithContextSwitchedSince()
+    {
+        using var fixture = Fixture.Create();
+        var file = fixture.At("Docs", "notes.txt");
+        await File.WriteAllTextAsync(file, "alpha\nbeta alpha\ngamma alpha\n");
+        using var form = await Show(fixture, new(), fixture.Root);
+        form.FindHost.Open();
+        form.FindHost.Panel.FindBox.Text = "alpha";
+        form.FindHost.Panel.ReplaceBox.Text = "omega";
+        form.FindHost.Find();
+        var view = form.FindHost.ResultsView!;
+        await view.Searching;
+        view.Select(view.Results.RowOfFile(0) + 2);
+        view.Key(Keys.Delete);
+        form.FindHost.Panel.ContextToggle.Checked = !form.FindHost.Panel.ContextToggle.Checked;
+        form.FindHost.ConfirmReplace = (_, _, _, _) => true;
+
+        try
+        {
+            await form.FindHost.Replace();
+        }
+        finally
+        {
+            ActionLog.Reset();
+        }
+
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("omega\nbeta alpha\ngamma omega\n");
+    }
+
     // Preview replace, from Find Results, by Space or its menu: in the Diff tab beside it, the
     // file as it is against the file as Replace would leave it, with what the Replace box says,
     // a line taken out of the results left as it is. Nothing is written. A line that matches

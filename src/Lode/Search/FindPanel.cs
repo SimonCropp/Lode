@@ -19,6 +19,8 @@ sealed class FindPanel : Panel
     FindToggle wholeWord = Toggle("ab", "wholeWord");
     FindToggle preserveCase = Toggle("AB", "preserveCase");
     FindToggle context = Toggle("Context", "context");
+
+    internal FindToggle ContextToggle => context;
     FindToggle hidden = Toggle("Hidden", "hidden");
     FindToggle ignored = Toggle("Git-ignored", "ignored");
 

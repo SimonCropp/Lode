@@ -18,6 +18,25 @@ sealed record FindQuery(
     bool IncludeIgnored = false)
 {
     /// <summary>
+    /// Whether <paramref name="other"/> looks for the same, in the same places, the same way,
+    /// so finds the same: how many lines are shown around each isn't part of that, nor how
+    /// what is in Where is spaced, which the strip writes afresh when it opens from a folder.
+    /// </summary>
+    public bool FindsWhat(FindQuery other) =>
+        this with
+        {
+            ContextLines = other.ContextLines,
+            Where = Spaced(Where)
+        } ==
+        other with
+        {
+            Where = Spaced(other.Where)
+        };
+
+    static string Spaced(string where) =>
+        string.Join(',', where.Split(',').Select(_ => _.Trim()));
+
+    /// <summary>
     /// How it is looked for, in brackets after it, as Sublime says: "(regex, case sensitive)".
     /// Nothing when it is plain text, any case.
     /// </summary>

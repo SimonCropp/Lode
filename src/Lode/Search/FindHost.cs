@@ -279,7 +279,9 @@ sealed class FindHost
     }
 
     // Whether results are of the query, and searched everything, as Replace replaces in what
-    // was found.
+    // was found. Of the query as far as what it finds goes: Context switched since changes
+    // what the results show and nothing they found, and searched again for that, the lines
+    // taken out of them came back, and were replaced.
     static bool IsFinishedFor(FindResults results, FindQuery query) =>
         results is
         {
@@ -288,7 +290,7 @@ sealed class FindHost
             Error: null,
             Replaced: null
         } &&
-        results.Query == query;
+        results.Query.FindsWhat(query);
 
     /// <summary>
     /// Replace: in what Find Results shows, if it is of what the strip says now and the search
