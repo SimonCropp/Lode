@@ -92,6 +92,31 @@ public class GitCredentialsTests
             CollectionOrdering.Matching);
     }
 
+    // Azure DevOps refuses a token gone stale with 203 and its sign in page, not 401: that is
+    // a refusal too, and the credential is dropped for it. It was told of neither way, so the
+    // dead token was given again for every listing after, each failing the same.
+    [Test]
+    public async Task AzureDevOpsRefusingWithItsSignInPageDropsTheCredential()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var listing = await Listing(
+            scratch,
+            _ => _ switch
+            {
+                "/fabrikam/_apis/git/repositories" => (HttpStatusCode.NonAuthoritativeInformation, "<html>Sign in</html>"),
+                _ => (HttpStatusCode.NotFound, "")
+            },
+            () => HostedRepos.ReadAzureDevOps(["fabrikam"], Cancel.None));
+
+        await Assert.That(listing.Problems.Single()).StartsWith("Couldn't list fabrikam's repositories: 203");
+        await Assert.That(Told(scratch)).IsEquivalentTo(
+            [
+                "get host=dev.azure.com path=fabrikam",
+                "erase host=dev.azure.com path=fabrikam username=octo password=token"
+            ],
+            CollectionOrdering.Matching);
+    }
+
     // github.com, and a GitHub Enterprise server chosen in Options, each asked by its own API, the
     // server's under /api/v3, and signed in with git's credential for its own host, which is told
     // back to git for that host: kept for each that took it, and dropped for one that refused it.

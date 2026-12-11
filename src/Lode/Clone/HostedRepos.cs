@@ -224,7 +224,7 @@ static class HostedRepos
 
     // Git told how the credential it gave for the host and path went, once the site answered a
     // request signed in with it, as git does after a fetch: approved where the site took it,
-    // rejected where it refused it, and neither for any other answer, a page not found or a rate
+    // rejected where it refused it, with 401 or Azure DevOps' 203, and neither for any other answer, a page not found or a rate
     // limit, which says nothing of the credential. Off the UI thread, as each is a git run.
     static Task Tell(string host, string? path, GitCredential credential, HttpResponseMessage response, Cancel cancel)
     {
@@ -233,7 +233,8 @@ static class HostedRepos
             return Task.Run(() => GitCredentials.Approve(host, path, credential, cancel), cancel);
         }
 
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        // 203 too: Azure DevOps refuses a token gone stale with that and its sign in page.
+        if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NonAuthoritativeInformation)
         {
             return Task.Run(() => GitCredentials.Reject(host, path, credential, cancel), cancel);
         }
