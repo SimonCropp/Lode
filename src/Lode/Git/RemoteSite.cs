@@ -370,6 +370,16 @@ sealed partial record RemoteSite(string Name, string Url)
             return null;
         }
 
-        return (remote[(at + 1)..colon], remote[(colon + 1)..]);
+        // A name a host can have, with no slash in it, nor anything else a url's host ends at:
+        // git itself takes a slash before the colon to make the whole a path. Taken as the
+        // host, with its end one a site is known by, x.visualstudio.com say, what was before
+        // the slash was the host of the url made of it, anyone's.
+        var host = remote[(at + 1)..colon];
+        if (Uri.CheckHostName(host) == UriHostNameType.Unknown)
+        {
+            return null;
+        }
+
+        return (host, remote[(colon + 1)..]);
     }
 }

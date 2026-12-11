@@ -29,6 +29,20 @@ public class RemoteSiteTests
         await Assert.That(Site("https://org.visualstudio.com/DefaultCollection/Project/_git/repo")).IsEqualTo("Azure DevOps https://org.visualstudio.com/DefaultCollection/Project/_git/repo");
     }
 
+    // A host has no slash in it: in git's own user@host:path, a slash before the colon makes
+    // the whole a path. Everything before the colon was taken as the host, so a repository
+    // link naming evil.example/x.visualstudio.com:Project/_git/Repo read as Azure DevOps',
+    // and was cloned from https://evil.example/x.visualstudio.com/Project/_git/Repo.
+    [Test]
+    [Arguments("evil.example/x.visualstudio.com:Project/_git/Repo")]
+    [Arguments("git@evil.example/x.visualstudio.com:Project/_git/Repo")]
+    [Arguments(@"evil.example\x.visualstudio.com:Project/_git/Repo")]
+    [Arguments("evil.example?x.visualstudio.com:Project/_git/Repo")]
+    [Arguments("evil.example#x.visualstudio.com:Project/_git/Repo")]
+    [Arguments("evil.example x.visualstudio.com:Project/_git/Repo")]
+    public async Task AHostHasNoSlashInIt(string remote) =>
+        await Assert.That(RemoteSite.For(remote)).IsNull();
+
     // A commit's page, where each site has them.
     [Test]
     public async Task CommitUrl()
