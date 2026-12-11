@@ -187,41 +187,72 @@ static class ShellFileOperation
         }
     }
 
-    // The folders already where a copy, move or rename puts a folder of the same name, which it
-    // merges into. Windows reports such a folder done, as if it were made there, whatever it
-    // held before. Looked for before the operation, since by the time it is reported the folder
-    // would be there either way. Each folder inside one merged is merged in its turn where the
-    // folder there has one of its name too.
+    // The folders a copy, move or rename merges into one of the same name, each as where it
+    // is: one that is already where it is put, or that an earlier item of the operation is put
+    // first, two folders of one name from different folders, as a search finds them. Windows
+    // reports such a folder done, as if it were made there, whatever was there. Looked for
+    // before the operation, since by the time it is reported the folder would be there either
+    // way. Each folder inside one merged is merged in its turn where one there has its name.
     static HashSet<string> Merging(Kind kind, IReadOnlyList<Item> items)
     {
         var merging = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        // The folders put at each place so far, by the items before
+        var put = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in items)
         {
-            if (Target(kind, item) is { } target)
+            // A copy into the folder it came from makes "name - Copy", and a rename that only
+            // changes case is the folder itself.
+            if (Target(kind, item) is not { } target ||
+                Locations.Same(item.Source, target) ||
+                !Directory.Exists(item.Source))
             {
-                Add(item.Source, target);
+                continue;
             }
+
+            target = Path.TrimEndingDirectorySeparator(target);
+            List<string> there = [];
+            if (Directory.Exists(target))
+            {
+                there.Add(target);
+            }
+
+            if (put.TryGetValue(target, out var before))
+            {
+                there.AddRange(before);
+            }
+            else
+            {
+                before = [];
+                put[target] = before;
+            }
+
+            Add(item.Source, there);
+            before.Add(item.Source);
         }
 
         return merging;
 
-        void Add(string source, string target)
+        // there: the folders that are, or by then have gone, where the source is put
+        void Add(string source, List<string> there)
         {
-            // A copy into the folder it came from makes "name - Copy", and a rename that only
-            // changes case is the folder itself.
-            if (Locations.Same(source, target) ||
-                !Directory.Exists(source) ||
-                !Directory.Exists(target))
+            if (there.Count == 0)
             {
                 return;
             }
 
-            merging.Add(Path.TrimEndingDirectorySeparator(target));
+            merging.Add(Path.TrimEndingDirectorySeparator(source));
             try
             {
                 foreach (var folder in Directory.EnumerateDirectories(source))
                 {
-                    Add(folder, Path.Combine(target, Path.GetFileName(folder)));
+                    var name = Path.GetFileName(folder);
+                    Add(
+                        folder,
+                        there
+                            .Select(_ => Path.Combine(_, name))
+                            .Where(Directory.Exists)
+                            .ToList());
                 }
             }
             catch (Exception exception)
@@ -391,8 +422,14 @@ static class ShellFileOperation
         /// </summary>
         public List<Change> Changes =>
             changes
-                .Where(_ => !IsInside(Place(_)))
+                .Where(_ => IsOfMerged(_) || !IsInside(Place(_)))
                 .ToList();
+
+        // Whether it was in a folder merged, so went item by item, whatever it went into: the
+        // folder another of the name, moved whole before it, made there say.
+        bool IsOfMerged(Change change) =>
+            Path.GetDirectoryName(change.Source) is { } folder &&
+            merging.Contains(folder);
 
         void Record(IShellItem? item, int result, IShellItem? newlyCreated)
         {
@@ -408,14 +445,15 @@ static class ShellFileOperation
             // A folder merged into one already there is not new there, nor did it go there whole:
             // what was in it is reported, and kept, item by item.
             if (change.Result != null &&
-                merging.Contains(change.Result))
+                merging.Contains(change.Source))
             {
                 Merged.Add(change);
                 return;
             }
 
             var place = Place(change);
-            if (IsInside(place))
+            if (!IsOfMerged(change) &&
+                IsInside(place))
             {
                 return;
             }

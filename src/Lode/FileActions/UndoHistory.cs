@@ -398,10 +398,12 @@ sealed class UndoHistory(UndoHistory.IFileActions actions)
                 }
             }
 
-            var outcome = Move(actions, owner, moved.Select(_ => (_.To, _.From)).ToList(), "back", out var back);
+            // The last moved goes back first: what went into a folder moved before it, another
+            // of its folder's name say, comes out before that folder goes back.
+            var outcome = Move(actions, owner, moved.Select(_ => (_.To, _.From)).Reverse().ToList(), "back", out var back);
             if (outcome.Result == Result.Done)
             {
-                moved = back.Select(_ => (_.To, _.From)).ToList();
+                moved = back.Select(_ => (_.To, _.From)).Reverse().ToList();
             }
 
             return outcome;
@@ -430,16 +432,39 @@ sealed class UndoHistory(UndoHistory.IFileActions actions)
         static Outcome Move(IFileActions actions, IntPtr owner, IReadOnlyList<(string From, string To)> items, string direction, out IReadOnlyList<(string From, string To)> done)
         {
             done = [];
-            var there = items
-                .Where(_ => actions.Exists(_.From) &&
-                            actions.Exists(ParentOf(_.To)))
-                .ToList();
-            if (there.Count == 0)
+            var all = new List<(string From, string To)>();
+            var left = items.ToList();
+
+            // Those whose folder to go into is made by one moved before them, a folder of the
+            // same name it merged into, go once that has: Windows takes none into a folder
+            // that isn't there yet.
+            while (left.Count > 0)
+            {
+                var there = left
+                    .Where(_ => actions.Exists(_.From) &&
+                                actions.Exists(ParentOf(_.To)))
+                    .ToList();
+                if (there.Count == 0)
+                {
+                    break;
+                }
+
+                var moved = actions.Move(owner, there.Select(_ => (_.From, ParentOf(_.To), NameOf(_.To))).ToList());
+                all.AddRange(moved);
+                left = left.Except(there).ToList();
+                if (moved.Count == 0)
+                {
+                    break;
+                }
+            }
+
+            if (all.Count == 0 &&
+                left.Count == items.Count)
             {
                 return new(Result.Gone, $"What was moved is no longer there, or the folder it was in is not, so it can't be moved {direction}.");
             }
 
-            done = actions.Move(owner, there.Select(_ => (_.From, ParentOf(_.To), NameOf(_.To))).ToList());
+            done = all;
             return Counted(done.Count, items.Count, $"Lode moved {done.Count} of {items.Count} items {direction}.");
         }
     }

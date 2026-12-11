@@ -631,6 +631,63 @@ public class UndoHistoryTests
                 """);
     }
 
+    // On disk: two folders of one name, from different folders, as a search finds them, moved
+    // into a folder with none of that name. The first goes whole, and makes the folder the
+    // second merges into: not there before the move, so the merge wasn't seen, and the second
+    // was taken to have gone whole too, what was in it left out as inside the first. Undo then
+    // moved everything back as the first, and the second never came back. It is a merge, what
+    // was in the second moved item by item: Undo moves those back first, into the folder made
+    // again, then the first, and Redo moves the first, then those into it.
+    [Test]
+    public async Task MovingTwoFoldersOfOneNameOnDisk()
+    {
+        using var fixture = Fixture.Create();
+        Directory.CreateDirectory(fixture.At("Other", "Source", "Deep"));
+        Directory.CreateDirectory(fixture.At("Other", "Source", "Empty"));
+        await File.WriteAllTextAsync(fixture.At("Other", "Source", "other.aleph"), "other");
+        await File.WriteAllTextAsync(fixture.At("Other", "Source", "Deep", "other.aleph"), "other");
+        Directory.CreateDirectory(fixture.At("Archive"));
+        var history = new UndoHistory(new UndoHistory.ShellFileActions());
+        var before = fixture.Tree();
+
+        var outcome = ShellFileOperation.Run(
+            IntPtr.Zero,
+            ShellFileOperation.Kind.Move,
+            [fixture.At("Source"), fixture.At("Other", "Source")],
+            fixture.At("Archive"),
+            ShellFileOperation.NoConfirmation);
+        history.RecordMove(
+            outcome.Changes.Select(_ => (_.Source, _.Result!)).ToList(),
+            outcome.Merged.Select(_ => _.Source).ToList());
+        var moved = fixture.Tree();
+        var undo = await history.Undo(IntPtr.Zero);
+        var undone = fixture.Tree();
+        var redo = await history.Redo(IntPtr.Zero);
+        var redone = fixture.Tree();
+
+        await Assert.That(outcome.Changes.Select(_ => $"{fixture.Relative(_.Source)} -> {fixture.Relative(_.Result!)}").Order(StringComparer.Ordinal)).IsEquivalentTo(
+            [
+                "Projects/Other/Source/Deep/other.aleph -> Projects/Archive/Source/Deep/other.aleph",
+                "Projects/Other/Source/Empty -> Projects/Archive/Source/Empty",
+                "Projects/Other/Source/other.aleph -> Projects/Archive/Source/other.aleph",
+                "Projects/Source -> Projects/Archive/Source"
+            ],
+            CollectionOrdering.Matching);
+        await Assert.That(outcome.Merged.Select(_ => $"{fixture.Relative(_.Source)} -> {fixture.Relative(_.Result!)}").Order(StringComparer.Ordinal)).IsEquivalentTo(
+            [
+                "Projects/Other/Source -> Projects/Archive/Source",
+                "Projects/Other/Source/Deep -> Projects/Archive/Source/Deep"
+            ],
+            CollectionOrdering.Matching);
+        await Assert.That(moved).Contains("Projects/Archive/Source/Deep/leaf.aleph (40 bytes)");
+        await Assert.That(moved).Contains("Projects/Archive/Source/Deep/other.aleph (5 bytes)");
+        await Assert.That(moved).DoesNotContain("Projects/Other/Source/");
+        await Assert.That(undo).IsNull();
+        await Assert.That(undone).IsEquivalentTo(before, CollectionOrdering.Matching);
+        await Assert.That(redo).IsNull();
+        await Assert.That(redone).IsEquivalentTo(moved, CollectionOrdering.Matching);
+    }
+
     // On disk: a new folder deleted since. Windows' copy engine refuses everything it is asked
     // when one item is not there, so it is not asked, and the rename before is still undone.
     [Test]
