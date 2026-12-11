@@ -154,6 +154,24 @@ public class UndoHistoryTests
                 """);
     }
 
+    // A copy of two folders of one name, from different folders, as a search finds them: the
+    // first is copied whole, and what is in the second item by item, into it. Undone, the
+    // folder goes to the Recycle Bin, and takes with it what was copied into it: those are not
+    // sent after it, gone already, for "Lode deleted 1 of 3 items" to be said of a copy
+    // undone whole.
+    [Test]
+    public async Task ACopyUndoneSendsNothingAfterTheFolderItIsIn()
+    {
+        var actions = new FakeActions();
+        var history = new UndoHistory(actions);
+        history.RecordCreated("copy", [@"C:\Work\A\two.txt", @"C:\Work\A", @"C:\Work\A\Sub", @"C:\Work\AB.txt"]);
+
+        var undo = await history.Undo(IntPtr.Zero);
+
+        await Assert.That(undo).IsNull();
+        await Assert.That(actions.Calls).IsEquivalentTo([@"recycle C:\Work\A, C:\Work\AB.txt"]);
+    }
+
     // Something new clears what could be redone.
     [Test]
     public async Task SomethingNewClearsRedo()

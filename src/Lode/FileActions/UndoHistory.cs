@@ -242,8 +242,24 @@ sealed class UndoHistory(UndoHistory.IFileActions actions)
     {
         if (created.Count > 0)
         {
-            Record(new Created(name, created));
+            Record(new Created(name, Outermost(created)));
         }
+    }
+
+    // What was made, less what is inside a folder among it: a folder copied into one the same
+    // copy made, another of its name, is copied item by item, each inside that one. Undone,
+    // the folder goes to the Recycle Bin and takes those with it, and they could not then be
+    // sent after it, the copy undone whole said to be undone in part.
+    static List<string> Outermost(IReadOnlyList<string> created)
+    {
+        bool IsInside(string path) =>
+            created.Any(_ => path.Length > _.Length &&
+                             path[_.Length] == Path.DirectorySeparatorChar &&
+                             path.StartsWith(_, StringComparison.OrdinalIgnoreCase));
+
+        return created
+            .Where(_ => !IsInside(_))
+            .ToList();
     }
 
     public void RecordDelete(IReadOnlyList<(string Original, string InBin)> deleted)
