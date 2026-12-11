@@ -637,6 +637,57 @@ public class GitConfigTests
         }
     }
 
+    // Git for Windows reads the user's config, ignore and attributes from %APPDATA%\Git where
+    // the file is there, rather than from .config/git in the home folder, even where that
+    // has one too; XDG_CONFIG_HOME, set, comes before both. Only the home folder's was read,
+    // so what was set, or ignored, in %APPDATA%\Git wasn't known.
+    [Test]
+    public async Task ReadsTheUsersConfigFromAppDataAsGitDoes()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var home = scratch.At("home");
+        var appData = scratch.At("appdata");
+        var xdg = scratch.At("xdg");
+        foreach (var (folder, name) in new[] {(Path.Combine(home, ".config", "git"), "home"), (Path.Combine(appData, "Git"), "appdata"), (Path.Combine(xdg, "git"), "xdg")})
+        {
+            Directory.CreateDirectory(folder);
+            await File.WriteAllTextAsync(Path.Combine(folder, "config"), $"[where]\n\tis = {name}\n");
+        }
+
+        var cases = new Dictionary<string, Dictionary<string, string>>
+        {
+            ["both"] = new()
+            {
+                ["HOME"] = home,
+                ["APPDATA"] = appData
+            },
+            ["no file in AppData"] = new()
+            {
+                ["HOME"] = home,
+                ["APPDATA"] = scratch.At("empty")
+            },
+            ["XDG_CONFIG_HOME set"] = new()
+            {
+                ["HOME"] = home,
+                ["APPDATA"] = appData,
+                ["XDG_CONFIG_HOME"] = xdg
+            }
+        };
+        string[] unset = ["HOME", "HOMEDRIVE", "HOMEPATH", "USERPROFILE", "APPDATA", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL"];
+        foreach (var (name, environment) in cases)
+        {
+            environment["GIT_CONFIG_NOSYSTEM"] = "1";
+            var gits = GitRun.RunWithout(repo, unset, environment, null, "config", "where.is").Output.Trim();
+
+            var config = Read(repo, environment);
+
+            await Assert.That((name, config.Get("where.is"))).IsEqualTo((name, gits));
+        }
+
+        await Assert.That(Read(repo, cases["both"]).Get("where.is")).IsEqualTo("appdata");
+    }
+
     // ~ is the home folder, by itself or before a slash either way; nothing else is expanded.
     [Test]
     public async Task ExpandsTheHomeFolder()

@@ -380,6 +380,9 @@ sealed class GitConfig
 
     /// <summary>
     /// Where git looks for a file of the user's own in the XDG way: git/ignore, git/attributes.
+    /// Git for Windows takes the one in %APPDATA%\Git where that is there, config, ignore or
+    /// attributes, rather than the home folder's .config/git, whether or not that has one too;
+    /// XDG_CONFIG_HOME, set, comes before both.
     /// </summary>
     public static string XdgPath(string name) =>
         XdgPath(name, Home, Environment.GetEnvironmentVariable);
@@ -387,12 +390,21 @@ sealed class GitConfig
     static string XdgPath(string name, string home, Func<string, string?> environment)
     {
         var xdg = environment("XDG_CONFIG_HOME");
-        if (string.IsNullOrEmpty(xdg))
+        if (!string.IsNullOrEmpty(xdg))
         {
-            xdg = Path.Combine(home, ".config");
+            return Path.Combine(xdg, "git", name);
         }
 
-        return Path.Combine(xdg, "git", name);
+        if (environment("APPDATA") is { Length: > 0 } appData)
+        {
+            var own = Path.Combine(appData, "Git", name);
+            if (File.Exists(own))
+            {
+                return own;
+            }
+        }
+
+        return Path.Combine(home, ".config", "git", name);
     }
 
     /// <summary>
