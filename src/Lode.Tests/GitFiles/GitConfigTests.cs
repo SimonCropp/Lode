@@ -288,6 +288,66 @@ public class GitConfigTests
         await Assert.That(Listed(Read(repo, environment, "feature/one"))).IsEquivalentTo(GitList(repo, environment), CollectionOrdering.Matching);
     }
 
+    // gitdir: is matched to the git folder's real path, as git matches it: a repository
+    // opened through a junction, or by its path in another case, is the one the condition
+    // names by where it really is, and not one named by the junction. And a condition written
+    // with backslashes matches nothing, the backslash escaping the character after it.
+    [Test]
+    public async Task MatchesGitDirByTheRealPathAsGitDoes()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var global = scratch.At("global.config");
+        await File.WriteAllTextAsync(global, "");
+        var link = scratch.At("Link");
+        using (var mklink = Process.Start(
+                   new ProcessStartInfo("cmd")
+                   {
+                       UseShellExecute = false,
+                       CreateNoWindow = true,
+                       RedirectStandardOutput = true,
+                       ArgumentList =
+                       {
+                           "/c",
+                           "mklink",
+                           "/J",
+                           link,
+                           repo
+                       }
+                   })!)
+        {
+            await mklink.StandardOutput.ReadToEndAsync();
+            await mklink.WaitForExitAsync();
+        }
+
+        var gitDir = Path.Combine(repo, ".git").Replace('\\', '/');
+        var conditions = new[]
+        {
+            $"gitdir:{gitDir}",
+            $"gitdir:{Path.Combine(link, ".git").Replace('\\', '/')}",
+            $"gitdir:{gitDir.Replace("/", @"\\")}",
+            $"gitdir/i:{gitDir.Replace("/", @"\\")}\\\\"
+        };
+        var local = new StringBuilder();
+        for (var index = 0; index < conditions.Length; index++)
+        {
+            await File.WriteAllTextAsync(scratch.At($"condition{index}.config"), $"[conditions]\n\tc{index} = included\n");
+            local.Append($"[includeIf \"{conditions[index]}\"]\n\tpath = {scratch.At($"condition{index}.config").Replace('\\', '/')}\n");
+        }
+
+        await File.AppendAllTextAsync(Path.Combine(repo, ".git", "config"), local.ToString());
+        var environment = Environment(global);
+
+        foreach (var opened in new[] {repo, link, repo.ToLowerInvariant()})
+        {
+            await Assert.That(Listed(Read(opened, environment))).IsEquivalentTo(GitList(opened, environment), CollectionOrdering.Matching);
+        }
+
+        await Assert.That(Read(link, environment).IsSet("conditions.c0")).IsTrue();
+        await Assert.That(Read(link, environment).IsSet("conditions.c1")).IsFalse();
+        await Assert.That(Read(repo, environment).IsSet("conditions.c2")).IsFalse();
+    }
+
     // A condition this doesn't know, one a git newer than this may, on another key of the config
     // say, can't be told here, so the repository is left to git.
     [Test]

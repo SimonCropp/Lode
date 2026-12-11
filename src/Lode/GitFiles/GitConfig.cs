@@ -989,14 +989,22 @@ sealed class GitConfig
     }
 
     // As git's include_by_gitdir: ~ expanded, ./ from the including file's folder, a relative
-    // pattern found anywhere, a trailing slash anything under it. Git matches with forward slashes.
+    // pattern found anywhere, a trailing slash anything under it. Git matches with forward
+    // slashes, against the git folder's real path: where a junction it was opened through
+    // leads, in the case the folders have. A backslash in the pattern is left as it is, the
+    // escape of the character after it, so a condition written with them matches nothing.
     static bool GitDirMatches(string pattern, string from, string gitDir, bool ignoreCase)
     {
-        pattern = ExpandPath(pattern).Replace('\\', '/');
+        if (pattern == "~" ||
+            pattern.StartsWith("~/", StringComparison.Ordinal))
+        {
+            pattern = Home.Replace('\\', '/') + pattern[1..];
+        }
+
         var prefix = 0;
         if (pattern.StartsWith("./", StringComparison.Ordinal))
         {
-            var folder = Path.GetDirectoryName(Path.GetFullPath(from))!.Replace('\\', '/');
+            var folder = RealPath(Path.GetDirectoryName(Path.GetFullPath(from))!).Replace('\\', '/');
             pattern = folder + pattern[1..];
             prefix = folder.Length + 1;
         }
@@ -1010,7 +1018,7 @@ sealed class GitConfig
             pattern += "**";
         }
 
-        var text = Path.GetFullPath(gitDir).Replace('\\', '/');
+        var text = RealPath(gitDir).Replace('\\', '/');
         var comparison = StringComparison.Ordinal;
         if (ignoreCase)
         {
@@ -1030,5 +1038,40 @@ sealed class GitConfig
         }
 
         return Wildmatch.Match(pattern.AsSpan(prefix), text.AsSpan(prefix), flags);
+    }
+
+    // Where the path really is, as git's strbuf_realpath has it: junctions and links on the
+    // way followed, each folder in the case it has. The path in full where it can't be opened.
+    static unsafe string RealPath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        using var handle = CreateFile(full, 0, FileShareAll, IntPtr.Zero, OpenExisting, FlagBackupSemantics, IntPtr.Zero);
+        if (handle.IsInvalid)
+        {
+            return full;
+        }
+
+        const int capacity = 1024;
+        var buffer = stackalloc char[capacity];
+        var length = GetFinalPathNameByHandleW(handle, buffer, capacity, 0);
+        if (length is 0 or >= capacity)
+        {
+            return full;
+        }
+
+        var real = new string(buffer, 0, (int) length);
+        const string network = @"\\?\UNC\";
+        if (real.StartsWith(network, StringComparison.Ordinal))
+        {
+            return @"\\" + real[network.Length..];
+        }
+
+        const string local = @"\\?\";
+        if (real.StartsWith(local, StringComparison.Ordinal))
+        {
+            return real[local.Length..];
+        }
+
+        return real;
     }
 }

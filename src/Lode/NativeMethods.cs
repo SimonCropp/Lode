@@ -412,6 +412,9 @@ static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetFileInformationByHandleEx(SafeFileHandle file, int infoClass, out FileAttributeTag info, uint size);
 
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    public static unsafe partial uint GetFinalPathNameByHandleW(SafeFileHandle file, char* path, uint length, uint flags);
+
     public const int FileIdInfo = 18;
 
     // FILE_ID_INFO: the volume a file is on, and which of its files it is, the 16 bytes of its
