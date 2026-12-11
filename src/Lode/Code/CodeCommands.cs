@@ -415,11 +415,7 @@ static class CodeCommands
             repos,
             progress,
             cancel,
-            repo =>
-            {
-                using var turn = FetchTurn.Take(repo, cancel);
-                return Git(repo, cancel, network: true, FetchArguments(repo));
-            });
+            repo => InTurn(repo, cancel, () => Git(repo, cancel, network: true, FetchArguments(repo))));
 
     static string[] FetchArguments(string repo)
     {
@@ -447,10 +443,20 @@ static class CodeCommands
     /// from here too, as with <see cref="Fetch"/>.
     /// </summary>
     internal static RepoResult FetchRemoteQuietly(string repo, string remote, Cancel cancel) =>
-        AskingNothing(repo, ["fetch", "--prune", remote], cancel);
+        InTurn(repo, cancel, () => AskingNothing(repo, ["fetch", "--prune", remote], cancel));
 
     static RepoResult AskingNothing(string repo, string[] fetch, Cancel cancel) =>
         Git(repo, cancel, network: true, null, ["-c", "credential.interactive=false", .. fetch], quietly);
+
+    /// <summary>
+    /// A fetch run in the repository's turn to fetch, as every fetch of Lode's is, but the
+    /// background fetch's and Pull's, which take the turn themselves: see <see cref="FetchTurn"/>.
+    /// </summary>
+    internal static RepoResult InTurn(string repo, Cancel cancel, Func<RepoResult> fetch)
+    {
+        using var turn = FetchTurn.Take(repo, cancel);
+        return fetch();
+    }
 
     static Dictionary<string, string> quietly = new()
     {
@@ -496,7 +502,7 @@ static class CodeCommands
 
         // What git said at each step, as the result's output says it all.
         var said = new List<string>();
-        var fetch = Said(Git(repo, cancel, network: true, "fetch", "--multiple", "origin", "upstream"));
+        var fetch = Said(InTurn(repo, cancel, () => Git(repo, cancel, network: true, "fetch", "--multiple", "origin", "upstream")));
         if (!fetch.Succeeded)
         {
             return fetch;

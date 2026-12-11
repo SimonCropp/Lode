@@ -27,7 +27,7 @@ static class GitPush
 
         // Only the remote pushed to, and whether or not it could be: where it couldn't, the
         // commits may be known from before.
-        CodeCommands.Git(repo, cancel, network: true, "fetch", refused.Remote);
+        CodeCommands.InTurn(repo, cancel, () => CodeCommands.Git(repo, cancel, network: true, "fetch", refused.Remote));
         var counted = CodeCommands.Git(repo, "rev-list", "--count", "HEAD..@{upstream}");
         if (!counted.Succeeded ||
             !int.TryParse(counted.Output, out var behind) ||

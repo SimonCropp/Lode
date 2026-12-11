@@ -254,6 +254,34 @@ public class BackgroundFetchTests
         await Assert.That(pulledBeside).IsFalse();
     }
 
+    // Every fetch of Lode's waits its turn, not Pull's and Fetch's alone: the one the status
+    // bar's branches make as they open, Sync fork's and Update from default's. Each ran beside
+    // a background fetch, or a Pull, still going, and one of the two failed to lock a ref.
+    [Test]
+    public async Task EveryFetchWaitsItsTurn()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        Task<CodeCommands.RepoResult> branches;
+        Task<List<CodeCommands.RepoResult>> sync;
+        bool besideBranches;
+        bool besideSync;
+        using (FetchTurn.Take(repo, Cancel.None))
+        {
+            branches = Task.Run(() => CodeCommands.FetchRemoteQuietly(repo, "origin", Cancel.None));
+            sync = CodeCommands.SyncFork([repo]);
+            await Task.Delay(1500);
+            besideBranches = branches.IsCompleted;
+            besideSync = sync.IsCompleted;
+        }
+
+        await branches.WaitAsync(TimeSpan.FromSeconds(60));
+        await sync.WaitAsync(TimeSpan.FromSeconds(60));
+
+        await Assert.That(besideBranches).IsFalse();
+        await Assert.That(besideSync).IsFalse();
+    }
+
     // Not while the Actions panel runs anything on it, one of Lode's git actions say: on a
     // worktree of it, which shares its branches, or a folder inside it, or one holding it. Once
     // those have ended, it is. The Actions panel is every window's, so this takes turns with the

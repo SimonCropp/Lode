@@ -718,7 +718,7 @@ static class GitMerging
             remote = "upstream";
         }
 
-        var fetch = CodeCommands.Git(repo, cancel, network: true, "fetch", remote);
+        var fetch = CodeCommands.InTurn(repo, cancel, () => CodeCommands.Git(repo, cancel, network: true, "fetch", remote));
         if (!fetch.Succeeded)
         {
             return fetch;
