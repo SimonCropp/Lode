@@ -298,7 +298,9 @@ static class GitWorktrees
     /// Removes the worktree at <paramref name="folder"/>, its folder deleted and its branch
     /// left, with git run in the main worktree, <paramref name="main"/>, as Move is. Git
     /// refuses one with changes not committed, or files it doesn't track, unless
-    /// <paramref name="force"/>, which loses them. One whose folder has gone is forgotten.
+    /// <paramref name="force"/>, which loses them. It refuses any worktree of a repository with
+    /// a submodule too, and that one is forced where it has nothing to lose. One whose folder
+    /// has gone is forgotten.
     /// </summary>
     public static CodeCommands.RepoResult Remove(string main, string folder, bool force, Cancel cancel)
     {
@@ -307,7 +309,19 @@ static class GitWorktrees
             return CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--force", "--", folder);
         }
 
-        return CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--", folder);
+        var removed = CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--", folder);
+
+        // Git refuses every worktree of a repository with a submodule unless forced, whatever
+        // is in it. With nothing uncommitted there, and no file git doesn't track, forcing it
+        // loses nothing.
+        if (!removed.Succeeded &&
+            removed.Output.Contains("containing submodules", StringComparison.Ordinal) &&
+            CodeCommands.Listed(folder, cancel, "status", "--porcelain") is {Succeeded: true, Output.Length: 0})
+        {
+            return CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--force", "--", folder);
+        }
+
+        return removed;
     }
 
     /// <summary>

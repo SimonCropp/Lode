@@ -277,6 +277,33 @@ public class GitWorktreesTests
             .IsEquivalentTo(["Repo", "Renamed"], CollectionOrdering.Matching);
     }
 
+    // A worktree of a repository with a submodule is removed where nothing in it is uncommitted:
+    // git refuses every such worktree unless forced, "working trees containing submodules
+    // cannot be moved or removed", so one could be deleted only once it had a change to lose.
+    // With something uncommitted, it is still refused.
+    [Test]
+    public async Task RemovesACleanOneOfARepositoryWithASubmodule()
+    {
+        using var code = new Scratch();
+        var other = code.CreateRepo("Other");
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "-c", "protocol.file.allow=always", "submodule", "add", other, "sub");
+        Scratch.Git(repo, "commit", "-m", "Submodule");
+        var clean = code.At("Clean");
+        var changed = code.At("Changed");
+        Scratch.Git(repo, "worktree", "add", "-b", "clean", clean);
+        Scratch.Git(repo, "worktree", "add", "-b", "changed", changed);
+        await File.WriteAllTextAsync(Path.Combine(changed, "new.txt"), "new");
+
+        var removed = GitWorktrees.Remove(repo, clean, force: false, Cancel.None);
+        var kept = GitWorktrees.Remove(repo, changed, force: false, Cancel.None);
+
+        await Assert.That(removed.Succeeded).IsTrue();
+        await Assert.That(Directory.Exists(clean)).IsFalse();
+        await Assert.That(kept.Succeeded).IsFalse();
+        await Assert.That(File.Exists(Path.Combine(changed, "new.txt"))).IsTrue();
+    }
+
     // Renamed to its own name in another case, Feature to feature: the folder there already
     // is itself, which git would move it into, and can't, "failed to move ... Invalid
     // argument". It goes by way of a name nothing has.
