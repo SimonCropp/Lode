@@ -78,6 +78,31 @@ public class PaneSplitContainerTests
         await Assert.That(painted).IsEqualTo(distance + 60);
     }
 
+    // A drag ended by the mouse being taken, by another window with Alt+Tab say, is told as
+    // one ended by letting go, once: the splitter stays where it was dragged, and untold, the
+    // size wasn't kept, the pane back at its old width when next arranged.
+    [Test]
+    public async Task DraggedOnceTheMouseIsTaken()
+    {
+        using var form = Create(out var split, out _);
+        var dragged = 0;
+        split.Dragged += () => dragged++;
+        var grip = Grip(split);
+        var moved = grip with
+        {
+            X = grip.X + 40
+        };
+        Send(split, leftButtonDown, grip);
+        Send(split, mouseMove, moved);
+
+        split.Capture = false;
+        await Assert.That(dragged).IsEqualTo(1);
+
+        Send(split, leftButtonUp, moved);
+        await Assert.That(dragged).IsEqualTo(1);
+        await Assert.That(split.SplitterDistance).IsEqualTo(distance + 40);
+    }
+
     // Told once a drag ends, for the size to be kept, and not for a click that moved nothing.
     [Test]
     public async Task DraggedOnceADragEnds()

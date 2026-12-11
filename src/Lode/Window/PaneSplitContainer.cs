@@ -173,14 +173,21 @@ sealed class PaneSplitContainer : SplitContainer
 
     protected override void OnMouseUp(MouseEventArgs args)
     {
-        var dragged = grip != null && moved;
-        grip = null;
-        moved = false;
+        var dragged = EndDrag();
         base.OnMouseUp(args);
         if (dragged)
         {
             Dragged?.Invoke();
         }
+    }
+
+    // Ends the drag under way, if any, and says whether it moved the splitter.
+    bool EndDrag()
+    {
+        var dragged = grip != null && moved;
+        grip = null;
+        moved = false;
+        return dragged;
     }
 
     /// <summary>
@@ -204,11 +211,17 @@ sealed class PaneSplitContainer : SplitContainer
         }
     }
 
-    // The mouse taken by another window part way through (Alt+Tab, say) ends the drag.
+    // The mouse taken by another window part way through (Alt+Tab, say) ends the drag, the
+    // splitter where it was dragged to: told as one ended by letting go, for that size to be
+    // kept, rather than the pane going back to its old one when next arranged.
     protected override void OnMouseCaptureChanged(EventArgs args)
     {
-        grip = null;
+        var dragged = EndDrag();
         base.OnMouseCaptureChanged(args);
+        if (dragged)
+        {
+            Dragged?.Invoke();
+        }
     }
 
     // A point's position along the direction the splitter moves.
