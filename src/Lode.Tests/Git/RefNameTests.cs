@@ -24,6 +24,31 @@ public class RefNameTests
     public async Task Sanitized(string typed, string name) =>
         await Assert.That(RefName.Sanitized(typed)).IsEqualTo(name);
 
+    // Git refuses a dot first or last, and .lock last, in each part of a name between
+    // slashes, not only in the whole, and a part with nothing in it, and HEAD: these were left
+    // as typed, as names git takes, and git then refused the branch. Whatever is made of what
+    // is typed, git takes.
+    [Test]
+    [Arguments("feature/.editorconfig", "feature/-editorconfig")]
+    [Arguments("feature/ends./x", "feature/ends-/x")]
+    [Arguments("foo.lock/bar", "foo-/bar")]
+    [Arguments("a//b", "a-b")]
+    [Arguments("/lead", "lead")]
+    [Arguments("-.foo", "foo")]
+    [Arguments("HEAD", "")]
+    [Arguments("@", "")]
+    [Arguments("-/.-", "")]
+    public async Task EachPartOfANameIsOneGitTakes(string typed, string name)
+    {
+        var sanitized = RefName.Sanitized(typed);
+
+        await Assert.That(sanitized).IsEqualTo(name);
+        if (sanitized.Length > 0)
+        {
+            await Assert.That(CodeCommands.Git(Path.GetTempPath(), "check-ref-format", "--branch", sanitized).Succeeded).IsTrue();
+        }
+    }
+
     // The line under New branch's box: the name it will be, or that none can be made, and
     // nothing where what is typed will do as it is.
     [Test]
