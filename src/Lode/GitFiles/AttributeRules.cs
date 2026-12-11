@@ -45,7 +45,7 @@ sealed class AttributeRules
         }
         else
         {
-            user = ReadFile(GitConfig.ExpandPath(attributesFile), "", true);
+            user = ReadFile(GitConfig.ExpandPath(attributesFile, workTree), "", true);
         }
 
         info = ReadFile(Path.Combine(repository.CommonDir, "info", "attributes"), "", true);

@@ -32,7 +32,7 @@ sealed class Mailmap
 
         if (repository.Config.Get("mailmap.file") is { } file)
         {
-            mailmap.ReadFile(GitConfig.ExpandPath(file));
+            mailmap.ReadFile(GitConfig.ExpandPath(file, repository.WorkTree));
         }
 
         return mailmap;

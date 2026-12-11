@@ -410,6 +410,14 @@ sealed class GitConfig
     /// <summary>
     /// A path as git expands one in its config: ~/ for the home folder.
     /// </summary>
+    /// <summary>
+    /// A file a setting names, core.excludesFile say, as git finds it: ~ the home folder, and
+    /// a relative path from the top of the working tree, where git runs, rather than from
+    /// wherever Lode was started.
+    /// </summary>
+    public static string ExpandPath(string path, string workTree) =>
+        Path.GetFullPath(ExpandPath(path), workTree);
+
     public static string ExpandPath(string path)
     {
         if (path == "~")

@@ -259,6 +259,20 @@ public class IgnoreRulesTests
         await AgreeWithGit(repo);
     }
 
+    // A core.excludesFile given by a relative path is found from the top of the working tree,
+    // where git runs, not from wherever Lode was started, where there is no such file and
+    // nothing of it was ignored.
+    [Test]
+    public async Task ARelativeExcludesFileIsFoundFromTheTopOfTheWorkingTree()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = Layout(scratch);
+        await File.WriteAllTextAsync(Path.Combine(repo, "mine.ignore"), "*.tmp\nnode_modules/\n");
+        CodeCommandsTests.Scratch.Git(repo, "config", "core.excludesFile", "mine.ignore");
+
+        await AgreeWithGit(repo);
+    }
+
     // A .gitignore with a BOM at its start and CRLF line breaks, as Windows editors write one.
     [Test]
     public async Task IgnoresByAFileWithABomAndCrlfs()

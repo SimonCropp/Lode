@@ -52,7 +52,7 @@ sealed class IgnoreRules
             return;
         }
 
-        user = ReadPatterns(GitConfig.ExpandPath(excludes), "");
+        user = ReadPatterns(GitConfig.ExpandPath(excludes, workTree), "");
     }
 
     static PathPattern[] ReadPatterns(string file, string @base)
