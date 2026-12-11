@@ -30,6 +30,13 @@ static class CommitDrafts
         public string? Amending { get; set; }
 
         /// <summary>
+        /// The summary and description a merge under way filled in, git's message for it, to
+        /// be taken out again where they are still that once the merge is over, aborted or
+        /// finished elsewhere. Null with none filled in.
+        /// </summary>
+        public (string Summary, string Description)? MergeFilled { get; set; }
+
+        /// <summary>
         /// True for a file to go in whole, false for one left out, null for one only some of
         /// whose lines go in.
         /// </summary>

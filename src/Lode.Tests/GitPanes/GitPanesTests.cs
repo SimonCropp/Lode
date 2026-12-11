@@ -1805,6 +1805,40 @@ public partial class GitPanesTests
         await Assert.That((pane.AbortButton.Text, pane.ContinueButton.Visible)).IsEqualTo(("Abort merge", false));
     }
 
+    // The summary a merge filled in goes with the merge, aborted, or finished in a terminal,
+    // where it is still as it was filled in: it stayed, kept in the draft, and was offered as
+    // the summary of the next commit, Merge branch 'feature' for two files changed. One typed
+    // over is the user's, and stays.
+    [Test]
+    [Arguments(null, "")]
+    [Arguments("Typed", "Typed")]
+    public async Task TheSummaryAMergeFilledInGoesWithTheMerge(string? typed, string left)
+    {
+        using var stubs = new PaneStubs();
+        var read = PaneStubs.Conflicted;
+        ChangesPane.Read = (_, _) => read;
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.ChangesPane;
+        var filled = pane.SummaryBox.Text;
+        if (typed != null)
+        {
+            pane.SummaryBox.Text = typed;
+        }
+
+        read = new("main", true, false, PaneStubs.Files);
+        pane.Reload();
+        await PaneStubs.Settled(form);
+
+        await Assert.That(filled).IsEqualTo("Merge branch 'feature'");
+        await Assert.That(pane.SummaryBox.Text).IsEqualTo(left);
+    }
+
     // A merge whose conflicts were each settled as the branch checked out had the file leaves
     // no file changed, and is still to be committed: Commit merge is there, with no file to
     // tick. It was held back for want of one, and only Abort merge was left.

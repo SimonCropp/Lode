@@ -1187,12 +1187,35 @@ sealed class ChangesPane : UserControl
             if (changes is { Merging: true, MergeSummary: { } summary } &&
                 summaryFrame.Box.TextLength == 0)
             {
+                var filledDescription = "";
                 summaryFrame.Box.Text = summary;
                 if (changes.MergeDescription is { } description &&
                     descriptionFrame.Box.TextLength == 0)
                 {
                     // The box breaks lines only at CRLF.
-                    descriptionFrame.Box.Text = description.ReplaceLineEndings("\r\n");
+                    filledDescription = description.ReplaceLineEndings("\r\n");
+                    descriptionFrame.Box.Text = filledDescription;
+                }
+
+                draft.MergeFilled = (summary, filledDescription);
+            }
+
+            // The merge over, aborted or finished in a terminal, what it filled in goes with
+            // it, where it is still as it was filled in, rather than be offered as the summary
+            // of the next commit. Typed over, it is the user's, and stays.
+            if (!changes.Merging &&
+                draft.MergeFilled is { } filled)
+            {
+                draft.MergeFilled = null;
+                if (summaryFrame.Box.Text == filled.Summary)
+                {
+                    summaryFrame.Box.Text = "";
+                }
+
+                if (filled.Description.Length > 0 &&
+                    descriptionFrame.Box.Text == filled.Description)
+                {
+                    descriptionFrame.Box.Text = "";
                 }
             }
 
