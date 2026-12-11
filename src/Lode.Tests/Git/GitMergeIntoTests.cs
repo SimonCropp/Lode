@@ -112,6 +112,30 @@ public class GitMergeIntoTests
         await Assert.That(preview).IsEqualTo(new($"main is checked out in {worktree}, so it can't be changed from here: merge develop into it there.", false));
     }
 
+    // Nor one another worktree is part way through rebasing, which is on no branch meanwhile,
+    // so git names none as having it checked out: moved, the rebase, gone on with, fails to
+    // put the branch where it made it, "cannot lock ref ... is at ... but expected".
+    [Test]
+    public async Task NotIntoABranchBeingRebasedElsewhere()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await OnDevelop(code);
+        var worktree = code.At("Main");
+        Git(repo, "worktree", "add", worktree, "main");
+        var main = Git(repo, "rev-parse", "main");
+        Git(worktree, "switch", "--detach");
+        var rebase = Path.Combine(repo, ".git", "worktrees", "Main", "rebase-merge");
+        Directory.CreateDirectory(rebase);
+        await File.WriteAllTextAsync(Path.Combine(rebase, "head-name"), "refs/heads/main\n");
+
+        var preview = Preview(repo, "main");
+        var result = GitMerging.Into(repo, "develop", "main", push: false, Cancel.None);
+
+        await Assert.That(preview).IsEqualTo(new("main is part way through a rebase in another worktree, so it can't be changed from here until that is done.", false));
+        await Assert.That(result.Succeeded).IsFalse();
+        await Assert.That(Git(repo, "rev-parse", "main")).IsEqualTo(main);
+    }
+
     // A branch only on origin gets a local branch of its name, at the merge, tracking origin's,
     // and is pushed where asked.
     [Test]

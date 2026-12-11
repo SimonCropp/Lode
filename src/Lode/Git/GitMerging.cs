@@ -185,8 +185,9 @@ static class GitMerging
     }
 
     // Why the branch checked out can't be merged into the target from here, or null where it
-    // can: a target only on a remote whose name a local branch has already, or one checked out
-    // in another worktree, whose folder would no longer match it.
+    // can: a target only on a remote whose name a local branch has already, one checked out
+    // in another worktree, whose folder would no longer match it, or one a worktree is part
+    // way through rebasing.
     static string? WhyNotInto(string repo, string current, Target target, Cancel cancel)
     {
         if (target.Remote != null &&
@@ -199,6 +200,15 @@ static class GitMerging
             CheckedOutAt(repo, target.Ref, cancel) is { } folder)
         {
             return $"{target.Name} is checked out in {folder}, so it can't be changed from here: merge {current} into it there.";
+        }
+
+        // A worktree part way through rebasing it is on no branch meanwhile, so git names none
+        // as having it checked out, yet the rebase, done, puts it at what it made of where it
+        // began, and fails to where it has moved.
+        if (target.Remote == null &&
+            CodeCommands.BeingRebased(repo)?.Contains(target.Ref) != false)
+        {
+            return $"{target.Name} is part way through a rebase in another worktree, so it can't be changed from here until that is done.";
         }
 
         return null;
