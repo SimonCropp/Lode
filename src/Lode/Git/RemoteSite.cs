@@ -247,8 +247,21 @@ sealed partial record RemoteSite(string Name, string Url)
     /// Makes the servers <paramref name="hosts"/> name GitHub Enterprise, each a host, or a url
     /// of one, as it might be pasted from the browser.
     /// </summary>
-    internal static void UseGitHubEnterprise(IEnumerable<string> hosts) =>
-        GitHubEnterprise = EnterpriseHosts(hosts).ToHashSet(StringComparer.Ordinal);
+    internal static void UseGitHubEnterprise(IEnumerable<string> hosts)
+    {
+        var servers = EnterpriseHosts(hosts).ToHashSet(StringComparer.Ordinal);
+        if (servers.SetEquals(GitHubEnterprise))
+        {
+            return;
+        }
+
+        GitHubEnterprise = servers;
+
+        // The site each repository's origin is on is kept with what was read of it, and may be
+        // another now, or none: each is read again, and its views told, rather than shown
+        // without its View on GitHub, or with one to nowhere, until something in it changes.
+        GitCache.AllChanged(null);
+    }
 
     /// <summary>
     /// The hosts of the GitHub Enterprise servers <paramref name="typed"/> names, each once, in

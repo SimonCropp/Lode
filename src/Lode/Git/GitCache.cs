@@ -1422,7 +1422,9 @@ static class GitCache
     // at once, and the views are told as they are of any change, once it has settled: too many
     // changes come again and again while whatever is making them goes on, and each telling is a
     // read of all that are shown.
-    internal static void AllChanged(string folder)
+    // Every repository known, wherever it is, given no folder: what is kept of each turns on
+    // something outside it that changed, the servers that are GitHub Enterprise say.
+    internal static void AllChanged(string? folder)
     {
         lock (gate)
         {
@@ -1430,7 +1432,8 @@ static class GitCache
             var first = long.MaxValue;
             foreach (var (repo, entry) in known)
             {
-                if (!Locations.IsWithin(repo, folder))
+                if (folder != null &&
+                    !Locations.IsWithin(repo, folder))
                 {
                     continue;
                 }

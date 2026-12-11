@@ -218,6 +218,37 @@ public class GitCacheTests
         await Assert.That(ReferenceEquals(found[1].State, state)).IsTrue();
     }
 
+    // The site a repository's origin is on is kept with its state, and which it is turns on
+    // the GitHub Enterprise servers named in Options: one added, or taken out, every repository
+    // is read again, as one on that server had no site, and no View on GitHub, until something
+    // in it changed. The same servers given again, as when Lode starts, nothing is.
+    [Test]
+    public async Task ChangingTheEnterpriseServersReadsEveryRepositoryAgain()
+    {
+        var repo = Unreal();
+        var before = RemoteSite.GitHubEnterprise;
+        try
+        {
+            RemoteSite.UseGitHubEnterprise([]);
+            var read = GitCache.Changes(repo);
+            RemoteSite.UseGitHubEnterprise([]);
+            var same = GitCache.Changes(repo);
+
+            RemoteSite.UseGitHubEnterprise(["github.example.com"]);
+            var added = GitCache.Changes(repo);
+            RemoteSite.UseGitHubEnterprise([]);
+            var takenOut = GitCache.Changes(repo);
+
+            await Assert.That(same).IsEqualTo(read);
+            await Assert.That(added).IsGreaterThan(read);
+            await Assert.That(takenOut).IsGreaterThan(added);
+        }
+        finally
+        {
+            RemoteSite.UseGitHubEnterprise(before);
+        }
+    }
+
     // A read begun before a change may have missed it, so is not waited for by one asked for
     // after: that reads for itself, and is done while the first is still at it.
     [Test]
