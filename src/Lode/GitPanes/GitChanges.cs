@@ -1300,10 +1300,13 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
                     continue;
                 }
 
-                // An empty folder in the way goes too, with nothing to lose.
+                // An empty folder in the way goes too, with nothing to lose. A submodule's folder
+                // is in nothing's way: it is what the last commit has there, at another commit
+                // than the one recorded say, and git leaves all that is in it where it is.
                 if (Directory.Exists(path))
                 {
-                    if (Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Any())
+                    if (!IsSubmodule(repo, name) &&
+                        Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Any())
                     {
                         folders.Add(path);
                     }
@@ -1323,6 +1326,15 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
             .Concat(folders)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    // Whether what the last commit has at the path is a submodule, a commit of another
+    // repository, which git lists with the mode 160000, rather than a file.
+    static bool IsSubmodule(string repo, string path)
+    {
+        var listed = CodeCommands.GitOutput(repo, Cancel.None, ["ls-tree", "HEAD", "--", path]);
+        return listed.Succeeded &&
+               listed.Output.StartsWith("160000 ", StringComparison.Ordinal);
     }
 
     // The file where a folder that a path in the repository is in should be, the nearest thing

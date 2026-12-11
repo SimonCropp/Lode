@@ -779,6 +779,31 @@ public class GitChangesTests
         await Assert.That(File.Exists(renamedTo)).IsFalse();
     }
 
+    // A submodule checked out at another commit than the one recorded is a row like any file's,
+    // and its folder is the submodule, not a folder in the way of a file the last commit has:
+    // discarding the row leaves it to git, and nothing of it goes to the Recycle Bin. The
+    // whole folder went, with whatever was uncommitted in it, and was left empty.
+    [Test]
+    public async Task DiscardLeavesASubmodulesFolderWhereItIs()
+    {
+        using var scratch = new Scratch();
+        var other = scratch.CreateRepo("Other");
+        var repo = scratch.CreateRepo("Repo");
+        Git(repo, "-c", "protocol.file.allow=always", "submodule", "add", other, "sub");
+        Git(repo, "commit", "-m", "Submodule");
+        var sub = Path.Combine(repo, "sub");
+        await File.WriteAllTextAsync(Path.Combine(sub, "more.txt"), "more");
+        Git(sub, "add", ".");
+        Git(sub, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-m", "More");
+        await File.WriteAllTextAsync(Path.Combine(sub, "uncommitted.txt"), "uncommitted");
+        var files = GitChanges.Read(repo, Cancel.None)!.Files;
+
+        var onDisk = GitChanges.OnDisk(repo, files);
+
+        await Assert.That(files.Select(_ => _.Path)).IsEquivalentTo(["sub"]);
+        await Assert.That(onDisk).IsEmpty();
+    }
+
     // A file deleted, with a folder of its name there since, holding a file git doesn't track,
     // and a file in a folder deleted, with a file of the folder's name there since: git putting
     // either back takes away what is in its way, the folder with all that is in it, and the
