@@ -723,6 +723,44 @@ public class GitChangesTests
         await Assert.That(File.Exists(renamedTo)).IsFalse();
     }
 
+    // A file deleted, with a folder of its name there since, holding a file git doesn't track,
+    // and a file in a folder deleted, with a file of the folder's name there since: git putting
+    // either back takes away what is in its way, the folder with all that is in it, and the
+    // file, though neither was ticked to discard. Those go to the Recycle Bin first too, the
+    // folder whole, once, when the file in it is ticked as well. Deleting stands in for that.
+    [Test]
+    public async Task DiscardRecyclesWhatIsInTheWayOfAFilePutBack()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var tracked = Path.Combine(repo, "tracked.txt");
+        var folder = Path.Combine(repo, "folder");
+        Directory.CreateDirectory(folder);
+        await File.WriteAllTextAsync(Path.Combine(folder, "inner.txt"), "inner");
+        Git(repo, "add", ".");
+        Git(repo, "commit", "-m", "Folder");
+        File.Delete(tracked);
+        Directory.CreateDirectory(tracked);
+        await File.WriteAllTextAsync(Path.Combine(tracked, "new.txt"), "new");
+        Directory.Delete(folder, true);
+        await File.WriteAllTextAsync(folder, "a file now");
+        var files = GitChanges.Read(repo, Cancel.None)!.Files;
+        var deleted = files.Where(_ => _.Kind == GitChange.Deleted).ToList();
+
+        var onDisk = GitChanges.OnDisk(repo, deleted);
+        var everyRow = GitChanges.OnDisk(repo, files);
+        Directory.Delete(tracked, true);
+        File.Delete(folder);
+        var result = GitChanges.Restore(repo, deleted, hasCommits: true, Cancel.None);
+
+        await Assert.That(files.Select(_ => (_.Path, _.Kind))).IsEquivalentTo([("folder", GitChange.Untracked), ("folder/inner.txt", GitChange.Deleted), ("tracked.txt", GitChange.Deleted), ("tracked.txt/new.txt", GitChange.Untracked)]);
+        await Assert.That(onDisk).IsEquivalentTo([folder, tracked]);
+        await Assert.That(everyRow).IsEquivalentTo([folder, tracked]);
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(tracked)).IsEqualTo("original");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(folder, "inner.txt"))).IsEqualTo("inner");
+    }
+
     // Renamed, by git mv or an editor, then edited, a file is Modified, as what is on disk says
     // most of it, and still a rename: committed, where it was goes from the commit, not left in
     // beside it, a copy, its deletion still staged.

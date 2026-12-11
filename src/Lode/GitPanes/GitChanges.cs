@@ -1236,15 +1236,89 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
     /// The files on disk that discarding <paramref name="changes"/> writes over or takes away,
     /// for the Recycle Bin to have first, whatever their kind: a file whose change is Deleted
     /// can still be there, taken out of the index alone by git rm --cached, and where a rename
-    /// was from can hold a new file. Each once, as two rows can share a path.
+    /// was from can hold a new file. So can what is in the way of a file the last commit has,
+    /// which git takes away to put the file back, though no row of it was among them: a folder
+    /// where the file was, with all that is in it, and a file where a folder it was in was. Each
+    /// once, as two rows can share a path, and a file in a folder that goes whole not at all.
     /// </summary>
-    public static List<string> OnDisk(string repo, IReadOnlyList<Change> changes) =>
-        changes
-            .SelectMany(_ => _.Paths())
-            .Select(_ => Path.Combine(repo, _.Replace('/', '\\')))
-            .Where(File.Exists)
+    public static List<string> OnDisk(string repo, IReadOnlyList<Change> changes)
+    {
+        var files = new List<string>();
+        var folders = new List<string>();
+        foreach (var change in changes)
+        {
+            // What the last commit has of it, which is what git puts back: where a rename was
+            // from, or the file itself, unless it is new.
+            var committed = change.OldPath;
+            if (committed == null &&
+                change.Kind is not (GitChange.Untracked or GitChange.Added))
+            {
+                committed = change.Path;
+            }
+
+            foreach (var name in change.Paths())
+            {
+                var path = Path.Combine(repo, name.Replace('/', '\\'));
+                if (File.Exists(path))
+                {
+                    files.Add(path);
+                    continue;
+                }
+
+                if (name != committed)
+                {
+                    continue;
+                }
+
+                // An empty folder in the way goes too, with nothing to lose.
+                if (Directory.Exists(path))
+                {
+                    if (Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories).Any())
+                    {
+                        folders.Add(path);
+                    }
+
+                    continue;
+                }
+
+                if (FileAbove(repo, path) is { } above)
+                {
+                    files.Add(above);
+                }
+            }
+        }
+
+        return files
+            .Where(file => !folders.Any(folder => Locations.IsWithin(file, folder)))
+            .Concat(folders)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    // The file where a folder that a path in the repository is in should be, the nearest thing
+    // above the path that is there at all. Null where that is a folder, as it mostly is.
+    static string? FileAbove(string repo, string path)
+    {
+        var above = Path.GetDirectoryName(path);
+        while (above != null &&
+               above.Length > repo.Length &&
+               Locations.IsWithin(above, repo))
+        {
+            if (File.Exists(above))
+            {
+                return above;
+            }
+
+            if (Directory.Exists(above))
+            {
+                return null;
+            }
+
+            above = Path.GetDirectoryName(above);
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Puts <paramref name="changes"/> back as the last commit has them, and takes files git
