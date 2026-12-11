@@ -3109,13 +3109,27 @@ sealed class DiffCanvas : Control
                 lineText = $"Discard {lines.Count:N0} lines…";
             }
 
+            // The lines are those of the diff shown as the menu opens. The menu stays up as
+            // the file is read again, changed by a build say, and then they are lines of a diff
+            // no longer shown: clicked, nothing is discarded, where the lines of the diff now
+            // shown that had their places were.
+            var opened = diff;
+            void Discard(IReadOnlyList<int> discarding, string what)
+            {
+                if (opened != null &&
+                    opened.Patch == diff?.Patch)
+                {
+                    DiscardRequested?.Invoke(discarding, what);
+                }
+            }
+
             commands.Add(
-                new(lineText, () => DiscardRequested?.Invoke(lines, GitState.CountOf(lines.Count, "changed line")), lines.Count > 0)
+                new(lineText, () => Discard(lines, GitState.CountOf(lines.Count, "changed line")), lines.Count > 0)
                 {
                     Glyph = Icons.Discard
                 });
             var hunk = HunkToDiscard(index);
-            commands.Add(new("Discard hunk…", () => DiscardRequested?.Invoke(hunk, $"the hunk of {GitState.CountOf(hunk.Count, "changed line")}"), hunk.Count > 0));
+            commands.Add(new("Discard hunk…", () => Discard(hunk, $"the hunk of {GitState.CountOf(hunk.Count, "changed line")}"), hunk.Count > 0));
         }
 
         return commands;

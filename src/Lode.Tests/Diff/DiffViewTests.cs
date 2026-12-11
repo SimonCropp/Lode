@@ -59,6 +59,44 @@ public class DiffViewTests
         await Assert.That(view.Canvas.Picks!.State).IsTrue();
     }
 
+    // The menu stays up as the file is read again, changed by a build say: Discard line, clicked
+    // then, discards nothing, the line it was opened on being a line of the diff before. It
+    // discarded whichever line of the diff now shown had that line's place.
+    [Test]
+    public async Task DiscardFromAMenuOpenedOnTheDiffBeforeDiscardsNothing()
+    {
+        var repo = Unique();
+        var asked = 0;
+        using var view = new DiffView(new())
+        {
+            Size = new(800, 400)
+        };
+        view.CreateControl();
+        var canvas = view.Canvas;
+        canvas.DiscardRequested += (_, _) => asked++;
+        using (DiffSample.Stub())
+        {
+            view.Show(new(repo, DiffSample.File));
+            await Read(view);
+        }
+
+        var added = canvas.Rows.ToList().FindIndex(_ => _.Kind == DiffRowKind.Added);
+        var discard = canvas.MenuCommands(added, right: false).Single(_ => _?.Text == "Discard line…")!;
+        var hunk = canvas.MenuCommands(added, right: false).Single(_ => _?.Text == "Discard hunk…")!;
+        using (DiffSample.Stub(DiffSample.MoreAdded))
+        {
+            view.Show(new(repo, DiffSample.File));
+            await Read(view);
+        }
+
+        discard.Action();
+        hunk.Action();
+        await Assert.That(asked).IsEqualTo(0);
+
+        canvas.MenuCommands(added, right: false).Single(_ => _?.Text == "Discard line…")!.Action();
+        await Assert.That(asked).IsEqualTo(1);
+    }
+
     // The file's tick clicked in Changes, or every file's at once with it: the lines shown follow.
     [Test]
     public async Task FollowsTheTick()
