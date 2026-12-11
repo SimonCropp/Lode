@@ -337,6 +337,22 @@ public class CodeMenuTests
         await Assert.That(CodeMenu.SwitchOffTo(allElsewhere, Branch("feature"))).IsNull();
     }
 
+    // Nor is a branch only on the remote switched to where there is a local branch of its name
+    // already, which switching to it would have to make: main tracking upstream's, or nothing,
+    // and checked out in the main worktree, leaves origin/main first in the list, and git
+    // refused it, "a branch named 'main' already exists", though another local branch was free.
+    [Test]
+    public async Task DeletingTheBranchCheckedOutSwitchesToNoRemoteBranchWhoseNameIsTaken()
+    {
+        var origin = new GitBranches.Branch("origin/main", true, null, false);
+        var main = Branch("main") with { Worktree = @"C:\Code\Lode" };
+        var taken = new GitBranches.Listing("feature", origin, [], [Branch("feature")], [main, Branch("other")]);
+        var free = new GitBranches.Listing("feature", origin, [], [Branch("feature")], [Branch("other")]);
+
+        await Assert.That(CodeMenu.SwitchOffTo(taken, Branch("feature"))?.Name).IsEqualTo("other");
+        await Assert.That(CodeMenu.SwitchOffTo(free, Branch("feature"))?.Name).IsEqualTo("origin/main");
+    }
+
     // Tag for a repository, a folder in one, or several picked, but not for a folder only
     // holding repositories, where it would be the same tag in every one below it.
     [Test]

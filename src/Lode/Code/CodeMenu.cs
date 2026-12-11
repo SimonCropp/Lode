@@ -1331,11 +1331,22 @@ static class CodeMenu
     /// the first other branch the list has: the default branch, else a long-lived one, develop
     /// say, else the one switched to most recently, else any other. Not one another worktree has
     /// checked out, as the default branch is, in the main one, for a branch deleted in a
-    /// worktree: git won't check it out in two. Null when there is no other.
+    /// worktree: git won't check it out in two. Nor one only on the remote whose name a local
+    /// branch has already, main tracking upstream's say, with origin/main listed: switching to
+    /// it makes the local branch, which git refuses where there is one. Null when there is no
+    /// other.
     /// </summary>
-    internal static GitBranches.Branch? SwitchOffTo(GitBranches.Listing listing, GitBranches.Branch branch) =>
-        listing.All.FirstOrDefault(_ => _.Name != branch.Name &&
-                                        _.Worktree == null);
+    internal static GitBranches.Branch? SwitchOffTo(GitBranches.Listing listing, GitBranches.Branch branch)
+    {
+        var local = listing.All
+            .Where(_ => !_.Remote)
+            .Select(_ => _.Name)
+            .Append(branch.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        return listing.All.FirstOrDefault(_ => _.Name != branch.Name &&
+                                               _.Worktree == null &&
+                                               (!_.Remote || !local.Contains(GitBranches.LocalName(_))));
+    }
 
     /// <summary>
     /// Asks whether to delete <paramref name="branch"/>, switching first to
