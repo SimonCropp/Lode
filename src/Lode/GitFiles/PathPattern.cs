@@ -99,15 +99,16 @@ sealed class PathPattern
     // As git's match_basename.
     bool MatchName(CharSpan name, bool ignoreCase)
     {
-        var comparison = Comparison(ignoreCase);
         if (literal == Text.Length)
         {
-            return name.Equals(Text, comparison);
+            return Same(name, Text, ignoreCase);
         }
 
         if ((Flags & EndsWith) != 0)
         {
-            return name.EndsWith(Text.AsSpan(1), comparison);
+            var end = Text.AsSpan(1);
+            return name.Length >= end.Length &&
+                   Same(name[^end.Length..], end, ignoreCase);
         }
 
         return Wildmatch.Match(Text, name, CaseFold(ignoreCase));
@@ -125,7 +126,6 @@ sealed class PathPattern
             prefix--;
         }
 
-        var comparison = Comparison(ignoreCase);
         var name = path.AsSpan();
         // A pattern of a folder's file is only ever tried on what is in that folder.
         if (Base.Length > 0)
@@ -136,7 +136,7 @@ sealed class PathPattern
         if (prefix > 0)
         {
             if (prefix > name.Length ||
-                !name[..prefix].Equals(pattern[..prefix], comparison))
+                !Same(name[..prefix], pattern[..prefix], ignoreCase))
             {
                 return false;
             }
@@ -153,14 +153,34 @@ sealed class PathPattern
         return Wildmatch.Match(pattern, name, Wildmatch.PathName | CaseFold(ignoreCase));
     }
 
-    static StringComparison Comparison(bool ignoreCase)
+    // Whether the two are the same, in any case where asked: of ASCII's letters only, as git
+    // folds no others, so É is not é.
+    static bool Same(CharSpan first, CharSpan second, bool ignoreCase)
     {
-        if (ignoreCase)
+        if (!ignoreCase)
         {
-            return StringComparison.OrdinalIgnoreCase;
+            return first.SequenceEqual(second);
         }
 
-        return StringComparison.Ordinal;
+        if (first.Length != second.Length)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < first.Length; index++)
+        {
+            var one = first[index];
+            var other = second[index];
+            if (one != other &&
+                (!char.IsAscii(one) ||
+                 !char.IsAscii(other) ||
+                 char.ToLowerInvariant(one) != char.ToLowerInvariant(other)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     static int CaseFold(bool ignoreCase)

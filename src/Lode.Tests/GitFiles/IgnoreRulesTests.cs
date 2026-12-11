@@ -20,7 +20,7 @@ public class IgnoreRulesTests
     ];
 
     // Names no file may have on Windows, or that aren't there: git takes them as files.
-    static readonly string[] missing = ["a*b", "a?b", "#hash", "!bang", "trailing ", "foo[bar", "x/gone/file"];
+    static readonly string[] missing = ["a*b", "a?b", "#hash", "!bang", "trailing ", "foo[bar", "x/gone/file", "aéc", "xéz", "f.tét", "é.txt", "a.éxt", "débug/x", "dir/É.txt"];
 
     static string Layout(CodeCommandsTests.Scratch scratch)
     {
@@ -290,6 +290,31 @@ public class IgnoreRulesTests
         var repo = Layout(scratch);
         var text = string.Concat(Enumerable.Repeat("# build output\r\n", comments)) + "*.log\r\nbuild/\r\nabc\r\n";
         await File.WriteAllTextAsync(Path.Combine(repo, ".gitignore"), text, new UnicodeEncoding(false, true));
+
+        await AgreeWithGit(repo);
+    }
+
+    // Beyond ASCII, git matches a name by its bytes in UTF-8, where é is two: a ? or a class
+    // takes one of them, so a?c isn't aéc, and a??c is; and it folds case only for ASCII, so
+    // É.txt isn't é.txt. A character was taken for each, and case folded for all, so such
+    // files went unseen as ignored.
+    [Test]
+    [Arguments("a?c")]
+    [Arguments("a??c")]
+    [Arguments("x[!b]z")]
+    [Arguments("x[!b][!b]z")]
+    [Arguments("*.t?t")]
+    [Arguments("É.txt")]
+    [Arguments("*.ÉXT")]
+    [Arguments("DÉBUG/")]
+    [Arguments("dir/é.TXT")]
+    [Arguments("a\\éc")]
+    [Arguments("dir/é*")]
+    public async Task MatchesNamesBeyondAsciiByTheirBytes(string pattern)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = Layout(scratch);
+        await File.WriteAllTextAsync(Path.Combine(repo, ".gitignore"), pattern + "\n");
 
         await AgreeWithGit(repo);
     }

@@ -13,8 +13,30 @@ static class Wildmatch
     const int abortAll = -1;
     const int abortToStarStar = -2;
 
-    public static bool Match(CharSpan pattern, CharSpan text, int flags) =>
-        Wild(pattern, 0, text, 0, flags) == matched;
+    public static bool Match(CharSpan pattern, CharSpan text, int flags)
+    {
+        if (Ascii.IsValid(pattern) &&
+            Ascii.IsValid(text))
+        {
+            return Wild(pattern, 0, text, 0, flags) == matched;
+        }
+
+        return Wild(Bytes(pattern), 0, Bytes(text), 0, flags) == matched;
+    }
+
+    // The bytes of the text in UTF-8, each as a character: git matches bytes, so a ? or a
+    // class takes one byte of a character beyond ASCII, which has two or more, not all of it.
+    static char[] Bytes(CharSpan text)
+    {
+        var bytes = Encoding.UTF8.GetBytes(text.ToString());
+        var characters = new char[bytes.Length];
+        for (var index = 0; index < bytes.Length; index++)
+        {
+            characters[index] = (char) bytes[index];
+        }
+
+        return characters;
+    }
 
     // The character at an index, or the end as git's NUL.
     static char At(CharSpan span, int index)
