@@ -341,6 +341,39 @@ public class GitChangesTests
         await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("settled\n");
     }
 
+    // A file one side renamed to one name and the other to another is in conflict at each
+    // name, with a file from one side only: the other has none there, which is a deletion, as
+    // where it deleted it. It was read as having a file on both, so Use the file from the side
+    // without one was offered, and failed, git having no version of it to check out.
+    [Test]
+    public async Task ASideWithNoFileIsADeletion()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, "first.txt"), "one\ntwo\nthree\nfour\n");
+        Git(repo, "add", ".");
+        Git(repo, "commit", "-m", "First");
+        Git(repo, "switch", "-c", "feature");
+        Git(repo, "mv", "first.txt", "theirs.txt");
+        Git(repo, "commit", "-m", "Theirs");
+        Git(repo, "switch", "main");
+        Git(repo, "mv", "first.txt", "ours.txt");
+        Git(repo, "commit", "-m", "Ours");
+        CodeCommands.Git(repo, "merge", "feature");
+
+        var read = GitChanges.Read(repo, Cancel.None)!;
+        var ours = read.Files.Single(_ => _.Path == "ours.txt");
+        var theirs = read.Files.Single(_ => _.Path == "theirs.txt");
+        var deleted = GitChanges.UseSide(repo, ours, ours: false, Cancel.None);
+        var kept = GitChanges.UseSide(repo, theirs, ours: false, Cancel.None);
+
+        await Assert.That((ours.Conflict!.OursDeleted, ours.Conflict.TheirsDeleted, ours.Conflict.Manual)).IsEqualTo((false, true, true));
+        await Assert.That((theirs.Conflict!.OursDeleted, theirs.Conflict.TheirsDeleted, theirs.Conflict.Manual)).IsEqualTo((true, false, true));
+        await Assert.That((deleted.Succeeded, kept.Succeeded)).IsEqualTo((true, true));
+        await Assert.That(File.Exists(Path.Combine(repo, "ours.txt"))).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "theirs.txt"))).Contains("three");
+    }
+
     // The branch checked out's file whole, or the branch merged in's, and Mark as resolved
     // taking a file as it is. Each is checked out with the line endings git gives it.
     [Test]

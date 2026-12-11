@@ -655,8 +655,11 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
             {
                 // "u XY ...": D where a side deleted it, DU deleted by us, UD by them. Taken to
                 // have a conflict marked until the file is read, so it isn't settled unread.
-                var oursDeleted = entry[2] == 'D';
-                var theirsDeleted = entry[3] == 'D';
+                // AU, added by us, and UA, by them, have a file from that side only, as each
+                // name has of a file the two sides renamed differently: the other side has
+                // none there, which is a deletion as much as one it deleted.
+                var oursDeleted = entry[2] == 'D' || entry.Slice(2, 2) is "UA";
+                var theirsDeleted = entry[3] == 'D' || entry.Slice(2, 2) is "AU";
                 files.Add(new(PathAfter(entry, 10), null, GitChange.Conflicted, new(1, oursDeleted || theirsDeleted, oursDeleted, theirsDeleted)));
                 continue;
             }
