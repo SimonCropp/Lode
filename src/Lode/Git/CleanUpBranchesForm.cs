@@ -8,7 +8,9 @@
 /// makes a branch stale is picked here, which says why again by it, and is kept in the settings
 /// for next time. One ticked with commits neither its default branch nor its remote has is warned
 /// of under the list. Under that, how many are ticked has a box that ticks every one, or unticks
-/// them all where every one is ticked. Delete deletes those ticked.
+/// them all where every one is ticked, and Include remote branches, off each time, which lists
+/// those only on the remote and deletes each ticked from its remote too. Delete asks again,
+/// listing those ticked, before they are deleted.
 /// </summary>
 class CleanUpBranchesForm : Form
 {
@@ -42,7 +44,9 @@ class CleanUpBranchesForm : Form
     Label warning;
     CheckBox count;
     Button suggested;
+    CheckBox includeRemote;
     Button accept;
+    List<ListViewItem> rows;
 
     // Whether each branch looks done with, by its place in the list, by the length picked.
     List<bool> doneWith = [];
@@ -76,7 +80,7 @@ class CleanUpBranchesForm : Form
         var description = new WrappingLabel
         {
             Name = "description",
-            Text = Description(branches.Count, repos, omitted ?? []),
+            Text = Description(branches.Count(_ => !_.OnlyRemote), repos, omitted ?? [], branches.Count(_ => _.OnlyRemote)),
             Dock = DockStyle.Fill,
             Margin = new(3, 0, 3, 6)
         };
@@ -142,17 +146,17 @@ class CleanUpBranchesForm : Form
             }
         }
 
-        foreach (var branch in branches)
-        {
-            list.Items.Add(
-                new ListViewItem(
-                    [branch.Name, BranchCleanup.LastCommit(branch, now), BranchCleanup.RemoteText(branch), BranchCleanup.Difference(branch), ""],
-                    groups.GetValueOrDefault(branch.Repo))
-                {
-                    Tag = branch,
-                    ToolTipText = branch.Repo
-                });
-        }
+        // Every branch's row, made once, those only on the remote listed only while Include
+        // remote branches is ticked
+        rows = branches
+            .Select(_ => new ListViewItem(
+                [_.Name, BranchCleanup.LastCommit(_, now), BranchCleanup.RemoteText(_), BranchCleanup.Difference(_), ""],
+                groups.GetValueOrDefault(_.Repo))
+            {
+                Tag = _,
+                ToolTipText = _.Repo
+            })
+            .ToList();
 
         // Shown only while a branch is ticked with commits neither its default branch nor its
         // remote has
@@ -210,7 +214,18 @@ class CleanUpBranchesForm : Form
             AutoSize = true
         };
         suggested.Click += (_, _) => TickSuggested();
-        var countRow = DialogLayout.Row(count, suggested);
+
+        // Off each time the dialog opens, as what it deletes is gone for everyone
+        includeRemote = new()
+        {
+            Name = "includeRemote",
+            Text = "Include remote branches",
+            AccessibleDescription = "Lists the branches only on the remote, and deletes each ticked branch from its remote too, where the remote still has it, never the default branch or main, master or develop",
+            AutoSize = true,
+            Anchor = AnchorStyles.Left,
+            Margin = new(12, 3, 3, 3)
+        };
+        var countRow = DialogLayout.Row(count, suggested, includeRemote);
         countRow.Padding = Padding.Empty;
 
         accept = new()
@@ -264,9 +279,39 @@ class CleanUpBranchesForm : Form
         layout.Controls.Add(buttons, 0, 5);
         Controls.Add(layout);
 
+        ShowRows();
         ShowWhy();
         stale.SelectedIndexChanged += (_, _) => ShowWhy();
         list.ItemChecked += (_, _) => ShowTicks();
+        includeRemote.CheckedChanged += (_, _) =>
+        {
+            ShowRows();
+            ShowWhy();
+            FitColumns();
+        };
+    }
+
+    // The rows listed: every local branch's, and those only on the remote while Include remote
+    // branches is ticked, unticked as they go, so none is deleted unseen.
+    void ShowRows()
+    {
+        list.BeginUpdate();
+        list.Items.Clear();
+        foreach (var row in rows)
+        {
+            var branch = (BranchCleanup.Branch) row.Tag!;
+            if (!branch.OnlyRemote ||
+                includeRemote.Checked)
+            {
+                list.Items.Add(row);
+            }
+            else
+            {
+                row.Checked = false;
+            }
+        }
+
+        list.EndUpdate();
     }
 
     /// <summary>
@@ -283,6 +328,12 @@ class CleanUpBranchesForm : Form
             .Where(_ => _.Checked)
             .Select(_ => (BranchCleanup.Branch) _.Tag!)
             .ToList();
+
+    /// <summary>
+    /// Whether those ticked are to be deleted from their remote too, as Include remote branches
+    /// is ticked.
+    /// </summary>
+    public bool IncludeRemote => includeRemote.Checked;
 
     // Why each branch looks done with or doesn't, as it is first shown and whenever another length
     // is picked, what is ticked left as it is.
@@ -341,8 +392,12 @@ class CleanUpBranchesForm : Form
         var suggestedLeft = false;
         for (var index = 0; index < list.Items.Count; index++)
         {
-            var item = list.Items[index];
-            var branch = (BranchCleanup.Branch) item.Tag!;
+            // The list tells of a tick as it adds a row back, before the row is all there
+            if (list.Items[index] is not {Tag: BranchCleanup.Branch branch} item)
+            {
+                continue;
+            }
+
             if (item.Checked &&
                 BranchCleanup.LosesCommits(branch) &&
                 !losing.Contains(branch.Name, StringComparer.Ordinal))
@@ -350,7 +405,9 @@ class CleanUpBranchesForm : Form
                 losing.Add(branch.Name);
             }
 
+            // Rows come and go before ShowWhy has weighed them again
             if (!item.Checked &&
+                index < doneWith.Count &&
                 doneWith[index])
             {
                 suggestedLeft = true;
@@ -358,6 +415,12 @@ class CleanUpBranchesForm : Form
         }
 
         suggested.Enabled = suggestedLeft;
+
+        // Nothing to tick, as every branch is only on the remote and Include remote branches
+        // isn't ticked, neither is shown
+        var any = list.Items.Count > 0;
+        count.Visible = any;
+        suggested.Visible = any;
 
         warning.Text = Warning(losing);
         warningRow.Visible = losing.Count > 0;
@@ -385,6 +448,18 @@ class CleanUpBranchesForm : Form
     protected override void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        FitColumns();
+    }
+
+    // Again whenever rows come or go, as those only on the remote do, which may be all of them,
+    // leaving the columns as narrow as their headings as the dialog opened.
+    void FitColumns()
+    {
+        if (!IsHandleCreated)
+        {
+            return;
+        }
+
         DialogLayout.FitColumns(list);
         DialogLayout.WidenToColumns(this, list, WorkingArea);
     }
@@ -396,11 +471,18 @@ class CleanUpBranchesForm : Form
 
     /// <summary>
     /// What the dialog says above how long makes a branch stale: how many branches, where, those
-    /// left out by name, what to do, which Tick suggested ticks, and that each is deleted here
-    /// only, the commit it was at kept.
+    /// left out by name, how many more are only on the remote, what to do, which Tick suggested
+    /// ticks, that each is deleted here only unless Include remote branches is ticked, and the
+    /// commit each was at kept.
     /// </summary>
-    internal static string Description(int branches, IReadOnlyList<string> repos, IReadOnlyList<string> omitted)
+    internal static string Description(int branches, IReadOnlyList<string> repos, IReadOnlyList<string> omitted, int onlyRemote = 0)
     {
+        var remoteOnly = "";
+        if (onlyRemote > 0)
+        {
+            remoteOnly = $" {onlyRemote:N0} more only on the remote.";
+        }
+
         var notListed = "";
         if (omitted.Count > 0)
         {
@@ -417,12 +499,13 @@ class CleanUpBranchesForm : Form
         }
 
         return $"""
-            {BranchCleanup.Branches(branches)} in {where}.{notListed}
+            {BranchCleanup.Branches(branches)} in {where}.{notListed}{remoteOnly}
             Tick those to delete. Tick suggested ticks those that look done with:
             • Merged into the default branch, or every change in it
             • Deleted from their remote, as a merged pull request's is
             • Stale, with every commit on their remote
-            Deleted here only. The commit each was at is in the Actions panel, to get it back.
+            Deleted here only. Include remote branches lists those only on the remote, and deletes those ticked from their remote too.
+            The commit each was at is in the Actions panel, to get it back.
             """;
     }
 
@@ -541,4 +624,6 @@ class CleanUpBranchesForm : Form
     internal CheckBox CountBox => count;
 
     internal Button Suggested => suggested;
+
+    internal CheckBox IncludeRemoteBox => includeRemote;
 }

@@ -2282,9 +2282,26 @@ static class CodeMenu
                 }
 
                 var picked = form.Picked;
-                var results = await BranchCleanup.Delete(picked, progress, cancel);
+                var fromRemote = form.IncludeRemote;
+
+                // Asked again, every one listed, before any is deleted
+                progress.Report("Asking to confirm");
+                using var confirm = new ConfirmDeleteBranchesForm(picked, fromRemote);
+                if (StillOpen(owner) is not { } again ||
+                    await ShowingForm(confirm, again) != DialogResult.OK)
+                {
+                    return new(false, "Cancelled", "");
+                }
+
+                var results = await BranchCleanup.Delete(picked, fromRemote, progress, cancel);
                 GitCache.MarkStale([.. results.Select(_ => _.Repo)]);
-                return BranchCleanup.Outcome([.. unread, .. results], picked.Count);
+                var remoteDeleted = 0;
+                if (fromRemote)
+                {
+                    remoteDeleted = picked.Count(_ => BranchCleanup.RemoteToDelete(_) != null);
+                }
+
+                return BranchCleanup.Outcome([.. unread, .. results], picked.Count, remoteDeleted);
             });
 
     // The window to ask over: the one clicked in, or, closed while what to ask was found, another

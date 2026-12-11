@@ -31,6 +31,64 @@ public class CleanUpBranchesFormTests
         Branch("recent", 2, "origin/recent")
     ];
 
+    // Those only on the remote are listed only while Include remote branches is ticked, and
+    // unticked as it is, so none is deleted unseen.
+    [Test]
+    public async Task OnlyOnTheRemoteAreListedWhileFromRemoteIsTicked()
+    {
+        var onlyRemote = Branch("origin/spare", 20, "origin/spare", ahead: 0, files: null) with { OnlyRemote = true };
+        using var form = new CleanUpBranchesForm([.. branches, onlyRemote], 90, now);
+
+        await Assert.That(form.Branches.Items.Count).IsEqualTo(9);
+
+        form.IncludeRemoteBox.Checked = true;
+        await Assert.That(form.Branches.Items.Count).IsEqualTo(10);
+        await Assert.That(form.Describe()).Contains("[ ] origin/spare | 20 days ago | Remote only | Merged | Merged into main");
+        Click(form.Suggested, EventArgs.Empty);
+        await Assert.That(form.Picked.Select(_ => _.Name)).Contains("origin/spare");
+
+        form.IncludeRemoteBox.Checked = false;
+        await Assert.That(form.Branches.Items.Count).IsEqualTo(9);
+        await Assert.That(form.Picked.Select(_ => _.Name)).DoesNotContain("origin/spare");
+
+        form.IncludeRemoteBox.Checked = true;
+        await Assert.That(form.Picked.Select(_ => _.Name)).DoesNotContain("origin/spare");
+    }
+
+    // Every branch only on the remote, nothing is listed until Include remote branches is ticked,
+    // and how many are ticked and Tick suggested aren't shown till then.
+    [Test]
+    public async Task NothingListedShowsNoCountNorTickSuggested()
+    {
+        var onlyRemote = Branch("origin/spare", 20, "origin/spare", ahead: 0, files: null) with { OnlyRemote = true };
+        // Shown, off the screen, as Visible is false for every control of a form that isn't
+        using var form = new QuietForm([onlyRemote], 90, now);
+        form.Show();
+
+        await Assert.That(form.CountBox.Visible).IsFalse();
+        await Assert.That(form.Suggested.Visible).IsFalse();
+
+        form.IncludeRemoteBox.Checked = true;
+        await Assert.That(form.CountBox.Visible).IsTrue();
+        await Assert.That(form.Suggested.Visible).IsTrue();
+    }
+
+    // The columns fitted again once those only on the remote are listed, as narrow as their
+    // headings while nothing was.
+    [Test]
+    public async Task ColumnsFitThoseOnlyOnTheRemoteOnceListed()
+    {
+        var onlyRemote = Branch("origin/a-long-branch-name", 20, "origin/a-long-branch-name", ahead: 0, files: null) with { OnlyRemote = true };
+        using var form = new QuietForm([onlyRemote], 90, now);
+        form.Show();
+        var empty = form.Branches.Columns[0].Width;
+
+        form.IncludeRemoteBox.Checked = true;
+
+        await Assert.That(form.Branches.Columns[0].Width).IsGreaterThan(empty);
+        await Assert.That(form.Branches.Columns[2].Width).IsGreaterThanOrEqualTo(TextRenderer.MeasureText("Remote only", form.Branches.Font).Width);
+    }
+
     // None starts ticked, so Delete can't be pressed, though why each looks done with or not is
     // said, and Tick suggested can be.
     [Test]
@@ -200,7 +258,7 @@ public class CleanUpBranchesFormTests
                 new
                 {
                     one = CleanUpBranchesForm.Description(1, [repo], ["main", "develop"]),
-                    several = CleanUpBranchesForm.Description(12, [repo, @"C:\Code\Verify"], ["main", "master", "main"])
+                    several = CleanUpBranchesForm.Description(12, [repo, @"C:\Code\Verify"], ["main", "master", "main"], 2)
                 })
             .Snapshot(
                 """
@@ -211,14 +269,16 @@ public class CleanUpBranchesFormTests
                 • Merged into the default branch, or every change in it
                 • Deleted from their remote, as a merged pull request's is
                 • Stale, with every commit on their remote
-                Deleted here only. The commit each was at is in the Actions panel, to get it back.,
+                Deleted here only. Include remote branches lists those only on the remote, and deletes those ticked from their remote too.
+                The commit each was at is in the Actions panel, to get it back.,
                   several:
-                12 branches in 2 repositories. Not listed, as kept or checked out: main, master.
+                12 branches in 2 repositories. Not listed, as kept or checked out: main, master. 2 more only on the remote.
                 Tick those to delete. Tick suggested ticks those that look done with:
                 • Merged into the default branch, or every change in it
                 • Deleted from their remote, as a merged pull request's is
                 • Stale, with every commit on their remote
-                Deleted here only. The commit each was at is in the Actions panel, to get it back.
+                Deleted here only. Include remote branches lists those only on the remote, and deletes those ticked from their remote too.
+                The commit each was at is in the Actions panel, to get it back.
                 }
                 """);
 
@@ -263,11 +323,109 @@ public class CleanUpBranchesFormTests
         var entry = await CleanUp(settings, made);
 
         await Assert.That(Shown.Order()).IsEquivalentTo(["gone", "merged", "squashed"], CollectionOrdering.Matching);
+        await Assert.That(Confirmed.Order()).IsEquivalentTo(["gone", "merged", "squashed"], CollectionOrdering.Matching);
         await Assert.That(entry.ToString()).IsEqualTo("Git clean up branches – Repo: 3 branches deleted");
         await Assert.That(entry.Details).Contains($"Deleted branch gone (was {gone}).");
         await Assert.That(entry.AgesOut).IsFalse();
         await Assert.That(CodeCommandsTests.Scratch.Git(made, "branch", "--format=%(refname:short)").Split('\n')).IsEquivalentTo(["ahead", "current", "local", "main", "pushed", "worktree"]);
     }
+
+    // Cancelled at the confirmation, after Delete, nothing is deleted.
+    [Test]
+    public async Task CancelledAtTheConfirmationDeletesNothing()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var made = await BranchCleanupTests.Repo(code);
+        var before = CodeCommandsTests.Scratch.Git(made, "branch", "--format=%(refname:short)");
+        var settings = new Settings
+        {
+            CodeDirectory = code.Root
+        };
+        using var answers = new Answering(
+            _ =>
+            {
+                Click(_.Suggested, EventArgs.Empty);
+                return DialogResult.OK;
+            },
+            confirm: DialogResult.Cancel);
+
+        var entry = await CleanUp(settings, made);
+
+        await Assert.That(Confirmed.Count).IsEqualTo(3);
+        await Assert.That(entry.ToString()).IsEqualTo("Git clean up branches – Repo: Cancelled");
+        await Assert.That(CodeCommandsTests.Scratch.Git(made, "branch", "--format=%(refname:short)")).IsEqualTo(before);
+    }
+
+    // Include remote branches ticked, pushed goes from origin too, and the confirmation
+    // says so by it.
+    [Test]
+    public async Task DeletesFromTheRemoteTooWhereTicked()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var made = await BranchCleanupTests.Repo(code);
+        var settings = new Settings
+        {
+            CodeDirectory = code.Root
+        };
+        using var answers = new Answering(_ =>
+        {
+            foreach (ListViewItem item in _.Branches.Items)
+            {
+                item.Checked = item.Text is "pushed" or "merged";
+            }
+
+            _.IncludeRemoteBox.Checked = true;
+            return DialogResult.OK;
+        });
+
+        var entry = await CleanUp(settings, made);
+
+        await Assert.That(Confirmed.Order()).IsEquivalentTo(["merged", "pushed, and origin/pushed"], CollectionOrdering.Matching);
+        await Assert.That(entry.ToString()).IsEqualTo("Git clean up branches – Repo: 2 branches deleted, 1 from the remote too");
+        await Assert.That(CodeCommandsTests.Scratch.Git(made, "ls-remote", "--heads", "origin", "pushed")).IsEqualTo("");
+    }
+
+    [Test]
+    public Task Confirmation() =>
+        Verify(
+                new
+                {
+                    one = ConfirmDeleteBranchesForm.Description([Branch("merged", 30, upstream: "origin/merged")], fromRemote: false),
+                    oneRemote = ConfirmDeleteBranchesForm.Description([Branch("merged", 30, upstream: "origin/merged")], fromRemote: true),
+                    several = ConfirmDeleteBranchesForm.Description([Branch("merged", 30, upstream: "origin/merged"), Branch("local", 30)], fromRemote: false),
+                    someRemote = ConfirmDeleteBranchesForm.Description([Branch("merged", 30, upstream: "origin/merged"), Branch("quiet", 30, upstream: "origin/quiet"), Branch("local", 30)], fromRemote: true),
+                    lines = ConfirmDeleteBranchesForm.Lines(
+                    [
+                        Branch("merged", 30, upstream: "origin/merged"),
+                        Branch("gone", 30, upstream: "origin/gone", gone: true),
+                        Branch("feature", 30, upstream: "origin/feature", repo: @"C:\Code\Verify")
+                    ],
+                    fromRemote: true)
+                })
+            .Snapshot(
+                """
+                {
+                  one:
+                Delete this branch?
+                The commit it was at will be in the Actions panel, to get it back.,
+                  oneRemote:
+                Delete this branch?
+                The remote branch listed is deleted for everyone.
+                The commit it was at will be in the Actions panel, to get it back.,
+                  several:
+                Delete these 2 branches?
+                The commit each was at will be in the Actions panel, to get them back.,
+                  someRemote:
+                Delete these 3 branches?
+                The 2 remote branches listed are deleted for everyone.
+                The commit each was at will be in the Actions panel, to get them back.,
+                  lines: [
+                    Lode: merged, and origin/merged,
+                    Lode: gone,
+                    Verify: feature, and origin/feature
+                  ]
+                }
+                """);
 
     // Every repository in the folder is read, each under its own heading, and Tick suggested
     // ticks those that look done with in each.
@@ -348,7 +506,38 @@ public class CleanUpBranchesFormTests
         form.Refresh();
         await Verify(form);
     }
+
+    // The confirmation, three ticked, from their remote too.
+    [Test]
+    public async Task ConfirmationDialog()
+    {
+        using var form = new QuietConfirmForm(
+            [
+                Branch("merged", 60, upstream: "origin/merged"),
+                Branch("old-pushed", 400, upstream: "origin/old-pushed"),
+                Branch("gone", 30, upstream: "origin/gone", gone: true)
+            ],
+            fromRemote: true);
+        form.Show();
+        Application.DoEvents();
+        form.ActiveControl = null;
+        form.Refresh();
+        await Verify(form);
+    }
 #endif
+
+    sealed class QuietConfirmForm(IReadOnlyList<BranchCleanup.Branch> picked, bool fromRemote) :
+        ConfirmDeleteBranchesForm(picked, fromRemote)
+    {
+        protected override bool ShowWithoutActivation => true;
+
+        protected override void OnLoad(EventArgs e)
+        {
+            base.OnLoad(e);
+            StartPosition = FormStartPosition.Manual;
+            Location = new(-20000, -20000);
+        }
+    }
 
     sealed class QuietForm(IReadOnlyList<BranchCleanup.Branch> branches, int staleDays, DateTimeOffset now, IReadOnlyList<string>? omitted = null) :
         CleanUpBranchesForm(branches, staleDays, now, omitted)
@@ -376,14 +565,30 @@ public class CleanUpBranchesFormTests
         return await CodeMenu.CleanUpBranches(owner, settings, [folder]);
     }
 
-    // Clean up branches' dialog answered as the test says, then what answered it before put back,
-    // and the Actions panel emptied.
+    // What the confirmation listed, in the last test to answer it. Empty where it wasn't asked.
+    static List<string> Confirmed { get; set; } = [];
+
+    // Clean up branches' dialog answered as the test says, and the confirmation after it with
+    // confirm, Delete unless the test says otherwise, then what answered them before put back, and
+    // the Actions panel emptied.
     sealed class Answering : IDisposable
     {
         Func<Form, Control, Task<DialogResult>> showing = CodeMenu.ShowingForm;
 
-        public Answering(Func<CleanUpBranchesForm, DialogResult> answer) =>
-            CodeMenu.ShowingForm = (form, _) => Task.FromResult(answer((CleanUpBranchesForm) form));
+        public Answering(Func<CleanUpBranchesForm, DialogResult> answer, DialogResult confirm = DialogResult.OK)
+        {
+            Confirmed = [];
+            CodeMenu.ShowingForm = (form, _) =>
+            {
+                if (form is ConfirmDeleteBranchesForm confirmation)
+                {
+                    Confirmed = [.. confirmation.Listed];
+                    return Task.FromResult(confirm);
+                }
+
+                return Task.FromResult(answer((CleanUpBranchesForm) form));
+            };
+        }
 
         public void Dispose()
         {

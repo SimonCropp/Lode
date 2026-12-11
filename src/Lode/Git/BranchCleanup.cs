@@ -19,7 +19,9 @@ static class BranchCleanup
     /// origin's, has every one, and <paramref name="Files"/> how many files merging it in would
     /// change, none where what it changes is there already, squashed in say. Each is null where
     /// there is no default branch, or git couldn't say. <paramref name="Stashed"/> when changes
-    /// left on it are stashed, waiting for it.
+    /// left on it are stashed, waiting for it. <paramref name="OnlyRemote"/> when it is a remote
+    /// branch no local branch tracks, origin/feature say, its name and its upstream both, which
+    /// only deleting from the remote deletes.
     /// </summary>
     public sealed record Branch(
         string Repo,
@@ -31,7 +33,8 @@ static class BranchCleanup
         string? Default,
         int? Ahead,
         int? Files,
-        bool Stashed);
+        bool Stashed,
+        bool OnlyRemote = false);
 
     /// <summary>
     /// A repository's branches to weigh, the longest since a commit first, or, where git failed,
@@ -56,7 +59,8 @@ static class BranchCleanup
     /// The repository's local branches to weigh, as git has them now, without going to the
     /// remote: the default branch, others kept for good, as <see cref="KeptForGood(string, string)"/>
     /// says, unless their remote has deleted them, the branch checked out, and one checked out in
-    /// another worktree left out.
+    /// another worktree left out. Then the remote branches no local branch tracks, as git last
+    /// fetched them, those kept for good left out, each <see cref="Branch.OnlyRemote"/>.
     /// </summary>
     public static Listing Read(string repo, Cancel cancel)
     {
@@ -68,14 +72,22 @@ static class BranchCleanup
 
         // Those with long-lived names too, as git says which of them are kept for good: dev
         // where git flow is set up, master once its remote has deleted it.
-        var locals = listing.LongLived
+        var all = listing.LongLived
             .Concat(listing.Recent)
             .Concat(listing.Other)
+            .ToList();
+        var locals = all
             .Where(_ => !_.Remote &&
                         _.Name != listing.Current &&
                         _.Worktree == null)
             .ToList();
-        if (locals.Count == 0)
+        var remotes = all
+            .Where(_ => _.Remote &&
+                        _.Name.IndexOf('/') is > 0 and var slash &&
+                        slash < _.Name.Length - 1)
+            .ToList();
+        if (locals.Count == 0 &&
+            remotes.Count == 0)
         {
             return new(repo, []);
         }
@@ -91,13 +103,20 @@ static class BranchCleanup
             }
         }
 
-        var refs = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", $"--format={format}", "refs/heads"]);
+        List<string> patterns = ["refs/heads"];
+        if (remotes.Count > 0)
+        {
+            patterns.Add("refs/remotes");
+        }
+
+        var refs = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", $"--format={format}", .. patterns]);
         if (!refs.Succeeded)
         {
             return new(repo, [], refs.Error);
         }
 
         var counts = ParseRefs(refs.Output);
+        var remoteCounts = ParseRefs(refs.Output, "refs/remotes/");
         var kept = KeptForGood(repo, cancel);
         var branches = new List<Branch>();
         foreach (var local in locals)
@@ -113,6 +132,31 @@ static class BranchCleanup
             }
 
             branches.Add(Weigh(repo, local, count, gone, defaultRefs, cancel));
+        }
+
+        // Only those of the remote the default branch is of, origin say, not upstream's of a fork,
+        // which are others'
+        var ownRemote = "origin";
+        if (defaultRefs?.Against is { } against &&
+            against.StartsWith("refs/remotes/", StringComparison.Ordinal))
+        {
+            ownRemote = RemoteOf(against["refs/remotes/".Length..]);
+        }
+
+        foreach (var remote in remotes)
+        {
+            // origin/develop, upstream's main: kept for good there as here
+            var slash = remote.Name.IndexOf('/');
+            var name = remote.Name[(slash + 1)..];
+            if (!string.Equals(remote.Name[..slash], ownRemote, StringComparison.Ordinal) ||
+                kept.Contains(name) ||
+                string.Equals(name, defaultRefs?.Name, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            remoteCounts.TryGetValue(remote.Name, out var count);
+            branches.Add(WeighRemote(repo, remote, count, defaultRefs, cancel));
         }
 
         var listed = branches
@@ -143,11 +187,12 @@ static class BranchCleanup
     /// <summary>
     /// The counts of each local branch, by name, from for-each-ref's lines: its ref, then how it
     /// stands with the branch it tracks, then, where asked, "ahead behind" against the default
-    /// branch, and against the local one, each after a NUL.
+    /// branch, and against the local one, each after a NUL. Those under
+    /// <paramref name="prefix"/> only, local branches unless another is given, refs/remotes/ say,
+    /// each by its name under it, origin/feature say.
     /// </summary>
-    internal static Dictionary<string, Counts> ParseRefs(string output)
+    internal static Dictionary<string, Counts> ParseRefs(string output, string prefix = "refs/heads/")
     {
-        const string prefix = "refs/heads/";
         var counts = new Dictionary<string, Counts>(StringComparer.Ordinal);
         foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -383,7 +428,7 @@ static class BranchCleanup
         if (defaultRefs != null &&
             ahead > 0)
         {
-            files = FilesMergingWouldChange(repo, local.Name, defaultRefs, cancel);
+            files = FilesMergingWouldChange(repo, $"refs/heads/{local.Name}", defaultRefs, cancel);
         }
 
         return new(
@@ -399,14 +444,46 @@ static class BranchCleanup
             local.Stashed);
     }
 
+    // A remote branch no local branch tracks, as it is weighed: its name its upstream too, as
+    // deleting it from the remote deletes that, merged where the default branch, or the local
+    // one, has every commit, otherwise what merging it in would change found as for a local one.
+    static Branch WeighRemote(string repo, GitBranches.Branch remote, Counts counts, DefaultRefs? defaultRefs, Cancel cancel)
+    {
+        var ahead = counts.Ahead;
+        if (counts.LocalAhead == 0)
+        {
+            ahead = 0;
+        }
+
+        int? files = null;
+        if (defaultRefs != null &&
+            ahead > 0)
+        {
+            files = FilesMergingWouldChange(repo, $"refs/remotes/{remote.Name}", defaultRefs, cancel);
+        }
+
+        return new(
+            repo,
+            remote.Name,
+            remote.Committed,
+            remote.Name,
+            false,
+            0,
+            defaultRefs?.Name,
+            ahead,
+            files,
+            false,
+            OnlyRemote: true);
+    }
+
     // How many files merging the branch into the default branch would change: none where what it
     // changes is there already, squashed or rebased in, or cherry-picked, so the merge would make
     // the same tree. Conflicts count, as the files they are in would change. Null where git can't
     // say.
-    static int? FilesMergingWouldChange(string repo, string name, DefaultRefs defaultRefs, Cancel cancel)
+    static int? FilesMergingWouldChange(string repo, string reference, DefaultRefs defaultRefs, Cancel cancel)
     {
         // The tree it would make, first, whether or not anything conflicts, which exits 1.
-        var merged = CodeCommands.GitOutput(repo, cancel, ["merge-tree", "--write-tree", "--no-messages", defaultRefs.Against, $"refs/heads/{name}"]);
+        var merged = CodeCommands.GitOutput(repo, cancel, ["merge-tree", "--write-tree", "--no-messages", defaultRefs.Against, reference]);
         if (merged.ExitCode is not (0 or 1))
         {
             return null;
@@ -471,6 +548,12 @@ static class BranchCleanup
             return new(false, $"Committed to within {StaleText(staleDays)}");
         }
 
+        // Stale, but deleting it deletes its commits for everyone, as no local branch has them
+        if (branch is {OnlyRemote: true, Upstream: { } only})
+        {
+            return new(false, $"{noCommits}, but its commits are only on {RemoteOf(only)}");
+        }
+
         if (branch.Upstream is not { } upstream)
         {
             return new(false, $"{noCommits}, but never published");
@@ -500,12 +583,14 @@ static class BranchCleanup
     /// <summary>
     /// Whether deleting the branch would leave commits of it on no other: the default branch
     /// hasn't them all, nor what they change, and the remote branch it tracks hasn't them all
-    /// either, or has gone, or there is none.
+    /// either, or has gone, or there is none, or it is that remote branch, no local one having
+    /// them.
     /// </summary>
     internal static bool LosesCommits(Branch branch) =>
         branch.Ahead != 0 &&
         branch.Files != 0 &&
-        (branch.Upstream == null ||
+        (branch.OnlyRemote ||
+         branch.Upstream == null ||
          branch.Gone ||
          branch.Unpushed > 0);
 
@@ -585,6 +670,11 @@ static class BranchCleanup
     /// </summary>
     internal static string RemoteText(Branch branch)
     {
+        if (branch.OnlyRemote)
+        {
+            return "Remote only";
+        }
+
         if (branch.Upstream is not { } upstream)
         {
             return "Not published";
@@ -675,33 +765,131 @@ static class BranchCleanup
     }
 
     /// <summary>
-    /// Deletes the branches picked, those of each repository in one go, several repositories at
-    /// once, as <see cref="CodeCommands.ForEach"/> goes through them.
+    /// The remote branch deleting <paramref name="branch"/> from its remote too would delete,
+    /// origin/feature say: the one it tracks, while the remote still has it. Null where it tracks
+    /// none, its remote has deleted it, or it tracks one kept for good, the default branch or
+    /// another of the names such branches usually go by, main or develop say, which is never
+    /// deleted from here, whatever tracks it.
     /// </summary>
-    public static Task<List<CodeCommands.RepoResult>> Delete(IReadOnlyList<Branch> picked, IProgress<string>? progress, Cancel cancel)
+    internal static string? RemoteToDelete(Branch branch)
+    {
+        if (branch.Upstream is not { } upstream ||
+            branch.Gone)
+        {
+            return null;
+        }
+
+        var slash = upstream.IndexOf('/');
+        if (slash <= 0 ||
+            slash == upstream.Length - 1)
+        {
+            return null;
+        }
+
+        var name = upstream[(slash + 1)..];
+        if (string.Equals(name, branch.Default, StringComparison.OrdinalIgnoreCase) ||
+            usualNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        return upstream;
+    }
+
+    /// <summary>
+    /// Deletes <paramref name="remoteBranches"/>, each a remote branch of
+    /// <paramref name="repo"/>, origin/feature say, from its remote, those of each remote in one
+    /// push. The commit each was at is said first, "origin/feature was at 1a2b3c4.", as git's
+    /// push doesn't say it, and one only on the remote is nowhere else once deleted.
+    /// </summary>
+    static CodeCommands.RepoResult DeleteOnRemotes(string repo, IReadOnlyList<string> remoteBranches, Cancel cancel)
+    {
+        var succeeded = true;
+        var output = new List<string>();
+        foreach (var chunk in remoteBranches.Chunk(namesAtOnce))
+        {
+            var at = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", "--format=%(refname:short) was at %(objectname:short).", .. chunk.Select(_ => $"refs/remotes/{_}")]);
+            if (at.Succeeded)
+            {
+                output.Add(at.Output.Trim());
+            }
+        }
+
+        var byRemote = remoteBranches
+            .GroupBy(_ => _[.._.IndexOf('/')], StringComparer.Ordinal);
+        foreach (var remote in byRemote)
+        {
+            foreach (var chunk in remote.Select(_ => _[(_.IndexOf('/') + 1)..]).Chunk(namesAtOnce))
+            {
+                var deleted = CodeCommands.Git(repo, cancel, network: true, ["push", remote.Key, "--delete", .. chunk]);
+                succeeded &= deleted.Succeeded;
+                output.Add(deleted.Output);
+            }
+        }
+
+        return new(repo, succeeded, string.Join('\n', output).Trim());
+    }
+
+    /// <summary>
+    /// Deletes the branches picked, those of each repository in one go, several repositories at
+    /// once, as <see cref="CodeCommands.ForEach"/> goes through them. With
+    /// <paramref name="fromRemote"/>, each is deleted from its remote too, where
+    /// <see cref="RemoteToDelete"/> says which, once deleted here.
+    /// </summary>
+    public static Task<List<CodeCommands.RepoResult>> Delete(IReadOnlyList<Branch> picked, bool fromRemote, IProgress<string>? progress, Cancel cancel)
     {
         var byRepo = picked
             .GroupBy(_ => _.Repo, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
-                _ => _.Key, IReadOnlyList<string> (_) => _.Select(_ => _.Name).ToList(),
+                _ => _.Key, IReadOnlyList<Branch> (_) => _.ToList(),
                 StringComparer.OrdinalIgnoreCase);
-        return CodeCommands.ForEach([.. byRepo.Keys], progress, cancel, _ => Delete(_, byRepo[_], cancel));
+        return CodeCommands.ForEach(
+            [.. byRepo.Keys],
+            progress,
+            cancel,
+            repo =>
+            {
+                var branches = byRepo[repo];
+
+                // Those only on the remote have nothing here to delete, and go only from there
+                var local = Delete(repo, [.. branches.Where(_ => !_.OnlyRemote).Select(_ => _.Name)], cancel);
+                if (!fromRemote)
+                {
+                    return local;
+                }
+
+                List<string> remoteBranches = [.. branches.Select(RemoteToDelete).OfType<string>()];
+                if (remoteBranches.Count == 0)
+                {
+                    return local;
+                }
+
+                var remote = DeleteOnRemotes(repo, remoteBranches, cancel);
+                return new(repo, local.Succeeded && remote.Succeeded, $"{local.Output}\n{remote.Output}".Trim());
+            });
     }
 
     /// <summary>
     /// How deleting went: how many branches were deleted, where none failed, and what git said
     /// in each repository, the commit each branch was at, with the repositories whose branches
-    /// couldn't be read among those that failed. It stays in the Actions panel, as a deleted
-    /// branch's does, as that commit is nowhere else.
+    /// couldn't be read among those that failed, and how many of them were deleted from their
+    /// remote too. It stays in the Actions panel, as a deleted branch's does, as that commit is
+    /// nowhere else.
     /// </summary>
-    public static ActionLog.Outcome Outcome(IReadOnlyList<CodeCommands.RepoResult> results, int deleted)
+    public static ActionLog.Outcome Outcome(IReadOnlyList<CodeCommands.RepoResult> results, int deleted, int fromRemote = 0)
     {
         var outcome = CodeCommands.GitOutcome(results);
         if (outcome.Succeeded)
         {
+            var summary = $"{Branches(deleted)} deleted";
+            if (fromRemote > 0)
+            {
+                summary += $", {fromRemote:N0} from the remote too";
+            }
+
             outcome = outcome with
             {
-                Summary = $"{Branches(deleted)} deleted"
+                Summary = summary
             };
         }
 

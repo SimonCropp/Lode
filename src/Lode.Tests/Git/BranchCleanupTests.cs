@@ -451,6 +451,7 @@ public class BranchCleanupTests
                 Weighed("pushed", 1) with { Repo = repo },
                 Weighed("feature", 1) with { Repo = other }
             ],
+            fromRemote: false,
             null,
             Cancel.None);
 
@@ -459,5 +460,85 @@ public class BranchCleanupTests
         await Assert.That(Git(repo, "branch", "--format=%(refname:short)").Split('\n')).IsEquivalentTo(["ahead", "current", "local", "main", "merged", "squashed", "worktree"]);
         await Assert.That(Git(repo, "ls-remote", "--heads", "origin", "pushed")).Contains("refs/heads/pushed");
         await Assert.That(Git(other, "branch", "--format=%(refname:short)")).IsEqualTo("main");
+    }
+
+    // Deleted from the remote too, pushed and ahead go from origin with the branches here; gone,
+    // which origin has deleted already, and local, never pushed, have nothing there to delete.
+    [Test]
+    public async Task DeletesFromTheRemoteTooWhereAsked()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await Repo(code);
+        var listing = BranchCleanup.Read(repo, Cancel.None);
+        var picked = listing.Branches
+            .Where(_ => _.Name is "pushed" or "ahead" or "gone" or "local")
+            .ToList();
+
+        var results = await BranchCleanup.Delete(picked, fromRemote: true, null, Cancel.None);
+
+        await Assert.That(results.Single().Succeeded).IsTrue();
+        await Assert.That(Git(repo, "branch", "--format=%(refname:short)").Split('\n')).IsEquivalentTo(["current", "main", "merged", "squashed", "worktree"]);
+        await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).IsEquivalentTo(["refs/heads/main"]);
+    }
+
+    // Remote branches no local branch tracks are read too, each only on the remote: spare, at
+    // main, merged; feature, local's commit, ahead one. Develop, a name kept for good, origin's
+    // main, and pushed, which a local branch tracks, aren't. Deleted from the remote, they go
+    // from origin, with nothing here to delete.
+    [Test]
+    public async Task ReadsAndDeletesThoseOnlyOnTheRemote()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await Repo(code);
+        Git(repo, "push", "origin", "main:spare", "local:feature", "main:develop");
+
+        var listing = BranchCleanup.Read(repo, Cancel.None);
+        var onlyRemote = listing.Branches
+            .Where(_ => _.OnlyRemote)
+            .OrderBy(_ => _.Name, StringComparer.Ordinal)
+            .ToList();
+
+        await Assert.That(onlyRemote.Select(Describe)).IsEquivalentTo(
+            [
+                "origin/feature: upstream origin/feature, gone False, unpushed 0, default main, ahead 1, files 1, stashed False",
+                "origin/spare: upstream origin/spare, gone False, unpushed 0, default main, ahead 0, files unknown, stashed False"
+            ],
+            CollectionOrdering.Matching);
+        await Assert.That(BranchCleanup.RemoteText(onlyRemote[0])).IsEqualTo("Remote only");
+        await Assert.That(BranchCleanup.LosesCommits(onlyRemote[0])).IsTrue();
+        await Assert.That(BranchCleanup.LosesCommits(onlyRemote[1])).IsFalse();
+        var feature = Git(repo, "rev-parse", "--short", "origin/feature");
+
+        var results = await BranchCleanup.Delete(onlyRemote, fromRemote: true, null, Cancel.None);
+
+        await Assert.That(results.Single().Succeeded).IsTrue();
+        // As git's push doesn't say it, and nothing else has it once deleted
+        await Assert.That(results.Single().Output).Contains($"origin/feature was at {feature}.");
+        await Assert.That(Git(repo, "ls-remote", "--heads", "origin", "spare", "feature")).IsEqualTo("");
+        await Assert.That(Git(repo, "branch", "--format=%(refname:short)")).Contains("local");
+    }
+
+    // Only on the remote and stale, it isn't suggested, as deleting it deletes its commits for
+    // everyone; merged, it is.
+    [Test]
+    public async Task OnlyOnTheRemoteIsSuggestedOnlyOnceMerged()
+    {
+        var stale = Weighed("origin/feature", 120, upstream: "origin/feature") with { OnlyRemote = true };
+        await Assert.That(Suggest(stale)).IsEqualTo("[ ] origin/feature: No commits in 3 months, but its commits are only on origin");
+        await Assert.That(Suggest(stale with { Ahead = 0 })).IsEqualTo("[x] origin/feature: Merged into main");
+    }
+
+    // The remote branch deleting one from its remote too would delete: the one it tracks, while
+    // the remote has it, but never the default branch or one of the usual long-lived names,
+    // whatever tracks it.
+    [Test]
+    public async Task WhichRemoteBranchWouldBeDeleted()
+    {
+        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/feature"))).IsEqualTo("origin/feature");
+        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/feature", gone: true))).IsNull();
+        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1))).IsNull();
+        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/main"))).IsNull();
+        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "upstream/Develop"))).IsNull();
+        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/release", defaultBranch: "release"))).IsNull();
     }
 }
