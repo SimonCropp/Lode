@@ -747,7 +747,7 @@ sealed class WorkingTree
 
             var full = Path.Combine(folder, entry.Name);
             var fileWasHere = wasFile != null && wasFile[at];
-            if (CodeCommands.IsRepo(full))
+            if (IsRepository(full))
             {
                 if (!fileWasHere)
                 {
@@ -1022,15 +1022,90 @@ sealed class WorkingTree
         return null;
     }
 
+    // Whether the folder is a repository of its own, as git's is_nonbare_repository_dir has
+    // it: its .git a git folder, or a file naming one. Any other .git, an empty folder, a file
+    // of junk, a file naming a git folder that is gone, as a worktree's folder left behind
+    // has, leaves it a folder like any other, gone into, where any .git made it a repository,
+    // listed as one, whole.
+    static bool IsRepository(string folder)
+    {
+        var git = Path.Combine(folder, ".git");
+        if (Directory.Exists(git))
+        {
+            return IsGitFolder(git);
+        }
+
+        const string prefix = "gitdir: ";
+        if (!File.Exists(git) ||
+            GitRepository.ReadSmall(git) is not { } text ||
+            !text.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        try
+        {
+            return IsGitFolder(Path.GetFullPath(text[prefix.Length..].Trim(), folder));
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    // As git's is_git_directory: a HEAD that names a ref or a commit, and objects and refs,
+    // its own or, for a worktree's, those of the repository its commondir names.
+    static bool IsGitFolder(string git)
+    {
+        if (GitRepository.ReadSmall(Path.Combine(git, "HEAD")) is not { } head ||
+            !IsHead(head))
+        {
+            return false;
+        }
+
+        var common = git;
+        if (GitRepository.ReadSmall(Path.Combine(git, "commondir")) is { } named)
+        {
+            common = Path.Combine(git, named.Trim());
+        }
+
+        return Directory.Exists(Path.Combine(common, "objects")) &&
+               Directory.Exists(Path.Combine(common, "refs"));
+    }
+
+    static bool IsHead(string head)
+    {
+        if (head.StartsWith("ref:", StringComparison.Ordinal))
+        {
+            return head.AsSpan(4).TrimStart().StartsWith("refs/", StringComparison.Ordinal);
+        }
+
+        if (head.Length < 40)
+        {
+            return false;
+        }
+
+        foreach (var character in head.AsSpan(0, 40))
+        {
+            if (!char.IsAsciiHexDigit(character))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     // As git status, untracked files normal: a folder not tracked is listed, as one, only where
-    // it has something in it, however far in, that isn't ignored: a file, or a repository. No
-    // folder is listed here that is a repository, so none has a .git in it.
+    // it has something in it, however far in, that isn't ignored: a file, or a repository. A
+    // .git in one that is no repository is passed over.
     bool HasUntracked(string folder, IgnoreRules.Folder rules)
     {
         cancel.ThrowIfCancellationRequested();
         foreach (var entry in List(folder))
         {
-            if (ignore.IsIgnored(rules, entry.Name, entry.IsFolder))
+            if (entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
+                ignore.IsIgnored(rules, entry.Name, entry.IsFolder))
             {
                 continue;
             }
@@ -1041,7 +1116,7 @@ sealed class WorkingTree
             }
 
             var full = Path.Combine(folder, entry.Name);
-            if (CodeCommands.IsRepo(full) ||
+            if (IsRepository(full) ||
                 HasUntracked(full, ignore.Enter(rules, entry.Name)))
             {
                 return true;
@@ -1057,7 +1132,8 @@ sealed class WorkingTree
         cancel.ThrowIfCancellationRequested();
         foreach (var entry in List(folder))
         {
-            if (ignore.IsIgnored(rules, entry.Name, entry.IsFolder))
+            if (entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
+                ignore.IsIgnored(rules, entry.Name, entry.IsFolder))
             {
                 continue;
             }
@@ -1065,7 +1141,7 @@ sealed class WorkingTree
             var path = rules.PathOf(entry.Name);
             var full = Path.Combine(folder, entry.Name);
             if (!entry.IsFolder ||
-                CodeCommands.IsRepo(full))
+                IsRepository(full))
             {
                 untrackedPaths.Add(path);
                 continue;

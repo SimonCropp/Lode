@@ -853,6 +853,45 @@ public class WorkingTreeTests
         await Assert.That(state.Files.Select(_ => _.Path)).IsEquivalentTo([".gitignore", "new/kept.txt"], CollectionOrdering.Matching);
     }
 
+    // A folder with a .git that is no repository, an empty folder, a file of junk, a file
+    // naming a git folder that is gone, as a worktree's or submodule's folder left behind
+    // has, is a folder like any other to git: gone into, its .git passed over, its files
+    // untracked. Any .git made it a repository here, listed as one, whole, an empty one too.
+    // A repository is still one.
+    [Test]
+    [Arguments("normal")]
+    [Arguments("all")]
+    public async Task AFolderWhoseGitIsNoRepositoryIsAFolder(string untracked)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        Git(repo, "config", "status.showUntrackedFiles", untracked);
+        Directory.CreateDirectory(Path.Combine(repo, "empty", ".git"));
+        Directory.CreateDirectory(Path.Combine(repo, "junk"));
+        await File.WriteAllTextAsync(Path.Combine(repo, "junk", ".git"), "junk");
+        await File.WriteAllTextAsync(Path.Combine(repo, "junk", "file.txt"), "file");
+        Directory.CreateDirectory(Path.Combine(repo, "gone"));
+        await File.WriteAllTextAsync(Path.Combine(repo, "gone", ".git"), "gitdir: /nowhere\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "gone", "file.txt"), "file");
+        Directory.CreateDirectory(Path.Combine(repo, "odd", ".git"));
+        await File.WriteAllTextAsync(Path.Combine(repo, "odd", ".git", "inside.txt"), "inside");
+        await File.WriteAllTextAsync(Path.Combine(repo, "odd", "file.txt"), "file");
+        Directory.CreateDirectory(Path.Combine(repo, "real"));
+        Git(Path.Combine(repo, "real"), "init", "-q");
+        await File.WriteAllTextAsync(Path.Combine(repo, "real", "file.txt"), "file");
+        Git(repo, "worktree", "add", "-q", Path.Combine(repo, "tree"), "-b", "tree");
+
+        var state = await GitRun.Agree(repo);
+
+        string[] expected = ["gone", "junk", "odd", "real", "tree"];
+        if (untracked == "all")
+        {
+            expected = ["gone/file.txt", "junk/file.txt", "odd/file.txt", "real", "tree"];
+        }
+
+        await Assert.That(state.Files.Select(_ => _.Path.TrimEnd('/'))).IsEquivalentTo(expected);
+    }
+
     // Folders of a repository nothing ignores, and a cache tree without the folder asked for.
     [Test]
     public async Task TakesNothingAsIgnoredWhereNothingIs()
