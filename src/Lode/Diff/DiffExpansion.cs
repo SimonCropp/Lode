@@ -27,7 +27,8 @@ static class DiffExpansion
         if (index == 0 ||
             previous == null)
         {
-            if (header is { OldStart: > 1, NewStart: > 1 })
+            if (OldFirst(header) > 1 &&
+                NewFirst(header) > 1)
             {
                 return HunkExpansion.Up;
             }
@@ -35,7 +36,7 @@ static class DiffExpansion
             return HunkExpansion.None;
         }
 
-        var gap = header.OldStart - previous.Header.OldStart - previous.Header.OldCount;
+        var gap = OldFirst(header) - OldFirst(previous.Header) - previous.Header.OldCount;
         if (gap <= defaultStep)
         {
             return HunkExpansion.Short;
@@ -131,14 +132,18 @@ static class DiffExpansion
 
         int from;
         int to;
+        // By the line each side starts at, which isn't the one git names where the hunk has no
+        // line on that side.
+        var oldFirst = OldFirst(header);
+        var newFirst = NewFirst(header);
         if (up)
         {
-            from = header.NewStart - step;
-            to = header.NewStart;
+            from = newFirst - step;
+            to = newFirst;
         }
         else
         {
-            from = header.NewStart + header.NewCount;
+            from = newFirst + header.NewCount;
             to = from + step;
         }
 
@@ -147,13 +152,13 @@ static class DiffExpansion
         {
             if (up)
             {
-                var limit = adjacent.Header.NewStart + adjacent.Header.NewCount;
+                var limit = NewFirst(adjacent.Header) + adjacent.Header.NewCount;
                 from = Math.Max(from, limit);
                 merge = from == limit;
             }
             else if (!adjacentIsBottom)
             {
-                var limit = adjacent.Header.NewStart;
+                var limit = NewFirst(adjacent.Header);
                 to = Math.Min(to, limit);
                 merge = to == limit;
             }
@@ -174,29 +179,26 @@ static class DiffExpansion
             int oldNumber;
             if (up)
             {
-                newNumber = header.NewStart - (count - offset);
-                oldNumber = header.OldStart - (count - offset);
+                newNumber = newFirst - (count - offset);
+                oldNumber = oldFirst - (count - offset);
             }
             else
             {
-                newNumber = header.NewStart + header.NewCount + offset;
-                oldNumber = header.OldStart + header.OldCount + offset;
+                newNumber = newFirst + header.NewCount + offset;
+                oldNumber = oldFirst + header.OldCount + offset;
             }
 
             added.Add(new(DiffLineKind.Context, " " + newLines[start + offset], null, oldNumber, newNumber));
         }
 
-        var newHeader = header with
-        {
-            OldCount = header.OldCount + count,
-            NewCount = header.NewCount + count
-        };
+        // With lines on both sides now, each starts at its first.
+        var newHeader = new HunkHeader(oldFirst, header.OldCount + count, newFirst, header.NewCount + count);
         if (up)
         {
             newHeader = newHeader with
             {
-                OldStart = header.OldStart - count,
-                NewStart = header.NewStart - count
+                OldStart = oldFirst - count,
+                NewStart = newFirst - count
             };
         }
 
@@ -408,11 +410,11 @@ static class DiffExpansion
 
     static DiffHunk Merge(DiffHunk first, DiffHunk second)
     {
-        var header = first.Header with
-        {
-            OldCount = first.Header.OldCount + second.Header.OldCount,
-            NewCount = first.Header.NewCount + second.Header.NewCount
-        };
+        var header = new HunkHeader(
+            OldFirst(first.Header),
+            first.Header.OldCount + second.Header.OldCount,
+            NewFirst(first.Header),
+            first.Header.NewCount + second.Header.NewCount);
         return new(header, header.ToString(), [.. first.Lines, .. second.Lines], first.Expansion);
     }
 

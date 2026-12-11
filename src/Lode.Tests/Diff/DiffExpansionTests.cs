@@ -63,6 +63,44 @@ public class DiffExpansionTests
         await Assert.That(hunks[0].Expansion).IsEqualTo(HunkExpansion.None);
     }
 
+    // With diff.context set to 0 a hunk can be of lines added only, or deleted only, and git
+    // names the side with none by the line before it, not the line it starts at: -29,0 is
+    // after line 29. Taken as starting there, the lines an arrow showed were numbered one too
+    // low on that side, and below lines deleted, the line above them was shown again.
+    [Test]
+    public async Task OfAHunkWithNoLinesOnOneSide()
+    {
+        static IReadOnlyList<DiffHunk> Parse(string hunk) =>
+            ((TextDiff) DiffParser.Parse($"--- a/f\n+++ b/f\n{hunk}")).Hunks;
+
+        static string Shown(DiffLine line) =>
+            $"{line.OldNumber} {line.NewNumber} {line.Text}";
+
+        // Line 30 added: the file before had 99 lines, each after it one lower.
+        var added = Parse("@@ -29,0 +30,1 @@\n+line 30\n");
+        var addedUp = DiffExpansion.Expand(added, 0, up: true, FileLines())!;
+        var addedDown = DiffExpansion.Expand(DiffExpansion.WithBottom(added, 99, 100), 0, up: false, FileLines())!;
+
+        // A line deleted after line 29: the file before had 101, each after it one higher.
+        var deleted = Parse("@@ -30,1 +29,0 @@\n-gone\n");
+        var deletedUp = DiffExpansion.Expand(deleted, 0, up: true, FileLines())!;
+        var deletedDown = DiffExpansion.Expand(DiffExpansion.WithBottom(deleted, 101, 100), 0, up: false, FileLines())!;
+        var whole = DiffExpansion.ExpandWhole(DiffExpansion.WithBottom(deleted, 101, 100), FileLines())!;
+
+        await Assert.That(added[0].Expansion).IsEqualTo(HunkExpansion.Up);
+        await Assert.That(Shown(addedUp[0].Lines[0])).IsEqualTo("10 10  line 10");
+        await Assert.That(Shown(addedUp[0].Lines[19])).IsEqualTo("29 29  line 29");
+        await Assert.That(addedUp[0].Header).IsEqualTo(new(10, 20, 10, 21));
+        await Assert.That(Shown(addedDown[0].Lines[1])).IsEqualTo("30 31  line 31");
+        await Assert.That(addedDown[0].Header).IsEqualTo(new(30, 20, 30, 21));
+        await Assert.That(Shown(deletedUp[0].Lines[19])).IsEqualTo("29 29  line 29");
+        await Assert.That(deletedUp[0].Header).IsEqualTo(new(10, 21, 10, 20));
+        await Assert.That(Shown(deletedDown[0].Lines[1])).IsEqualTo("31 30  line 30");
+        await Assert.That(deletedDown[0].Header).IsEqualTo(new(30, 21, 30, 20));
+        await Assert.That(whole.Single().Header).IsEqualTo(new(1, 101, 1, 100));
+        await Assert.That(whole[0].Lines.Select(_ => _.NewNumber).OfType<int>()).IsEquivalentTo(Enumerable.Range(1, 100), CollectionOrdering.Matching);
+    }
+
     // Up from the first hunk: 20 lines above it, as context, numbered on both sides and never to
     // pick.
     [Test]
