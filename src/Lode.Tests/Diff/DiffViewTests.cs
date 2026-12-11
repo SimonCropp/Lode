@@ -1095,10 +1095,10 @@ public class DiffViewTests
         CopyAt(images, images.Width / 4, images.Width * 3 / 4);
 
         await Assert.That(copies.Pictures).IsEquivalentTo(["bitmap 40x30, PNG 40x30, alpha 0", "bitmap 60x30, PNG 60x30, alpha 0"], CollectionOrdering.Matching);
-        await Assert.That(copies.Files.Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["emblem.png", "logo.png"], CollectionOrdering.Matching);
+        await Assert.That(copies.Files.Select(_ => Path.GetFileName(_))).IsEquivalentTo(["emblem.png", "logo.png"], CollectionOrdering.Matching);
         await Assert.That(copies.Files.All(_ => _.StartsWith(ImageCopy.TempRoot, StringComparison.OrdinalIgnoreCase))).IsTrue();
-        await Assert.That(File.ReadAllBytes(copies.Files[0]).SequenceEqual(old)).IsTrue();
-        await Assert.That(File.ReadAllBytes(copies.Files[1]).SequenceEqual(current)).IsTrue();
+        await Assert.That((await File.ReadAllBytesAsync(copies.Files[0])).SequenceEqual(old)).IsTrue();
+        await Assert.That((await File.ReadAllBytesAsync(copies.Files[1])).SequenceEqual(current)).IsTrue();
     }
 
     // One added or deleted shows alone, and is the one copied whichever side of the middle is
@@ -1128,7 +1128,7 @@ public class DiffViewTests
         }
 
         await Assert.That(copies.Pictures).IsEquivalentTo(["bitmap 60x30, PNG 60x30, alpha 0", "bitmap 40x30, PNG 40x30, alpha 0"], CollectionOrdering.Matching);
-        await Assert.That(copies.Files.Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["picture.png", "picture.png"], CollectionOrdering.Matching);
+        await Assert.That(copies.Files.Select(_ => Path.GetFileName(_))).IsEquivalentTo(["picture.png", "picture.png"], CollectionOrdering.Matching);
         await Assert.That(images.MenuCommands(new(images.Width / 4, images.Height / 2))).IsEmpty();
     }
 

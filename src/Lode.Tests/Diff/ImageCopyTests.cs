@@ -23,11 +23,11 @@ public class ImageCopyTests
 
         await Assert.That(first.StartsWith(ImageCopy.TempRoot, StringComparison.OrdinalIgnoreCase)).IsTrue();
         await Assert.That(Path.GetFileName(first)).IsEqualTo("logo.png");
-        await Assert.That(File.ReadAllBytes(first).SequenceEqual(logo)).IsTrue();
+        await Assert.That((await File.ReadAllBytesAsync(first)).SequenceEqual(logo)).IsTrue();
         await Assert.That(again).IsEqualTo(first);
         await Assert.That(File.GetLastWriteTimeUtc(first)).IsEqualTo(written);
         await Assert.That(another).IsNotEqualTo(first);
-        await Assert.That(File.ReadAllBytes(another).SequenceEqual(other)).IsTrue();
+        await Assert.That((await File.ReadAllBytesAsync(another)).SequenceEqual(other)).IsTrue();
     }
 
     // What was copied more than a day ago is taken away, as the next is copied: not what was
@@ -50,7 +50,7 @@ public class ImageCopyTests
         await Assert.That(Directory.Exists(Path.GetDirectoryName(old))).IsFalse();
         await Assert.That(File.Exists(copiedAgain)).IsTrue();
         await Assert.That(File.Exists(recent)).IsTrue();
-        await Assert.That(temp.Files.Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["next.png"]);
+        await Assert.That(temp.Files.Select(_ => Path.GetFileName(_))).IsEquivalentTo(["next.png"]);
         await Assert.That(File.Exists(temp.Files[0])).IsTrue();
     }
 
@@ -82,8 +82,8 @@ public class ImageCopyTests
 
         ImageCopy.Copy(bitmap, bytes, "logo:large.png");
 
-        await Assert.That(temp.Files.Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["logo_large.png"]);
-        await Assert.That(File.ReadAllBytes(temp.Files[0]).SequenceEqual(bytes)).IsTrue();
+        await Assert.That(temp.Files.Select(_ => Path.GetFileName(_))).IsEquivalentTo(["logo_large.png"]);
+        await Assert.That((await File.ReadAllBytesAsync(temp.Files[0])).SequenceEqual(bytes)).IsTrue();
         await Assert.That(Directory.EnumerateFiles(ImageCopy.TempRoot, "*", SearchOption.AllDirectories).Count()).IsEqualTo(1);
     }
 
