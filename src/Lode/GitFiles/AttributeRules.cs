@@ -106,6 +106,10 @@ sealed class AttributeRules
                 }
 
                 macro = name["[attr]".Length..];
+                if (!IsName(macro))
+                {
+                    continue;
+                }
             }
             else
             {
@@ -116,7 +120,10 @@ sealed class AttributeRules
                 }
             }
 
+            // A name no attribute can have, the # of a comment after them say, and git leaves
+            // the whole line out, its other attributes too.
             var parsed = new List<(string, string)>();
+            var valid = true;
             foreach (var range in states.SplitAny(" \t\r\n"))
             {
                 var state = states[range];
@@ -125,32 +132,69 @@ sealed class AttributeRules
                     continue;
                 }
 
-                if (state[0] == '-')
-                {
-                    parsed.Add((state[1..].ToString(), Unset));
-                    continue;
-                }
-
-                if (state[0] == '!')
-                {
-                    parsed.Add((state[1..].ToString(), Unspecified));
-                    continue;
-                }
-
+                // The name ends at an =, whatever is before it: -text=x unsets text.
+                var value = Set;
+                var attribute = state;
                 var equals = state.IndexOf('=');
-                if (equals < 0)
+                if (equals >= 0)
                 {
-                    parsed.Add((state.ToString(), Set));
-                    continue;
+                    value = state[(equals + 1)..].ToString();
+                    attribute = state[..equals];
                 }
 
-                parsed.Add((state[..equals].ToString(), state[(equals + 1)..].ToString()));
+                if (attribute.Length > 0 &&
+                    attribute[0] is '-' or '!')
+                {
+                    value = Unset;
+                    if (attribute[0] == '!')
+                    {
+                        value = Unspecified;
+                    }
+
+                    attribute = attribute[1..];
+                }
+
+                if (!IsName(attribute) ||
+                    attribute.StartsWith("builtin_", StringComparison.Ordinal))
+                {
+                    valid = false;
+                    break;
+                }
+
+                parsed.Add((attribute.ToString(), value));
+            }
+
+            if (!valid)
+            {
+                continue;
             }
 
             lines.Add(new(pattern, macro, parsed.ToArray()));
         }
 
         return lines.ToArray();
+    }
+
+    // Whether an attribute can have the name, as git's attr_name_valid has it: letters, digits,
+    // dashes, dots and underscores, and no dash first.
+    static bool IsName(CharSpan name)
+    {
+        if (name.Length == 0 ||
+            name[0] == '-')
+        {
+            return false;
+        }
+
+        foreach (var character in name)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) &&
+                character is not ('-' or '.' or '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // A C-quoted pattern, as git writes a path with a space or a quote in it.

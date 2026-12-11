@@ -60,6 +60,33 @@ public class AttributeRulesTests
         await Assert.That(InProcess(repo)).IsEquivalentTo(FromGit(repo), CollectionOrdering.Matching);
     }
 
+    // A line with a name no attribute can have, a # and the words of a comment after its
+    // attributes say, is left out whole, as git leaves it, saying so: its other attributes held,
+    // so a file was hashed by them, and shown changed where git has it clean. A name is letters,
+    // digits, dashes, dots and underscores, no dash first; -text=x unsets text.
+    [Test]
+    public async Task LeavesOutALineWithANameNoAttributeCanHave()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        await File.WriteAllTextAsync(
+            Path.Combine(repo, ".gitattributes"),
+            """
+            *.txt text # normalise line endings
+            *.bin -text diff=a,b bad:name
+            *.dat --diff
+            *.c -text=x eol=lf
+            *.w builtin_objectmode=1
+            [attr]bad! text
+            *.mine bad!
+            *.u valid.na-me_1=yes
+
+            """);
+
+        await Assert.That(InProcess(repo)).IsEquivalentTo(FromGit(repo), CollectionOrdering.Matching);
+        await Assert.That(InProcess(repo)).Contains("x.c: text=unset");
+    }
+
     static List<string> FromGit(string repo)
     {
         var input = Encoding.UTF8.GetBytes(string.Concat(paths.Select(_ => _ + '\0')));
