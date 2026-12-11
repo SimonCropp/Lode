@@ -94,6 +94,40 @@ public class WorkingTreeTests
         await GitRun.LeftToGit(repo);
     }
 
+    // In a sparse checkout, a file outside what is checked out that is there all the same, made
+    // again say, is looked at, as git looks at it: it takes the file's being there to mean it
+    // is wanted, unless sparse.expectFilesOutsideOfPatterns says otherwise. It was never
+    // looked at, so what was changed in it didn't show. One not there is still left alone.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task LooksAtAFileASparseCheckoutLeftOutThatIsThere(bool expected)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        foreach (var file in new[] {"in/kept.txt", "out/changed.txt", "out/same.txt", "out/gone.txt"})
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(repo, file))!);
+            await File.WriteAllTextAsync(Path.Combine(repo, file), file);
+        }
+
+        Git(repo, "add", ".");
+        Git(repo, "commit", "-q", "-m", "Files");
+        Git(repo, "sparse-checkout", "set", "--no-sparse-index", "in");
+        if (expected)
+        {
+            Git(repo, "config", "sparse.expectFilesOutsideOfPatterns", "true");
+        }
+
+        Directory.CreateDirectory(Path.Combine(repo, "out"));
+        await File.WriteAllTextAsync(Path.Combine(repo, "out", "changed.txt"), "changed since");
+        await File.WriteAllTextAsync(Path.Combine(repo, "out", "same.txt"), "out/same.txt");
+
+        var state = await GitRun.Agree(repo);
+
+        await Assert.That(state.Files.Select(_ => _.Path)).IsEquivalentTo(expected ? [] : new[] {"out/changed.txt"});
+    }
+
     // A tracked folder Lode isn't allowed to list, as an ACL denies it: left to git, rather than
     // read as empty, which had every file in it deleted. Without git for Windows' fscache, git
     // opens each file by its path, and finds nothing changed; with it, it lists the folder as

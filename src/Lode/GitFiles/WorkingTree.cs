@@ -19,6 +19,10 @@ sealed class WorkingTree
     readonly bool checkStat;
     readonly bool trustCtime;
     readonly bool symlinks;
+
+    // In a sparse checkout, a file it left out that is there all the same is looked at, as git
+    // takes its being there to mean it is wanted, unless told files are expected there.
+    readonly bool sparsePresent;
     readonly Dictionary<string, Status> statuses = new(StringComparer.Ordinal);
     readonly List<Renames.File> deleted = [];
     readonly List<Renames.File> added = [];
@@ -72,6 +76,8 @@ sealed class WorkingTree
         // told to make links, and git init does where Windows makes it none, so where Windows
         // does, for an administrator say, a repository can have it on.
         symlinks = config.GetBool("core.symlinks", true);
+        sparsePresent = config.GetBool("core.sparsecheckout", false) &&
+                        !config.GetBool("sparse.expectfilesoutsideofpatterns", false);
         untracked = (config.Get("status.showuntrackedfiles") ?? "normal").ToLowerInvariant() switch
         {
             "no" or "false" or "off" or "0" => Untracked.No,
@@ -787,8 +793,13 @@ sealed class WorkingTree
         }
 
         ref readonly var e = ref index.Entries[start];
-        if ((e.Flags & IndexFile.AssumeValid) != 0 ||
-            (e.Extended & IndexFile.SkipWorktree) != 0)
+        if ((e.Flags & IndexFile.AssumeValid) != 0)
+        {
+            return;
+        }
+
+        if ((e.Extended & IndexFile.SkipWorktree) != 0 &&
+            (found < 0 || !sparsePresent))
         {
             return;
         }
