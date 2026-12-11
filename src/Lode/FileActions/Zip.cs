@@ -389,9 +389,13 @@ static class Zip
         var files = items.Count(_ => !_.IsFolder);
         var reporter = new Reporter(progress, "Compressing", files, items.Sum(_ => _.Length));
         var copied = reporter.Copied;
+
+        // Made before anything that taking it away follows: a file at its path already, there
+        // since the name was picked, is never opened, so is someone else's, and left.
+        var made = new FileStream(zip, FileMode.CreateNew, FileAccess.Write, FileShare.None);
         try
         {
-            using var archive = ZipFile.Open(zip, ZipArchiveMode.Create);
+            using var archive = new ZipArchive(made, ZipArchiveMode.Create);
             foreach (var (path, name, isFolder, _) in items)
             {
                 cancel.ThrowIfCancellationRequested();
@@ -407,6 +411,7 @@ static class Zip
         }
         catch
         {
+            made.Dispose();
             TryDelete(zip);
             throw;
         }

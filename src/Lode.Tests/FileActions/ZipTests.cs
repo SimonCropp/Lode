@@ -244,6 +244,22 @@ public class ZipTests
         await Assert.That(File.Exists(zip)).IsFalse();
     }
 
+    // A file at the zip's path already, there since the name was picked, a download or
+    // another compress having made it, is left as it is: the zip is never made, so there is
+    // none to take away, and what is there is someone else's. It was deleted, for good.
+    [Test]
+    public async Task CompressLeavesAFileAlreadyAtTheZipsPath()
+    {
+        using var fixture = Fixture.Create();
+        var zip = fixture.At("Source.zip");
+        await File.WriteAllTextAsync(zip, "someone else's");
+
+        await Assert.That(() => Zip.Compress(zip, [fixture.At("Source")], null, Cancel.None)).Throws<IOException>();
+
+        await Assert.That(File.Exists(zip)).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(zip)).IsEqualTo("someone else's");
+    }
+
     static string MakeZip(Fixture fixture, string name, params (string Entry, string Content)[] entries)
     {
         var zip = fixture.At(name);
