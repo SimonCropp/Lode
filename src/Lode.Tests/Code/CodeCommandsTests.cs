@@ -134,6 +134,38 @@ public class CodeCommandsTests
         await Assert.That(bin.Read("Repo/tracked.txt")).IsEqualTo("staged");
     }
 
+    // A folder whose every file is new, and staged, is gone once they are put back, as git
+    // leaves no empty folder: there is nothing left in it to clean, and no folder to run git
+    // in. Git was run there all the same, which can't start in a folder that isn't there, so
+    // the discard was said to have failed, and the folder picked beside it was left uncleaned.
+    [Test]
+    public async Task DiscardingAFolderOfOnlyNewFiles()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var added = Path.Combine(repo, "src", "New");
+        var beside = Path.Combine(repo, "docs");
+        Directory.CreateDirectory(added);
+        Directory.CreateDirectory(beside);
+        await File.WriteAllTextAsync(Path.Combine(beside, "kept.txt"), "original");
+        Scratch.Git(repo, "add", ".");
+        Scratch.Git(repo, "commit", "-m", "Docs");
+        await File.WriteAllTextAsync(Path.Combine(added, "one.txt"), "one");
+        await File.WriteAllTextAsync(Path.Combine(added, "two.txt"), "two");
+        Scratch.Git(repo, "add", ".");
+        await File.WriteAllTextAsync(Path.Combine(beside, "new.txt"), "new");
+        var bin = new Bin(code);
+
+        var targets = CodeCommands.DiscardTargets([added, beside], code.Root);
+        var results = await CodeCommands.Discard(targets, bin.Recycle);
+
+        await Assert.That(results.Single().Output).DoesNotContain("directory");
+        await Assert.That(results.Single().Succeeded).IsTrue();
+        await Assert.That(Directory.Exists(added)).IsFalse();
+        await Assert.That(File.Exists(Path.Combine(beside, "new.txt"))).IsFalse();
+        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("");
+    }
+
     // A folder inside a repository is discarded alone, as Purge purges it alone: what is
     // changed, staged, or new in it, each file as it was going to the Recycle Bin first. The
     // changes in the folder beside it stay as they are, staged ones staged.

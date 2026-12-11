@@ -1617,9 +1617,16 @@ static class CodeCommands
         }
 
         // Run in each folder, clean goes no further than it, and leaves the folder itself, as
-        // Purge does.
+        // Purge does. One whose every file was new is gone by now, as git leaves no empty
+        // folder when it puts them back: nothing is left in it to clean, and git can't be
+        // started in it.
         foreach (var folder in found.Target.Folders)
         {
+            if (!Directory.Exists(folder))
+            {
+                continue;
+            }
+
             var clean = Git(folder, "clean", "-f", "-d");
             output.Add(clean.Output);
             if (!clean.Succeeded)
