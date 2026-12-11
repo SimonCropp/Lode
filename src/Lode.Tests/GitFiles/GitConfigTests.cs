@@ -470,6 +470,29 @@ public class GitConfigTests
         return GitConfig.Read(gitDir, gitDir, "main", environment);
     }
 
+    // A config in ProgramData's Git folder, which Git for Windows read till 2.24 and its
+    // installer wrote, is not the system's any more: one left there, an old core.autocrlf in
+    // it say, was read beneath the system's, where git reads none of it.
+    [Test]
+    public async Task ReadsNoConfigFromProgramData()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var programData = scratch.At("ProgramData");
+        Directory.CreateDirectory(Path.Combine(programData, "Git"));
+        await File.WriteAllTextAsync(Path.Combine(programData, "Git", "config"), "[left]\n\tbehind = yes\n");
+        var environment = new Dictionary<string, string>
+        {
+            ["PROGRAMDATA"] = programData,
+            ["GIT_CONFIG_GLOBAL"] = scratch.At("none")
+        };
+
+        var config = Read(repo, environment);
+
+        await Assert.That(config.Get("left.behind")).IsNull();
+        await Assert.That(GitList(repo, environment)).DoesNotContain("left.behind\nyes");
+    }
+
     // Git found on the path as Windows finds it: in its cmd or bin, or in mingw64's bin, quoted
     // or not, nothing that isn't a folder of git taken for one.
     [Test]

@@ -476,17 +476,12 @@ sealed class GitConfig
             {
                 ReadFile(system, false, 0, false);
             }
-            else
+            else if (SystemConfig is { } systemConfig)
             {
-                if (environment("PROGRAMDATA") is { Length: > 0 } programData)
-                {
-                    ReadFile(Path.Combine(programData, "Git", "config"), false, 0, false);
-                }
-
-                if (SystemConfig is { } systemConfig)
-                {
-                    ReadFile(systemConfig, false, 0, false);
-                }
+                // Only git's own, beside it: the config in ProgramData's Git folder, read too
+                // till Git for Windows 2.24, is read by no git since, and one left there by an
+                // old install would be read here alone.
+                ReadFile(systemConfig, false, 0, false);
             }
         }
 
