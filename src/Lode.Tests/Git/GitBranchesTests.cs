@@ -378,6 +378,50 @@ public class GitBranchesTests
         await Assert.That(Scratch.Git(repo, "rev-parse", "--abbrev-ref", "feature@{upstream}")).IsEqualTo("origin/feature");
     }
 
+    // The changes left on a branch go with it when it is renamed, to be put back on coming
+    // back to it under its new name. They are kept for it by its name, so they stayed for a
+    // branch there no longer was, never put back.
+    [Test]
+    public async Task ChangesLeftOnABranchGoWithItRenamed()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "feature");
+        Write(repo, "tracked.txt", "changed");
+        GitBranches.Switch(repo, "feature", Local("main"), leave: true, Cancel.None);
+
+        var renamed = GitBranches.Rename(repo, "feature", "renamed", Cancel.None);
+        var stashes = Stashes(repo);
+        var back = GitBranches.Switch(repo, "main", Local("renamed"), leave: false, Cancel.None);
+
+        await Assert.That(renamed.Succeeded).IsTrue();
+        await Assert.That(stashes).IsEqualTo("On renamed: Lode:renamed");
+        await Assert.That(back.Succeeded).IsTrue();
+        await Assert.That(Read(repo, "tracked.txt")).IsEqualTo("changed");
+        await Assert.That(Stashes(repo)).IsEqualTo("");
+    }
+
+    // The changes left on a branch deleted are kept, in Stashed changes, as no branch's: a
+    // branch made later with the same name had them put back on it, on first coming to it.
+    [Test]
+    public async Task ChangesLeftOnABranchDeletedAreNoLaterBranchs()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "feature");
+        Write(repo, "tracked.txt", "changed");
+        GitBranches.Switch(repo, "feature", Local("main"), leave: true, Cancel.None);
+
+        var deleted = GitBranches.Delete(repo, Local("feature"), alsoOnRemote: false, switchTo: null, Cancel.None);
+        Scratch.Git(repo, "branch", "feature");
+        var back = GitBranches.Switch(repo, "main", Local("feature"), leave: false, Cancel.None);
+
+        await Assert.That(deleted.Succeeded).IsTrue();
+        await Assert.That(back.Succeeded).IsTrue();
+        await Assert.That(Read(repo, "tracked.txt")).IsEqualTo("original");
+        await Assert.That(Stashes(repo)).IsEqualTo("On feature: Lode kept:feature");
+    }
+
     // Left, a change and a file git doesn't track are stashed, and the branch switched to has
     // neither; back on the branch they were left on, both are put back, and the stash is gone.
     [Test]

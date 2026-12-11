@@ -905,7 +905,38 @@ static class GitBranches
             move = "-M";
         }
 
-        return CodeCommands.GitToItsEnd(repo, cancel, "branch", move, name, newName);
+        var renamed = CodeCommands.GitToItsEnd(repo, cancel, "branch", move, name, newName);
+        if (renamed.Succeeded)
+        {
+            // The changes left on it go with it, to be put back on coming back to it.
+            Remark(repo, name, $"On {newName}: {StashMarker}{newName}");
+        }
+
+        return renamed;
+    }
+
+    // The changes left on a branch, kept for it by its name in their stash's message, stored
+    // again under another: the branch's new name, renamed, as they stayed for a branch there
+    // no longer was, never put back; or, deleted, as no branch's, as a branch made later
+    // with the same name had them put back on it.
+    static void Remark(string repo, string branch, string message)
+    {
+        var stashes = CodeCommands.Git(repo, Cancel.None, network: false, "stash", "list", "--format=%H%x00%gs");
+        if (!stashes.Succeeded)
+        {
+            return;
+        }
+
+        foreach (var line in stashes.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var fields = line.Split('\0');
+            if (fields.Length == 2 &&
+                MarkedBranch(fields[1]) == branch &&
+                GitStashes.NameOf(repo, fields[0]) is { } name)
+            {
+                StoreAs(repo, name, fields[0], message);
+            }
+        }
     }
 
     /// <summary>
@@ -937,6 +968,12 @@ static class GitBranches
         }
 
         var deleted = CodeCommands.GitToItsEnd(repo, cancel, "branch", "-D", branch.Name);
+        if (deleted.Succeeded)
+        {
+            // The changes left on it are no branch's now, kept in Stashed changes.
+            Remark(repo, branch.Name, $"On {branch.Name}: {KeptMarker}{branch.Name}");
+        }
+
         if (!deleted.Succeeded ||
             !alsoOnRemote ||
             branch.Upstream == null)
