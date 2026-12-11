@@ -780,6 +780,24 @@ public class ZipTests
         await Assert.That(Directory.GetFiles(top)).IsEmpty();
     }
 
+    // The folder itself copied out, the one a file before it in the archive shares its name
+    // with, rather than a folder it is in: the file was written where the folder goes, and
+    // nothing looked there for it, only above what is in the folder, so the copy failed.
+    [Test]
+    public async Task CopyingOutTheFolderAFileSharesItsNameWith()
+    {
+        using var fixture = Fixture.Create();
+        var zip = MakeZip(
+            fixture,
+            "Case.zip",
+            ("Top/README", "file"),
+            ("Top/readme/notes.txt", "notes"));
+
+        var folder = Zip.ExtractToTemp([Path.Combine(zip, "Top", "README")]).Single();
+
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(folder, "notes.txt"))).IsEqualTo("notes");
+    }
+
     // Opened, copied or dragged, an item in a zip is extracted to the temp folder, a folder with
     // all it holds. Again, it goes to the same place.
     [Test]

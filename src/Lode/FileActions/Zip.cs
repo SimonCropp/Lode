@@ -1902,10 +1902,11 @@ static class Zip
     // Makes the folder, beneath target, where a file of its name, or of a folder's above it,
     // was written before it: an archive made elsewhere can have README, then readme/notes.txt,
     // one name here. The folder is the one kept, as the list shows it and Extract keeps it, so
-    // the file, written here from the archive a moment ago, goes.
+    // the file, written here from the archive a moment ago, goes. At target itself too, where
+    // the folder copied out is the one the file shares its name with.
     static void MakeFolder(string folder, string target)
     {
-        for (var above = folder; above.Length > target.Length; above = Path.GetDirectoryName(above)!)
+        for (var above = folder; above.Length >= target.Length; above = Path.GetDirectoryName(above)!)
         {
             if (Directory.Exists(above))
             {
