@@ -398,6 +398,39 @@ public class ZipTests
         }
     }
 
+    // A file there with the name of a folder the zip has files in, but no entry for, as zips
+    // Windows makes have none, is in the way as it is of a folder the zip names: the shell
+    // moves the zip's into place, and asks. Only entries were looked for, so nothing was seen
+    // to be in the way, and writing the first file of the folder failed, the extract with it.
+    [Test]
+    public async Task ExtractHereAsksOfAFileNamedAsAFolderTheZipOnlyImplies()
+    {
+        using var fixture = Fixture.Create();
+        var zip = MakeZip(fixture, "Pack.zip", ("first.txt", "first"), ("docs/b.txt", "b"));
+        var into = fixture.At("Into");
+        Directory.CreateDirectory(into);
+        await File.WriteAllTextAsync(Path.Combine(into, "docs"), "a file");
+        var asked = new List<string>();
+        var real = Zip.MoveIntoPlace;
+        using var scope = UndoHistory.Scope(new(new Recycling()));
+        try
+        {
+            Zip.MoveIntoPlace = (_, sources, _) =>
+            {
+                asked.AddRange(sources.Select(_ => Path.GetFileName(_)));
+                return new(true, [], [], []);
+            };
+            Zip.ExtractTo(zip, into, true, null, Cancel.None);
+        }
+        finally
+        {
+            Zip.MoveIntoPlace = real;
+        }
+
+        await Assert.That(asked).IsEquivalentTo(["first.txt", "docs"]);
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(into, "docs"))).IsEqualTo("a file");
+    }
+
     // Extracted here into a folder holding something of the same name, all of the zip is
     // written to a hidden folder of its own there, then moved into place by the shell, which asks
     // what to do with each file there already: skipped, it is kept as it was, and said to have

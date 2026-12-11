@@ -984,9 +984,12 @@ static class Zip
             targets.Add(target);
         }
 
+        // A file where a folder goes is in the way of one the zip only implies, by a file in
+        // it, as of one it has an entry for: zips Windows makes have no entries for folders.
         var conflicts = targets
-            .Where(_ => _.Entry.IsFolder ? File.Exists(_.Path) : Path.Exists(_.Path))
+            .Where(_ => !_.Entry.IsFolder && Path.Exists(_.Path))
             .Select(_ => _.Path)
+            .Concat(folders.Where(File.Exists))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         if (conflicts.Count > 0)
