@@ -1876,7 +1876,7 @@ static class Zip
             var path = Path.Join([target, .. segments[innerSegments.Length..]]);
             if (entry.IsFolder)
             {
-                Directory.CreateDirectory(path);
+                MakeFolder(path, target);
                 any = true;
                 continue;
             }
@@ -1887,7 +1887,7 @@ static class Zip
                 continue;
             }
 
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            MakeFolder(Path.GetDirectoryName(path)!, target);
             ExtractFile(entry, path, mark, null, copied, cancel);
             any = true;
         }
@@ -1897,6 +1897,29 @@ static class Zip
         {
             Directory.CreateDirectory(target);
         }
+    }
+
+    // Makes the folder, beneath target, where a file of its name, or of a folder's above it,
+    // was written before it: an archive made elsewhere can have README, then readme/notes.txt,
+    // one name here. The folder is the one kept, as the list shows it and Extract keeps it, so
+    // the file, written here from the archive a moment ago, goes.
+    static void MakeFolder(string folder, string target)
+    {
+        for (var above = folder; above.Length > target.Length; above = Path.GetDirectoryName(above)!)
+        {
+            if (Directory.Exists(above))
+            {
+                break;
+            }
+
+            if (File.Exists(above))
+            {
+                File.Delete(above);
+                break;
+            }
+        }
+
+        Directory.CreateDirectory(folder);
     }
 
     /// <summary>

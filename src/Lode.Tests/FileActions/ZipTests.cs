@@ -755,6 +755,31 @@ public class ZipTests
                 """);
     }
 
+    // An archive made elsewhere can have a file and a folder of one name here, the file first:
+    // README, then readme/notes.txt. The list shows the folder, so copied out, the folder is
+    // what comes, the file left out, as Extract leaves it. The file was written, and the
+    // folder then couldn't be made where it was, so copying the folder out, or one it is in,
+    // failed.
+    [Test]
+    public async Task CopyingOutAFolderWithAFileOfItsNameBeforeIt()
+    {
+        using var fixture = Fixture.Create();
+        var zip = MakeZip(
+            fixture,
+            "Case.zip",
+            ("Top/README", "file"),
+            ("Top/readme/notes.txt", "notes"),
+            ("Top/Both", "file"),
+            ("Top/Both/", ""),
+            ("Top/Both/in.txt", "in"));
+
+        var top = Zip.ExtractToTemp([Path.Combine(zip, "Top")]).Single();
+
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(top, "readme", "notes.txt"))).IsEqualTo("notes");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(top, "Both", "in.txt"))).IsEqualTo("in");
+        await Assert.That(Directory.GetFiles(top)).IsEmpty();
+    }
+
     // Opened, copied or dragged, an item in a zip is extracted to the temp folder, a folder with
     // all it holds. Again, it goes to the same place.
     [Test]
