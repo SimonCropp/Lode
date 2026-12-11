@@ -562,6 +562,38 @@ public class SettingsTests
                 """);
     }
 
+    // A list null in the file, written so by hand or by a tool, is read as the list it is by
+    // default, and the rest of the file as it says: read as null, the file was taken as sound,
+    // and the start failed on the list every time, till the file was put right by hand.
+    [Test]
+    public async Task AListNullInTheFileIsTheListByDefault()
+    {
+        using var fixture = Fixture.Create();
+        var path = fixture.At("settings.json");
+        await File.WriteAllTextAsync(
+            path,
+            """
+            {
+              "ShowHidden": false,
+              "Actions": null,
+              "Tabs": null,
+              "TabsLastShown": null,
+              "RestartWindows": null,
+              "PurgeKeeps": null
+            }
+            """);
+
+        var settings = Settings.Load(path);
+
+        await Assert.That(settings.LoadProblem).IsNull();
+        await Assert.That(settings.ShowHidden).IsFalse();
+        await Assert.That(settings.Actions).IsEmpty();
+        await Assert.That(settings.Tabs).IsEmpty();
+        await Assert.That(settings.TabsLastShown).IsEmpty();
+        await Assert.That(settings.RestartWindows).IsEmpty();
+        await Assert.That(settings.PurgeKeeps).IsEquivalentTo(new Settings().PurgeKeeps);
+    }
+
     [Test]
     public async Task CorruptFileFallsBackToDefaults()
     {

@@ -1,6 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization.Metadata;
 
 sealed class Settings
 {
@@ -12,8 +13,39 @@ sealed class Settings
         Converters =
         {
             new LenientEnums()
+        },
+        TypeInfoResolver = new DefaultJsonTypeInfoResolver
+        {
+            Modifiers =
+            {
+                KeepListsNullInTheFile
+            }
         }
     };
+
+    // A list or a dictionary null in the file, written so by hand or by a tool, is left as it
+    // is by default, empty mostly, rather than set to null: the file was read as sound, and
+    // the start then failed on the list, every time, till the file was put right by hand.
+    static void KeepListsNullInTheFile(JsonTypeInfo type)
+    {
+        foreach (var property in type.Properties)
+        {
+            if (property.Set is not { } set ||
+                property.PropertyType == typeof(string) ||
+                !typeof(IEnumerable).IsAssignableFrom(property.PropertyType))
+            {
+                continue;
+            }
+
+            property.Set = (target, value) =>
+            {
+                if (value != null)
+                {
+                    set(target, value);
+                }
+            };
+        }
+    }
 
     static Settings? Read(string path) =>
         JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), serializerOptions);
