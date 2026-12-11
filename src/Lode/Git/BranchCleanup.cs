@@ -832,12 +832,45 @@ static class BranchCleanup
             foreach (var chunk in remote.Select(_ => _[(_.IndexOf('/') + 1)..]).Chunk(namesAtOnce))
             {
                 var deleted = CodeCommands.Git(repo, cancel, network: true, ["push", remote.Key, "--delete", .. chunk]);
-                succeeded &= deleted.Succeeded;
-                output.Add(deleted.Output);
+                if (deleted.Succeeded ||
+                    chunk.Length == 1 && !AlreadyGone(deleted))
+                {
+                    succeeded &= deleted.Succeeded;
+                    output.Add(deleted.Output);
+                    continue;
+                }
+
+                // Git deletes none of them where it refuses one, so each is deleted alone.
+                foreach (var name in chunk)
+                {
+                    succeeded &= DeleteOnRemote(repo, remote.Key, name, output, cancel);
+                }
             }
         }
 
         return new(repo, succeeded, string.Join('\n', output).Trim());
+    }
+
+    // Whether git refused a delete as the branch isn't on the remote, deleted there by someone
+    // else since the last fetch: "error: unable to delete 'spare': remote ref does not exist".
+    static bool AlreadyGone(CodeCommands.RepoResult deleted) =>
+        deleted.Output.Contains("remote ref does not exist", StringComparison.Ordinal);
+
+    // One branch deleted from its remote. One already gone from it is as good as deleted, so
+    // only dropped from what is known here of the remote, which a fetch that prunes would do.
+    static bool DeleteOnRemote(string repo, string remote, string name, List<string> output, Cancel cancel)
+    {
+        var deleted = CodeCommands.Git(repo, cancel, network: true, "push", remote, "--delete", name);
+        if (deleted.Succeeded ||
+            !AlreadyGone(deleted))
+        {
+            output.Add(deleted.Output);
+            return deleted.Succeeded;
+        }
+
+        CodeCommands.Git(repo, cancel, network: false, "branch", "--delete", "--remotes", $"{remote}/{name}");
+        output.Add($"{remote}/{name} was already deleted from {remote}.");
+        return true;
     }
 
     /// <summary>

@@ -502,6 +502,30 @@ public class BranchCleanupTests
         await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).IsEquivalentTo(["refs/heads/main", "refs/heads/pushed"]);
     }
 
+    // One already gone from the remote, deleted there by someone else since the last fetch,
+    // has nothing left to delete: git refuses the whole push for it, deleting none, so the
+    // others were left on the remote, and the lot said to have failed. Each is then deleted
+    // alone, the one gone counted as deleted, and dropped from what is known of the remote.
+    [Test]
+    public async Task ARemoteBranchAlreadyGoneLeavesTheOthersDeleted()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await Repo(code);
+        Git(repo, "push", "origin", "main:spare", "main:other");
+        var picked = BranchCleanup.Read(repo, Cancel.None)
+            .Branches
+            .Where(_ => _.OnlyRemote)
+            .ToList();
+        Git(code.Origin("Repo"), "branch", "-D", "spare");
+
+        var results = await BranchCleanup.Delete(picked, fromRemote: true, null, Cancel.None);
+
+        await Assert.That(picked.Select(_ => _.Name).Order()).IsEquivalentTo(["origin/other", "origin/spare"]);
+        await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).DoesNotContain("refs/heads/other");
+        await Assert.That(results.Single().Succeeded).IsTrue();
+        await Assert.That(Git(repo, "branch", "-r", "--format=%(refname:short)").Split('\n')).DoesNotContain("origin/spare");
+    }
+
     // Remote branches no local branch tracks are read too, each only on the remote: spare, at
     // main, merged; feature, local's commit, ahead one. Develop, a name kept for good, origin's
     // main, and pushed, which a local branch tracks, aren't. Deleted from the remote, they go
