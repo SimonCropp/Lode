@@ -38,6 +38,30 @@ public class MonitorScaleTests
         await Assert.That(Sizes(bar)).IsEqualTo(before);
     }
 
+    // The room a drop-down leaves after its name for its chevron is at the bar's scale, as
+    // the chevron drawn in it is: left at its size at 100%, the chevron, twice the size at
+    // 200%, was drawn partly past the button's edge.
+    [Test]
+    public async Task ADropDownsChevronHasRoomAtTheMonitorsScale()
+    {
+        using var window = new Form();
+        var bar = new ActionsBar(window, new(), () => null, () => null, _ => { }, _ => { });
+        window.Controls.Add(bar.Strip);
+        _ = bar.Strip.Handle;
+        var dpi = bar.Strip.DeviceDpi;
+
+        static Padding DropDown(ActionsBar bar) =>
+            bar.Strip.Items
+                .OfType<ChevronDropDownButton>()
+                .First()
+                .Padding;
+
+        var before = DropDown(bar);
+        bar.ScaleTo(dpi * 2);
+
+        await Assert.That(DropDown(bar)).IsEqualTo(Doubled(before));
+    }
+
     record ActionsBarSizes(int Icon, Padding Button, int SeeMore, Padding Strip);
 
     static ActionsBarSizes Sizes(ActionsBar bar)

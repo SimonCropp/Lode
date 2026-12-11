@@ -19,9 +19,15 @@ sealed class ChevronDropDownButton : ToolStripDropDownButton
         Owner?.LogicalToDeviceUnits(logical) ?? logical;
 
     /// <summary>
-    /// The room the chevron takes, gap included, to add to the right padding.
+    /// The room the chevron takes, gap included, at 100%.
     /// </summary>
-    public int ChevronWidth => Scale(14);
+    public const int ChevronRoom = 14;
+
+    /// <summary>
+    /// The room the chevron takes, gap included, to add to the right padding, at the scale of
+    /// the bar the button is on. Not on one yet, it is the room at 100%.
+    /// </summary>
+    public int ChevronWidth => Scale(ChevronRoom);
 
     protected override void OnPaint(PaintEventArgs args)
     {

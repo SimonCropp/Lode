@@ -620,9 +620,12 @@ sealed class ActionsBar
         dropDown.DropDownOpening += (_, _) => FillDropDown(dropDown, entries());
         ExplorerRenderer.Style(dropDown.DropDown);
         SpaceButton(dropDown);
+
+        // At the bar's scale, as the chevron is drawn: the button isn't on the bar yet, so
+        // would give the room at 100%, and the chevron, bigger, went past its edge.
         dropDown.Padding = dropDown.Padding with
         {
-            Right = dropDown.Padding.Right + dropDown.ChevronWidth
+            Right = dropDown.Padding.Right + Scaled(ChevronDropDownButton.ChevronRoom)
         };
         return dropDown;
     }
