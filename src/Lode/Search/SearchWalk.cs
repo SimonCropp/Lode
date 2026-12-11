@@ -74,14 +74,39 @@ static class SearchWalk
 
     /// <summary>
     /// What a walk passed over that it would otherwise have searched, for the results to say.
-    /// Added to from the walk's thread, read once it is done.
+    /// Added to from the walk's thread, and read from the window's while the walk is still
+    /// going, each time the results are drawn.
     /// </summary>
     public sealed class Report
     {
+        readonly Lock gate = new();
+        readonly List<string> unlisted = [];
+
         /// <summary>
-        /// The repositories git couldn't list, which were searched whole.
+        /// The repositories git couldn't list, which were searched whole: those there are now,
+        /// whatever the walk adds while they are read.
         /// </summary>
-        public List<string> Unlisted { get; } = [];
+        public IReadOnlyList<string> Unlisted
+        {
+            get
+            {
+                lock (gate)
+                {
+                    return [.. unlisted];
+                }
+            }
+        }
+
+        /// <summary>
+        /// A repository git couldn't list.
+        /// </summary>
+        public void NotListed(string repo)
+        {
+            lock (gate)
+            {
+                unlisted.Add(repo);
+            }
+        }
     }
 
     // A folder still to go through, and what git doesn't ignore where it is: null for all of it.
@@ -137,7 +162,7 @@ static class SearchWalk
             if (scope == null &&
                 reported.Add(top))
             {
-                report.Unlisted.Add(top);
+                report.NotListed(top);
             }
 
             return scope;

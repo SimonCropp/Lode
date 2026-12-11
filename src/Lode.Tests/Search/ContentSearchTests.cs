@@ -628,6 +628,27 @@ public class ContentSearchTests
             throw new InvalidOperationException("Read as one string");
     }
 
+    // The repositories git couldn't list are read for the results' summary while the search is
+    // still going, each time the list is drawn, and added to by the walk, on its own thread, as
+    // it comes to each. Read as the list they were added to, an add landing part way through a
+    // read threw, in the window: what is read is what there was when it was asked for.
+    [Test]
+    public async Task TheRepositoriesNotListedAreReadWhileTheyAreAddedTo()
+    {
+        var report = new SearchWalk.Report();
+        report.NotListed("one");
+        var read = new List<string>();
+
+        foreach (var repo in report.Unlisted)
+        {
+            read.Add(repo);
+            report.NotListed("two");
+        }
+
+        await Assert.That(read).IsEquivalentTo(["one"]);
+        await Assert.That(report.Unlisted).IsEquivalentTo(["one", "two"], CollectionOrdering.Matching);
+    }
+
     // Git not taking the repository, it is searched whole, and the results say so.
     [Test]
     public async Task ARepositoryGitCantListIsSearchedWhole()
