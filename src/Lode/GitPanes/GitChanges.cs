@@ -840,7 +840,8 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
     /// commit fail, the real index is as it was.
     /// </summary>
     /// <param name="removed">Paths whose removal is staged, with a file on disk all the same,
-    /// which go from the commit, the file left on disk, untracked.</param>
+    /// which go from the commit, the file left on disk, untracked, or, renamed only in the case
+    /// of its name, going in by its new one.</param>
     static CodeCommands.RepoResult CommitSomeLines(string repo, string folder, string messageFile, IReadOnlyList<Change> whole, IReadOnlyList<PartialChange> partial, IReadOnlyList<string> removed, bool amend, Cancel cancel)
     {
         var environment = new Dictionary<string, string>
@@ -858,6 +859,30 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
         if (!read.Succeeded)
         {
             return read;
+        }
+
+        // From the index alone: the files stay on disk, untracked. Before the whole files are
+        // added, as a file renamed only in the case of its name is on disk by the name it had
+        // too: with that still in the index, add took the file as it, by the old name, and the
+        // removal then took the file from the commit altogether.
+        if (removed.Count > 0)
+        {
+            var removedFile = PathsFile(folder, "removed", removed);
+            var taken = CodeCommands.GitToItsEnd(
+                repo,
+                cancel,
+                environment,
+                "--literal-pathspecs",
+                "rm",
+                "--cached",
+                "--quiet",
+                "--ignore-unmatch",
+                $"--pathspec-from-file={removedFile}",
+                "--pathspec-file-nul");
+            if (!taken.Succeeded)
+            {
+                return taken;
+            }
         }
 
         // Untracked, deleted and renamed alike: add -A takes each as it is on disk, gone or not,
@@ -881,27 +906,6 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
             if (!added.Succeeded)
             {
                 return added;
-            }
-        }
-
-        // From the index alone: the files stay on disk, untracked.
-        if (removed.Count > 0)
-        {
-            var removedFile = PathsFile(folder, "removed", removed);
-            var taken = CodeCommands.GitToItsEnd(
-                repo,
-                cancel,
-                environment,
-                "--literal-pathspecs",
-                "rm",
-                "--cached",
-                "--quiet",
-                "--ignore-unmatch",
-                $"--pathspec-from-file={removedFile}",
-                "--pathspec-file-nul");
-            if (!taken.Succeeded)
-            {
-                return taken;
             }
         }
 
@@ -959,7 +963,8 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
 
     // The paths of ticked changes whose removal is staged, with a file on disk all the same,
     // which a commit isn't to take in: one taken out of the index alone, by git rm --cached,
-    // ignored, say, and where a renamed file was, a new file there since. But not one ticked as
+    // ignored, say, and where a renamed file was, a new file there since, or the file itself,
+    // renamed only in the case of its name, which Windows finds by either. But not one ticked as
     // a new file too, as a row of the same path shares the tick: that goes in as it is on disk.
     static List<string> RemovedButOnDisk(string repo, IReadOnlyList<Change> ticked)
     {

@@ -737,6 +737,27 @@ public class GitChangesTests
         await Assert.That(Git(repo, "status", "--porcelain")).IsEqualTo("?? tracked.txt");
     }
 
+    // Renamed only in the case of its name, by git mv, a file is on disk by the name it had too,
+    // as Windows finds it by either: committed, it is a rename, where only its removal went in,
+    // the file left on disk as one git doesn't track.
+    [Test]
+    public async Task AFileRenamedOnlyInCaseIsCommittedAsARename()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        Git(repo, "mv", "tracked.txt", "Tracked.txt");
+        var renamed = GitChanges.Read(repo, Cancel.None)!.Files.Single();
+
+        var result = GitChanges.Commit(repo, [renamed], merging: false, "Rename", Cancel.None);
+
+        await Assert.That(renamed).IsEqualTo(new("Tracked.txt", "tracked.txt", GitChange.Renamed));
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Git(repo, "ls-tree", "-r", "--name-only", "HEAD")).IsEqualTo("Tracked.txt");
+        await Assert.That(Git(repo, "show", "HEAD:Tracked.txt")).IsEqualTo("original");
+        await Assert.That(Git(repo, "ls-files")).IsEqualTo("Tracked.txt");
+        await Assert.That(Git(repo, "status", "--porcelain")).IsEqualTo("");
+    }
+
     // Not ignored, it is listed again as not tracked, the two rows sharing a tick: ticked, both
     // go, so it is committed as it is on disk, as a new file ticked is.
     [Test]
