@@ -71,6 +71,29 @@ public class WorkingTreeTests
         await GitRun.LeftToGit(repo);
     }
 
+    // An index with one folder under two names that differ only in case, Src/a.txt and
+    // src/b.txt, as commits made where names keep their case leave it, or one file so: here
+    // they are the one folder, and file. Left to git, rather than read a name at a time, each
+    // finding the other's files not its own: tracked files were shown as untracked, and those
+    // that are were listed twice.
+    [Test]
+    [Arguments("Src/a.txt", "src/b.txt")]
+    [Arguments("Read.txt", "read.txt")]
+    public async Task LeavesAnIndexWithOneNameInTwoCasesToGit(string first, string second)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var blob = CodeCommandsTests.Scratch.Git(repo, "rev-parse", "HEAD:tracked.txt");
+        Git(repo, "update-index", "--add", "--cacheinfo", $"100644,{blob},{first}");
+        Git(repo, "update-index", "--add", "--cacheinfo", $"100644,{blob},{second}");
+        Git(repo, "commit", "-q", "-m", "Two cases");
+        Git(repo, "checkout", "-q", "--", ".");
+        Directory.CreateDirectory(Path.Combine(repo, "src"));
+        await File.WriteAllTextAsync(Path.Combine(repo, "src", "new.txt"), "new");
+
+        await GitRun.LeftToGit(repo);
+    }
+
     // A tracked folder Lode isn't allowed to list, as an ACL denies it: left to git, rather than
     // read as empty, which had every file in it deleted. Without git for Windows' fscache, git
     // opens each file by its path, and finds nothing changed; with it, it lists the folder as

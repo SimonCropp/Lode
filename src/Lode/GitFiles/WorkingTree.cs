@@ -644,6 +644,15 @@ sealed class WorkingTree
                 found = at;
             }
 
+            // Two of the index's names for the one here, differing only in case, as commits
+            // made where names keep their case leave it: each would find the other's files not
+            // its own, tracked files untracked and those that are listed twice. Left to git.
+            if (found >= 0 &&
+                matched[found])
+            {
+                throw new GitFilesException($"The index has '{disk[found].Name}' under two names that differ only in case.");
+            }
+
             if (child.IsFolder)
             {
                 if (found >= 0 &&
