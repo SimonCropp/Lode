@@ -626,6 +626,23 @@ sealed class UndoHistory(UndoHistory.IFileActions actions)
         public string? Rename(IntPtr owner, string path, string newName)
         {
             var outcome = ShellFileOperation.Run(owner, ShellFileOperation.Kind.Rename, [path], newName, 0);
+            return RenamedTo(outcome);
+        }
+
+        /// <summary>
+        /// What a rename made of the one item it was asked to rename, or null where it wasn't
+        /// renamed. A folder renamed to the name of one beside it, as Undo renames one back to
+        /// a name a folder has taken since, merges into it, and is that folder: the changes
+        /// are then what was in it, moved item by item, none where it was empty, and the first
+        /// of them is no folder renamed.
+        /// </summary>
+        internal static string? RenamedTo(ShellFileOperation.Outcome outcome)
+        {
+            if (outcome.Merged is [{ Result: { } merged }, ..])
+            {
+                return merged;
+            }
+
             if (outcome.Changes is [{ Result: { } renamed }, ..])
             {
                 return renamed;

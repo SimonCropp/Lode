@@ -688,6 +688,29 @@ public class UndoHistoryTests
         await Assert.That(redone).IsEquivalentTo(moved, CollectionOrdering.Matching);
     }
 
+    // On disk: a folder renamed back, by Undo, to a name a folder has taken since, a checkout
+    // or a build having made it again, merges into that one. What it is now is the folder it
+    // merged into: it was taken to be the first thing moved, a file in it, which Redo then
+    // renamed to the folder's name, inside it; and with nothing in it, not to be renamed at all.
+    [Test]
+    public async Task ARenameThatMergesIsWhereItMergedTo()
+    {
+        using var fixture = Fixture.Create();
+        Directory.CreateDirectory(fixture.At("Archive"));
+        Directory.CreateDirectory(fixture.At("Empty"));
+
+        var merged = ShellFileOperation.Run(IntPtr.Zero, ShellFileOperation.Kind.Rename, [fixture.At("Docs")], "Archive", ShellFileOperation.NoConfirmation);
+        var empty = ShellFileOperation.Run(IntPtr.Zero, ShellFileOperation.Kind.Rename, [fixture.At("Empty")], "Archive", ShellFileOperation.NoConfirmation);
+        var plain = ShellFileOperation.Run(IntPtr.Zero, ShellFileOperation.Kind.Rename, [fixture.At("notes.aleph")], "renamed.aleph", ShellFileOperation.NoConfirmation);
+        var missing = ShellFileOperation.Run(IntPtr.Zero, ShellFileOperation.Kind.Rename, [fixture.At("missing.aleph")], "renamed.aleph", ShellFileOperation.NoConfirmation);
+
+        await Assert.That(File.Exists(fixture.At("Archive", "guide.aleph"))).IsTrue();
+        await Assert.That(UndoHistory.ShellFileActions.RenamedTo(merged)).IsEqualTo(fixture.At("Archive"));
+        await Assert.That(UndoHistory.ShellFileActions.RenamedTo(empty)).IsEqualTo(fixture.At("Archive"));
+        await Assert.That(UndoHistory.ShellFileActions.RenamedTo(plain)).IsEqualTo(fixture.At("renamed.aleph"));
+        await Assert.That(UndoHistory.ShellFileActions.RenamedTo(missing)).IsNull();
+    }
+
     // On disk: a new folder deleted since. Windows' copy engine refuses everything it is asked
     // when one item is not there, so it is not asked, and the rename before is still undone.
     [Test]
