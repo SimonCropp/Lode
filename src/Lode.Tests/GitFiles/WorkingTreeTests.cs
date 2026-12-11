@@ -128,6 +128,28 @@ public class WorkingTreeTests
         await Assert.That(state.Files.Select(_ => _.Path)).IsEquivalentTo(expected ? [] : new[] {"out/changed.txt"});
     }
 
+    // A submodule that keeps its refs in a reftable, as git init --ref-format=reftable makes
+    // one, has no ref files to read its commit from: left to git, rather than read as having
+    // no commit, which showed one moved on from what is staged as unchanged.
+    [Test]
+    public async Task LeavesASubmoduleWithAReftableToGit()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var sub = Path.Combine(repo, "sub");
+        Git(repo, "init", "-q", "--ref-format=reftable", "sub");
+        CodeCommandsTests.Scratch.Identify(sub);
+        await File.WriteAllTextAsync(Path.Combine(sub, "file.txt"), "one");
+        Git(sub, "add", ".");
+        Git(sub, "commit", "-q", "-m", "One");
+        Git(repo, "add", "sub");
+        Git(repo, "commit", "-q", "-m", "Sub");
+        await File.WriteAllTextAsync(Path.Combine(sub, "file.txt"), "two");
+        Git(sub, "commit", "-q", "-am", "Two");
+
+        await GitRun.LeftToGit(repo);
+    }
+
     // A tracked folder Lode isn't allowed to list, as an ACL denies it: left to git, rather than
     // read as empty, which had every file in it deleted. Without git for Windows' fscache, git
     // opens each file by its path, and finds nothing changed; with it, it lists the folder as

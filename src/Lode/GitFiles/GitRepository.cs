@@ -701,6 +701,14 @@ sealed class GitRepository : IDisposable
             commonDir = Path.GetFullPath(Path.Combine(gitDir, common.Trim()));
         }
 
+        // Refs kept in a reftable, as git init --ref-format=reftable keeps them, are in no file
+        // read here: its HEAD names a branch that isn't one, and it would be taken to have no
+        // commit. Left to git.
+        if (Directory.Exists(Path.Combine(commonDir, "reftable")))
+        {
+            throw new GitFilesException($"The repository in '{folder}' keeps its refs in a reftable, which isn't read here");
+        }
+
         for (var depth = 0; depth < 5; depth++)
         {
             head = head.Trim();
