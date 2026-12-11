@@ -408,6 +408,28 @@ public class GitBranchesTests
         await Assert.That(Stashes(repo)).IsEqualTo("");
     }
 
+    // The stashes are the repository's, shared by its worktrees: one made in another, while
+    // this one's is waiting to be put back, takes its place as the newest. What is put back is
+    // the stash it was, by its commit, and that is the one dropped: by its place, the other
+    // worktree's changes came back here, and this one's were left hidden in a stash.
+    [Test]
+    public async Task AStashIsPutBackByItsCommitNotItsPlace()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "mine");
+        CodeCommandsTests.Scratch.Git(repo, "stash", "push", "-m", "mine");
+        var mine = CodeCommandsTests.Scratch.Git(repo, "rev-parse", "refs/stash");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "another worktree's");
+        CodeCommandsTests.Scratch.Git(repo, "stash", "push", "-m", "theirs");
+
+        var popped = GitBranches.Pop(repo, mine, Cancel.None);
+
+        await Assert.That(popped.Succeeded).IsTrue();
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("mine");
+        await Assert.That(CodeCommandsTests.Scratch.Git(repo, "stash", "list", "--format=%gs")).IsEqualTo("On main: theirs");
+    }
+
     // The changes are never left hidden in a stash on a branch that wasn't left.
     [Test]
     public async Task ChangesLeftAreBackWhenTheSwitchFails()

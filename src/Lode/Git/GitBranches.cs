@@ -387,7 +387,7 @@ static class GitBranches
             return switched;
         }
 
-        return PutBack(repo, switched);
+        return PutBack(repo, tip, switched);
     }
 
     /// <summary>
@@ -549,9 +549,18 @@ static class GitBranches
 
     // Puts back what was stashed for a switch that then wasn't made, saying so, or that it is
     // still stashed. Even cancelled: the changes would otherwise be left hidden in a stash.
-    static CodeCommands.RepoResult PutBack(string repo, CodeCommands.RepoResult failed)
+    static CodeCommands.RepoResult PutBack(string repo, string? stash, CodeCommands.RepoResult failed)
     {
-        var restored = CodeCommands.Git(repo, Cancel.None, network: false, "stash", "pop");
+        CodeCommands.RepoResult restored;
+        if (stash == null)
+        {
+            restored = CodeCommands.Git(repo, Cancel.None, network: false, "stash", "pop");
+        }
+        else
+        {
+            restored = Pop(repo, stash, Cancel.None);
+        }
+
         if (restored.Succeeded)
         {
             return failed with
@@ -733,20 +742,22 @@ static class GitBranches
             return switched;
         }
 
-        var stashes = CodeCommands.Git(repo, cancel, network: false, "stash", "list", "--format=%gd%x00%gs");
+        var stashes = CodeCommands.Git(repo, cancel, network: false, "stash", "list", "--format=%gd%x00%gs%x00%H");
         if (!stashes.Succeeded)
         {
             return switched;
         }
 
         string? stash = null;
+        var commit = "";
         foreach (var line in stashes.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var fields = line.Split('\0');
-            if (fields.Length == 2 &&
+            if (fields.Length == 3 &&
                 MarkedBranch(fields[1]) == branch)
             {
                 stash = fields[0];
+                commit = fields[2];
                 break;
             }
         }
@@ -766,7 +777,7 @@ static class GitBranches
             };
         }
 
-        var popped = CodeCommands.GitToItsEnd(repo, cancel, "stash", "pop", stash);
+        var popped = Pop(repo, commit, cancel);
         if (popped.Succeeded)
         {
             return switched with
@@ -775,10 +786,38 @@ static class GitBranches
             };
         }
 
-        var kept = KeepAside(repo, stash, branch);
+        var kept = KeepAside(repo, GitStashes.NameOf(repo, commit) ?? stash, branch);
         return popped with
         {
             Output = $"{switched.Output}\nSwitched to {branch}, but the changes left on it couldn't all be put back, so they are still stashed, in {kept}:\n{popped.Output}"
+        };
+    }
+
+    /// <summary>
+    /// Puts back the stash that is <paramref name="commit"/>, and drops it, as git stash pop
+    /// does, which keeps it where it clashed: by its commit, not its place among the stashes,
+    /// stash@{0} say, which a stash made meanwhile in another worktree of the repository moves
+    /// along, as they share the stashes. Popped by its place, it was the other worktree's
+    /// changes that came back here, and this one's that were left hidden.
+    /// </summary>
+    internal static CodeCommands.RepoResult Pop(string repo, string commit, Cancel cancel)
+    {
+        var applied = CodeCommands.GitToItsEnd(repo, cancel, "stash", "apply", commit);
+        if (!applied.Succeeded)
+        {
+            return applied;
+        }
+
+        // Its name as it is now, asked only once its changes are back.
+        if (GitStashes.NameOf(repo, commit) is not { } name)
+        {
+            return applied;
+        }
+
+        var dropped = CodeCommands.Git(repo, Cancel.None, network: false, "stash", "drop", name);
+        return applied with
+        {
+            Output = $"{applied.Output}\n{dropped.Output}".Trim()
         };
     }
 
