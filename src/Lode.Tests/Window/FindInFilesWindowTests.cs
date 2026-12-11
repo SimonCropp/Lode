@@ -282,6 +282,47 @@ public class FindInFilesWindowTests
         await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("omega\nbeta alpha\ngamma omega\n");
     }
 
+    // Replace pressed again, or Find, while a Replace is still writing files, waits for
+    // nothing and does nothing: a second pass over the files the first had written made
+    // alpha, replaced with alphabet, alphabetbet, and a search begun meanwhile was written over
+    // by the first's results as it ended.
+    [Test]
+    public async Task ReplaceWhileOneRunsDoesNothing()
+    {
+        using var fixture = Fixture.Create();
+        var file = fixture.At("Docs", "notes.txt");
+        await File.WriteAllTextAsync(file, "alpha\n");
+        using var form = await Show(fixture, new(), fixture.Root);
+        form.FindHost.Open();
+        form.FindHost.Panel.FindBox.Text = "alpha";
+        form.FindHost.Panel.ReplaceBox.Text = "alphabet";
+        form.FindHost.Find();
+        await form.FindHost.ResultsView!.Searching;
+        var asked = 0;
+        form.FindHost.ConfirmReplace = (_, _, _, _) =>
+        {
+            asked++;
+            return true;
+        };
+
+        try
+        {
+            var first = form.FindHost.Replace();
+            var second = form.FindHost.Replace();
+            form.FindHost.Find();
+            await first;
+            await second;
+        }
+        finally
+        {
+            ActionLog.Reset();
+        }
+
+        await Assert.That(asked).IsEqualTo(1);
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("alphabet\n");
+        await Assert.That(form.FindHost.ResultsView!.Results.Replaced).IsNotNull();
+    }
+
     // Preview replace, from Find Results, by Space or its menu: in the Diff tab beside it, the
     // file as it is against the file as Replace would leave it, with what the Replace box says,
     // a line taken out of the results left as it is. Nothing is written. A line that matches

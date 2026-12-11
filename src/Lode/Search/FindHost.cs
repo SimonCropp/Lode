@@ -165,6 +165,16 @@ sealed class FindHost
     /// </summary>
     public void Find()
     {
+        // Not while a Replace is writing files: its results, shown as it ends, would write
+        // over this search's.
+        if (!replacing)
+        {
+            Search();
+        }
+    }
+
+    void Search()
+    {
         var query = Panel.ReadQuery();
         Panel.Remember(replacing: false);
         var view = ShowResultsTab();
@@ -299,11 +309,33 @@ sealed class FindHost
     /// </summary>
     public async Task Replace()
     {
+        // One at a time: pressed again while the first is writing, a second pass replaced in
+        // what the first had replaced.
+        if (replacing)
+        {
+            return;
+        }
+
+        replacing = true;
+        try
+        {
+            await ReplaceOnce();
+        }
+        finally
+        {
+            replacing = false;
+        }
+    }
+
+    bool replacing;
+
+    async Task ReplaceOnce()
+    {
         var query = Panel.ReadQuery();
         if (ResultsView is not { IsSearching: false } view ||
             !IsFinishedFor(view.Results, query))
         {
-            Find();
+            Search();
             view = ResultsView!;
             await view.Searching;
             if (owner.IsDisposed ||
