@@ -273,6 +273,76 @@ public class CommitsTests
         await Assert.That(annotated.Tag).IsEqualTo("b-newer");
     }
 
+    // Where git describe stops looking, which decides which tag is nearest. With every tag
+    // there is found, it looks no further, so the commits before count against none: a tag
+    // on a branch merged in is as near as one on main found after it, and, found first, is the
+    // one. And an annotated tag found with nothing left to walk ends the search only where
+    // the commit it is at has the nearest tags in its history; otherwise its parents are
+    // walked too, and count against a tag of another history merged in.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task DescribesAsGitDoesWhereTheSearchEnds(bool unrelated)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var time = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        void Run(params string[] arguments)
+        {
+            time += 60;
+            var environment = new Dictionary<string, string>
+            {
+                ["GIT_AUTHOR_DATE"] = $"{time} +0000",
+                ["GIT_COMMITTER_DATE"] = $"{time} +0000"
+            };
+            var result = GitRun.Run(repo, environment, null, arguments);
+            if (!result.Succeeded)
+            {
+                throw new(result.Error);
+            }
+        }
+
+        void Commit(string file)
+        {
+            File.WriteAllText(Path.Combine(repo, file), file);
+            Run("add", file);
+            Run("commit", "-q", "-m", file);
+        }
+
+        if (unrelated)
+        {
+            Commit("a1.txt");
+            Run("tag", "-a", "annotated", "-m", "Annotated");
+            Commit("a2.txt");
+            Run("switch", "-q", "-c", "away");
+            Commit("away.txt");
+            Run("tag", "unreached");
+            Run("switch", "-q", "--orphan", "other");
+            Commit("other.txt");
+            Run("tag", "light");
+            Run("switch", "-q", "main");
+            Run("merge", "-q", "--no-ff", "--allow-unrelated-histories", "-m", "Merge", "other");
+        }
+        else
+        {
+            var first = GitRun.Output(repo, "rev-parse", "HEAD");
+            Commit("x1.txt");
+            Commit("x2.txt");
+            Commit("b.txt");
+            Run("tag", "on-main");
+            Commit("y1.txt");
+            Run("switch", "-q", "-c", "side", first);
+            Commit("a.txt");
+            Run("tag", "on-side");
+            Run("switch", "-q", "main");
+            Run("merge", "-q", "--no-ff", "-m", "Merge", "side");
+        }
+
+        var described = await GitRun.Agree(repo);
+
+        await Assert.That(described.Tag).IsNotNull();
+    }
+
     // A tag of a tag is the commit the last is of; a tag of a tree, or of a blob, describes no
     // commit; a tag with nothing after its headers is one all the same.
     [Test]

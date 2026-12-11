@@ -764,13 +764,18 @@ sealed class Commits
         while (queue.TryPop(out var node))
         {
             seenCommits++;
+
+            // As git gives up: with ten found, or with every tag there is found, it looks no
+            // further, so the commits before these count against none of them. Walked on,
+            // they did, and a tag on a branch merged in lost to one on main found after it.
+            if (candidates.Count == maxCandidates ||
+                candidates.Count == names.Count)
+            {
+                break;
+            }
+
             if (names.TryGetValue(IdOf(node), out var name))
             {
-                if (candidates.Count >= maxCandidates)
-                {
-                    break;
-                }
-
                 var within = 1u << (candidates.Count + 1);
                 Flags(node) |= within;
                 candidates.Add((name.Name, seenCommits - 1, within, candidates.Count + 1));
@@ -793,10 +798,32 @@ sealed class Commits
                 }
             }
 
+            // An annotated tag found and nothing left to walk ends the search only where this
+            // commit has the nearest tags, each of those as near, in its history: otherwise
+            // its parents are walked too, and count against a tag they aren't in, one of
+            // another history merged in say.
             if (annotated > 0 &&
                 queue.Count == 0)
             {
-                break;
+                var nearest = int.MaxValue;
+                var nearestWithin = 0u;
+                foreach (var candidate in candidates)
+                {
+                    if (candidate.Depth < nearest)
+                    {
+                        nearest = candidate.Depth;
+                        nearestWithin = candidate.Within;
+                    }
+                    else if (candidate.Depth == nearest)
+                    {
+                        nearestWithin |= candidate.Within;
+                    }
+                }
+
+                if ((flags & nearestWithin) == nearestWithin)
+                {
+                    break;
+                }
             }
 
             foreach (var parent in Parents(node))
