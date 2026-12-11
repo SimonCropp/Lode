@@ -697,6 +697,13 @@ public partial class GitPanesTests
         changes.TakeMessage(repo, "Amended\n\nThe why.", PaneStubs.History[0].Sha);
         await Assert.That((changes.Amending, changes.Describing, changes.DescriptionBox.Text)).IsEqualTo((true, true, "The why."));
 
+        // A description of several lines is put in with the line ends the box breaks at: git's
+        // own are no line end to it, so the lines ran on as one.
+        changes.TakeMessage(repo, "Amended\n\nThe why.\nAnd the how.\n\nMore.\n\nCo-authored-by: Ann <ann@example.com>\nCo-authored-by: Bob <bob@example.com>", PaneStubs.History[0].Sha);
+        await Assert.That(changes.DescriptionBox.Text).IsEqualTo("The why.\r\nAnd the how.\r\n\r\nMore.");
+        await Assert.That(changes.CoAuthorsBox.Text).IsEqualTo("Ann <ann@example.com>, Bob <bob@example.com>");
+        changes.CoAuthorsBox.Text = "";
+
         ChangesPane.Read = (_, _) => new("main", true, false, PaneStubs.Files, Head: PaneStubs.History[1].Sha);
         changes.Reload();
         await Pump.Until(() => changes.Reading.IsCompleted && !changes.Amending);

@@ -1596,6 +1596,9 @@ sealed class ChangesPane : UserControl
     {
         var (summary, whole) = GitChanges.SplitMessage(message);
         var (description, coAuthors) = CoAuthors.Take(whole);
+        // With the line ends the box breaks at, as it has for what is typed in it: git's own
+        // are no line end to it, and a description of several lines ran on as one.
+        description = description.ReplaceLineEndings("\r\n");
         var taking = DraftOf(messageRepo);
         taking.Summary = summary;
         taking.Description = description;
