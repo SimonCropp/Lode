@@ -827,6 +827,36 @@ public class DiffViewTests
         }
     }
 
+    // A file asked for, and read again before its diff shows, the changes read again as the
+    // window comes to the front say, is read as one newly shown: not as the file still on
+    // screen was, whole however big since that one's diff was text, nor keeping that one's
+    // place down it.
+    [Test]
+    public async Task AFileReadAgainBeforeItShowsIsReadAsNewlyShown()
+    {
+        var other = new Change("src/Other.cs", null, GitChange.Modified);
+        using var stub = DiffSample.Stub();
+        var repo = Unique();
+        using var view = await Shown(new(repo, DiffSample.File));
+        var evenIfLarge = new ConcurrentBag<bool>();
+        DiffView.Read = (source, _, large, _) =>
+        {
+            if (source.File.Path == other.Path)
+            {
+                evenIfLarge.Add(large);
+            }
+
+            return DiffSample.Diff;
+        };
+
+        view.Show(new(repo, other));
+        view.Reload();
+        await Read(view);
+
+        await Assert.That(evenIfLarge).IsNotEmpty();
+        await Assert.That(evenIfLarge).DoesNotContain(true);
+    }
+
     // A minified line of a megabyte, tabs among it, drawn and scrolled along: only what shows of
     // it is measured and drawn, give or take, rather than all of it every time, and the pointer
     // still finds its characters where they are drawn.

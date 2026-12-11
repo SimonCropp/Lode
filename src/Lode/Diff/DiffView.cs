@@ -41,6 +41,10 @@ sealed class DiffView : UserControl
     Control? showing;
 
     DiffSource? source;
+
+    // The file whose diff is on screen, which is the last asked for's only once that is read:
+    // till then the lines there to be picked, discarded and scrolled are still this one's.
+    DiffSource? presented;
     FileDiff? shown;
     int version;
 
@@ -181,7 +185,7 @@ sealed class DiffView : UserControl
     /// </summary>
     public void Show(DiffSource file)
     {
-        var keepPlace = file.SameFile(source);
+        var keepPlace = file.SameFile(presented);
         source = file;
         Reading = ReadAsync(file, keepPlace, evenIfLarge: false);
     }
@@ -193,7 +197,10 @@ sealed class DiffView : UserControl
     {
         if (source != null)
         {
-            Reading = ReadAsync(source, keepPlace: true, evenIfLarge: shown is TextDiff);
+            // Asked for and not yet shown, it is read as it was asked for: the place down the
+            // diff on screen, and that it is shown whole, are another file's.
+            var isShown = source.SameFile(presented);
+            Reading = ReadAsync(source, keepPlace: isShown, evenIfLarge: isShown && shown is TextDiff);
         }
     }
 
@@ -217,6 +224,7 @@ sealed class DiffView : UserControl
     {
         version++;
         source = null;
+        presented = null;
         shown = null;
         held = null;
         header.Visible = false;
@@ -300,6 +308,7 @@ sealed class DiffView : UserControl
         held = null;
         var diff = read.Diff;
         shown = diff;
+        presented = file;
         header.Show(file.File, diff as TextDiff);
         header.Visible = true;
         if (read.Layout is { } layout)
@@ -531,7 +540,7 @@ sealed class DiffView : UserControl
 
     void OnCanvasPicked(LinePicks picks)
     {
-        if (source is { IsUncommitted: true } file)
+        if (presented is { IsUncommitted: true } file)
         {
             CommitDrafts.SetPicks(file.Repo, file.File.Path, picks);
         }
@@ -553,7 +562,7 @@ sealed class DiffView : UserControl
     // all picked, or none.
     void OnDraftPicked(string repo, IReadOnlySet<string> paths)
     {
-        if (source is not { IsUncommitted: true } file ||
+        if (presented is not { IsUncommitted: true } file ||
             shown is not TextDiff diff ||
             canvas.Picks == null ||
             !Locations.Same(repo, file.Repo) ||
@@ -582,7 +591,7 @@ sealed class DiffView : UserControl
     // whole again.
     async Task DiscardAsync(IReadOnlyList<int> lines, string what)
     {
-        if (source is not { } file ||
+        if (presented is not { } file ||
             shown is not TextDiff diff ||
             !canvas.Discardable ||
             lines.Count == 0)
