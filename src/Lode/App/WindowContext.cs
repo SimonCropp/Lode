@@ -30,6 +30,7 @@ sealed class WindowContext : ApplicationContext
     {
         this.settings = settings;
         this.places = places;
+        this.instance = instance;
 
         var menu = new ExplorerMenu();
         var open = new ToolStripMenuItem("Open Lode" + buildSuffix, null, (_, _) => ShowWindows());
@@ -386,8 +387,19 @@ sealed class WindowContext : ApplicationContext
         settings.Save();
     }
 
+    readonly SingleInstance instance;
+
+    // A launch from here on carries on by itself, rather than hand its folders to a copy whose
+    // loop is ending.
+    protected override void ExitThreadCore()
+    {
+        instance.StopTaking();
+        base.ExitThreadCore();
+    }
+
     void CloseAll()
     {
+        instance.StopTaking();
         global::MainForm.HideLastWindowOnClose = false;
         tray.Visible = false;
         // Each window writes its tabs and bounds to the settings as it closes, and the last to

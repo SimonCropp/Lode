@@ -47,4 +47,28 @@ public class SingleInstanceTests
             [@"C:\Code\Lode", @"D:\Two Words"],
             CollectionOrdering.Matching);
     }
+
+    // A launch as the running copy exits, its windows closed and its loop ending, carries on
+    // by itself: the copy says it took what was handed over only where it will open it. It
+    // took the folders whenever it was still listening, and the launch quit, so a folder
+    // opened just then never opened, and no Lode was left running.
+    [Test]
+    public async Task ALaunchAsTheRunningCopyExitsCarriesOnByItself()
+    {
+        var name = $"Lode-Tests-{Guid.NewGuid()}";
+        var opened = new List<string[]>();
+        bool handedOver;
+        using (var running = new SingleInstance(name))
+        {
+            running.Listen();
+            running.HandTo(opened.Add);
+            running.StopTaking();
+
+            using var later = new SingleInstance(name);
+            handedOver = later.TryHandOff([@"C:\Code\Lode"]);
+        }
+
+        await Assert.That(handedOver).IsFalse();
+        await Assert.That(opened).IsEmpty();
+    }
 }

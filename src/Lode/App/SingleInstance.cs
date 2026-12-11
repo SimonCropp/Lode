@@ -30,6 +30,7 @@ sealed class SingleInstance : IDisposable
     List<string[]> waiting = [];
     Action<string[]>? launched;
     SynchronizationContext? context;
+    bool stopped;
 
     public bool IsFirst { get; }
 
@@ -70,24 +71,36 @@ sealed class SingleInstance : IDisposable
     {
         try
         {
-            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.CurrentUserOnly);
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, PipeOptions.CurrentUserOnly);
             client.Connect(3000);
             AllowSetForegroundWindow(anyProcess);
-            using var writer = new StreamWriter(client);
 
-            // A line each: paths cannot contain line breaks.
+            // A line each: paths cannot contain line breaks. Then a line of nothing, for the
+            // end, and the running copy's answer: that it took them, or, exiting, nothing.
+            var writer = new StreamWriter(client);
             foreach (var path in paths)
             {
                 writer.WriteLine(path);
             }
 
-            return true;
+            writer.WriteLine();
+            writer.Flush();
+            using var reader = new StreamReader(client);
+            using var patience = new CancelSource(answerWait + TimeSpan.FromSeconds(5));
+            return reader.ReadLineAsync(patience.Token).AsTask().GetAwaiter().GetResult() == taken;
         }
         catch (Exception)
         {
             return false;
         }
     }
+
+    // What the running copy answers a launch whose paths it will open.
+    const string taken = "taken";
+
+    // How long the running copy's window is given to take what was handed over, before the
+    // launch is left to carry on by itself.
+    static readonly TimeSpan answerWait = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// Takes later launches' paths from straight after this one became the running copy, so one
@@ -106,19 +119,22 @@ sealed class SingleInstance : IDisposable
                     {
                         await using var server = new NamedPipeServerStream(
                             pipeName,
-                            PipeDirection.In,
+                            PipeDirection.InOut,
                             1,
                             PipeTransmissionMode.Byte,
                             PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                         await server.WaitForConnectionAsync(token);
-                        using var reader = new StreamReader(server);
+                        using var reader = new StreamReader(server, leaveOpen: true);
                         var paths = new List<string>();
-                        while (await reader.ReadLineAsync(token) is { } line)
+                        while (await reader.ReadLineAsync(token) is {Length: > 0} line)
                         {
                             paths.Add(line);
                         }
 
-                        Received(paths.ToArray());
+                        if (await Received(paths.ToArray()))
+                        {
+                            await Answer(server, token);
+                        }
                     }
                     catch (Exception) when (token.IsCancellationRequested)
                     {
@@ -143,24 +159,85 @@ sealed class SingleInstance : IDisposable
             token);
     }
 
-    void Received(string[] paths)
+    // Tells the launch its paths are taken. One that has gone meanwhile is told nothing.
+    static async Task Answer(NamedPipeServerStream server, Cancel token)
+    {
+        try
+        {
+            await server.WriteAsync(Encoding.UTF8.GetBytes($"{taken}\n"), token);
+            await server.FlushAsync(token);
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    // Whether the paths are taken: kept for the window to come, or handed to it, on its
+    // thread, once it gets to them. Not once Lode is exiting, nor where the window never got to
+    // them, and then it won't: the launch is left to carry on by itself.
+    async Task<bool> Received(string[] paths)
     {
         Action<string[]> handTo;
         SynchronizationContext on;
         lock (gate)
         {
+            if (stopped)
+            {
+                return false;
+            }
+
             if (launched == null ||
                 context == null)
             {
                 waiting.Add(paths);
-                return;
+                return true;
             }
 
             handTo = launched;
             on = context;
         }
 
-        on.Post(_ => handTo(paths), null);
+        // 0 while it waits for the window, 1 once handed over, 2 once given up on.
+        var state = 0;
+        var answer = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        on.Post(
+            _ =>
+            {
+                bool take;
+                lock (gate)
+                {
+                    take = !stopped &&
+                           Interlocked.CompareExchange(ref state, 1, 0) == 0;
+                }
+
+                answer.TrySetResult(take);
+                if (take)
+                {
+                    handTo(paths);
+                }
+            },
+            null);
+        try
+        {
+            return await answer.Task.WaitAsync(answerWait);
+        }
+        catch (TimeoutException)
+        {
+            return Interlocked.CompareExchange(ref state, 2, 0) == 1;
+        }
+    }
+
+    /// <summary>
+    /// Takes nothing more from later launches, as Lode exits: a launch from then on is told
+    /// nothing was taken, and carries on by itself, rather than handing its folders to a copy
+    /// that is closing its windows and quitting, where they would never open.
+    /// </summary>
+    public void StopTaking()
+    {
+        lock (gate)
+        {
+            stopped = true;
+        }
     }
 
     /// <summary>
