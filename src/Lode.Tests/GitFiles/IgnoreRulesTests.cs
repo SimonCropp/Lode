@@ -278,6 +278,22 @@ public class IgnoreRulesTests
         await AgreeWithGit(repo);
     }
 
+    // A .gitignore in UTF-16, as Windows PowerShell's > writes one, ignores nothing, long or
+    // short: git reads its bytes as they are, a NUL after every character. A long one was read
+    // by its byte order mark, as the text it was meant to be, and obeyed.
+    [Test]
+    [Arguments(0)]
+    [Arguments(40)]
+    public async Task AFileInUtf16IgnoresNothing(int comments)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = Layout(scratch);
+        var text = string.Concat(Enumerable.Repeat("# build output\r\n", comments)) + "*.log\r\nbuild/\r\nabc\r\n";
+        await File.WriteAllTextAsync(Path.Combine(repo, ".gitignore"), text, new UnicodeEncoding(false, true));
+
+        await AgreeWithGit(repo);
+    }
+
     // A core.excludesFile that isn't there ignores nothing more, as with git.
     [Test]
     public async Task IgnoresNothingMoreForAnExcludesFileNotThere()

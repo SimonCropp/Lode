@@ -161,14 +161,15 @@ sealed class GitRepository : IDisposable
         try
         {
             // A UTF-8 BOM, as Windows editors write one, git passes over in what it reads, and
-            // StreamReader for a longer file.
+            // StreamReader for a longer file: that one only, as git reads a file in UTF-16 by
+            // its bytes, a NUL after every character, whatever mark it starts with.
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
             Span<byte> buffer = stackalloc byte[512];
             var read = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
             if (read == buffer.Length)
             {
                 stream.Position = 0;
-                using var reader = new StreamReader(stream, Encoding.UTF8);
+                using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
                 return reader.ReadToEnd();
             }
 
