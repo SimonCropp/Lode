@@ -44,6 +44,33 @@ public class GitMergingTests
         await Assert.That(Preview(repo, "main", "feature", GitMerging.Kind.Merge)).IsEqualTo(new("main is already up to date with feature.", false));
     }
 
+    // A branch a tag shares its name with is merged, and rebased onto, as the branch: git
+    // takes the short name for the tag, and says it is ambiguous, which the preview read in
+    // place of the counts, "Couldn't compare", so the branch couldn't be brought in at all;
+    // and would have merged the tag's commit under the branch's name.
+    [Test]
+    public async Task ABranchATagSharesItsNameWithIsMergedAsTheBranch()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        Git(repo, "switch", "-c", "release");
+        await Commit(repo, "one.txt", "one");
+        Git(repo, "tag", "release");
+        await Commit(repo, "two.txt", "two");
+        var tip = Git(repo, "rev-parse", "HEAD");
+        Git(repo, "switch", "main");
+        await Commit(repo, "main.txt", "main");
+
+        var merge = Preview(repo, "main", "release", GitMerging.Kind.Merge);
+        var rebase = Preview(repo, "main", "release", GitMerging.Kind.Rebase);
+        var result = GitMerging.Merge(repo, "release", squash: false, Cancel.None);
+
+        await Assert.That(merge).IsEqualTo(new("This will merge 2 commits from release into main.", true));
+        await Assert.That(rebase.Text).StartsWith("This will update main by applying its 1 commit on top of release.");
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Git(repo, "rev-parse", "HEAD^2")).IsEqualTo(tip);
+    }
+
     // Found before merging, as git would merge them, without touching the folder. A merge is
     // left part way, for them to be settled in Changes; a squash, which leaves no merge under way
     // there, can't be pressed, and done anyway is undone, the folder as it was.

@@ -30,11 +30,35 @@ static class GitMerging
     /// checked out, <paramref name="current"/>: how many commits, and, for a merge, whether any
     /// file would conflict, found as git would merge them, without touching the folder.
     /// </summary>
+    // The branch by its full name, a local one's or a remote's, where a tag shares its name,
+    // for git to take as the branch: it takes the short name for the tag, saying it is
+    // ambiguous, which, read in place of the counts, had the preview say it couldn't compare,
+    // and merged, would bring in the tag's commit under the branch's name. As given otherwise,
+    // which is how git names it in a merge's message.
+    static string Named(string repo, string branch, Cancel cancel)
+    {
+        if (TipOf(repo, $"refs/tags/{branch}", cancel) == null)
+        {
+            return branch;
+        }
+
+        foreach (var full in new[] {$"refs/heads/{branch}", $"refs/remotes/{branch}"})
+        {
+            if (TipOf(repo, full, cancel) != null)
+            {
+                return full;
+            }
+        }
+
+        return branch;
+    }
+
     public static Preview Of(string repo, string current, string branch, Kind kind, Cancel cancel)
     {
         // "ahead<tab>behind": the commits the branch checked out has that the other hasn't, then
         // those the other has.
-        var counts = CodeCommands.Git(repo, cancel, network: false, "rev-list", "--left-right", "--count", $"HEAD...{branch}");
+        var named = Named(repo, branch, cancel);
+        var counts = CodeCommands.Git(repo, cancel, network: false, "rev-list", "--left-right", "--count", $"HEAD...{named}");
         var parts = counts.Output.Split('\t', StringSplitOptions.TrimEntries);
         if (!counts.Succeeded ||
             parts.Length != 2 ||
@@ -54,7 +78,7 @@ static class GitMerging
             return RebasePreview(repo, current, branch, ahead, behind, cancel);
         }
 
-        var tree = CodeCommands.GitOutput(repo, cancel, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", branch]);
+        var tree = CodeCommands.GitOutput(repo, cancel, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", named]);
         if (tree.ExitCode == 1)
         {
             // The tree it would make, then each file in conflict.
@@ -108,7 +132,7 @@ static class GitMerging
         // The commits rebased that origin has: the branch's own there, past where it meets the
         // other. Rewritten, origin's would have to be overwritten, by a push forced.
         var onOrigin = 0;
-        var tracked = CodeCommands.Git(repo, cancel, network: false, "rev-list", "--count", $"{branch}..@{{upstream}}");
+        var tracked = CodeCommands.Git(repo, cancel, network: false, "rev-list", "--count", $"{Named(repo, branch, cancel)}..@{{upstream}}");
         if (tracked.Succeeded &&
             int.TryParse(tracked.Output, out var count))
         {
@@ -495,7 +519,7 @@ static class GitMerging
 
         if (!squash)
         {
-            var merge = CodeCommands.GitToItsEnd(repo, cancel, "merge", "--no-edit", branch);
+            var merge = CodeCommands.GitToItsEnd(repo, cancel, "merge", "--no-edit", Named(repo, branch, cancel));
             if (merge.Succeeded)
             {
                 return merge;
@@ -517,7 +541,7 @@ static class GitMerging
         }
 
         // A squash leaves no merge under way to abort, only what it staged, in conflict or not.
-        var squashed = CodeCommands.GitToItsEnd(repo, cancel, "merge", "--squash", branch);
+        var squashed = CodeCommands.GitToItsEnd(repo, cancel, "merge", "--squash", Named(repo, branch, cancel));
         if (!squashed.Succeeded)
         {
             return Unsquash(repo, branch, squashed);
@@ -637,7 +661,7 @@ static class GitMerging
             return new(repo, false, $"{NotPulled(unpulled, branch)}, so nothing was rebased: pull first, then rebase.");
         }
 
-        var rebase = CodeCommands.GitToItsEnd(repo, cancel, "rebase", onto);
+        var rebase = CodeCommands.GitToItsEnd(repo, cancel, "rebase", Named(repo, onto, cancel));
         if (!rebase.Succeeded)
         {
             return Unrebase(repo, onto, rebase);
