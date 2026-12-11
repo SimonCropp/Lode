@@ -293,10 +293,15 @@ public class GitWorktreesTests
         var changed = code.At("Changed");
         Scratch.Git(repo, "worktree", "add", "-b", "clean", clean);
         Scratch.Git(repo, "worktree", "add", "-b", "changed", changed);
+        Scratch.Git(clean, "-c", "protocol.file.allow=always", "submodule", "update", "--init");
+        Scratch.Git(changed, "-c", "protocol.file.allow=always", "submodule", "update", "--init");
         await File.WriteAllTextAsync(Path.Combine(changed, "new.txt"), "new");
+        var git = CodeCommands.GitToItsEnd(repo, Cancel.None, "worktree", "remove", "--", clean);
 
         var removed = GitWorktrees.Remove(repo, clean, force: false, Cancel.None);
         var kept = GitWorktrees.Remove(repo, changed, force: false, Cancel.None);
+
+        await Assert.That(git.Output).Contains("containing submodules");
 
         await Assert.That(removed.Succeeded).IsTrue();
         await Assert.That(Directory.Exists(clean)).IsFalse();
