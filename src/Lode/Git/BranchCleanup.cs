@@ -35,9 +35,10 @@ static class BranchCleanup
 
     /// <summary>
     /// A repository's branches to weigh, the longest since a commit first, or, where git failed,
-    /// why there are none.
+    /// why there are none. <paramref name="Omitted"/> names the local branches left out: those
+    /// kept for good, and those checked out.
     /// </summary>
-    public sealed record Listing(string Repo, IReadOnlyList<Branch> Branches, string? Error = null);
+    public sealed record Listing(string Repo, IReadOnlyList<Branch> Branches, string? Error = null, IReadOnlyList<string>? Omitted = null);
 
     /// <summary>
     /// Whether a branch looks done with, so the dialog's Tick suggested ticks it to be deleted,
@@ -114,12 +115,24 @@ static class BranchCleanup
             branches.Add(Weigh(repo, local, count, gone, defaultRefs, cancel));
         }
 
+        var listed = branches
+            .Select(_ => _.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var omitted = listing.LongLived
+            .Concat(listing.Recent)
+            .Concat(listing.Other)
+            .Where(_ => !_.Remote &&
+                        !listed.Contains(_.Name))
+            .Select(_ => _.Name)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
         return new(
             repo,
             branches
                 .OrderBy(_ => _.Committed ?? DateTimeOffset.MinValue)
                 .ThenBy(_ => _.Name, StringComparer.OrdinalIgnoreCase)
-                .ToList());
+                .ToList(),
+            Omitted: omitted);
     }
 
     // What for-each-ref says of a local branch: how it stands with the remote branch it tracks,

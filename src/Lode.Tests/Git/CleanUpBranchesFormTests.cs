@@ -199,14 +199,26 @@ public class CleanUpBranchesFormTests
         Verify(
                 new
                 {
-                    one = CleanUpBranchesForm.Description(1, [repo]),
-                    several = CleanUpBranchesForm.Description(12, [repo, @"C:\Code\Verify"])
+                    one = CleanUpBranchesForm.Description(1, [repo], ["main", "develop"]),
+                    several = CleanUpBranchesForm.Description(12, [repo, @"C:\Code\Verify"], ["main", "master", "main"])
                 })
             .Snapshot(
                 """
                 {
-                  one: 1 branch in Lode, not counting the default branch, others kept for good, master or develop say, and those checked out. Tick those to delete. Tick suggested ticks those that look done with: merged into the default branch, or with every change in it, deleted from their remote, as a pull request's branch is once merged, or stale, with every commit on their remote. Each is deleted here only, and the commit it was at is in the Actions panel, to get it back.,
-                  several: 12 branches in 2 repositories, not counting the default branch, others kept for good, master or develop say, and those checked out. Tick those to delete. Tick suggested ticks those that look done with: merged into the default branch, or with every change in it, deleted from their remote, as a pull request's branch is once merged, or stale, with every commit on their remote. Each is deleted here only, and the commit it was at is in the Actions panel, to get it back.
+                  one:
+                1 branch in Lode. Not listed, as kept or checked out: develop, main.
+                Tick those to delete. Tick suggested ticks those that look done with:
+                • Merged into the default branch, or every change in it
+                • Deleted from their remote, as a merged pull request's is
+                • Stale, with every commit on their remote
+                Deleted here only. The commit each was at is in the Actions panel, to get it back.,
+                  several:
+                12 branches in 2 repositories. Not listed, as kept or checked out: main, master.
+                Tick those to delete. Tick suggested ticks those that look done with:
+                • Merged into the default branch, or every change in it
+                • Deleted from their remote, as a merged pull request's is
+                • Stale, with every commit on their remote
+                Deleted here only. The commit each was at is in the Actions panel, to get it back.
                 }
                 """);
 
@@ -329,7 +341,7 @@ public class CleanUpBranchesFormTests
     [Test]
     public async Task Dialog()
     {
-        using var form = new QuietForm(branches, 90, now);
+        using var form = new QuietForm(branches, 90, now, ["main", "develop", "wip"]);
         form.Show();
         Application.DoEvents();
         form.ActiveControl = null;
@@ -338,8 +350,8 @@ public class CleanUpBranchesFormTests
     }
 #endif
 
-    sealed class QuietForm(IReadOnlyList<BranchCleanup.Branch> branches, int staleDays, DateTimeOffset now) :
-        CleanUpBranchesForm(branches, staleDays, now)
+    sealed class QuietForm(IReadOnlyList<BranchCleanup.Branch> branches, int staleDays, DateTimeOffset now, IReadOnlyList<string>? omitted = null) :
+        CleanUpBranchesForm(branches, staleDays, now, omitted)
     {
         protected override bool ShowWithoutActivation => true;
 

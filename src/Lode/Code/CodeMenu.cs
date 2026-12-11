@@ -2262,7 +2262,13 @@ static class CodeMenu
                 }
 
                 progress.Report("Asking which to delete");
-                using var form = new CleanUpBranchesForm(branches, settings.BranchStaleDays, ActionLog.Time.GetUtcNow());
+                using var form = new CleanUpBranchesForm(
+                    branches,
+                    settings.BranchStaleDays,
+                    ActionLog.Time.GetUtcNow(),
+                    listings
+                        .SelectMany(_ => _.Omitted ?? [])
+                        .ToList());
                 var answer = await ShowingForm(form, over);
                 if (form.StaleDays != settings.BranchStaleDays)
                 {

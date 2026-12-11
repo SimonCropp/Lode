@@ -52,7 +52,9 @@ class CleanUpBranchesForm : Form
     /// <param name="staleDays">How long without a commit makes a branch stale to start with, in
     /// days, as the settings have it.</param>
     /// <param name="now">What how long ago is measured from.</param>
-    public CleanUpBranchesForm(IReadOnlyList<BranchCleanup.Branch> branches, int staleDays, DateTimeOffset now)
+    /// <param name="omitted">The local branches left out, kept for good or checked out, named in
+    /// the description.</param>
+    public CleanUpBranchesForm(IReadOnlyList<BranchCleanup.Branch> branches, int staleDays, DateTimeOffset now, IReadOnlyList<string>? omitted = null)
     {
         this.now = now;
         staleDays = Math.Max(1, staleDays);
@@ -74,7 +76,7 @@ class CleanUpBranchesForm : Form
         var description = new WrappingLabel
         {
             Name = "description",
-            Text = Description(branches.Count, repos),
+            Text = Description(branches.Count, repos, omitted ?? []),
             Dock = DockStyle.Fill,
             Margin = new(3, 0, 3, 6)
         };
@@ -100,7 +102,6 @@ class CleanUpBranchesForm : Form
             Name = "staleNote",
             Text = "without a commit.",
             AutoSize = true,
-            ForeColor = SystemColors.GrayText,
             Margin = new(3, 3, 3, 3)
         };
         var staleRow = DialogLayout.Row(staleLabel, stale, staleNote);
@@ -394,19 +395,35 @@ class CleanUpBranchesForm : Form
     protected virtual Rectangle WorkingArea => Screen.FromControl(this).WorkingArea;
 
     /// <summary>
-    /// What the dialog says above how long makes a branch stale: how many branches, where, what to
-    /// do, which Tick suggested ticks, and that each is deleted here only, the commit it was at
-    /// kept.
+    /// What the dialog says above how long makes a branch stale: how many branches, where, those
+    /// left out by name, what to do, which Tick suggested ticks, and that each is deleted here
+    /// only, the commit it was at kept.
     /// </summary>
-    internal static string Description(int branches, IReadOnlyList<string> repos)
+    internal static string Description(int branches, IReadOnlyList<string> repos, IReadOnlyList<string> omitted)
     {
+        var notListed = "";
+        if (omitted.Count > 0)
+        {
+            var names = omitted
+                .Distinct(StringComparer.Ordinal)
+                .Order(StringComparer.OrdinalIgnoreCase);
+            notListed = $" Not listed, as kept or checked out: {string.Join(", ", names)}.";
+        }
+
         var where = $"{repos.Count:N0} repositories";
         if (repos.Count == 1)
         {
             where = Path.GetFileName(repos[0]);
         }
 
-        return $"{BranchCleanup.Branches(branches)} in {where}, not counting the default branch, others kept for good, master or develop say, and those checked out. Tick those to delete. Tick suggested ticks those that look done with: merged into the default branch, or with every change in it, deleted from their remote, as a pull request's branch is once merged, or stale, with every commit on their remote. Each is deleted here only, and the commit it was at is in the Actions panel, to get it back.";
+        return $"""
+            {BranchCleanup.Branches(branches)} in {where}.{notListed}
+            Tick those to delete. Tick suggested ticks those that look done with:
+            • Merged into the default branch, or every change in it
+            • Deleted from their remote, as a merged pull request's is
+            • Stale, with every commit on their remote
+            Deleted here only. The commit each was at is in the Actions panel, to get it back.
+            """;
     }
 
     /// <summary>
