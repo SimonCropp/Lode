@@ -831,7 +831,7 @@ public class ZipTests
             await Assert.That(again.Single()).IsEqualTo(extracted);
             await Assert.That(Directory.EnumerateFiles(extracted, "*", SearchOption.AllDirectories).Select(_ => Path.GetRelativePath(extracted, _)).Order(StringComparer.Ordinal))
                 .IsEquivalentTo([@"Sub\deep.txt", "a.txt", "held.txt", "z.txt"], CollectionOrdering.Matching);
-            await Assert.That(Directory.GetFileSystemEntries(Path.GetDirectoryName(extracted)!).Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["Inner"]);
+            await Assert.That(Directory.GetFileSystemEntries(Path.GetDirectoryName(extracted)!).Select(_ => Path.GetFileName(_))).IsEquivalentTo(["Inner"]);
         }
         finally
         {

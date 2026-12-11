@@ -3328,7 +3328,7 @@ public class FolderViewTests
         await Assert.That(own.CancelEdit).IsTrue();
         await Assert.That(atOnce.Name).IsEqualTo("renamed");
         await Assert.That(atOnce.FullPath).IsEqualTo(fixture.At("renamed"));
-        await Assert.That(Directory.GetFiles(fixture.Root, "renamed*").Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["renamed"]);
+        await Assert.That(Directory.GetFiles(fixture.Root, "renamed*").Select(_ => Path.GetFileName(_))).IsEquivalentTo(["renamed"]);
     }
 
     // The list says only which row an edit was on, and the rows can be shown again under it: a
