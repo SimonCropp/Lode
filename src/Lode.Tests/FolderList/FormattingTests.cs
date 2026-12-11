@@ -17,6 +17,16 @@ public class FormattingTests
         2_000_398_934_016
     ];
 
+    // Just under a megabyte is 1.00 MB, as Explorer rounds it up to the next unit: rounded to
+    // a whole number of kilobytes it was 1,024 KB, which is no size. And so under each unit.
+    [Test]
+    [Arguments(1024L * 1024 - 1, "1.00 MB")]
+    [Arguments(1024L * 1024 - 600, "1,023 KB")]
+    [Arguments(1024L * 1024 * 1024 - 1, "1.00 GB")]
+    [Arguments(1024L * 1024, "1.00 MB")]
+    public async Task ASizeJustUnderAUnitIsOneOfIt(long bytes, string size) =>
+        await Assert.That(Formatting.Size(bytes)).IsEqualTo(size);
+
     [Test]
     public Task Size() =>
         Verify(sizes.Select(_ => $"{_:N0} = {Formatting.Size(_)}"))

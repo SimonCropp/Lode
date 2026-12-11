@@ -218,6 +218,15 @@ static class Formatting
             unit++;
         }
 
+        // What rounds to 1,024 of a unit is one of the next: a byte under a megabyte is 1.00 MB,
+        // not 1,024 KB.
+        if (value >= 1023.5 &&
+            unit < units.Length - 1)
+        {
+            value /= 1024;
+            unit++;
+        }
+
         var format = value >= 100 ? "N0" : value >= 10 ? "N1" : "N2";
         return $"{value.ToString(format)} {units[unit]}";
     }
