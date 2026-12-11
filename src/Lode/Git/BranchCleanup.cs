@@ -134,10 +134,13 @@ static class BranchCleanup
             branches.Add(Weigh(repo, local, count, gone, defaultRefs, cancel));
         }
 
-        // Only those of the remote the default branch is of, origin say, not upstream's of a fork,
-        // which are others'
+        // Only those of origin, not upstream's of a fork, which are others', even where the
+        // fork's main tracks upstream's. With no origin, those of the remote the default branch
+        // is of.
         var ownRemote = "origin";
-        if (defaultRefs?.Against is { } against &&
+        if (remotes.Count > 0 &&
+            !CodeCommands.GitOutput(repo, cancel, ["config", "--get", "remote.origin.url"]).Succeeded &&
+            defaultRefs?.Against is { } against &&
             against.StartsWith("refs/remotes/", StringComparison.Ordinal))
         {
             ownRemote = RemoteOf(against["refs/remotes/".Length..]);

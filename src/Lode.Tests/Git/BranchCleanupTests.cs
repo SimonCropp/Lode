@@ -526,6 +526,29 @@ public class BranchCleanupTests
         await Assert.That(Git(repo, "branch", "-r", "--format=%(refname:short)").Split('\n')).DoesNotContain("origin/spare");
     }
 
+    // In a fork whose main tracks upstream's, as one set to follow the repository it was
+    // forked from does, the branches only on a remote are still origin's, the fork's own.
+    // Upstream's were taken, as the default branch is weighed against upstream's: others'
+    // branches, listed to delete from a repository that isn't the user's.
+    [Test]
+    public async Task InAForkTrackingUpstreamTheRemotesBranchesAreOrigins()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateFork("Repo");
+        Git(repo, "push", "origin", "main:mine");
+        Git(repo, "push", "upstream", "main:theirs");
+        Git(repo, "fetch", "--multiple", "origin", "upstream");
+        Git(repo, "branch", "--set-upstream-to=upstream/main", "main");
+
+        var onlyRemote = BranchCleanup.Read(repo, Cancel.None)
+            .Branches
+            .Where(_ => _.OnlyRemote)
+            .Select(_ => _.Name)
+            .ToList();
+
+        await Assert.That(onlyRemote).IsEquivalentTo(["origin/mine"]);
+    }
+
     // Remote branches no local branch tracks are read too, each only on the remote: spare, at
     // main, merged; feature, local's commit, ahead one. Develop, a name kept for good, origin's
     // main, and pushed, which a local branch tracks, aren't. Deleted from the remote, they go
