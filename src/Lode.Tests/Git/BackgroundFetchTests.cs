@@ -282,6 +282,29 @@ public class BackgroundFetchTests
         await Assert.That(besideSync).IsFalse();
     }
 
+    // A fetch the user asked for waits its turn only so long, then goes ahead without it: a
+    // background fetch stalled, on a connection that dropped say, has no end, and every Pull
+    // after it waited for as long as it hung, with nothing said. What gave up holds nothing,
+    // and letting go of it leaves the turn with what has it.
+    [Test]
+    public async Task AFetchWaitsItsTurnOnlySoLong()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        using var stalled = FetchTurn.Take(repo, Cancel.None);
+        var waited = Stopwatch.StartNew();
+
+        using (var gaveUp = FetchTurn.Take(repo, Cancel.None, TimeSpan.FromMilliseconds(200)))
+        {
+            await Assert.That(gaveUp.Has).IsFalse();
+        }
+
+        using var still = FetchTurn.Take(repo, Cancel.None, TimeSpan.Zero);
+        await Assert.That(still.Has).IsFalse();
+        await Assert.That(waited.Elapsed).IsLessThan(TimeSpan.FromSeconds(10));
+        await Assert.That(FetchTurn.Patience).IsEqualTo(TimeSpan.FromSeconds(30));
+    }
+
     // Not while the Actions panel runs anything on it, one of Lode's git actions say: on a
     // worktree of it, which shares its branches, or a folder inside it, or one holding it. Once
     // those have ended, it is. The Actions panel is every window's, so this takes turns with the

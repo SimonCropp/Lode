@@ -168,7 +168,7 @@ sealed class BackgroundFetch : IDisposable
                 {
                     // A Pull or Fetch begun since the tick asked what was running has its
                     // turn first: see FetchTurn.
-                    using var turn = FetchTurn.Take(_.Repo, Cancel.None);
+                    using var turn = FetchTurn.Take(_.Repo, Cancel.None, Timeout.InfiniteTimeSpan);
                     return fetch(_.Repo, Cancel.None);
                 });
         }
