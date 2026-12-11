@@ -562,7 +562,7 @@ sealed class DiffView : UserControl
             return;
         }
 
-        canvas.SetPicks(CommitDrafts.PicksOf(repo, file.File.Path, diff));
+        canvas.SetPicks(CommitDrafts.PicksToShow(repo, file.File.Path, diff));
     }
 
     // One at a time: another, of the diff before the first's lines went, would find it changed.

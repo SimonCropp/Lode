@@ -40,6 +40,25 @@ public class DiffViewTests
         await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(9);
     }
 
+    // The same file shown in another window too, minimized say, which hasn't read it since it
+    // changed: lines picked of the diff it is now are still picked. What shows the older diff
+    // took them for lines picked of a diff changed since, and forgot them, for every window:
+    // each pick was undone as it was made, and a commit took the file whole.
+    [Test]
+    public async Task LinesPickedOfANewerDiffThanShownAreKept()
+    {
+        var repo = Unique();
+        using var stub = DiffSample.Stub();
+        using var view = await Shown(new(repo, DiffSample.File));
+        var newer = DiffSample.MoreAdded;
+        var unpicked = LinePicks.Pickable(newer).Take(2);
+
+        CommitDrafts.SetPicks(repo, DiffSample.File.Path, LinePicks.All(newer).With(unpicked, false));
+
+        await Assert.That(CommitDrafts.PicksOf(repo, DiffSample.File.Path, newer).State).IsNull();
+        await Assert.That(view.Canvas.Picks!.State).IsTrue();
+    }
+
     // The file's tick clicked in Changes, or every file's at once with it: the lines shown follow.
     [Test]
     public async Task FollowsTheTick()

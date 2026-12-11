@@ -124,6 +124,26 @@ static class CommitDrafts
     public static LinePicks PicksOf(string repo, string path, TextDiff diff)
     {
         var draft = Of(repo);
+        if (draft.Picks.TryGetValue(path, out var picks) &&
+            picks.PatchHash != diff.PatchHash)
+        {
+            draft.Picks.Remove(path);
+            Raise(repo, path);
+        }
+
+        return PicksToShow(repo, path, diff);
+    }
+
+    /// <summary>
+    /// As <see cref="PicksOf"/>, for what shows <paramref name="diff"/> on being told the picks
+    /// changed, which may not be the diff the file has now: the same file shown in another
+    /// window, which read it since and had lines of it picked, say. Lines picked of another
+    /// diff are kept, and this one shown ticked whole. Forgotten here, as lines picked of a diff
+    /// changed since, each pick made in the other window was undone as it was made.
+    /// </summary>
+    public static LinePicks PicksToShow(string repo, string path, TextDiff diff)
+    {
+        var draft = Of(repo);
         var all = LinePicks.All(diff);
         if (draft.Picks.TryGetValue(path, out var picks))
         {
@@ -132,8 +152,7 @@ static class CommitDrafts
                 return picks;
             }
 
-            draft.Picks.Remove(path);
-            Raise(repo, path);
+            return all;
         }
 
         if (draft.Unticked.Contains(path))
