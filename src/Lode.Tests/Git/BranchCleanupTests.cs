@@ -481,6 +481,27 @@ public class BranchCleanupTests
         await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).IsEquivalentTo(["refs/heads/main"]);
     }
 
+    // A branch git refuses to delete here, checked out in another worktree since the branches
+    // were read say, is left on its remote too: it went from origin all the same, though it was
+    // still here. The others picked go from both.
+    [Test]
+    public async Task ABranchNotDeletedHereIsLeftOnItsRemote()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await Repo(code);
+        var listing = BranchCleanup.Read(repo, Cancel.None);
+        var picked = listing.Branches
+            .Where(_ => _.Name is "pushed" or "ahead")
+            .ToList();
+        Git(repo, "worktree", "add", code.At("Repo-pushed"), "pushed");
+
+        var results = await BranchCleanup.Delete(picked, fromRemote: true, null, Cancel.None);
+
+        await Assert.That(results.Single().Succeeded).IsFalse();
+        await Assert.That(Git(repo, "branch", "--format=%(refname:short)").Split('\n')).IsEquivalentTo(["current", "gone", "local", "main", "merged", "pushed", "squashed", "worktree"]);
+        await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).IsEquivalentTo(["refs/heads/main", "refs/heads/pushed"]);
+    }
+
     // Remote branches no local branch tracks are read too, each only on the remote: spare, at
     // main, merged; feature, local's commit, ahead one. Develop, a name kept for good, origin's
     // main, and pushed, which a local branch tracks, aren't. Deleted from the remote, they go

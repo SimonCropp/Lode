@@ -834,7 +834,8 @@ static class BranchCleanup
     /// Deletes the branches picked, those of each repository in one go, several repositories at
     /// once, as <see cref="CodeCommands.ForEach"/> goes through them. With
     /// <paramref name="fromRemote"/>, each is deleted from its remote too, where
-    /// <see cref="RemoteToDelete"/> says which, once deleted here.
+    /// <see cref="RemoteToDelete"/> says which, once deleted here: one git refused to delete
+    /// here, checked out in another worktree since say, is left on its remote too.
     /// </summary>
     public static Task<List<CodeCommands.RepoResult>> Delete(IReadOnlyList<Branch> picked, bool fromRemote, IProgress<string>? progress, Cancel cancel)
     {
@@ -858,7 +859,13 @@ static class BranchCleanup
                     return local;
                 }
 
-                List<string> remoteBranches = [.. branches.Select(RemoteToDelete).OfType<string>()];
+                List<string> remoteBranches =
+                [
+                    .. branches
+                        .Where(Gone(repo, local, cancel))
+                        .Select(RemoteToDelete)
+                        .OfType<string>()
+                ];
                 if (remoteBranches.Count == 0)
                 {
                     return local;
@@ -867,6 +874,32 @@ static class BranchCleanup
                 var remote = DeleteOnRemotes(repo, remoteBranches, cancel);
                 return new(repo, local.Succeeded && remote.Succeeded, $"{local.Output}\n{remote.Output}".Trim());
             });
+    }
+
+    // Whether a branch picked has gone from here, so can go from its remote: all of them where
+    // git deleted every one, and those only on the remote, which were never here. Otherwise
+    // those git has no branch of any more, and none where it can't say.
+    static Func<Branch, bool> Gone(string repo, CodeCommands.RepoResult local, Cancel cancel)
+    {
+        if (local.Succeeded)
+        {
+            return _ => true;
+        }
+
+        const string heads = "refs/heads/";
+        var refs = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", "--format=%(refname)", heads]);
+        if (!refs.Succeeded)
+        {
+            return _ => _.OnlyRemote;
+        }
+
+        var left = refs.Output
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(_ => _.StartsWith(heads, StringComparison.Ordinal))
+            .Select(_ => _[heads.Length..])
+            .ToHashSet(StringComparer.Ordinal);
+        return _ => _.OnlyRemote ||
+                    !left.Contains(_.Name);
     }
 
     /// <summary>
