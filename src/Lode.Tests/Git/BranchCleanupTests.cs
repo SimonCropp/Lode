@@ -549,12 +549,42 @@ public class BranchCleanupTests
         await Assert.That(Suggest(stale with { Ahead = 0 })).IsEqualTo("[x] origin/feature: Merged into main");
     }
 
+    // A branch made from another's remote branch tracks it, as git sets one up: git branch fix
+    // origin/release say. Deleted from its remote too, that remote branch stays, as it is not
+    // the branch's own, which is the one of its name: it went, deleted for everyone, with fix.
+    [Test]
+    public async Task ARemoteBranchOfAnotherNameIsLeftOnTheRemote()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await Repo(code);
+        Git(repo, "branch", "fix", "origin/pushed");
+        var listing = BranchCleanup.Read(repo, Cancel.None);
+        var picked = listing.Branches
+            .Where(_ => _.Name is "fix" or "ahead")
+            .ToList();
+
+        var results = await BranchCleanup.Delete(picked, fromRemote: true, null, Cancel.None);
+
+        await Assert.That(picked.Select(_ => $"{_.Name} tracks {_.Upstream}")).IsEquivalentTo(["ahead tracks origin/ahead", "fix tracks origin/pushed"]);
+        await Assert.That(results.Single().Succeeded).IsTrue();
+        await Assert.That(Git(repo, "branch", "--format=%(refname:short)").Split('\n')).IsEquivalentTo(["current", "gone", "local", "main", "merged", "pushed", "squashed", "worktree"]);
+        await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).IsEquivalentTo(["refs/heads/main", "refs/heads/pushed"]);
+    }
+
     // The remote branch deleting one from its remote too would delete: the one it tracks, while
-    // the remote has it, but never the default branch or one of the usual long-lived names,
-    // whatever tracks it.
+    // the remote has it, where that is the branch's own, of its name, but never the default
+    // branch or one of the usual long-lived names, whatever tracks it. One only on the remote
+    // is its own.
     [Test]
     public async Task WhichRemoteBranchWouldBeDeleted()
     {
+        var onlyRemote = Weighed("origin/feature", 1, upstream: "origin/feature") with
+        {
+            OnlyRemote = true
+        };
+        await Assert.That(BranchCleanup.RemoteToDelete(onlyRemote)).IsEqualTo("origin/feature");
+        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("fix", 1, upstream: "origin/release/2.0"))).IsNull();
+        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("Feature", 1, upstream: "origin/feature"))).IsNull();
         await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/feature"))).IsEqualTo("origin/feature");
         await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/feature", gone: true))).IsNull();
         await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1))).IsNull();

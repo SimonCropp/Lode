@@ -220,7 +220,7 @@ class CleanUpBranchesForm : Form
         {
             Name = "includeRemote",
             Text = "Include remote branches",
-            AccessibleDescription = "Lists the branches only on the remote, and deletes each ticked branch from its remote too, where the remote still has it, never the default branch or main, master or develop",
+            AccessibleDescription = "Lists the branches only on the remote, and deletes each ticked branch from its remote too, where the remote still has it by the same name, never the default branch or main, master or develop",
             AutoSize = true,
             Anchor = AnchorStyles.Left,
             Margin = new(12, 3, 3, 3)

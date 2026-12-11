@@ -766,10 +766,13 @@ static class BranchCleanup
 
     /// <summary>
     /// The remote branch deleting <paramref name="branch"/> from its remote too would delete,
-    /// origin/feature say: the one it tracks, while the remote still has it. Null where it tracks
-    /// none, its remote has deleted it, or it tracks one kept for good, the default branch or
-    /// another of the names such branches usually go by, main or develop say, which is never
-    /// deleted from here, whatever tracks it.
+    /// origin/feature say: the one it tracks, while the remote still has it, where that is the
+    /// branch's own, of its name. Null where it tracks none, its remote has deleted it, or it
+    /// tracks one kept for good, the default branch or another of the names such branches
+    /// usually go by, main or develop say, which is never deleted from here, whatever tracks it.
+    /// Null too where it tracks one of another name, as a branch made from another's remote
+    /// branch does, git branch fix origin/release say: that is no branch of its own to go with
+    /// it, deleted for everyone.
     /// </summary>
     internal static string? RemoteToDelete(Branch branch)
     {
@@ -789,6 +792,13 @@ static class BranchCleanup
         var name = upstream[(slash + 1)..];
         if (string.Equals(name, branch.Default, StringComparison.OrdinalIgnoreCase) ||
             usualNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        // One only on the remote is named as the remote branch it is.
+        if (!branch.OnlyRemote &&
+            !string.Equals(name, branch.Name, StringComparison.Ordinal))
         {
             return null;
         }
