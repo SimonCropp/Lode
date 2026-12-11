@@ -1463,6 +1463,46 @@ public partial class GitPanesTests
         await Assert.That(pane.Commits.Select(_ => _.Subject)).IsEquivalentTo(history.Take(GitHistory.Page * 2).Select(_ => _.Subject), CollectionOrdering.Matching);
     }
 
+    // The next page is asked for once a row near the end is drawn, and read a moment after. The
+    // commits read again in that moment, a commit made say, it isn't read: it was, from where
+    // the list before ended, on the walk of the list before, and added to the list just read
+    // from the top, as its next page.
+    [Test]
+    public async Task TheNextPageIsNotReadOnceTheCommitsAreBeingReadAgain()
+    {
+        using var stubs = new PaneStubs();
+        var history = Enumerable.Range(0, 500)
+            .Select(_ => new GitCommit($"{_:x40}", ["0000000000000000000000000000000000000000"], "Ada Lovelace", PaneStubs.Now, [], $"Commit {_}"))
+            .ToList();
+        var skipped = new List<int>();
+        HistoryPane.ReadCommits = (_, skip, count, _, _) =>
+        {
+            lock (skipped)
+            {
+                skipped.Add(skip);
+            }
+
+            return history.Skip(skip).Take(count).ToList();
+        };
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        settings.SetPaneTab(fixture.At("Docs"), GitPane.History);
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.HistoryPane;
+
+        pane.Reload();
+        var more = pane.ReadMore();
+        await Pump.Until(() => more.IsCompleted);
+        await PaneStubs.Settled(form);
+
+        await Assert.That(pane.Commits.Count).IsEqualTo(GitHistory.Page);
+        await Assert.That(skipped.Distinct()).IsEquivalentTo([0]);
+    }
+
     // Read again, the commits are read to the last in view, or the one picked where that is
     // further down, rather than all that were ever scrolled to. Each is still picked, and in view,
     // where it was.

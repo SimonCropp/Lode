@@ -623,9 +623,20 @@ sealed class HistoryPane : UserControl
         BeginInvoke(() => _ = ReadMore());
     }
 
-    async Task ReadMore()
+    internal async Task ReadMore()
     {
-        var reading = repo!;
+        // Asked for a moment ago, when a row near the end was drawn. The commits being read
+        // again since, from the top, a commit made say, or none bound any more, there is no
+        // next page of the list that was: read from where it ended, on its walk, it would be
+        // added to the list just read, as that one's.
+        if (this.reading ||
+            repo == null)
+        {
+            readingMore = false;
+            return;
+        }
+
+        var reading = repo;
         var asked = version;
         var skip = loaded.Count;
         var comparing = compareTo;
