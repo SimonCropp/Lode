@@ -412,6 +412,22 @@ static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     public static partial bool GetFileInformationByHandleEx(SafeFileHandle file, int infoClass, out FileAttributeTag info, uint size);
 
+    public const int FileIdInfo = 18;
+
+    // FILE_ID_INFO: the volume a file is on, and which of its files it is, the 16 bytes of its
+    // id as two numbers. The same under each name the file has.
+    [StructLayout(LayoutKind.Sequential)]
+    public struct FileId
+    {
+        public ulong Volume;
+        public ulong Low;
+        public ulong High;
+    }
+
+    [LibraryImport("kernel32.dll", EntryPoint = "GetFileInformationByHandleEx", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool GetFileId(SafeFileHandle file, int infoClass, out FileId info, uint size);
+
     // What CreateDirectory fails with where something is there already. .NET's
     // Directory.CreateDirectory takes that as done, so can't say whether it made the folder.
     public const int ErrorAlreadyExists = 183;

@@ -105,6 +105,32 @@ public class ReplaceInFilesTests
         await Assert.That(await File.ReadAllBytesAsync(latin)).IsEquivalentTo(afterHeld, CollectionOrdering.Matching);
     }
 
+    // A file with two names, hard links, is found under each, and is the one file. Replaced
+    // under one it is replaced under both, and under the other what replaced it was looked
+    // through too: foo made foobar became foobarbar. Undo, which puts back only a file still
+    // as Replace left it, then put back half, to foobar. It is replaced the once, and Undo puts
+    // it back.
+    [Test]
+    public async Task AFileWithTwoNamesIsReplacedOnce()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var first = scratch.At("first.txt");
+        var second = scratch.At("second.txt");
+        await File.WriteAllTextAsync(first, "foo");
+        File.CreateHardLink(second, first);
+
+        var outcome = Replace([first, second], new("foo", ""), "foobar");
+        var replaced = await File.ReadAllTextAsync(second);
+        var undone = outcome.Undo!.Undo(null!, IntPtr.Zero);
+
+        await Assert.That(replaced).IsEqualTo("foobar");
+        await Assert.That(outcome.Replaced).IsEqualTo(1);
+        await Assert.That(outcome.Changed.Select(_ => _.Path)).IsEquivalentTo([first]);
+        await Assert.That(outcome.Failed).IsEmpty();
+        await Assert.That(undone.Failure).IsNull();
+        await Assert.That(await File.ReadAllTextAsync(first)).IsEqualTo("foo");
+    }
+
     [Test]
     public async Task UndoThenRedo()
     {

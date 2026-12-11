@@ -43,6 +43,13 @@ static class ReplaceInFiles
         var failed = new List<Failure>();
         var written = new List<Written>();
         var replaced = 0;
+
+        // Which files were written, by what each is rather than by name. One with several
+        // names, hard links, or reached through a link to its folder too, is found under each:
+        // written under one it is written under all, and under the next what replaced it would
+        // be looked through too, foo made foobar becoming foobarbar, which Undo, putting back
+        // only a file still as Replace left it, would put back half of. It is replaced the once.
+        var writtenFiles = new HashSet<(ulong Volume, ulong Low, ulong High)>();
         for (var index = 0; index < files.Count; index++)
         {
             // Stopped, what was written so far is still kept, for Undo.
@@ -56,6 +63,13 @@ static class ReplaceInFiles
             progress?.Report($"{index + 1:N0} of {files.Count:N0} files");
             try
             {
+                var identity = IdentityOf(path);
+                if (identity is { } known &&
+                    writtenFiles.Contains(known))
+                {
+                    continue;
+                }
+
                 // Numbered by the file, not by how many are written: one that fails keeps what it
                 // was where the next would otherwise keep its own over it, and that copy may be
                 // all there is of it.
@@ -67,6 +81,10 @@ static class ReplaceInFiles
                 written.Add(done.Written);
                 changed.Add(done.Shown);
                 replaced += done.Shown.MatchCount;
+                if (identity is { } now)
+                {
+                    writtenFiles.Add(now);
+                }
             }
             catch (Exception exception)
                 when (WhyLeft(exception) is { } why)
@@ -82,6 +100,20 @@ static class ReplaceInFiles
         }
 
         return new(changed, replaced, failed, undo);
+    }
+
+    // Which file a path names, the same for every name the file has. Null where Windows won't
+    // say, on a drive that keeps no such thing say, where each name is taken as a file of its
+    // own.
+    static (ulong Volume, ulong Low, ulong High)? IdentityOf(string path)
+    {
+        using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (GetFileId(handle, FileIdInfo, out var id, (uint) Marshal.SizeOf<FileId>()))
+        {
+            return (id.Volume, id.Low, id.High);
+        }
+
+        return null;
     }
 
     static string Describe(Exception exception) =>
