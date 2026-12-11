@@ -1092,7 +1092,104 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
         {
             ["GIT_EDITOR"] = ":"
         };
-        return CodeCommands.GitToItsEnd(repo, cancel, environment, "rebase", "--continue");
+
+        // Not part way through a squash or fixup, whose message git has its own comments all
+        // through: those are left for it to take out, as it does.
+        string[] keeping = [];
+        if (RebaseFolder(repo) is { } folder &&
+            !File.Exists(Path.Combine(folder, "message-squash")) &&
+            !File.Exists(Path.Combine(folder, "message-fixup")))
+        {
+            keeping = KeepingItsOwnLines(Path.Combine(folder, "message"));
+        }
+
+        return CodeCommands.GitToItsEnd(repo, cancel, environment, [.. keeping, "rebase", "--continue"]);
+    }
+
+    // The characters git picks a comment character from itself, where core.commentChar is auto.
+    const string commentCharacters = "#;@!$%^&|:";
+
+    /// <summary>
+    /// What git is run with, ahead of its command, to commit with the message in
+    /// <paramref name="messageFile"/>, the one it keeps for the commit a rebase or cherry-pick
+    /// stopped at, so that the message keeps its own lines. Git takes a line starting with its
+    /// comment character, # unless core.commentChar says otherwise, for a comment, no part of the
+    /// message, once an editor has had it, as going on with a rebase, and going on with a
+    /// cherry-pick always: the conflicts it listed at the message's end are such lines. A line
+    /// of the commit's own went with them, "#123 Fix the thing" leaving a commit with no summary.
+    /// Where the message has such a line, the conflicts listed are taken off it, in the file,
+    /// and git is given a comment character none of its lines starts with. Nothing where it has
+    /// none, git taking out only what it listed, or where the message can't be read.
+    /// </summary>
+    internal static string[] KeepingItsOwnLines(string messageFile)
+    {
+        try
+        {
+            // A character a byte, written back with the bytes it had, whatever its encoding.
+            var text = File.ReadAllText(messageFile, Encoding.Latin1);
+            var (own, comment) = OwnLines(text.Split('\n'));
+            var taken = own.Any(_ => _.Length > 0 && commentCharacters.Contains(_[0]));
+            if (comment != null)
+            {
+                taken = own.Any(_ => _.StartsWith(comment, StringComparison.Ordinal));
+            }
+
+            var free = commentCharacters.FirstOrDefault(character => !own.Any(_ => _.Length > 0 && _[0] == character));
+            if (!taken ||
+                free == default)
+            {
+                return [];
+            }
+
+            if (comment != null)
+            {
+                File.WriteAllText(messageFile, $"{string.Join('\n', own)}\n", Encoding.Latin1);
+            }
+
+            return ["-c", $"core.commentChar={free}"];
+        }
+        catch (Exception exception)
+            when (
+                exception is
+                    IOException or
+                    UnauthorizedAccessException)
+        {
+            return [];
+        }
+    }
+
+    // The lines of a message before the conflicts git listed at its end, under "Conflicts:",
+    // each path after a tab, all commented, and what they are commented with; or all of its
+    // lines, and null, where git listed none.
+    static (string[] Own, string? Comment) OwnLines(string[] lines)
+    {
+        const string heading = " Conflicts:";
+        var at = Array.FindLastIndex(lines, _ => _.Length > heading.Length && _.EndsWith(heading, StringComparison.Ordinal));
+        if (at < 0)
+        {
+            return (lines, null);
+        }
+
+        var comment = lines[at][..^heading.Length];
+        var listed = lines
+            .Skip(at + 1)
+            .Where(_ => _.Length > 0)
+            .ToList();
+        if (listed.Count == 0 ||
+            comment.Any(char.IsWhiteSpace) ||
+            !listed.All(_ => _.StartsWith($"{comment}\t", StringComparison.Ordinal)))
+        {
+            return (lines, null);
+        }
+
+        // With the empty line git put before them.
+        while (at > 0 &&
+               lines[at - 1].Length == 0)
+        {
+            at--;
+        }
+
+        return (lines[..at], comment);
     }
 
     /// <summary>
@@ -1126,7 +1223,13 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
         {
             ["GIT_EDITOR"] = ":"
         };
-        return CodeCommands.GitToItsEnd(repo, cancel, environment, "cherry-pick", "--continue");
+        string[] keeping = [];
+        if (CodeCommands.GitDirectory(repo) is { } git)
+        {
+            keeping = KeepingItsOwnLines(Path.Combine(git, "MERGE_MSG"));
+        }
+
+        return CodeCommands.GitToItsEnd(repo, cancel, environment, [.. keeping, "cherry-pick", "--continue"]);
     }
 
     /// <summary>

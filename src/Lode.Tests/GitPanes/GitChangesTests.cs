@@ -451,6 +451,76 @@ public class GitChangesTests
         await Assert.That(Git(repo, "status", "--porcelain")).IsEqualTo("?? stray.txt");
     }
 
+    // The commit being replayed keeps its message whole, the lines starting with # too, an
+    // issue's number say, or one with a ; where # has been used: they went as comments of git's,
+    // with the conflicts it had listed at the message's end, which still go.
+    [Test]
+    public async Task CommitContinuingARebaseKeepsTheMessagesOwnLines()
+    {
+        const string message = "#123 Feature\n\nBody.\n#456 too\n; and this";
+        using var scratch = new Scratch();
+        var repo = await Rebasing(scratch, message);
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "settled\n");
+        var changes = GitChanges.Read(repo, Cancel.None)!;
+
+        var result = GitChanges.Commit(repo, changes.Files, changes.Merging, "Not this", Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(GitChanges.Read(repo, Cancel.None)!.Merging).IsFalse();
+        await Assert.That(Git(repo, "log", "-1", "--format=%B")).IsEqualTo(message);
+    }
+
+    // As does a commit being cherry-picked.
+    [Test]
+    public async Task CommitContinuingACherryPickKeepsTheMessagesOwnLines()
+    {
+        const string message = "#123 Feature\n\nBody.\n#456 too";
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        Git(repo, "switch", "-q", "-c", "feature");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "feature\n");
+        Git(repo, "commit", "-qam", message);
+        Git(repo, "switch", "-q", "main");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "main\n");
+        Git(repo, "commit", "-qam", "Main");
+        var pick = CodeCommands.Git(repo, "cherry-pick", "feature");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "settled\n");
+        var changes = GitChanges.Read(repo, Cancel.None)!;
+
+        var result = GitChanges.Commit(repo, changes.Files, changes.Merging, "Not this", Cancel.None);
+
+        await Assert.That(pick.Succeeded).IsFalse();
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(GitChanges.Read(repo, Cancel.None)!.Merging).IsFalse();
+        await Assert.That(Git(repo, "log", "-1", "--format=%B")).IsEqualTo(message);
+    }
+
+    // Git is given another comment character only for a message with a line it would take for a
+    // comment, the conflicts it listed then taken off the message here, as it would no longer
+    // take them off itself. A message with none is left to git as it is, as is one whose lines
+    // start with every character there is to pick from.
+    [Test]
+    public async Task AMessageKeepsItsOwnLinesByAnotherCommentCharacter()
+    {
+        using var scratch = new Scratch();
+        var file = scratch.At("message");
+
+        async Task<(string Options, string Left)> Keeping(string message)
+        {
+            await File.WriteAllTextAsync(file, message);
+            var options = string.Join(' ', GitChanges.KeepingItsOwnLines(file));
+            return (options, await File.ReadAllTextAsync(file));
+        }
+
+        await Assert.That(await Keeping("Subject\n\n# Conflicts:\n#\ttracked.txt\n")).IsEqualTo(("", "Subject\n\n# Conflicts:\n#\ttracked.txt\n"));
+        await Assert.That(await Keeping("#1 Subject\n\nBody\n\n# Conflicts:\n#\ta.txt\n#\tb.txt\n")).IsEqualTo(("-c core.commentChar=;", "#1 Subject\n\nBody\n"));
+        await Assert.That(await Keeping(";1 Subject\n\n; Conflicts:\n;\ta.txt\n")).IsEqualTo(("-c core.commentChar=#", ";1 Subject\n"));
+        await Assert.That(await Keeping("#1 Subject\n; two\n")).IsEqualTo(("-c core.commentChar=@", "#1 Subject\n; two\n"));
+        await Assert.That(await Keeping("Subject\n\nBody\n")).IsEqualTo(("", "Subject\n\nBody\n"));
+        await Assert.That(await Keeping("#\n;\n@\n!\n$\n%\n^\n&\n|\n:\n")).IsEqualTo(("", "#\n;\n@\n!\n$\n%\n^\n&\n|\n:\n"));
+        await Assert.That(GitChanges.KeepingItsOwnLines(scratch.At("missing"))).IsEmpty();
+    }
+
     // Abort part way through a rebase gives it up, the branch and its files back as they were
     // before it, though a side was picked meanwhile: ours, what it goes onto, main's file.
     [Test]
@@ -477,12 +547,12 @@ public class GitChangesTests
     // Main and feature both changed tracked.txt, then feature rebased onto main, as git rebase
     // main from a terminal rebases it, stopped by the conflict, with a file git doesn't track
     // lying about.
-    static async Task<string> Rebasing(Scratch scratch)
+    static async Task<string> Rebasing(Scratch scratch, string message = "Feature")
     {
         var repo = scratch.CreateRepo("Repo");
         Git(repo, "switch", "-q", "-c", "feature");
         await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "feature\n");
-        Git(repo, "commit", "-qam", "Feature");
+        Git(repo, "commit", "-qam", message);
         Git(repo, "switch", "-q", "main");
         await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "main\n");
         Git(repo, "commit", "-qam", "Main");
