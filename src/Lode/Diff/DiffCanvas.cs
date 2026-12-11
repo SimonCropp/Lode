@@ -2890,6 +2890,32 @@ sealed class DiffCanvas : Control
             return;
         }
 
+        EndDrag();
+    }
+
+    // The mouse taken from the diff with the button still down, by another window coming to
+    // the front say: the button's release goes there, so the drag ends here, as on a release,
+    // the lines dragged over picked, and so does a selection being dragged out. Neither ended:
+    // back in Lode, the pointer moved with no button down went on picking lines, or selecting,
+    // and the diff, held as it is through a drag, wasn't read again.
+    protected override void OnMouseCaptureChanged(EventArgs args)
+    {
+        base.OnMouseCaptureChanged(args);
+        if (Capture)
+        {
+            return;
+        }
+
+        if (selecting)
+        {
+            StopSelecting();
+        }
+
+        EndDrag();
+    }
+
+    void EndDrag()
+    {
         if (!dragging)
         {
             return;
@@ -2903,7 +2929,7 @@ sealed class DiffCanvas : Control
         }
     }
 
-    void StartDrag(int index, bool right, Point location)
+    internal void StartDrag(int index, bool right, Point location)
     {
         var line = LineAt(index, right);
         if (line is not { IsChange: true, Index: { } lineIndex })

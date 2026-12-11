@@ -108,6 +108,31 @@ public class DiffViewTests
         await Assert.That(asked).IsEqualTo(1);
     }
 
+    // A drag down the line numbers, picking lines, ends as the mouse is taken from the diff,
+    // by another window coming to the front, say, the button still down: its release goes
+    // there, not here. The drag never ended: back in Lode, the pointer moved with no button down
+    // went on picking lines, and the diff, held as it is through a drag, wasn't read again.
+    [Test]
+    public async Task ADragPickingLinesEndsAsTheMouseIsTaken()
+    {
+        var repo = Unique();
+        using var stub = DiffSample.Stub();
+        using var view = await Shown(new(repo, DiffSample.File));
+        var canvas = view.Canvas;
+        var added = canvas.Rows.ToList().FindIndex(_ => _.Kind == DiffRowKind.Added);
+        LinePicks? picked = null;
+        canvas.PicksChanged += _ => picked = _;
+
+        canvas.StartDrag(added, right: false, Point.Empty);
+        await Assert.That(canvas.Dragging).IsTrue();
+        typeof(DiffCanvas)
+            .GetMethod("OnMouseCaptureChanged", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(canvas, [EventArgs.Empty]);
+
+        await Assert.That(canvas.Dragging).IsFalse();
+        await Assert.That(picked!.PickedCount).IsEqualTo(8);
+    }
+
     // The file's tick clicked in Changes, or every file's at once with it: the lines shown follow.
     [Test]
     public async Task FollowsTheTick()
