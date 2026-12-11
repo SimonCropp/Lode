@@ -804,12 +804,25 @@ sealed class FolderView : UserControl
     }
 
     // Whether what was typed is somewhere to go: This PC, or a folder or file here, which a
-    // command never shadows.
-    static bool IsSomewhere(string? normalized) =>
-        normalized != null &&
-        (Locations.IsThisPC(normalized) ||
-         Directory.Exists(normalized) ||
-         File.Exists(normalized));
+    // command never shadows. In a zip too, where what is there is nothing on disk, and is asked
+    // of the zip.
+    static bool IsSomewhere(string? normalized)
+    {
+        if (normalized == null)
+        {
+            return false;
+        }
+
+        if (Locations.IsThisPC(normalized) ||
+            Directory.Exists(normalized) ||
+            File.Exists(normalized))
+        {
+            return true;
+        }
+
+        return Zip.Split(normalized) is {Inner.Length: > 0} inArchive &&
+               Zip.Find(inArchive) != Zip.Kind.Missing;
+    }
 
     /// <summary>
     /// Starts what is typed in the address bar, as Run would, in the folder open. Tests swap it.

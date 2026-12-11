@@ -3720,6 +3720,34 @@ public class FolderViewTests
                 """);
     }
 
+    // In a zip, a name typed that is a folder there is gone into, as one typed in a folder is:
+    // a command never shadows a folder here. Nothing in a zip is on disk, so the name was taken
+    // for no folder, and run as a command, in the home folder. One that is nothing there is.
+    [Test]
+    public async Task ANameTypedInAZipIsAFolderInItBeforeACommand()
+    {
+        using var fixture = Fixture.Create();
+        var zip = MakeZip(fixture, "Bundle.zip", "Docs/code/guide.aleph", "Docs/readme.aleph");
+        using var view = await Open(Path.Combine(zip, "Docs"));
+        var started = new List<string>();
+        var startTyped = FolderView.StartTyped;
+        FolderView.StartTyped = _ => started.Add(_.FileName);
+        try
+        {
+            view.GoToTyped("code");
+            await Pump.Loaded(view);
+            var folder = view.CurrentPath;
+            view.GoToTyped("powershell");
+
+            await Assert.That(folder).IsEqualTo(Path.Combine(zip, "Docs", "code"));
+            await Assert.That(started).IsEquivalentTo(["powershell"]);
+        }
+        finally
+        {
+            FolderView.StartTyped = startTyped;
+        }
+    }
+
     // A zip in a zip is copied out before it is gone into, which a large one takes a while
     // over. Gone somewhere else meanwhile, the view stays there: it was taken into the zip
     // once the copy was made, wherever it had got to, as if it had been opened from there.
