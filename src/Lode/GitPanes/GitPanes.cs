@@ -87,6 +87,11 @@ sealed class GitPanes : IDisposable
     public event Action<string>? ChangesRead;
 
     /// <summary>
+    /// The files uncommitted in a repository, as the Changes pane lists them, read again.
+    /// </summary>
+    public event Action<string, IReadOnlyList<Change>>? FilesListed;
+
+    /// <summary>
     /// The repository the panes are about changed, so what was last read of it may be so no
     /// longer.
     /// </summary>
@@ -163,6 +168,7 @@ sealed class GitPanes : IDisposable
         changes.Committed += history.Reload;
         changes.DiffRequested += _ => DiffRequested?.Invoke(_);
         history.DiffRequested += _ => DiffRequested?.Invoke(_);
+        changes.FilesListed += (repo, files) => FilesListed?.Invoke(repo, files);
         changes.ChangesRead += _ => ChangesRead?.Invoke(_);
 
         Strip.TabEntered += OnTabEntered;

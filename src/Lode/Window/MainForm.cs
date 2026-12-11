@@ -205,6 +205,7 @@ class MainForm : Form
         GitPanes.OpenSiteRequested += url => OpenSite(url);
         DiffHost = new(this, settings, Tabs, () => ActiveView, () => ActiveView?.FocusList());
         GitPanes.DiffRequested += DiffHost.Request;
+        GitPanes.FilesListed += DiffHost.FilesListed;
         GitPanes.ChangesRead += DiffHost.ChangesRead;
         FindHost.PreviewRequested += DiffHost.Preview;
         GitPanes.StripLabelsChanged += ApplyStripLabelsInAllWindows;

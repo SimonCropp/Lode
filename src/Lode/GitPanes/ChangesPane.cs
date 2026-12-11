@@ -200,6 +200,12 @@ sealed class ChangesPane : UserControl
     public event Action<string>? ChangesRead;
 
     /// <summary>
+    /// The files uncommitted in a repository, as listed here now they were read again, for the
+    /// diff window's own list of them to follow.
+    /// </summary>
+    public event Action<string, IReadOnlyList<Change>>? FilesListed;
+
+    /// <summary>
     /// With nothing uncommitted, what to do next was clicked, for the part of the repository's
     /// state it is about to be asked about, as the status bar's part is.
     /// </summary>
@@ -1223,6 +1229,7 @@ sealed class ChangesPane : UserControl
             draft.Keep(changes.Files.Select(_ => _.Path));
             ShowAmending();
             ShowRows();
+            FilesListed?.Invoke(reading, shown);
             ChangesRead?.Invoke(reading);
         }
         finally

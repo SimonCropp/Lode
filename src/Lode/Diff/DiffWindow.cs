@@ -139,6 +139,59 @@ sealed class DiffWindow : Form
     }
 
     /// <summary>
+    /// The files uncommitted in <paramref name="repo"/>, read again, where it is those the
+    /// window lists: the list is of them now, the file shown still picked where it is still
+    /// among them, and shown as the row it is now, one git didn't track, since committed in
+    /// part, as changed. The list came only with a file picked in the pane, so with the same
+    /// one picked there it kept files no longer changed, and a file's row as it first was.
+    /// </summary>
+    public void Listed(string repo, IReadOnlyList<Change> listed)
+    {
+        if (request is not {Commit: null, Source: { } asked} ||
+            !Locations.Same(asked.Repo, repo) ||
+            changes.SequenceEqual(listed))
+        {
+            return;
+        }
+
+        var path = view.Source?.File.Path;
+        changes = listed;
+        heading.Show(null, asked.Repo, changes.Count);
+        showingPicked = true;
+        files.BeginUpdate();
+        files.SelectedIndices.Clear();
+        files.SetRows(changes.Count);
+        var index = -1;
+        for (var at = 0; at < changes.Count; at++)
+        {
+            if (changes[at].Path == path)
+            {
+                index = at;
+                break;
+            }
+        }
+
+        if (index >= 0)
+        {
+            files.SelectedIndices.Add(index);
+            files.FocusedItem = files.Items[index];
+        }
+
+        files.EndUpdate();
+        files.Invalidate();
+        showingPicked = false;
+        if (index >= 0 &&
+            view.Source is { } shown &&
+            shown.File != changes[index])
+        {
+            view.Show(shown with
+            {
+                File = changes[index]
+            });
+        }
+    }
+
+    /// <summary>
     /// Reads the diff again, for an uncommitted change of <paramref name="repo"/> read again.
     /// </summary>
     public void ChangesRead(string repo)

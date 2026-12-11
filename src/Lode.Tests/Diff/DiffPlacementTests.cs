@@ -646,6 +646,52 @@ public partial class DiffPlacementTests
         }
     }
 
+    // The window's own list follows the files as they are read again, with the same file
+    // still picked in the pane: one committed goes from it, and the one picked down the list
+    // is shown as it is now, a file git didn't track, some of it committed, as changed. The
+    // list was only given when another file was picked in the pane, so it kept files no
+    // longer changed, and showed a file once new whole, as added, lines picked of that diff
+    // then refused as picked of one that had changed.
+    [Test]
+    public async Task TheWindowsListFollowsTheFilesReadAgain()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Window;
+        using var form = await Show(fixture.Root, settings);
+        var host = form.DiffHost;
+        await Pick(form, 3);
+        var source = new DiffSource(fixture.Root, PaneStubs.Files[3]);
+        host.Request(new(fixture.Root, source, PaneStubs.Files, null, 1, Open: true));
+        var window = host.Window!;
+        try
+        {
+            await Pump.Until(() => window.View.Source != null);
+            window.Files.SelectedIndices.Clear();
+            window.Files.SelectedIndices.Add(4);
+            await Pump.Until(() => window.View.Source?.File == PaneStubs.Files[4]);
+            var tracked = PaneStubs.Files[4] with
+            {
+                Kind = GitChange.Modified
+            };
+            List<Change> now = [PaneStubs.Files[3], tracked, PaneStubs.Files[5]];
+            ChangesPane.Read = (_, _) => new("main", true, false, now);
+
+            form.GitPanes.ChangesPane.Reload();
+            await PaneStubs.Settled(form);
+            await Pump.Until(() => window.View.Source?.File == tracked);
+
+            await Assert.That(window.Files.VirtualListSize).IsEqualTo(3);
+            await Assert.That(window.Files.SelectedIndices.Cast<int>()).IsEquivalentTo([1]);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     // Ctrl+F with the focus in the diff over the folder list opens the diff's find bar, the
     // focus in it, rather than going to the folder's search box as the window's Ctrl+F does, and
     // F3 there goes to the next match rather than to the search box too. Escape closes the bar,

@@ -313,6 +313,13 @@ sealed class DiffHost : IDisposable
     }
 
     /// <summary>
+    /// The files uncommitted in <paramref name="repo"/>, read again: the diff window's own
+    /// list of them follows.
+    /// </summary>
+    public void FilesListed(string repo, IReadOnlyList<Change> files) =>
+        window?.Listed(repo, files);
+
+    /// <summary>
     /// What is uncommitted in <paramref name="repo"/> was read again: a diff of one of its files,
     /// wherever it shows, is read again too.
     /// </summary>
