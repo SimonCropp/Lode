@@ -1217,9 +1217,12 @@ public class ContentSearchTests
         first.Bytes(big);
         try
         {
-            var waiting = Task.Run(() => second.Bytes(big));
+            // Not the search's token, for either: cancelled before it ran, the task would throw
+            // without ever waiting, and waiting on it would throw without waiting for it, the test
+            // passing without seeing the wait given up
+            var waiting = Task.Run(() => second.Bytes(big), Cancel.None);
             await cancel.CancelAsync();
-            await Assert.That(async () => await waiting.WaitAsync(TimeSpan.FromSeconds(10))).Throws<OperationCanceledException>();
+            await Assert.That(async () => await waiting.WaitAsync(TimeSpan.FromSeconds(10), Cancel.None)).Throws<OperationCanceledException>();
         }
         finally
         {
