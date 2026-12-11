@@ -103,12 +103,16 @@ sealed record FileResult(string Path, int MatchCount, IReadOnlyList<ResultLine> 
         LineOf(text, lineStarts, ref scanned, text.Length);
         var lineCount = lineStarts.Count;
 
-        // Ending with a line break ends the last line, rather than starting one with nothing in.
+        // Ending with a line break ends the last line, rather than starting one with nothing in:
+        // but for a match there, of nothing, as ^ and $ find one after it. That is counted, and
+        // replaced, so is on a line of its own, an empty one, to be seen and taken out.
         if (lineCount > 1 &&
-            lineStarts[^1] == text.Length)
+            lineStarts[^1] == text.Length &&
+            !onLine.ContainsKey(lineCount - 1))
         {
             lineCount--;
         }
+
         var shown = new SortedSet<int>();
         foreach (var line in onLine.Keys)
         {

@@ -60,6 +60,30 @@ public class ReplaceInFilesTests
         await Assert.That(await File.ReadAllTextAsync(ends)).IsEqualTo("one();\r\ntwo();\r\n");
     }
 
+    // ^ and $ find nothing after the line break a file ends with, as well as on each line: it
+    // was counted and replaced, on a line the results never listed, so ^ replaced, to comment
+    // each line out, left a comment after the last, which couldn't be taken out of the results
+    // first. It is listed, as an empty line of its own, and taken out, is left.
+    [Test]
+    public async Task WhatIsFoundAfterTheLastLineBreakIsListed()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var file = scratch.At("notes.txt");
+        await File.WriteAllTextAsync(file, "a\nb\n");
+        var results = await ContentSearchTests.Find(new("^", "", Regex: true), scratch.Root);
+        var found = results.FileAt(0);
+        var listed = found.Lines.Select(_ => $"{_.Number}:{_.Text}:{_.Matches.Count}").ToList();
+        results.RemoveLine(0, 2);
+
+        var outcome = Replace(results, "// ");
+
+        await Assert.That(found.MatchCount).IsEqualTo(3);
+        await Assert.That(listed).IsEquivalentTo(["1:a:1", "2:b:1", "3::1"], CollectionOrdering.Matching);
+        await Assert.That(outcome.Replaced).IsEqualTo(2);
+        await Assert.That(outcome.Failed).IsEmpty();
+        await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo("// a\n// b\n");
+    }
+
     // A file that isn't UTF-8 is read a byte a character, and has no byte for most characters:
     // one of those in what replaces would be written as a question mark. The file is left, and
     // says why.
