@@ -320,6 +320,23 @@ public class CodeMenuTests
         await Assert.That(CodeMenu.SwitchOffTo(new("main", Branch("main"), [], [], []), Branch("main"))).IsNull();
     }
 
+    // In a worktree, the default branch is as a rule checked out in the main one, and git won't
+    // check a branch out in two: switching to it first failed, and the branch wasn't deleted.
+    // The first that no other worktree has is switched to, and with none, it can't be deleted.
+    [Test]
+    public async Task DeletingTheBranchCheckedOutSwitchesToOneNoOtherWorktreeHas()
+    {
+        var inWorktree = listing with
+        {
+            Default = listing.Default! with { Worktree = @"C:\Code\Lode" },
+            LongLived = [Branch("develop")]
+        };
+        var allElsewhere = new GitBranches.Listing("feature", listing.Default! with { Worktree = @"C:\Code\Lode" }, [], [], []);
+
+        await Assert.That(CodeMenu.SwitchOffTo(inWorktree, listing.Recent[0])?.Name).IsEqualTo("develop");
+        await Assert.That(CodeMenu.SwitchOffTo(allElsewhere, Branch("feature"))).IsNull();
+    }
+
     // Tag for a repository, a folder in one, or several picked, but not for a folder only
     // holding repositories, where it would be the same tag in every one below it.
     [Test]

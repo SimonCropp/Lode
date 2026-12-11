@@ -1300,7 +1300,13 @@ static class CodeMenu
             switchTo = SwitchOffTo(listing, branch);
             if (switchTo == null)
             {
-                MessageBoxes.Show(owner, $"{branch.Name} is the only branch, so can't be deleted.", "Delete branch", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                var why = $"{branch.Name} is the only branch, so can't be deleted.";
+                if (listing.All.Any(_ => _.Name != branch.Name))
+                {
+                    why = $"{branch.Name} is checked out, and every other branch is checked out in another worktree, so there is none to switch to first. It can't be deleted from here.";
+                }
+
+                MessageBoxes.Show(owner, why, "Delete branch", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
         }
@@ -1323,10 +1329,13 @@ static class CodeMenu
     /// <summary>
     /// The branch to switch to before deleting <paramref name="branch"/>, the one checked out:
     /// the first other branch the list has: the default branch, else a long-lived one, develop
-    /// say, else the one switched to most recently, else any other. Null when it is the only one.
+    /// say, else the one switched to most recently, else any other. Not one another worktree has
+    /// checked out, as the default branch is, in the main one, for a branch deleted in a
+    /// worktree: git won't check it out in two. Null when there is no other.
     /// </summary>
     internal static GitBranches.Branch? SwitchOffTo(GitBranches.Listing listing, GitBranches.Branch branch) =>
-        listing.All.FirstOrDefault(_ => _.Name != branch.Name);
+        listing.All.FirstOrDefault(_ => _.Name != branch.Name &&
+                                        _.Worktree == null);
 
     /// <summary>
     /// Asks whether to delete <paramref name="branch"/>, switching first to
