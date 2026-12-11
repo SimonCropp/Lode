@@ -279,6 +279,24 @@ public class ZipTests
         return zip;
     }
 
+    // A zip named with a space before its extension, Photos .zip, is extracted to a folder
+    // without the space, as Windows makes none whose name ends in one. The folder was made so,
+    // and its files then written to a path with the space, which isn't there: every such zip
+    // failed to extract.
+    [Test]
+    public async Task ExtractAllOfAZipNamedWithASpaceBeforeItsExtension()
+    {
+        using var fixture = Fixture.Create();
+        var zip = MakeZip(fixture, "Photos .zip", ("top.txt", "top"), ("Inner/deep.txt", "deep"));
+
+        var (outcome, topLevel) = Zip.ExtractTo(zip, fixture.Root, false, null, Cancel.None);
+
+        await Assert.That(outcome.Succeeded).IsTrue();
+        await Assert.That(topLevel.Select(fixture.Relative)).IsEquivalentTo(["Projects/Photos"]);
+        await Assert.That(await File.ReadAllTextAsync(fixture.At("Photos", "top.txt"))).IsEqualTo("top");
+        await Assert.That(await File.ReadAllTextAsync(fixture.At("Photos", "Inner", "deep.txt"))).IsEqualTo("deep");
+    }
+
     // Extract All makes a folder named for the zip, numbered when there is one already.
     [Test]
     public async Task ExtractAllMakesAFolderNamedForTheZip()

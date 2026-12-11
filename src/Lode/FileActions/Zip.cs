@@ -705,7 +705,15 @@ static class Zip
         // Named as FreePath names one, but each name made only where nothing is, and the next
         // tried where something is, so a folder another extract made a moment before, of a zip
         // named as this one's would be numbered, is not taken for this one's too.
+        // Without the spaces and dots a name ends in, Photos .zip's, as Windows makes no
+        // folder named so: it takes them off the folder's name, but not off the paths of
+        // what is to go in it, which then name a folder that isn't there.
         var stem = ArchiveStem(zip);
+        if (stem.TrimEnd(' ', '.') is {Length: > 0} trimmed)
+        {
+            stem = trimmed;
+        }
+
         var destination = Path.Combine(folder, stem);
         for (var counter = 2; !CreateNewFolder(destination); counter++)
         {
