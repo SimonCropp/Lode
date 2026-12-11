@@ -688,20 +688,31 @@ sealed partial class CloneDialog : Form
             UseDescriptionForTitle = true,
             InitialDirectory = parent
         };
-        if (dialog.ShowDialog(this) != DialogResult.OK)
+        if (dialog.ShowDialog(this) == DialogResult.OK)
         {
+            Chosen(dialog.SelectedPath);
+        }
+    }
+
+    // The folder chosen is where the clone goes, in a folder named for the repository, which
+    // goes on being named for the one picked: the path was set once, as chosen, and taken as
+    // typed, so with none picked yet it stayed the folder itself, there already and not to be
+    // cloned into, and with one picked, a folder named for that one whichever was picked
+    // after. A name typed is kept, under the folder chosen.
+    internal void Chosen(string chosen)
+    {
+        parent = chosen;
+        if (pathEdited)
+        {
+            var folder = Path.GetFileName(pathFrame.Box.Text.Trim().TrimEnd('\\'));
+            pathFrame.Box.Text = Path.Combine(chosen, folder);
             return;
         }
 
-        var folder = Path.GetFileName(pathFrame.Box.Text.Trim().TrimEnd('\\'));
-        if (folder.Length == 0 &&
-            Picked() is var (_, name))
-        {
-            folder = name[(name.LastIndexOf('/') + 1)..];
-        }
-
-        pathFrame.Box.Text = Path.Combine(dialog.SelectedPath, folder);
-        pathEdited = true;
+        settingPath = true;
+        pathFrame.Box.Text = chosen;
+        settingPath = false;
+        OnPicked();
     }
 
     // An organization to list beside those the code folder has clones from, kept for next time.

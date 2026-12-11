@@ -37,6 +37,34 @@ public class CloneDialogTests
         await Assert.That(dialog.CloneButton.Enabled).IsTrue();
     }
 
+    // A folder chosen with Choose… is where the clone goes, in a folder named for the
+    // repository, which goes on being named for the one picked: chosen before any was picked,
+    // or with one picked and another picked after, the path stayed as it was when chosen, the
+    // folder itself, there already so not to be cloned into, or a folder named for the first.
+    // A name typed is kept, under the folder chosen.
+    [Test]
+    public async Task AFolderChosenHoldsAFolderNamedForWhatIsPicked()
+    {
+        using var fixture = Fixture.Create();
+        using var dialog = await Open(fixture);
+
+        dialog.Chosen(fixture.At("Docs"));
+        var none = dialog.PathBox.Text;
+        dialog.List.SelectedIndex = 1;
+        var first = dialog.PathBox.Text;
+        dialog.Chosen(fixture.At("Source"));
+        var moved = dialog.PathBox.Text;
+        dialog.List.SelectedIndex = 2;
+        var second = dialog.PathBox.Text;
+        dialog.PathBox.Text = fixture.At("Source", "mine");
+        dialog.Chosen(fixture.At("Docs"));
+        dialog.List.SelectedIndex = 1;
+        var typed = dialog.PathBox.Text;
+
+        await Assert.That(new[] {none, first, moved, second, typed}.Select(fixture.Relative))
+            .IsEquivalentTo(["Projects/Docs", "Projects/Docs/AngleSharp", "Projects/Source/AngleSharp", "Projects/Source/Lode", "Projects/Docs/mine"], CollectionOrdering.Matching);
+    }
+
     // A folder already at the path can't be cloned into.
     [Test]
     public async Task NotIntoSomethingThere()
