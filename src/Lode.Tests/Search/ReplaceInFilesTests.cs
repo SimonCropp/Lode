@@ -69,6 +69,9 @@ public class ReplaceInFilesTests
     [Arguments(@"\s$", "", "a \r\n\r\nb\r\n", "a\r\n\r\nb\r\n")]
     [Arguments("([^;])$", "$1;", "a\r\nb;\r\n", "a;\r\nb;\r\n")]
     [Arguments(@"\r", "", "a\r\nb\r\n", "a\nb\n")]
+    [Arguments(@"return\W", "done", "return\r\nreturn;\r\n", "done\r\ndone\r\n")]
+    [Arguments(@",\s", ";", "a, b,\r\n", "a;b;\r\n")]
+    [Arguments(@"C:\\repos\\\w+\s", "", "see C:\\repos\\lode\r\nnext\r\n", "see \r\nnext\r\n")]
     public async Task APatternFindsNoHalfOfALineEnding(string pattern, string replacement, string text, string expected)
     {
         using var scratch = new CodeCommandsTests.Scratch();

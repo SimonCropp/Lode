@@ -12,6 +12,7 @@ sealed class Matcher
     static TimeSpan regexTimeout = TimeSpan.FromSeconds(2);
 
     string find;
+    bool namesCarriageReturn;
     bool wholeWord;
     SearchValues<string>? anyCase;
 
@@ -32,6 +33,7 @@ sealed class Matcher
     Matcher(string find, bool wholeWord, SearchValues<string>? anyCase, Regex? regex)
     {
         this.find = find;
+        namesCarriageReturn = regex != null && NamesCarriageReturn(find);
         this.wholeWord = wholeWord;
         this.anyCase = anyCase;
         Regex = regex;
@@ -245,27 +247,63 @@ sealed class Matcher
     }
 
     /// <summary>
-    /// Whether a pattern's match starts or ends between the carriage return and the line feed
-    /// of a line ended as Windows ends it, so is no match: \s and [^;] can each be the line
-    /// feed alone, where $ follows it, before an empty line or the end, and replaced, it left
-    /// the carriage return there with no line feed. Not of a pattern that names the carriage
-    /// return, \r to take them out of a file, which is asking for it.
+    /// A pattern's match, as it stands in a file whose lines end as Windows ends them, where
+    /// \s, \W and [^;] can each be half of a line ending. One that starts between the carriage
+    /// return and the line feed is no match: the line feed alone, before an empty line or the
+    /// end, replaced, left the carriage return there with no line feed. One that ends between
+    /// them ends before the carriage return instead, which stays with its line feed, and is no
+    /// match where that leaves nothing of it: return\W finds the return at the end of a line,
+    /// as it does where lines end with a line feed, rather than nothing. Not of a pattern that
+    /// names the carriage return, \r to take them out of a file, which is asking for it.
+    /// False for no match.
     /// </summary>
-    public bool SplitsLineEnding(CharSpan text, int start, int length)
+    public bool Whole(CharSpan text, ref int start, ref int length)
     {
-        if (find.Contains(@"\r", StringComparison.Ordinal))
+        if (namesCarriageReturn)
+        {
+            return true;
+        }
+
+        if (Inside(text, start))
         {
             return false;
         }
 
-        return Inside(text, start) ||
-               Inside(text, start + length);
+        if (!Inside(text, start + length))
+        {
+            return true;
+        }
+
+        length--;
+        return length > 0;
 
         static bool Inside(CharSpan text, int at) =>
             at > 0 &&
             at < text.Length &&
             text[at - 1] == '\r' &&
             text[at] == '\n';
+    }
+
+    // Whether the pattern has \r in it, the r escaped, and not the backslash before it: C:\\repos
+    // is a backslash, then an r.
+    static bool NamesCarriageReturn(string pattern)
+    {
+        for (var index = 0; index < pattern.Length - 1; index++)
+        {
+            if (pattern[index] != '\\')
+            {
+                continue;
+            }
+
+            if (pattern[index + 1] == 'r')
+            {
+                return true;
+            }
+
+            index++;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -279,9 +317,11 @@ sealed class Matcher
         {
             foreach (var match in Regex.EnumerateMatches(text))
             {
-                if (!SplitsLineEnding(text, match.Index, match.Length))
+                var start = match.Index;
+                var length = match.Length;
+                if (Whole(text, ref start, ref length))
                 {
-                    matches.Add((match.Index, match.Length));
+                    matches.Add((start, length));
                 }
             }
 

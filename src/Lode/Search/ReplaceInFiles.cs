@@ -281,23 +281,26 @@ static class ReplaceInFiles
             var last = 0;
             foreach (Match match in regex.Matches(text))
             {
-                if (matcher.SplitsLineEnding(text, match.Index, match.Length) ||
-                    lines.IsOnAny(match.Index, match.Length, leave))
+                // As Find has it: short of the carriage return of a line ending it ends in.
+                var start = match.Index;
+                var length = match.Length;
+                if (!matcher.Whole(text, ref start, ref length) ||
+                    lines.IsOnAny(start, length, leave))
                 {
                     continue;
                 }
 
-                builder.Append(text, last, match.Index - last);
+                builder.Append(text, last, start - last);
                 var value = match.Result(escaped);
                 if (preserveCase)
                 {
                     value = InCaseOf(match.Value, value);
                 }
 
-                replaced?.Add((match.Index, match.Length));
+                replaced?.Add((start, length));
                 ranges.Add((builder.Length, value.Length));
                 builder.Append(value);
-                last = match.Index + match.Length;
+                last = start + length;
             }
 
             builder.Append(text, last, text.Length - last);
