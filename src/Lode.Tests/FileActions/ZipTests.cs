@@ -766,6 +766,36 @@ public class ZipTests
         }
     }
 
+    // A folder extracted before and still in use, a paste reading from it or a program with
+    // one of its files open, is kept whole when it is extracted again. It was taken away file
+    // by file up to the one in use, so the paste lost what it hadn't read yet, and the second
+    // copy or drag was given the folder with only that file in it.
+    [Test]
+    public async Task AFolderExtractedBeforeAndInUseIsKeptWhole()
+    {
+        using var fixture = Fixture.Create();
+        var zip = MakeZip(fixture, "InUse.zip", ("Inner/a.txt", "a"), ("Inner/held.txt", "held"), ("Inner/z.txt", "z"), ("Inner/Sub/deep.txt", "deep"));
+        var extracted = Zip.ExtractToTemp([Path.Combine(zip, "Inner")]).Single();
+
+        try
+        {
+            IReadOnlyList<string> again;
+            await using (File.Open(Path.Combine(extracted, "held.txt"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                again = Zip.ExtractToTemp([Path.Combine(zip, "Inner")]);
+            }
+
+            await Assert.That(again.Single()).IsEqualTo(extracted);
+            await Assert.That(Directory.EnumerateFiles(extracted, "*", SearchOption.AllDirectories).Select(_ => Path.GetRelativePath(extracted, _)).Order(StringComparer.Ordinal))
+                .IsEquivalentTo([@"Sub\deep.txt", "a.txt", "held.txt", "z.txt"], CollectionOrdering.Matching);
+            await Assert.That(Directory.GetFileSystemEntries(Path.GetDirectoryName(extracted)!).Select(_ => Path.GetFileName(_)!)).IsEquivalentTo(["Inner"]);
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(extracted)!, true);
+        }
+    }
+
     // Stopped part way, an extract to the temp folder leaves nothing of itself there: none of
     // an item not extracted before, and of one that was, what was there before, untouched,
     // rather than taken away to be written again. It said how far it had got as it went.

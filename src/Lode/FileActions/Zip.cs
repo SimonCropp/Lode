@@ -1818,14 +1818,19 @@ static class Zip
         return segments;
     }
 
-    // Takes away what an earlier extract left at target. False when it is in use, to be kept.
+    // Takes away what an earlier extract left at target. False when it is in use, to be kept:
+    // a folder whole, so it is renamed aside first, which Windows refuses while anything in
+    // it is open, rather than deleted file by file up to the one in use, which would leave a
+    // paste still reading from it, or whoever is given it next, a folder with little in it.
     static bool TryClear(string target)
     {
         try
         {
             if (Directory.Exists(target))
             {
-                Directory.Delete(target, true);
+                var aside = Path.Combine(Path.GetDirectoryName(target)!, $".clearing-{Guid.NewGuid():N}");
+                Directory.Move(target, aside);
+                TryDelete(aside);
             }
             else if (File.Exists(target))
             {
