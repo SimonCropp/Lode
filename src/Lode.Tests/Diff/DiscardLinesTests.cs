@@ -264,6 +264,40 @@ public class DiscardLinesTests
         await Assert.That(Git(wasStaged, "show", ":file.txt")).IsEqualTo(staged.TrimEnd());
     }
 
+    // A file with brackets in its name has its own line discarded, not that of the file its
+    // name is as a pattern, file1.txt for file[1].txt, whose diff was read for it: that file
+    // lost the line, without going to the Recycle Bin.
+    [Test]
+    public async Task ANameWithBracketsIsNoPattern()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        Git(repo, "config", "core.autocrlf", "false");
+        var plain = Path.Combine(repo, "file1.txt");
+        var bracketed = Path.Combine(repo, "file[1].txt");
+        await File.WriteAllTextAsync(plain, "one\ntwo\n");
+        await File.WriteAllTextAsync(bracketed, "one\ntwo\n");
+        Git(repo, "add", ".");
+        Git(repo, "commit", "-m", "Committed");
+        await File.WriteAllTextAsync(plain, "one\nadded\ntwo\n");
+        await File.WriteAllTextAsync(bracketed, "one\nadded\ntwo\n");
+        var bin = new Bin(scratch);
+        var source = new DiffSource(repo, new("file[1].txt", null, GitChange.Modified));
+        var diff = (TextDiff) GitFileDiff.Read(source, false, true, Cancel.None);
+        var added = diff.Hunks
+            .SelectMany(_ => _.Lines)
+            .Where(_ => _.Text == "+added")
+            .Select(_ => _.Index!.Value)
+            .ToList();
+
+        var result = await GitChanges.DiscardLines(source, diff.PatchHash, added, bin.Recycle);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(bin.Recycled).IsEquivalentTo(["Repo/file[1].txt"]);
+        await Assert.That(await File.ReadAllTextAsync(bracketed)).IsEqualTo("one\ntwo\n");
+        await Assert.That(await File.ReadAllTextAsync(plain)).IsEqualTo("one\nadded\ntwo\n");
+    }
+
     // The file changed after its diff was read: which lines were meant can't be told, so nothing
     // is discarded, and nothing goes to the Recycle Bin.
     [Test]

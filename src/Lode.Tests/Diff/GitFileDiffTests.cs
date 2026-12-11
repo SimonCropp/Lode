@@ -127,6 +127,31 @@ public class GitFileDiffTests
         await Assert.That(newLines).IsEquivalentTo(["second"]);
     }
 
+    // A name with brackets in it is the file of that name, not a pattern for others: file[1].txt
+    // is file1.txt beside it as a pattern, whose diff, the first of the two git then wrote, was
+    // shown in its place, uncommitted or of a commit.
+    [Test]
+    public async Task ANameWithBracketsIsNoPattern()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, "file1.txt"), "one\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "file[1].txt"), "bracketed\n");
+        Git(repo, "add", ".");
+        Git(repo, "commit", "-m", "Both");
+        await File.WriteAllTextAsync(Path.Combine(repo, "file1.txt"), "one changed\n");
+        await File.WriteAllTextAsync(Path.Combine(repo, "file[1].txt"), "bracketed changed\n");
+        var change = new Change("file[1].txt", null, GitChange.Modified);
+
+        var uncommitted = (TextDiff) Read(repo, change);
+        Git(repo, "commit", "-am", "Changed");
+        var commit = GitHistory.Read(repo, 0, GitHistory.Page, Cancel.None)!.Single(_ => _.Subject == "Changed");
+        var committed = (TextDiff) GitFileDiff.Read(new(repo, change, commit), false, false, Cancel.None);
+
+        await Assert.That(uncommitted.Hunks.Single().Lines.Select(_ => _.Text)).IsEquivalentTo(["-bracketed", "+bracketed changed"]);
+        await Assert.That(committed.Hunks.Single().Lines.Select(_ => _.Text)).IsEquivalentTo(["-bracketed", "+bracketed changed"]);
+    }
+
     // With git turning Windows line endings to Unix ones going in, the diff is of what it keeps;
     // the lines to expand with are the file's, without their carriage returns.
     [Test]

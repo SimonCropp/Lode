@@ -60,10 +60,13 @@ static class GitFileDiff
         imageExtensions.Contains(Path.GetExtension(path));
 
     // An empty line of context is written as a space, whatever diff.suppressBlankEmpty says, so
-    // it isn't taken for the end of the hunk.
+    // it isn't taken for the end of the hunk. A path is the file of that name, not a pattern:
+    // file[1].txt is file1.txt too as one, whose diff git then wrote first, to be read as this
+    // file's, and the lines discarded or committed from it were that file's.
     static string[] prefix =
     [
         "--no-optional-locks",
+        "--literal-pathspecs",
         "-c",
         "diff.suppressBlankEmpty=false",
         "-c",
