@@ -538,14 +538,13 @@ public class CodeMenuTests
         await Assert.That(question.GetPositionFromCharIndex(question.TextLength - 1).Y).IsLessThan(question.ClientSize.Height);
     }
 
-    // History's Tag and Delete tag say which commit, its SHA and subject, selectable as Tag's is.
+    // History's Delete tag says which commit, its SHA and subject, selectable as Tag's is.
     [Test]
     public async Task HistorysTagQuestionsCanBeSelected()
     {
         var repo = @"C:\Code\Lode";
         var commit = new GitCommit("eaae4361234", [], "Ada", DateTimeOffset.UnixEpoch, ["v1.0"], "refs or cleanup");
 
-        await Assert.That(CodeMenu.TagCommitQuestion(repo, commit)).IsEqualTo("Tag this commit in Lode, and push the tag to origin:\neaae436 refs or cleanup");
         await Assert.That(CodeMenu.DeleteTagQuestion(repo, commit)).IsEqualTo("Delete a tag of this commit from Lode, and from origin:\neaae436 refs or cleanup\n\nThis cannot be undone.");
 
         using var form = new CodeMenu.GitTextForm("Git delete tag", CodeMenu.DeleteTagQuestion(repo, commit), "Tag:", "v1.0", "Delete", commit.Tags, isTagName: true);
@@ -597,52 +596,34 @@ public class CodeMenuTests
                 """);
     }
 
-    // History's Tag says what goes with the tag, as Tag does: the commit, and those before it,
-    // where origin's branch hasn't got them, a branch origin hasn't got, or a branch diverged,
-    // left till pulled. One on origin's already says nothing more.
+    // History's Tag asks for a name and no more, as GitHub Desktop's Create a tag does: the
+    // commit was picked from the list, where its SHA and subject are, and said again, a
+    // subject of a paragraph filled the dialog. It says only what else goes with the tag: the
+    // commit, and those before it, where origin's branch hasn't got them, a branch origin
+    // hasn't got, or a branch diverged, left till pulled. With nothing to say, the text takes
+    // no room in the dialog.
     [Test]
-    public Task HistorysTagQuestionSaysWhatGoesWithTheTag()
+    public async Task HistorysTagQuestionSaysOnlyWhatGoesWithTheTag()
     {
         var repo = @"C:\Code\Lode";
-        var commit = new GitCommit("eaae4361234", [], "Ada", DateTimeOffset.UnixEpoch, [], "refs or cleanup");
 
-        return Verify(
-                new
-                {
-                    onOrigin = CodeMenu.TagCommitQuestion(repo, commit, new(null, false, null, "main")),
-                    oneNotPushed = CodeMenu.TagCommitQuestion(repo, commit, new("eaae4361234:refs/heads/main", false, null, "main", 1)),
-                    threeNotPushed = CodeMenu.TagCommitQuestion(repo, commit, new("eaae4361234:refs/heads/main", false, null, "main", 3)),
-                    newBranch = CodeMenu.TagCommitQuestion(repo, commit, new("eaae4361234:refs/heads/feature", true, null, "feature")),
-                    diverged = CodeMenu.TagCommitQuestion(repo, commit, new(null, false, new(repo, false, "Pull first."), "main", 1))
-                })
-            .Snapshot(
-                """
-                {
-                  onOrigin:
-                Tag this commit in Lode, and push the tag to origin:
-                eaae436 refs or cleanup,
-                  oneNotPushed:
-                Tag this commit in Lode, and push the tag to origin:
-                eaae436 refs or cleanup
+        await Assert.That(CodeMenu.TagCommitQuestion(new(null, false, null, "main"))).IsEqualTo("");
+        await Assert.That(CodeMenu.TagCommitQuestion(new("eaae4361234:refs/heads/main", false, null, "main", 1)))
+            .IsEqualTo("This commit isn't pushed yet, so it goes with the tag, and origin's main has the commit tagged.");
+        await Assert.That(CodeMenu.TagCommitQuestion(new("eaae4361234:refs/heads/main", false, null, "main", 3)))
+            .IsEqualTo("This commit and the 2 commits before it not yet pushed go with the tag, so origin's main has the commit tagged.");
+        await Assert.That(CodeMenu.TagCommitQuestion(new("eaae4361234:refs/heads/feature", true, null, "feature")))
+            .IsEqualTo("feature goes to origin with the tag, up to this commit, as origin hasn't got it yet.");
+        await Assert.That(CodeMenu.TagCommitQuestion(new(null, false, new(repo, false, "Pull first."), "main", 1)))
+            .IsEqualTo("main and origin's have each got commits the other hasn't, so this commit can't be tagged till pulled.");
 
-                It isn't pushed yet, so it goes with the tag, and origin's main has the commit tagged.,
-                  threeNotPushed:
-                Tag this commit in Lode, and push the tag to origin:
-                eaae436 refs or cleanup
-
-                It and the 2 commits before it not yet pushed go with the tag, so origin's main has the commit tagged.,
-                  newBranch:
-                Tag this commit in Lode, and push the tag to origin:
-                eaae436 refs or cleanup
-
-                feature goes to origin with the tag, up to this commit, as origin hasn't got it yet.,
-                  diverged:
-                Tag this commit in Lode, and push the tag to origin:
-                eaae436 refs or cleanup
-
-                main and origin's have each got commits the other hasn't, so it can't be tagged till pulled.
-                }
-                """);
+        using var form = new CodeMenu.GitTextForm("Git tag", "", "Tag:", "", "Tag", [], namedAs: "Will be created as");
+        using var said = new CodeMenu.GitTextForm("Git tag", "This commit isn't pushed yet.", "Tag:", "", "Tag", [], namedAs: "Will be created as");
+        _ = form.Handle;
+        _ = said.Handle;
+        await Assert.That(form.Controls.Find("question", true).Single().Visible).IsFalse();
+        await Assert.That(form.Height).IsLessThan(said.Height);
+        await Assert.That(form.Width).IsEqualTo(said.Width);
     }
 
 #if DEBUG

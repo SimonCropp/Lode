@@ -1755,7 +1755,7 @@ static class CodeMenu
 
         using var form = new GitTextForm(
             "Git tag",
-            TagCommitQuestion(repo, commit, goes),
+            TagCommitQuestion(goes),
             "Tag:",
             "",
             "Tag",
@@ -1779,37 +1779,38 @@ static class CodeMenu
     }
 
     /// <summary>
-    /// What History's Tag asks: the commit picked, its short SHA and subject, then what else
-    /// goes, as Tag's question says it: the commit, and those before it, not yet on origin's
-    /// branch, which go with the tag; a branch origin hasn't got, which goes too; or a branch
-    /// diverged from origin's, left till pulled.
+    /// What History's Tag says above the name asked for, as GitHub Desktop's Create a tag asks
+    /// for a name and no more: nothing of the commit, picked from the list where its SHA and
+    /// subject are, a subject that can run to a paragraph. Only what else goes with the tag,
+    /// which the list doesn't say: the commit, and those before it, not yet on origin's branch;
+    /// a branch origin hasn't got; or that a branch diverged from origin's is left till pulled.
+    /// Empty where the tag goes alone.
     /// </summary>
-    internal static string TagCommitQuestion(string repo, GitCommit commit, CodeCommands.WithTag goes = default)
+    internal static string TagCommitQuestion(CodeCommands.WithTag goes = default)
     {
-        var question = $"Tag this commit in {Path.GetFileName(repo)}, and push the tag to origin:\n{commit.ShortSha} {commit.Subject}";
         var branch = goes.Branch;
         if (goes.Failed != null)
         {
-            return $"{question}\n\n{branch} and origin's have each got commits the other hasn't, so it can't be tagged till pulled.";
+            return $"{branch} and origin's have each got commits the other hasn't, so this commit can't be tagged till pulled.";
         }
 
         if (goes.BranchRef == null)
         {
-            return question;
+            return "";
         }
 
         if (goes.NewBranch)
         {
-            return $"{question}\n\n{branch} goes to origin with the tag, up to this commit, as origin hasn't got it yet.";
+            return $"{branch} goes to origin with the tag, up to this commit, as origin hasn't got it yet.";
         }
 
         if (goes.Ahead > 1)
         {
             var before = goes.Ahead - 1;
-            return $"{question}\n\nIt and the {GitState.CountOf(before, "commit")} before it not yet pushed go with the tag, so origin's {branch} has the commit tagged.";
+            return $"This commit and the {GitState.CountOf(before, "commit")} before it not yet pushed go with the tag, so origin's {branch} has the commit tagged.";
         }
 
-        return $"{question}\n\nIt isn't pushed yet, so it goes with the tag, and origin's {branch} has the commit tagged.";
+        return $"This commit isn't pushed yet, so it goes with the tag, and origin's {branch} has the commit tagged.";
     }
 
     /// <summary>
@@ -2499,11 +2500,13 @@ static class CodeMenu
             Padding = new(9);
 
             input.Text = text;
-            // Selectable, for a SHA, subject or tag in it to be copied.
+            // Selectable, for a SHA, subject or tag in it to be copied. With nothing to say,
+            // it takes no room: the name is asked for and no more.
             var question = new SelectableText(description, 380)
             {
                 Name = "question",
-                Margin = new(3, 3, 3, 6)
+                Margin = new(3, 3, 3, 6),
+                Visible = description.Length > 0
             };
             var label = new Label
             {
