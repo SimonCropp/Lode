@@ -93,23 +93,13 @@ static class BranchCleanup
         }
 
         var defaultRefs = DefaultOf(repo, listing.Default, cancel);
-        var format = "%(refname)%00%(upstream:track,nobracket)";
-        if (defaultRefs != null)
-        {
-            format += $"%00%(ahead-behind:{defaultRefs.Against})";
-            if (defaultRefs.Local != null)
-            {
-                format += $"%00%(ahead-behind:{defaultRefs.Local})";
-            }
-        }
-
         List<string> patterns = ["refs/heads"];
         if (remotes.Count > 0)
         {
             patterns.Add("refs/remotes");
         }
 
-        var refs = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", $"--format={format}", .. patterns]);
+        var refs = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", $"--format={FormatFor(defaultRefs)}", .. patterns]);
         if (!refs.Succeeded)
         {
             return new(repo, [], refs.Error);
@@ -180,6 +170,64 @@ static class BranchCleanup
                 .ThenBy(_ => _.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList(),
             Omitted: omitted);
+    }
+
+    /// <summary>
+    /// The branch checked out in <paramref name="repo"/>, which <see cref="Read"/> leaves out,
+    /// weighed as it weighs the others: for a pull that found the branch it tracks gone from the
+    /// remote, whether what it has is in the default branch already. Null where no branch is
+    /// checked out, or git failed.
+    /// </summary>
+    internal static Branch? WeighCheckedOut(string repo, Cancel cancel)
+    {
+        var listing = GitBranches.Read(repo, cancel);
+        if (listing.Error != null ||
+            listing.Current is not { } current)
+        {
+            return null;
+        }
+
+        var local = listing.LongLived
+            .Concat(listing.Recent)
+            .Concat(listing.Other)
+            .FirstOrDefault(_ => !_.Remote &&
+                                 _.Name == current);
+        if (local == null)
+        {
+            return null;
+        }
+
+        var defaultRefs = DefaultOf(repo, listing.Default, cancel);
+        var refs = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", $"--format={FormatFor(defaultRefs)}", $"refs/heads/{current}"]);
+        if (!refs.Succeeded)
+        {
+            return null;
+        }
+
+        ParseRefs(refs.Output).TryGetValue(current, out var count);
+        var gone = local.Upstream != null &&
+                   count.Track == "gone";
+        return Weigh(repo, local, count, gone, defaultRefs, cancel);
+    }
+
+    // What for-each-ref is asked of each ref, as ParseRefs reads it: the ref, how it stands with
+    // the remote branch it tracks, then, where there is a default branch, how far it is from that,
+    // and from the local one, where that is another.
+    static string FormatFor(DefaultRefs? defaultRefs)
+    {
+        var format = "%(refname)%00%(upstream:track,nobracket)";
+        if (defaultRefs == null)
+        {
+            return format;
+        }
+
+        format += $"%00%(ahead-behind:{defaultRefs.Against})";
+        if (defaultRefs.Local != null)
+        {
+            format += $"%00%(ahead-behind:{defaultRefs.Local})";
+        }
+
+        return format;
     }
 
     // What for-each-ref says of a local branch: how it stands with the remote branch it tracks,

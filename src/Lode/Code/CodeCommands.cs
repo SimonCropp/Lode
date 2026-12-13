@@ -12,7 +12,23 @@ static class CodeCommands
         /// hasn't, which pulling, then pushing again, settles. Null for anything else.
         /// </summary>
         public string? Refused { get; init; }
+
+        /// <summary>
+        /// Where a pull found the branch the one checked out tracks gone from the remote, deleted
+        /// there once merged say, so there was nothing to pull. Not succeeded, as git pull fails,
+        /// but not counted as failed either, trying again changing nothing: see
+        /// <see cref="GitPull"/>. Null for anything else.
+        /// </summary>
+        public GoneBranch? Gone { get; init; }
     }
+
+    /// <summary>
+    /// A branch a pull found the one it tracks gone from <paramref name="Remote"/>.
+    /// <paramref name="Merged"/> where what it has is in the default branch already, merged or
+    /// squashed in, so nothing is lost with it. <paramref name="Worktree"/> where it is checked
+    /// out in a worktree added to the repository, rather than its main one.
+    /// </summary>
+    public sealed record GoneBranch(string Branch, string Remote, bool Merged, bool Worktree);
 
     /// <summary>
     /// The repositories a command acts on: the one the folder is in, at its top or anywhere
@@ -2370,7 +2386,10 @@ static class CodeCommands
     /// What happened: a line saying how many repositories it worked for, then what git said in
     /// each, failures first. With none, <paramref name="none"/>: no forks, say, for Sync fork.
     /// Where pushes were refused for commits to be pulled first, it says so, and offers to pull
-    /// those, then push them.
+    /// those, then push them. Where a pull found the branch tracked gone from the remote, there
+    /// was nothing to pull, which isn't counted as failed, but is said, after the failures, the
+    /// entry staying till cleared; and of those merged in worktrees, it offers to delete the
+    /// worktrees.
     /// </summary>
     public static ActionLog.Outcome GitOutcome(IReadOnlyList<RepoResult> results, string none = "No git repositories")
     {
@@ -2379,9 +2398,15 @@ static class CodeCommands
             return new(true, none, "");
         }
 
-        var failed = results.Count(_ => !_.Succeeded);
+        var failed = results.Count(_ => !_.Succeeded &&
+                                        _.Gone == null);
+        var gone = results.Count(_ => _.Gone != null);
         string summary;
-        if (failed == 0)
+        if (gone > 0)
+        {
+            summary = GoneSummary(results.Count, failed, gone);
+        }
+        else if (failed == 0)
         {
             summary = results.Count == 1 ? "Done" : $"{results.Count} repositories done";
         }
@@ -2394,22 +2419,28 @@ static class CodeCommands
         var refused = results
             .Where(_ => _.Refused != null)
             .ToList();
+        var mergedWorktrees = results
+            .Where(_ => _.Gone is {Merged: true, Worktree: true})
+            .ToList();
         if (refused.Count > 0)
         {
             summary = RefusedSummary(results.Count, failed, refused.Count);
             next = new("Pull, then push", () => PullThenPushRefused(refused));
         }
+        else if (mergedWorktrees.Count > 0)
+        {
+            next = new(mergedWorktrees.Count == 1 ? "Delete merged worktree" : "Delete merged worktrees", () => DeleteMergedWorktrees(mergedWorktrees));
+        }
 
         var details = new StringBuilder();
-        foreach (var result in results.OrderBy(_ => _.Succeeded))
+        foreach (var result in results.OrderBy(Rank))
         {
             if (details.Length > 0)
             {
                 details.AppendLine();
             }
 
-            var state = result.Succeeded ? "done" : "FAILED";
-            details.AppendLine($"{Path.GetFileName(result.Repo)}: {state}");
+            details.AppendLine($"{Path.GetFileName(result.Repo)}: {StateOf(result)}");
             foreach (var line in result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {
                 details.AppendLine($"  {line}");
@@ -2418,8 +2449,57 @@ static class CodeCommands
 
         return new(failed == 0, summary, details.ToString().TrimEnd())
         {
-            Next = next
+            Next = next,
+            Stays = gone > 0
         };
+
+        // Failures first, then those with nothing to pull, then those done.
+        static int Rank(RepoResult result)
+        {
+            if (result.Gone != null)
+            {
+                return 1;
+            }
+
+            if (result.Succeeded)
+            {
+                return 2;
+            }
+
+            return 0;
+        }
+
+        static string StateOf(RepoResult result)
+        {
+            if (result.Gone != null)
+            {
+                return "nothing to pull";
+            }
+
+            if (result.Succeeded)
+            {
+                return "done";
+            }
+
+            return "FAILED";
+        }
+    }
+
+    // That there was nothing to pull for some, the branch they track gone, beside how many of
+    // the rest failed, or that there was nothing to pull for the one.
+    static string GoneSummary(int repos, int failed, int gone)
+    {
+        if (repos == 1)
+        {
+            return "Nothing to pull: branch gone";
+        }
+
+        if (failed == 0)
+        {
+            return $"{gone} of {repos} with nothing to pull: branch gone";
+        }
+
+        return $"{failed} of {repos} failed, {gone} with nothing to pull: branch gone";
     }
 
     // That there are commits to pull first, rather than only that it failed, which of several is
@@ -2453,6 +2533,67 @@ static class CodeCommands
                 // Before the entry ends, as GitStatusActions marks them.
                 GitCache.MarkStale(repos);
                 return GitOutcome(results);
+            });
+    }
+
+    static void DeleteMergedWorktrees(IReadOnlyList<RepoResult> merged)
+    {
+        var worktrees = merged
+            .Select(_ => _.Repo)
+            .ToList();
+
+        // Read while the worktrees are there to say which repository they are of.
+        var mains = worktrees
+            .Select(GitWorktrees.MainFolder)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        _ = ActionLog.Run(
+            "Git delete worktrees",
+            worktrees,
+            async (progress, cancel) =>
+            {
+                var results = await DeleteMergedWorktrees(merged, progress, cancel);
+                // Before the entry ends, as GitStatusActions marks them.
+                GitCache.MarkStale(mains);
+                return GitOutcome(results);
+            });
+    }
+
+    /// <summary>
+    /// Deletes the worktrees a pull found on a branch gone from the remote, and merged, a while
+    /// after perhaps, the offer staying in the Actions panel: one with another branch checked
+    /// out since is left. Each as Delete worktree deletes one, its branch kept, but never made
+    /// to: git refuses one with changes not committed, or files it doesn't track, and says so.
+    /// </summary>
+    internal static Task<List<RepoResult>> DeleteMergedWorktrees(IReadOnlyList<RepoResult> merged, IProgress<string>? progress = null, Cancel cancel = default)
+    {
+        var branches = merged
+            .Where(_ => _.Gone != null)
+            .ToDictionary(_ => _.Repo, _ => _.Gone!.Branch);
+        return ForEach(
+            [.. branches.Keys],
+            progress,
+            cancel,
+            worktree =>
+            {
+                var branch = branches[worktree];
+                var symbolic = Git(worktree, "symbolic-ref", "--quiet", "--short", "HEAD");
+                if (!symbolic.Succeeded ||
+                    symbolic.Output != branch)
+                {
+                    return new(worktree, false, $"{branch} isn't checked out in it any more, so it wasn't deleted.");
+                }
+
+                var removed = GitWorktrees.Remove(GitWorktrees.MainFolder(worktree), worktree, force: false, cancel);
+                if (!removed.Succeeded)
+                {
+                    return removed with
+                    {
+                        Repo = worktree
+                    };
+                }
+
+                return new(worktree, true, $"Deleted, its branch, {branch}, kept, for Clean up branches.");
             });
     }
 

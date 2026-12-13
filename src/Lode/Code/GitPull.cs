@@ -11,7 +11,8 @@
 /// fast-forward only, never or where it can, only winning over a rebase the config asks for; and
 /// rebase.autoStash for whether a rebase sets aside what is uncommitted, or is refused with it.
 /// With neither rebase nor pull.ff set, a branch that has diverged is refused. What it says is
-/// what git pull would say, but for the fetch's part coming first.
+/// what git pull would say, but for the fetch's part coming first, and for a branch whose own on
+/// the remote has gone, deleted there once merged say: see <see cref="Gone"/>.
 /// </summary>
 static class GitPull
 {
@@ -92,6 +93,11 @@ static class GitPull
         var heads = MergeHeads(repo);
         if (heads.Count == 0)
         {
+            if (Gone(repo, before.Branch, cancel) is { } gone)
+            {
+                return gone;
+            }
+
             return new(repo, false, NoMergeCandidates(repo, before.Branch, rebasing != Rebasing.No));
         }
 
@@ -309,8 +315,87 @@ static class GitPull
         return commit;
     }
 
-    // What git pull says where the fetch gave it nothing to merge: no branch checked out, none
-    // tracked, or the one tracked not on the remote.
+    /// <summary>
+    /// Where the fetch gave nothing to merge because the branch tracks one the remote hasn't got,
+    /// deleted there once merged say: nothing to pull, saying so, and whether what the branch has
+    /// is in the default branch already, as Clean up branches weighs it, so that it, or the
+    /// worktree it is checked out in, can go. Git pull says only that the config names a ref that
+    /// wasn't fetched, and fails, as this does too, so that nothing following a pull, a push say,
+    /// puts the branch back on the remote; but it is marked
+    /// <see cref="CodeCommands.RepoResult.Gone"/>, so it isn't counted as a failure, trying again
+    /// changing nothing. Null where no branch is checked out, or it tracks none.
+    /// </summary>
+    static CodeCommands.RepoResult? Gone(string repo, string? branch, Cancel cancel)
+    {
+        if (branch == null)
+        {
+            return null;
+        }
+
+        var merge = CodeCommands.Git(repo, "config", "--get", $"branch.{branch}.merge");
+        if (merge is not
+            {
+                Succeeded: true,
+                Output.Length: > 0
+            })
+        {
+            return null;
+        }
+
+        var tracked = merge.Output;
+        const string heads = "refs/heads/";
+        if (tracked.StartsWith(heads, StringComparison.Ordinal))
+        {
+            tracked = tracked[heads.Length..];
+        }
+
+        var remote = "origin";
+        var configured = CodeCommands.Git(repo, "config", "--get", $"branch.{branch}.remote");
+        if (configured is
+            {
+                Succeeded: true,
+                Output.Length: > 0
+            })
+        {
+            remote = configured.Output;
+        }
+
+        // A remote of "." is the repository itself, its own branch tracked.
+        var text = $"{remote}/{tracked}, the branch {branch} tracks, has gone from {remote}, deleted there once merged say, so there is nothing to pull.";
+        if (remote == ".")
+        {
+            text = $"{tracked}, the branch {branch} tracks, has gone, so there is nothing to pull.";
+        }
+
+        var merged = false;
+        if (BranchCleanup.WeighCheckedOut(repo, cancel) is {Default: { } defaultBranch} weighed &&
+            defaultBranch != branch)
+        {
+            if (weighed.Ahead == 0)
+            {
+                merged = true;
+                text += $"\nIt is merged into {defaultBranch}.";
+            }
+            else if (weighed.Files == 0)
+            {
+                merged = true;
+                text += $"\nIts changes are in {defaultBranch}, squashed in say.";
+            }
+            else if (weighed.Ahead is { } ahead)
+            {
+                text += $"\nIt has {GitState.CountOf(ahead, "commit")} {defaultBranch} hasn't got.";
+            }
+        }
+
+        return new(repo, false, text)
+        {
+            Gone = new(branch, remote, merged, GitWorktrees.IsAdded(repo))
+        };
+    }
+
+    // What git pull says where the fetch gave it nothing to merge, the branch tracking none
+    // there, as no branch is checked out, or the one checked out tracks none: see Gone for one
+    // tracked that the remote hasn't got.
     static string NoMergeCandidates(string repo, string? branch, bool rebasing)
     {
         var which = "Please specify which branch you want to merge with.";
@@ -323,16 +408,6 @@ static class GitPull
         if (branch == null)
         {
             return $"You are not currently on a branch.\n{specify}";
-        }
-
-        var merge = CodeCommands.Git(repo, "config", "--get", $"branch.{branch}.merge");
-        if (merge is
-            {
-                Succeeded: true,
-                Output.Length: > 0
-            })
-        {
-            return $"Your configuration specifies to merge with the ref '{merge.Output}'\nfrom the remote, but no such ref was fetched.";
         }
 
         // The remote named where there is only the one.

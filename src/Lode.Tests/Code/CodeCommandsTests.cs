@@ -343,8 +343,7 @@ public class CodeCommandsTests
         using var code = new Scratch();
         var one = code.CreateRepo("One");
 
-        await Assert.ThrowsAsync<TaskCanceledException>(
-            () => CodeCommands.Pull([one], cancel: new(canceled: true)));
+        await Assert.ThrowsAsync<TaskCanceledException>(() => CodeCommands.Pull([one], cancel: new(canceled: true)));
     }
 
     // What git wrote, as a terminal shows it: a line written over is gone, and so is what clears
@@ -612,7 +611,10 @@ public class CodeCommandsTests
             .WaitAsync(TimeSpan.FromSeconds(30));
         var took = started.Elapsed;
         var editors = CodeCommands.Git(repo, showEditors).Output;
-        var theirOwn = CodeCommands.GitToItsEnd(repo, Cancel.None, new Dictionary<string, string> {["GIT_EDITOR"] = "mine"}, showEditors).Output;
+        var theirOwn = CodeCommands.GitToItsEnd(repo, Cancel.None, new Dictionary<string, string>
+        {
+            ["GIT_EDITOR"] = "mine"
+        }, showEditors).Output;
 
         await Assert.That(took).IsLessThan(TimeSpan.FromSeconds(20));
         await Assert.That(commit.Succeeded).IsFalse();
@@ -727,7 +729,10 @@ public class CodeCommandsTests
         GitCache.Watch(code.Root);
         try
         {
-            await KnownAs(known, () => new("main", knownPushed, 0, 0, []) {UpstreamName = "origin/main"});
+            await KnownAs(known, () => new("main", knownPushed, 0, 0, [])
+            {
+                UpstreamName = "origin/main"
+            });
             await KnownAs(synced, () => GitState.FromGit(synced, Cancel.None)!);
             await KnownAs(ahead, () => GitState.FromGit(ahead, Cancel.None)!);
 
@@ -1213,6 +1218,8 @@ public class CodeCommandsTests
     [Arguments("staged", "pull.rebase=true")]
     [Arguments("detached", "pull.rebase=false")]
     [Arguments("tracking none", "pull.rebase=true")]
+    [Arguments("gone", "pull.rebase=false")]
+    [Arguments("gone", "pull.rebase=true")]
     public async Task PullDoesWhatGitPullDoes(string start, string settings)
     {
         using var code = new Scratch();
@@ -1260,7 +1267,7 @@ public class CodeCommandsTests
     // Where the branch is as a pull begins: with a commit of its own, as origin has one, or one
     // of its own merged in from a branch of its own, or none, behind; or ahead, origin having
     // nothing new; or with a change not staged, or one staged, and a commit of its own; or on no
-    // branch; or on one tracking none.
+    // branch; or on one tracking none; or on one tracking one origin has deleted since.
     static async Task Start(string clone, string start)
     {
         if (start != "behind")
@@ -1292,6 +1299,11 @@ public class CodeCommandsTests
                 break;
             case "tracking none":
                 Scratch.Git(clone, "switch", "-c", "local");
+                break;
+            case "gone":
+                Scratch.Git(clone, "switch", "-c", "feature");
+                Scratch.Git(clone, "push", "-u", "origin", "feature");
+                Scratch.Git(clone, "push", "origin", ":feature");
                 break;
         }
     }
@@ -1735,11 +1747,11 @@ public class CodeCommandsTests
         await File.WriteAllTextAsync(
             gpg,
             """
-            #!/bin/sh
-            cat > /dev/null
-            printf -- '-----BEGIN PGP SIGNATURE-----\nstand-in\n-----END PGP SIGNATURE-----\n'
-            printf '\n[GNUPG:] SIG_CREATED D 1 8 00 0 STAND-IN\n' >&2
-            """.ReplaceLineEndings("\n"));
+                #!/bin/sh
+                cat > /dev/null
+                printf -- '-----BEGIN PGP SIGNATURE-----\nstand-in\n-----END PGP SIGNATURE-----\n'
+                printf '\n[GNUPG:] SIG_CREATED D 1 8 00 0 STAND-IN\n' >&2
+                """.ReplaceLineEndings("\n"));
         Scratch.Git(repo, "config", "tag.gpgSign", "true");
         Scratch.Git(repo, "config", "gpg.program", gpg.Replace('\\', '/'));
         Scratch.Git(repo, "config", "core.editor", "sleep 60;:");
@@ -1983,7 +1995,12 @@ public class CodeCommandsTests
     {
         using var code = new Scratch();
         var repo = code.CreateRepo("Repo");
-        foreach (var name in new[] { "Second", "Third", "Fourth" })
+        foreach (var name in new[]
+                 {
+                     "Second",
+                     "Third",
+                     "Fourth"
+                 })
         {
             await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), name);
             Scratch.Git(repo, "commit", "-am", name);
@@ -2020,7 +2037,11 @@ public class CodeCommandsTests
         var other = Scratch.Git(repo, "rev-parse", "HEAD");
         Scratch.Git(repo, "switch", "main");
         Scratch.Git(repo, "switch", "-c", "feature");
-        foreach (var name in new[] { "First", "Second" })
+        foreach (var name in new[]
+                 {
+                     "First",
+                     "Second"
+                 })
         {
             await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), name);
             Scratch.Git(repo, "commit", "-am", name);
@@ -2064,7 +2085,11 @@ public class CodeCommandsTests
         using var code = new Scratch();
         var asked = code.CreateRepo("Asked");
         var notAsked = code.CreateRepo("NotAsked");
-        foreach (var repo in new[] { asked, notAsked })
+        foreach (var repo in new[]
+                 {
+                     asked,
+                     notAsked
+                 })
         {
             await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "changed");
             await File.WriteAllTextAsync(Path.Combine(repo, "new.txt"), "new");
@@ -2092,7 +2117,11 @@ public class CodeCommandsTests
         using var code = new Scratch();
         var fetched = code.CreateRepo("Fetched");
         var unfetched = code.CreateRepo("Unfetched");
-        foreach (var name in new[] { "Fetched", "Unfetched" })
+        foreach (var name in new[]
+                 {
+                     "Fetched",
+                     "Unfetched"
+                 })
         {
             var other = code.Clone(name, $"{name}Other");
             await File.WriteAllTextAsync(Path.Combine(other, "tracked.txt"), "from elsewhere");
@@ -2148,7 +2177,10 @@ public class CodeCommandsTests
     public async Task TheTagOffered()
     {
         static CodeMenu.TagRead Read(string? tag) =>
-            new("Repo", new("main", "abc1234", 0, 0, []) { Tag = tag }, []);
+            new("Repo", new("main", "abc1234", 0, 0, [])
+            {
+                Tag = tag
+            }, []);
 
         await Assert.That(CodeMenu.NextTag("2.0.0")).IsEqualTo("2.0.1");
         await Assert.That(CodeMenu.NextTag("v1.9")).IsEqualTo("v1.10");
@@ -2190,22 +2222,52 @@ public class CodeCommandsTests
         };
 
         await Verify(
-            new
-            {
-                clean = CodeMenu.TagQuestion([new(@"C:\Code\Lode", clean, [], "Release 2.0.1")]),
-                ahead = CodeMenu.TagQuestion([new(@"C:\Code\Lode", clean with { Ahead = 1 }, ["2.0.0"])]),
-                diverged = CodeMenu.TagQuestion([new(@"C:\Code\Lode", clean with { Ahead = 2, Behind = 1 }, [])]),
-                newBranch = CodeMenu.TagQuestion([new(@"C:\Code\Lode", clean with { Branch = "feature", UpstreamName = null }, [])]),
-                detached = CodeMenu.TagQuestion([new(@"C:\Code\Lode", clean with { Branch = null, UpstreamName = null }, [])]),
-                changed = CodeMenu.TagQuestion([new(@"C:\Code\Lode", changed, [], "Fix the build")]),
-                several = CodeMenu.TagQuestion(
-                [
-                    new(@"C:\Code\Argon", changed with { Ahead = 3 }, []),
-                    new(@"C:\Code\Lode", clean with { Ahead = 1, Behind = 1 }, []),
-                    new(@"C:\Code\Morph", changed, ["1.0"]),
-                    new(@"C:\Code\Unread", null, [])
-                ])
-            })
+                new
+                {
+                    clean = CodeMenu.TagQuestion([new(@"C:\Code\Lode", clean, [], "Release 2.0.1")]),
+                    ahead = CodeMenu.TagQuestion([
+                        new(@"C:\Code\Lode", clean with
+                        {
+                            Ahead = 1
+                        }, ["2.0.0"])
+                    ]),
+                    diverged = CodeMenu.TagQuestion([
+                        new(@"C:\Code\Lode", clean with
+                        {
+                            Ahead = 2,
+                            Behind = 1
+                        }, [])
+                    ]),
+                    newBranch = CodeMenu.TagQuestion([
+                        new(@"C:\Code\Lode", clean with
+                        {
+                            Branch = "feature",
+                            UpstreamName = null
+                        }, [])
+                    ]),
+                    detached = CodeMenu.TagQuestion([
+                        new(@"C:\Code\Lode", clean with
+                        {
+                            Branch = null,
+                            UpstreamName = null
+                        }, [])
+                    ]),
+                    changed = CodeMenu.TagQuestion([new(@"C:\Code\Lode", changed, [], "Fix the build")]),
+                    several = CodeMenu.TagQuestion(
+                    [
+                        new(@"C:\Code\Argon", changed with
+                        {
+                            Ahead = 3
+                        }, []),
+                        new(@"C:\Code\Lode", clean with
+                        {
+                            Ahead = 1,
+                            Behind = 1
+                        }, []),
+                        new(@"C:\Code\Morph", changed, ["1.0"]),
+                        new(@"C:\Code\Unread", null, [])
+                    ])
+                })
             .Snapshot(
                 """
                 {
@@ -2382,7 +2444,13 @@ public class CodeCommandsTests
         var changed = code.CreateRepo("Changed");
         var staged = code.CreateRepo("Staged");
         var untracked = code.CreateRepo("Untracked");
-        foreach (var repo in new[] {clean, changed, staged, untracked})
+        foreach (var repo in new[]
+                 {
+                     clean,
+                     changed,
+                     staged,
+                     untracked
+                 })
         {
             Scratch.Git(repo, "switch", "-c", "feature");
         }
@@ -2564,15 +2632,102 @@ public class CodeCommandsTests
         await Assert.That(File.Exists(Path.Combine(worktree, "feature.txt"))).IsTrue();
     }
 
+    // Worktrees beside their repository, each on a branch since deleted from origin, as a pull
+    // request's is once merged: Repo-merged's squashed into main there first, Repo-unmerged's
+    // with a commit main never got.
+    static async Task<(string Merged, string Unmerged)> WorktreesOnGoneBranches(Scratch code)
+    {
+        var repo = code.CreateRepo("Repo");
+        var merged = code.At("Repo-merged");
+        var unmerged = code.At("Repo-unmerged");
+        foreach (var (branch, worktree) in ((string, string)[]) [("merged", merged), ("unmerged", unmerged)])
+        {
+            Scratch.Git(repo, "worktree", "add", "-b", branch, worktree);
+            await File.WriteAllTextAsync(Path.Combine(worktree, $"{branch}.txt"), branch);
+            Scratch.Git(worktree, "add", $"{branch}.txt");
+            Scratch.Git(worktree, "commit", "-m", branch);
+            Scratch.Git(worktree, "push", "-u", "origin", branch);
+        }
+
+        var elsewhere = code.Clone("Repo", "Elsewhere");
+        Scratch.Git(elsewhere, "merge", "--squash", "origin/merged");
+        Scratch.Git(elsewhere, "commit", "-m", "Merged (#1)");
+        Scratch.Git(elsewhere, "push", "origin", "main", ":merged", ":unmerged");
+        return (merged, unmerged);
+    }
+
+    // Nothing to pull where the branch tracked has gone from origin, which trying again won't
+    // change, so not counted as failed, but said, the entry staying, with whether what the
+    // branch has is in main, and an offer to delete the worktree of one that is.
+    [Test]
+    public async Task PullSaysThereIsNothingToPullWhereTheBranchHasGone()
+    {
+        using var code = new Scratch();
+        var (merged, unmerged) = await WorktreesOnGoneBranches(code);
+
+        var results = await CodeCommands.Pull(CodeCommands.FindRepos(code.Root));
+        var outcome = CodeCommands.GitOutcome(results);
+
+        var byName = results.ToDictionary(_ => code.Relative(_.Repo));
+        await Assert.That(byName["Repo-merged"].Succeeded).IsFalse();
+        await Assert.That(byName["Repo-merged"].Gone).IsEqualTo(new CodeCommands.GoneBranch("merged", "origin", true, true));
+        await Assert.That(byName["Repo-merged"].Output).StartsWith(
+            """
+                origin/merged, the branch merged tracks, has gone from origin, deleted there once merged say, so there is nothing to pull.
+                Its changes are in main, squashed in say.
+                """.ReplaceLineEndings("\n"));
+        await Assert.That(byName["Repo-unmerged"].Gone).IsEqualTo(new CodeCommands.GoneBranch("unmerged", "origin", false, true));
+        await Assert.That(byName["Repo-unmerged"].Output).Contains("\nIt has 1 commit main hasn't got.");
+        await Assert.That(byName["Repo"].Succeeded).IsTrue();
+        await Assert.That(byName["Repo"].Gone).IsNull();
+        await Assert.That(outcome.Succeeded).IsTrue();
+        await Assert.That(outcome.Summary).IsEqualTo("2 of 4 with nothing to pull: branch gone");
+        await Assert.That(outcome.Stays).IsTrue();
+        await Assert.That(outcome.Next?.Text).IsEqualTo("Delete merged worktree");
+        await Assert.That(outcome.Details).StartsWith("Repo-merged: nothing to pull");
+        await Assert.That(Directory.Exists(merged)).IsTrue();
+        await Assert.That(Directory.Exists(unmerged)).IsTrue();
+    }
+
+    // Each worktree is deleted as Delete worktree deletes it, its branch kept, but one with a
+    // file git doesn't track is left, as git refuses it, as is one on another branch since.
+    [Test]
+    public async Task DeletingMergedWorktreesKeepsTheirBranches()
+    {
+        using var code = new Scratch();
+        var (merged, _) = await WorktreesOnGoneBranches(code);
+        var gone = await CodeCommands.Pull([merged]);
+        var untracked = Path.Combine(merged, "untracked.txt");
+        await File.WriteAllTextAsync(untracked, "untracked");
+
+        var refused = (await CodeCommands.DeleteMergedWorktrees(gone)).Single();
+        File.Delete(untracked);
+        Scratch.Git(merged, "switch", "--detach");
+        var switched = (await CodeCommands.DeleteMergedWorktrees(gone)).Single();
+        Scratch.Git(merged, "switch", "merged");
+        var deleted = (await CodeCommands.DeleteMergedWorktrees(gone)).Single();
+
+        await Assert.That(gone.Single().Gone?.Merged).IsTrue();
+        await Assert.That(refused.Succeeded).IsFalse();
+        await Assert.That(refused.Repo).IsEqualTo(merged);
+        await Assert.That(refused.Output).Contains("contains modified or untracked files");
+        await Assert.That(switched.Succeeded).IsFalse();
+        await Assert.That(switched.Output).IsEqualTo("merged isn't checked out in it any more, so it wasn't deleted.");
+        await Assert.That(deleted.Succeeded).IsTrue();
+        await Assert.That(deleted.Output).IsEqualTo("Deleted, its branch, merged, kept, for Clean up branches.");
+        await Assert.That(Directory.Exists(merged)).IsFalse();
+        await Assert.That(Scratch.Git(code.At("Repo"), "branch", "--list", "merged", "--format=%(refname:short)")).IsEqualTo("merged");
+    }
+
     [Test]
     public Task NugetProgress() =>
         Verify(
-            new
-            {
-                startingTheOnlySolution = CodeCommands.NugetProgress(new(@"C:\Code\Lode\src\Lode.slnx", 1, 1, null, 0, 0)),
-                checkingAPackage = CodeCommands.NugetProgress(new(@"C:\Code\Lode\src\Lode.slnx", 1, 1, "Serilog", 4, 21)),
-                oneOfSeveral = CodeCommands.NugetProgress(new(@"C:\Code\Lode\.config\dotnet-tools.json", 2, 3, "dotnet-ef", 1, 1))
-            })
+                new
+                {
+                    startingTheOnlySolution = CodeCommands.NugetProgress(new(@"C:\Code\Lode\src\Lode.slnx", 1, 1, null, 0, 0)),
+                    checkingAPackage = CodeCommands.NugetProgress(new(@"C:\Code\Lode\src\Lode.slnx", 1, 1, "Serilog", 4, 21)),
+                    oneOfSeveral = CodeCommands.NugetProgress(new(@"C:\Code\Lode\.config\dotnet-tools.json", 2, 3, "dotnet-ef", 1, 1))
+                })
             .Snapshot(
                 """
                 {
@@ -2593,7 +2748,7 @@ public class CodeCommandsTests
             {
                 lock (reports)
                 {
-                    return [..reports];
+                    return [.. reports];
                 }
             }
         }
@@ -2610,47 +2765,71 @@ public class CodeCommandsTests
     [Test]
     public Task OutcomePutsFailuresFirst() =>
         Verify(
-            CodeCommands.GitOutcome(
+                CodeCommands.GitOutcome(
                 [
                     new(@"C:\Code\Good", true, "Already up to date."),
                     new(@"C:\Code\Bad", false, "\nfatal: unable to access 'https://example.com/': Could not resolve host\nmore")
                 ]))
-                .Snapshot(
-                    """
-                    {
-                      Succeeded: false,
-                      Summary: 1 of 2 failed,
-                      Details:
-                    Bad: FAILED
-                      fatal: unable to access 'https://example.com/': Could not resolve host
-                      more
+            .Snapshot(
+                """
+                {
+                  Succeeded: false,
+                  Summary: 1 of 2 failed,
+                  Details:
+                Bad: FAILED
+                  fatal: unable to access 'https://example.com/': Could not resolve host
+                  more
 
-                    Good: done
-                      Already up to date.
-                    }
-                    """);
+                Good: done
+                  Already up to date.
+                }
+                """);
 
     [Test]
     public Task OutcomeWhenAllSucceed() =>
         Verify(
-            CodeCommands.GitOutcome(
+                CodeCommands.GitOutcome(
                 [
                     new(@"C:\Code\One", true, "Already up to date."),
                     new(@"C:\Code\Two", true, "Fast-forward")
                 ]))
-                .Snapshot(
-                    """
-                    {
-                      Succeeded: true,
-                      Summary: 2 repositories done,
-                      Details:
-                    One: done
-                      Already up to date.
+            .Snapshot(
+                """
+                {
+                  Succeeded: true,
+                  Summary: 2 repositories done,
+                  Details:
+                One: done
+                  Already up to date.
 
-                    Two: done
-                      Fast-forward
-                    }
-                    """);
+                Two: done
+                  Fast-forward
+                }
+                """);
+
+    // One with nothing to pull, its branch gone, after the failures, not counted as one of them.
+    [Test]
+    public async Task OutcomeSaysWhereThereWasNothingToPull()
+    {
+        var gone = new CodeCommands.RepoResult(@"C:\Code\Repo-feature", false, "Gone")
+        {
+            Gone = new("feature", "origin", Merged: false, Worktree: true)
+        };
+        var failed = new CodeCommands.RepoResult(@"C:\Code\Bad", false, "Failed");
+        var done = new CodeCommands.RepoResult(@"C:\Code\Good", true, "Done");
+
+        var several = CodeCommands.GitOutcome([done, gone, failed]);
+
+        await Assert.That(several.Summary).IsEqualTo("1 of 3 failed, 1 with nothing to pull: branch gone");
+        await Assert.That(several.Succeeded).IsFalse();
+        await Assert.That(several.Next).IsNull();
+        await Assert.That(several.Details.Split('\n').Where(_ => !_.StartsWith(' ') && _.Trim().Length > 0).Select(_ => _.Trim()))
+            .IsEquivalentTo(["Bad: FAILED", "Repo-feature: nothing to pull", "Good: done"], CollectionOrdering.Matching);
+        await Assert.That(CodeCommands.GitOutcome([gone, done]).Summary).IsEqualTo("1 of 2 with nothing to pull: branch gone");
+        await Assert.That(CodeCommands.GitOutcome([gone]).Summary).IsEqualTo("Nothing to pull: branch gone");
+        await Assert.That(CodeCommands.GitOutcome([gone]).Succeeded).IsTrue();
+        await Assert.That(CodeCommands.GitOutcome([done]).Stays).IsFalse();
+    }
 
     [Test]
     public Task OutcomeWithNoRepos() =>
@@ -2669,42 +2848,42 @@ public class CodeCommandsTests
     [Test]
     public Task NugetOutcomeListsEachPackageByFile() =>
         Verify(
-            CodeCommands.NugetOutcome(
-                @"C:\Code\CountryData",
-                [
-                    Change(PackageChangeKind.Version, @"src\Directory.Packages.props", "MarkdownSnippets.MsBuild", "28.5.1", "29.0.0"),
-                    Change(PackageChangeKind.Version, @"src\Directory.Packages.props", "xunit.v3", "4.0.2", "4.0.3"),
-                    Change(PackageChangeKind.Migration, @"src\Directory.Packages.props", "Microsoft.Azure.Storage.Blob", "11.2.3", "12.24.0") with
-                    {
-                        Alternative = "Azure.Storage.Blobs",
-                        Projects = [@"C:\Code\CountryData\src\CountryData\CountryData.csproj"]
-                    },
-                    Change(PackageChangeKind.VersionOverride, @"src\Tests\Tests.csproj", "NUnit", "3.13.0", "4.3.2"),
-                    Change(PackageChangeKind.Tool, @".config\dotnet-tools.json", "dotnet-ef", "9.0.0", "10.0.0")
-                ],
-                [
-                    new(UpdateProblemKind.AlternativeNotFound, @"C:\Code\CountryData\src\Directory.Packages.props", "Package Old.Thing is deprecated with alternative New.Thing, but alternative not found in sources"),
-                    new(UpdateProblemKind.NotCentralPackages, @"C:\Code\CountryData\Old\Old.sln", "Only central packages supported. Skipped")
-                ]))
-                .Snapshot(
-                    """
-                    {
-                      Succeeded: false,
-                      Summary: 5 packages updated, 2 problems,
-                      Details:
-                    src\Directory.Packages.props
-                      MarkdownSnippets.MsBuild: 28.5.1 -> 29.0.0
-                      xunit.v3: 4.0.2 -> 4.0.3
-                      Microsoft.Azure.Storage.Blob 11.2.3 -> Azure.Storage.Blobs 12.24.0
-                    src\Tests\Tests.csproj
-                      NUnit VersionOverride: 3.13.0 -> 4.3.2
-                    .config\dotnet-tools.json
-                      dotnet-ef: 9.0.0 -> 10.0.0
+                CodeCommands.NugetOutcome(
+                    @"C:\Code\CountryData",
+                    [
+                        Change(PackageChangeKind.Version, @"src\Directory.Packages.props", "MarkdownSnippets.MsBuild", "28.5.1", "29.0.0"),
+                        Change(PackageChangeKind.Version, @"src\Directory.Packages.props", "xunit.v3", "4.0.2", "4.0.3"),
+                        Change(PackageChangeKind.Migration, @"src\Directory.Packages.props", "Microsoft.Azure.Storage.Blob", "11.2.3", "12.24.0") with
+                        {
+                            Alternative = "Azure.Storage.Blobs",
+                            Projects = [@"C:\Code\CountryData\src\CountryData\CountryData.csproj"]
+                        },
+                        Change(PackageChangeKind.VersionOverride, @"src\Tests\Tests.csproj", "NUnit", "3.13.0", "4.3.2"),
+                        Change(PackageChangeKind.Tool, @".config\dotnet-tools.json", "dotnet-ef", "9.0.0", "10.0.0")
+                    ],
+                    [
+                        new(UpdateProblemKind.AlternativeNotFound, @"C:\Code\CountryData\src\Directory.Packages.props", "Package Old.Thing is deprecated with alternative New.Thing, but alternative not found in sources"),
+                        new(UpdateProblemKind.NotCentralPackages, @"C:\Code\CountryData\Old\Old.sln", "Only central packages supported. Skipped")
+                    ]))
+            .Snapshot(
+                """
+                {
+                  Succeeded: false,
+                  Summary: 5 packages updated, 2 problems,
+                  Details:
+                src\Directory.Packages.props
+                  MarkdownSnippets.MsBuild: 28.5.1 -> 29.0.0
+                  xunit.v3: 4.0.2 -> 4.0.3
+                  Microsoft.Azure.Storage.Blob 11.2.3 -> Azure.Storage.Blobs 12.24.0
+                src\Tests\Tests.csproj
+                  NUnit VersionOverride: 3.13.0 -> 4.3.2
+                .config\dotnet-tools.json
+                  dotnet-ef: 9.0.0 -> 10.0.0
 
-                    src\Directory.Packages.props: Package Old.Thing is deprecated with alternative New.Thing, but alternative not found in sources
-                    Old\Old.sln: Only central packages supported. Skipped
-                    }
-                    """);
+                src\Directory.Packages.props: Package Old.Thing is deprecated with alternative New.Thing, but alternative not found in sources
+                Old\Old.sln: Only central packages supported. Skipped
+                }
+                """);
 
     // A warning is listed, but everything that could be updated was.
     [Test]
@@ -2728,18 +2907,18 @@ public class CodeCommandsTests
     [Test]
     public Task NugetOutcomeCountsVulnerabilitiesApart() =>
         Verify(
-            CodeCommands.NugetOutcome(
-                @"C:\Code\CountryData",
-                [Change(PackageChangeKind.Version, @"src\Directory.Packages.props", "xunit.v3", "4.0.2", "4.0.3")],
-                [
-                    new(UpdateProblemKind.Vulnerable, @"C:\Code\CountryData\src\Directory.Packages.props", "Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr")
-                    {
-                        Package = "Newtonsoft.Json",
-                        AdvisoryUrl = new("https://github.com/advisories/GHSA-5crp-9r3c-p9vr")
-                    },
-                    new(UpdateProblemKind.ManifestUnreadable, @"C:\Code\CountryData\.config\dotnet-tools.json", "Failed to parse tool manifest. Error: bad json"),
-                    new(UpdateProblemKind.Vulnerable, @"C:\Code\CountryData\src\Tests\Tests.csproj", "Package System.Text.Json 8.0.4 has a known high severity vulnerability, https://github.com/advisories/GHSA-8g4q-xg66-9fp4")
-                ]))
+                CodeCommands.NugetOutcome(
+                    @"C:\Code\CountryData",
+                    [Change(PackageChangeKind.Version, @"src\Directory.Packages.props", "xunit.v3", "4.0.2", "4.0.3")],
+                    [
+                        new(UpdateProblemKind.Vulnerable, @"C:\Code\CountryData\src\Directory.Packages.props", "Package Newtonsoft.Json 12.0.3 has a known high severity vulnerability, https://github.com/advisories/GHSA-5crp-9r3c-p9vr")
+                        {
+                            Package = "Newtonsoft.Json",
+                            AdvisoryUrl = new("https://github.com/advisories/GHSA-5crp-9r3c-p9vr")
+                        },
+                        new(UpdateProblemKind.ManifestUnreadable, @"C:\Code\CountryData\.config\dotnet-tools.json", "Failed to parse tool manifest. Error: bad json"),
+                        new(UpdateProblemKind.Vulnerable, @"C:\Code\CountryData\src\Tests\Tests.csproj", "Package System.Text.Json 8.0.4 has a known high severity vulnerability, https://github.com/advisories/GHSA-8g4q-xg66-9fp4")
+                    ]))
             .Snapshot(
                 """
                 {
@@ -2790,12 +2969,12 @@ public class CodeCommandsTests
     [Test]
     public Task DescribeNamesTheRepos() =>
         Verify(
-            new
-            {
-                one = CodeMenu.Describe([@"C:\Code\Lode"]),
-                few = CodeMenu.Describe([@"C:\Code\A", @"C:\Code\B"]),
-                many = CodeMenu.Describe(Enumerable.Range(1, 10).Select(_ => $@"C:\Code\R{_}").ToList())
-            })
+                new
+                {
+                    one = CodeMenu.Describe([@"C:\Code\Lode"]),
+                    few = CodeMenu.Describe([@"C:\Code\A", @"C:\Code\B"]),
+                    many = CodeMenu.Describe(Enumerable.Range(1, 10).Select(_ => $@"C:\Code\R{_}").ToList())
+                })
             .Snapshot(
                 """
                 {
