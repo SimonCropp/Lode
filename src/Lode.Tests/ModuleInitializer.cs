@@ -53,6 +53,11 @@ public static class ModuleInitializer
         // The ring beside a running action stands still, so captures of it match each run.
         ActionsPanel.Clock = () => 0;
 
+        // A test sets a filter whole, rather than typing it a letter at a time, so a search need
+        // not wait for the typing to stop, which was most of what a test searching took. Still
+        // later than the filter is set, as it is for anybody.
+        FolderView.SearchDelay = TimeSpan.FromMilliseconds(1);
+
         // Every machine's drives are called something else; the address bar's are all the same.
         Breadcrumb.DriveName = (drive, _) => $"Local Disk ({drive.TrimEnd('\\')})";
 

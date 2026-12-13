@@ -106,7 +106,7 @@ sealed class FolderView : UserControl
 
     // How long the filter is left as it is before the subfolders are searched for it, so that
     // typing a name searches once, for all of it, rather than once for each letter.
-    const int searchDelay = 300;
+    internal static TimeSpan SearchDelay { get; set; } = TimeSpan.FromMilliseconds(300);
 
     // How often what the search has found so far is added to the list.
     static TimeSpan searchBatch = TimeSpan.FromMilliseconds(250);
@@ -2991,7 +2991,7 @@ sealed class FolderView : UserControl
         var capped = false;
         try
         {
-            await Task.Delay(searchDelay, cancel);
+            await Task.Delay(SearchDelay, cancel);
             var searched = Task.Run(() => SearchSubfolders(root, pattern, showHidden, includeIgnored, hiddenSystem, sort, cells, most, progress, pace, cancel), cancel);
 
             // After what it reported, which waits its turn on the UI thread, even if it is done by

@@ -4739,11 +4739,12 @@ public class CodeCommandsTests
             }
         }
 
-        // Attributes and all: git marks .git hidden, and its object files read-only.
+        // Attributes and all: git marks .git hidden, and its object files read-only. All but
+        // git's sample hooks, which do nothing until renamed, and were half of the files copied.
         static void Copy(string from, string to)
         {
             Directory.CreateDirectory(to);
-            foreach (var file in Directory.EnumerateFiles(from))
+            foreach (var file in Directory.EnumerateFiles(from).Where(_ => !IsSampleHook(_)))
             {
                 File.Copy(file, Path.Combine(to, Path.GetFileName(file)));
             }
@@ -4759,6 +4760,11 @@ public class CodeCommandsTests
             // making a repository opens its folders as it goes.
             File.SetAttributes(to, File.GetAttributes(from));
         }
+
+        // One of those git init puts in the hooks folder, a repository's or a bare one's.
+        static bool IsSampleHook(string file) =>
+            file.EndsWith(".sample", StringComparison.Ordinal) &&
+            Path.GetFileName(Path.GetDirectoryName(file)) == "hooks";
 
         void MakeRepo(string name)
         {
