@@ -34,33 +34,62 @@ public class BranchCleanupTests
     /// </summary>
     internal static async Task<string> Repo(CodeCommandsTests.Scratch code, string name = "Repo")
     {
-        var repo = code.CreateRepo(name);
-        await Branch(repo, "merged");
-        Git(repo, "switch", "main");
-        Git(repo, "merge", "--ff-only", "merged");
-        await Branch(repo, "squashed");
-        Git(repo, "switch", "main");
-        Git(repo, "merge", "--squash", "squashed");
-        Git(repo, "commit", "-m", "Squashed");
-        Git(repo, "push", "origin", "main");
+        var repo = code.CopyRepo(await Template.Made.Value, name);
 
-        await Branch(repo, "gone");
-        Git(repo, "push", "-u", "origin", "gone");
-        Git(repo, "push", "origin", "--delete", "gone");
-
-        await Branch(repo, "pushed");
-        Git(repo, "push", "-u", "origin", "pushed");
-
-        await Branch(repo, "ahead");
-        Git(repo, "push", "-u", "origin", "ahead");
-        await Commit(repo, "ahead-again.txt");
-
-        await Branch(repo, "local");
-
-        Git(repo, "branch", "worktree", "main");
+        // Made in each copy, as a worktree and its repository each name the other by its path.
         Git(repo, "worktree", "add", code.At($"{name}-worktree"), "worktree");
-        Git(repo, "switch", "-c", "current", "main");
         return repo;
+    }
+
+    // What Repo makes, all but the worktree, made with git once a run and copied from then on,
+    // as Scratch makes its: some thirty processes, each held up by every test around running git
+    // too, and in CleanUpBranchesFormTests by a window test, which every other window test waits
+    // for. A class of its own, as TUnit keeps hooks for the whole run out of test classes.
+    public static class Template
+    {
+        // Made on the pool, rather than on the thread of the test that first asks, a window
+        // test's among them, which the tests asking after it would wait on.
+        public static readonly Lazy<Task<CodeCommandsTests.Scratch>> Made = new(() => Task.Run(Make));
+
+        [After(TestSession)]
+        public static void Delete()
+        {
+            if (Made.IsValueCreated && Made.Value.IsCompletedSuccessfully)
+            {
+                Made.Value.Result.Dispose();
+            }
+        }
+
+        static async Task<CodeCommandsTests.Scratch> Make()
+        {
+            var made = new CodeCommandsTests.Scratch();
+            var repo = made.CreateRepo("Repo");
+            await Branch(repo, "merged");
+            Git(repo, "switch", "main");
+            Git(repo, "merge", "--ff-only", "merged");
+            await Branch(repo, "squashed");
+            Git(repo, "switch", "main");
+            Git(repo, "merge", "--squash", "squashed");
+            Git(repo, "commit", "-m", "Squashed");
+            Git(repo, "push", "origin", "main");
+
+            await Branch(repo, "gone");
+            Git(repo, "push", "-u", "origin", "gone");
+            Git(repo, "push", "origin", "--delete", "gone");
+
+            await Branch(repo, "pushed");
+            Git(repo, "push", "-u", "origin", "pushed");
+
+            await Branch(repo, "ahead");
+            Git(repo, "push", "-u", "origin", "ahead");
+            await Commit(repo, "ahead-again.txt");
+
+            await Branch(repo, "local");
+
+            Git(repo, "branch", "worktree", "main");
+            Git(repo, "switch", "-c", "current", "main");
+            return made;
+        }
     }
 
     // A branch as the tests show it: all but its repository and when it was committed to,

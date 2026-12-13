@@ -3062,9 +3062,15 @@ public class CodeCommandsTests
         }
 
         // A repository with one committed file, tracking a bare origin it has pushed to.
-        public string CreateRepo(string name)
+        public string CreateRepo(string name) =>
+            CopyRepo(repoTemplate.Value, name);
+
+        /// <summary>
+        /// A copy of the repository Repo of <paramref name="template"/>, a scratch made once a
+        /// run to be copied, and of its origin, each under <paramref name="name"/>.
+        /// </summary>
+        public string CopyRepo(Scratch template, string name)
         {
-            var template = repoTemplate.Value;
             CopyFrom(
                 (template.At("Repo"), At(name)),
                 (template.Origin("Repo"), Origin(name)));
