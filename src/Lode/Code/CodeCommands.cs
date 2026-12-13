@@ -2398,8 +2398,11 @@ static class CodeCommands
             return new(true, none, "");
         }
 
-        var failed = results.Count(_ => !_.Succeeded &&
-                                        _.Gone == null);
+        var failed = results.Count(_ => _ is
+        {
+            Succeeded: false,
+            Gone: null
+        });
         var gone = results.Count(_ => _.Gone != null);
         string summary;
         if (gone > 0)
@@ -2420,7 +2423,11 @@ static class CodeCommands
             .Where(_ => _.Refused != null)
             .ToList();
         var mergedWorktrees = results
-            .Where(_ => _.Gone is {Merged: true, Worktree: true})
+            .Where(_ => _.Gone is
+            {
+                Merged: true,
+                Worktree: true
+            })
             .ToList();
         if (refused.Count > 0)
         {

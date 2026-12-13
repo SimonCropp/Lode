@@ -121,7 +121,7 @@ public class DiffExpansionTests
 
         await Assert.That(shown[0].Header).IsEqualTo(new(10, 20, 10, 21));
         await Assert.That(expanded.Select(_ => _.Header))
-            .IsEquivalentTo<IEnumerable<HunkHeader>, HunkHeader>(shown.Select(_ => _.Header), CollectionOrdering.Matching);
+            .IsEquivalentTo(shown.Select(_ => _.Header), CollectionOrdering.Matching);
     }
 
     // Up from the first hunk: 20 lines above it, as context, numbered on both sides and never to
