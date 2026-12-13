@@ -178,7 +178,7 @@ sealed class WindowContext : ApplicationContext
         }
 
         var notice = CheckNotice(Updates.Instance);
-        tray.ShowBalloonTip(10000, notice.Title, notice.Message, notice.Icon);
+        tray.ShowBalloonTip(5000, notice.Title, notice.Message, notice.Icon);
     }
 
     /// <summary>

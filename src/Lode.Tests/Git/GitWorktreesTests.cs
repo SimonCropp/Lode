@@ -325,7 +325,7 @@ public class GitWorktreesTests
         var result = GitWorktrees.Move(repo, from, to, Cancel.None);
 
         await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(Directory.GetDirectories(code.Root, "feature").Select(_ => code.Relative(_))).IsEquivalentTo(["feature"]);
+        await Assert.That(Directory.GetDirectories(code.Root, "feature").Select(code.Relative)).IsEquivalentTo(["feature"]);
         await Assert.That(File.Exists(Path.Combine(to, "new.txt"))).IsTrue();
         await Assert.That(Scratch.Git(to, "branch", "--show-current")).IsEqualTo("feature");
     }
@@ -348,7 +348,7 @@ public class GitWorktreesTests
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(result.Output).IsEqualTo("There is a folder named Other there already.");
-        await Assert.That(Directory.GetFileSystemEntries(to).Select(_ => code.Relative(_))).IsEquivalentTo(["Other/kept.txt"]);
+        await Assert.That(Directory.GetFileSystemEntries(to).Select(code.Relative)).IsEquivalentTo(["Other/kept.txt"]);
         await Assert.That(Scratch.Git(from, "branch", "--show-current")).IsEqualTo("feature");
         await Assert.That(GitWorktrees.Read(repo, Cancel.None).Worktrees.Select(_ => code.Relative(_.Path)))
             .IsEquivalentTo(["Repo", "Feature"], CollectionOrdering.Matching);

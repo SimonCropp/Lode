@@ -4399,7 +4399,7 @@ public class CodeCommandsTests
                 {
                   Succeeded: true,
                   Summary: No git repositories,
-                  Details:
+                  Details: 
                 }
                 """);
 
@@ -4519,7 +4519,7 @@ public class CodeCommandsTests
                 {
                   Succeeded: true,
                   Summary: Nothing to update,
-                  Details:
+                  Details: 
                 }
                 """);
 

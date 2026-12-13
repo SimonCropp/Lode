@@ -54,7 +54,11 @@ public class BranchCleanupTests
         [After(TestSession)]
         public static void Delete()
         {
-            if (Made.IsValueCreated && Made.Value.IsCompletedSuccessfully)
+            if (Made is
+                {
+                    IsValueCreated: true,
+                    Value.IsCompletedSuccessfully: true
+                })
             {
                 Made.Value.Result.Dispose();
             }
