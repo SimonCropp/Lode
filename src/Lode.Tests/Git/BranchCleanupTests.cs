@@ -229,33 +229,6 @@ public class BranchCleanupTests
         await Assert.That(listing.Branches.Select(_ => _.Name).Order(StringComparer.Ordinal)).IsEquivalentTo(["dev", "master"], CollectionOrdering.Matching);
     }
 
-    // Each remote's default branch, from the branch its HEAD names, and git flow's, as git flow
-    // AVH and git-flow-next keep them, its kinds of branch, feature say, passed over. A HEAD that
-    // names no branch of its remote is passed over too.
-    [Test]
-    public async Task ParsesWhatIsKeptForGood()
-    {
-        var kept = BranchCleanup.KeptForGood(
-            string.Join(
-                '\n',
-                "refs/remotes/origin/HEAD\0refs/remotes/origin/develop",
-                "refs/remotes/upstream/HEAD\0refs/remotes/upstream/stable",
-                "refs/remotes/odd/HEAD\0refs/remotes/other/main",
-                "refs/remotes/bare/HEAD\0"),
-            string.Join(
-                '\n',
-                "gitflow.branch.master main",
-                "gitflow.branch.develop develop",
-                "gitflow.branch.Production.type base",
-                "gitflow.branch.production.parent main",
-                "gitflow.branch.feature.type topic",
-                "gitflow.branch.feature.prefix feature/"));
-        var unset = BranchCleanup.KeptForGood("", "");
-
-        await Assert.That(kept.Order(StringComparer.Ordinal)).IsEquivalentTo(["Production", "develop", "main", "stable"], CollectionOrdering.Matching);
-        await Assert.That(unset.Order(StringComparer.Ordinal)).IsEquivalentTo(["dev", "develop", "development", "main", "master", "trunk"], CollectionOrdering.Matching);
-    }
-
     // Only the default branch, checked out, there is nothing to weigh.
     [Test]
     public async Task OnlyTheDefaultBranchIsNothingToWeigh()
@@ -671,5 +644,26 @@ public class BranchCleanupTests
         await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/main"))).IsNull();
         await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "upstream/Develop"))).IsNull();
         await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/release", defaultBranch: "release"))).IsNull();
+    }
+
+    // A branch's own Delete… offers to delete the branch it tracks from its remote too only
+    // where Clean up branches would: the remote branch of its name, while the remote has it, but
+    // never one of the default branch's name, release here, of any case, nor one of the usual
+    // long-lived names. One only on the remote goes from there anyway, so is offered nothing.
+    [Test]
+    public async Task WhichRemoteBranchDeleteOffers()
+    {
+        var listing = new GitBranches.Listing("feature", new("release", false, null, false, "origin/release"), [], [], []);
+        string? Offered(string name, string? upstream, bool gone = false, bool remote = false) =>
+            BranchCleanup.RemoteToDelete(listing, new(name, remote, null, false, upstream, Gone: gone));
+
+        await Assert.That(Offered("feature", "origin/feature")).IsEqualTo("origin/feature");
+        await Assert.That(Offered("feature", "origin/feature", gone: true)).IsNull();
+        await Assert.That(Offered("feature", null)).IsNull();
+        await Assert.That(Offered("fix", "origin/release/2.0")).IsNull();
+        await Assert.That(Offered("feature", "origin/main")).IsNull();
+        await Assert.That(Offered("Release", "origin/Release")).IsNull();
+        await Assert.That(Offered("develop", "origin/develop")).IsNull();
+        await Assert.That(Offered("origin/feature", null, remote: true)).IsNull();
     }
 }

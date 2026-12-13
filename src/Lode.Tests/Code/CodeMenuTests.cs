@@ -282,6 +282,34 @@ public class CodeMenuTests
             .IsEqualTo("Rename…, Copy branch name, Checkout in new worktree…, ----, Delete…");
     }
 
+    // A branch kept for good can't be deleted, as Clean up branches never deletes one: the
+    // default branch, develop beside it, origin's master. One its remote has deleted can, as
+    // master is once renamed main there, as can the rest.
+    [Test]
+    public async Task BranchKeptForGoodCantBeDeleted()
+    {
+        using var owner = new Control();
+        var develop = Branch("develop");
+        var originMaster = Branch("origin/master", remote: true);
+        var goneMaster = new GitBranches.Branch("master", false, null, false, "origin/master", Gone: true);
+        var withKept = listing with
+        {
+            LongLived = [develop, originMaster]
+        };
+        bool Deletable(GitBranches.Branch branch) =>
+            CodeMenu.BranchCommands(owner, @"C:\Code\Repo", withKept, branch, _ => { })
+                .Single(_ => _?.Text == "Delete…")!
+                .Enabled;
+
+        await Assert.That(Deletable(listing.Default!)).IsFalse();
+        await Assert.That(Deletable(develop)).IsFalse();
+        await Assert.That(Deletable(originMaster)).IsFalse();
+        await Assert.That(Deletable(goneMaster)).IsTrue();
+        await Assert.That(Deletable(listing.Recent[0])).IsTrue();
+        await Assert.That(Deletable(listing.Recent[1])).IsTrue();
+        await Assert.That(Deletable(listing.Other[0])).IsTrue();
+    }
+
     // FolderViewTests swap the clipboard too.
     [Test]
     [NotInParallel("windows")]

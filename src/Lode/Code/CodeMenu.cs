@@ -1184,7 +1184,9 @@ static class CodeMenu
     /// The right-click entries for a branch in the status bar's branches, as GitHub Desktop's:
     /// Rename… for a local one, Copy branch name, Checkout in new worktree… for any but one
     /// checked out, here or in another worktree, which git won't check out twice, then Delete…,
-    /// but for one checked out in another worktree, which git won't delete. Another branch has Merge,
+    /// but for one checked out in another worktree, which git won't delete, and one kept for good,
+    /// the default branch or develop say, which Clean up branches never deletes either (see
+    /// <see cref="GitBranches.Listing.IsKeptForGood"/>). Another branch has Merge,
     /// Squash and merge, Rebase and Compare with the one checked out; the one checked out has the
     /// Git menu's entries about it (see <see cref="BranchActions"/>). Once made, the worktree is
     /// opened with <paramref name="openFolder"/>.
@@ -1241,7 +1243,7 @@ static class CodeMenu
         }
 
         commands.Add(null);
-        commands.Add(new("Delete…", () => DeleteBranch(owner, repo, listing, branch), Enabled: branch.Worktree == null));
+        commands.Add(new("Delete…", () => DeleteBranch(owner, repo, listing, branch), Enabled: branch.Worktree == null && !listing.IsKeptForGood(branch)));
         return commands;
     }
 
@@ -1311,7 +1313,7 @@ static class CodeMenu
             }
         }
 
-        if (AskDelete(owner, branch, switchTo) is not { } alsoOnRemote)
+        if (AskDelete(owner, branch, switchTo, BranchCleanup.RemoteToDelete(listing, branch)) is not { } alsoOnRemote)
         {
             return;
         }
@@ -1351,9 +1353,12 @@ static class CodeMenu
     /// <summary>
     /// Asks whether to delete <paramref name="branch"/>, switching first to
     /// <paramref name="switchTo"/> where that isn't null: null when not, otherwise whether to
-    /// delete the branch it tracks on the remote too. Tests answer for the user.
+    /// delete <paramref name="remote"/>, the branch it tracks on the remote, too, offered only
+    /// where Clean up branches would delete it from there (see
+    /// <see cref="BranchCleanup.RemoteToDelete(GitBranches.Listing, GitBranches.Branch)"/>).
+    /// Tests answer for the user.
     /// </summary>
-    internal static Func<Control, GitBranches.Branch, GitBranches.Branch?, bool?> AskDelete = (owner, branch, switchTo) =>
+    internal static Func<Control, GitBranches.Branch, GitBranches.Branch?, string?, bool?> AskDelete = (owner, branch, switchTo, remote) =>
     {
         var heading = $"Delete branch {branch.Name}?";
         var text = "This can't be undone. The commit it was at is in the Actions panel's details.";
@@ -1384,9 +1389,9 @@ static class CodeMenu
             DefaultButton = cancel,
             AllowCancel = true
         };
-        if (branch is {Remote: false, Upstream: not null})
+        if (remote != null)
         {
-            page.Verification = new($"Also delete {branch.Upstream}");
+            page.Verification = new($"Also delete {remote}");
         }
 
         if (MessageBoxes.ShowDialog(owner, page) != delete)

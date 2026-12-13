@@ -19,6 +19,10 @@ public class GitBranchesTests
         return string.Join('\0', head, name, upstream, committed.ToString(CultureInfo.InvariantCulture));
     }
 
+    // A remote's HEAD's line, which names the branch it is, after the worktree's empty field.
+    static string Head(string name, string named) =>
+        string.Join('\0', Ref(name), "", named);
+
     static string Lines(params string[] lines) =>
         string.Join('\n', lines);
 
@@ -255,6 +259,79 @@ public class GitBranchesTests
                   ]
                 }
                 """);
+    }
+
+    // Kept for good: each remote's default branch, from the branch its HEAD names, and git
+    // flow's, as git flow AVH and git-flow-next keep them, its kinds of branch, feature say,
+    // passed over. A HEAD that names no branch of its remote is passed over too. Where git flow
+    // keeps none, as it isn't set up, those named as such branches usually are.
+    [Test]
+    public async Task ParsesWhatIsKeptForGood()
+    {
+        var refs = Lines(
+            Ref("refs/heads/main", current: true),
+            Head("refs/remotes/origin/HEAD", "refs/remotes/origin/develop"),
+            Head("refs/remotes/upstream/HEAD", "refs/remotes/upstream/stable"),
+            Head("refs/remotes/odd/HEAD", "refs/remotes/other/main"),
+            Head("refs/remotes/bare/HEAD", ""));
+        var gitFlow = Lines(
+            "gitflow.branch.master main",
+            "gitflow.branch.develop develop",
+            "gitflow.branch.Production.type base",
+            "gitflow.branch.production.parent main",
+            "gitflow.branch.feature.type topic",
+            "gitflow.branch.feature.prefix feature/");
+
+        var kept = GitBranches.Parse(refs, null, "", "", gitFlow).KeptNames;
+        var unset = GitBranches.Parse(Ref("refs/heads/main", current: true), null, "", "").KeptNames;
+
+        await Assert.That(kept.Order(StringComparer.Ordinal)).IsEquivalentTo(["Production", "develop", "main", "stable"], CollectionOrdering.Matching);
+        await Assert.That(unset.Order(StringComparer.Ordinal)).IsEquivalentTo(["dev", "develop", "development", "main", "master", "trunk"], CollectionOrdering.Matching);
+    }
+
+    // Kept for good, so never deleted from here, by a branch's Delete… or by Clean up branches:
+    // the default branch, develop; those of a name kept for good, of any case, Dev; and a
+    // remote's branch of such a name, origin/main and upstream's develop. Not master, deleted
+    // from origin, as it is once renamed main there, nor the rest.
+    [Test]
+    public async Task WhichAreKeptForGood()
+    {
+        var refs = Lines(
+            Ref("refs/heads/Dev"),
+            Ref("refs/heads/develop", "refs/remotes/origin/develop", current: true),
+            Ref("refs/heads/feature", "refs/remotes/origin/feature"),
+            Ref("refs/heads/master", "refs/remotes/origin/master"),
+            Head("refs/remotes/origin/HEAD", "refs/remotes/origin/develop"),
+            Ref("refs/remotes/origin/develop"),
+            Ref("refs/remotes/origin/feature"),
+            Ref("refs/remotes/origin/main"),
+            Ref("refs/remotes/origin/spare"),
+            Ref("refs/remotes/upstream/develop"));
+
+        var listing = GitBranches.Parse(refs, "develop", "", "");
+
+        await Assert.That(listing.All.Where(_ => _.Gone).Select(_ => _.Name)).IsEquivalentTo(["master"]);
+        await Assert.That(listing.All.Where(listing.IsKeptForGood).Select(_ => _.Name).Order(StringComparer.Ordinal))
+            .IsEquivalentTo(["Dev", "develop", "origin/main", "upstream/develop"], CollectionOrdering.Matching);
+    }
+
+    // The default branch only on origin, no local branch of it made yet, is kept for good, as is
+    // another remote's branch of its name.
+    [Test]
+    public async Task TheDefaultOnlyOnOriginIsKeptForGood()
+    {
+        var refs = Lines(
+            Ref("refs/heads/feature", current: true),
+            Ref("refs/remotes/origin/release"),
+            Ref("refs/remotes/upstream/release"),
+            Ref("refs/remotes/upstream/spare"));
+        var gitFlow = "gitflow.branch.develop next";
+
+        var listing = GitBranches.Parse(refs, "release", "", "", gitFlow);
+
+        await Assert.That(listing.Default?.Name).IsEqualTo("origin/release");
+        await Assert.That(listing.All.Where(listing.IsKeptForGood).Select(_ => _.Name).Order(StringComparer.Ordinal))
+            .IsEquivalentTo(["origin/release", "upstream/release"], CollectionOrdering.Matching);
     }
 
     [Test]

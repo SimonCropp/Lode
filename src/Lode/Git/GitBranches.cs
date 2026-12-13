@@ -12,9 +12,11 @@ static class GitBranches
     /// <paramref name="Upstream"/> is the remote branch a local one tracks, origin/feature say.
     /// <paramref name="Worktree"/> is the folder of another worktree of the repository that has
     /// it checked out, where one has: git won't check a branch out in two at once, so switching
-    /// to it goes there instead, as GitHub Desktop does.
+    /// to it goes there instead, as GitHub Desktop does. <paramref name="Gone"/> when the remote
+    /// branch a local one tracks has gone from the remote, deleted there, as a pull request's
+    /// branch is once merged.
     /// </summary>
-    public sealed record Branch(string Name, bool Remote, DateTimeOffset? Committed, bool Stashed, string? Upstream = null, string? Worktree = null);
+    public sealed record Branch(string Name, bool Remote, DateTimeOffset? Committed, bool Stashed, string? Upstream = null, string? Worktree = null, bool Gone = false);
 
     /// <summary>
     /// The branches, grouped as GitHub Desktop groups them, with those named as long-lived ones
@@ -48,6 +50,39 @@ static class GitBranches
                     yield return branch;
                 }
             }
+        }
+
+        /// <summary>
+        /// The names of the branches kept for good, of any case, as git says them (see
+        /// <see cref="KeptForGood"/>): those named as such branches usually are, where nothing
+        /// says otherwise.
+        /// </summary>
+        public IReadOnlySet<string> KeptNames { get; init; } = KeptForGood([], "");
+
+        /// <summary>
+        /// Whether <paramref name="branch"/> is kept for good, so is never deleted from here,
+        /// however merged or quiet, by its Delete… or by Clean up branches: the default branch;
+        /// a local branch of a name kept for good, unless its remote has deleted it, as master
+        /// is once renamed main there; and a remote branch of such a name, or of the default
+        /// branch's, origin/develop or upstream's main say.
+        /// </summary>
+        public bool IsKeptForGood(Branch branch)
+        {
+            if (branch == Default)
+            {
+                return true;
+            }
+
+            if (!branch.Remote)
+            {
+                return !branch.Gone &&
+                       KeptNames.Contains(branch.Name);
+            }
+
+            var name = LocalName(branch);
+            return KeptNames.Contains(name) ||
+                   Default != null &&
+                   string.Equals(name, LocalName(Default), StringComparison.OrdinalIgnoreCase);
         }
     }
 
@@ -85,7 +120,7 @@ static class GitBranches
             cancel,
             network: false,
             "for-each-ref",
-            "--format=%(HEAD)%00%(refname)%00%(upstream)%00%(committerdate:unix)%00%(worktreepath)",
+            "--format=%(HEAD)%00%(refname)%00%(upstream)%00%(committerdate:unix)%00%(worktreepath)%00%(symref)",
             "refs/heads",
             "refs/remotes");
         if (!refs.Succeeded)
@@ -93,15 +128,18 @@ static class GitBranches
             return new(null, null, [], [], [], refs.Output);
         }
 
-        // A repository with no commits yet has no reflog, and one never stashed in no stashes,
-        // and git fails for each: then there are none.
+        // A repository with no commits yet has no reflog, one never stashed in no stashes, and
+        // one git flow isn't set up in no config of it, and git fails for each: then there are
+        // none.
         var reflog = CodeCommands.Git(repo, cancel, network: false, "log", "-g", "--format=%gs", "-n", "1000", "HEAD", "--");
         var stashes = CodeCommands.Git(repo, cancel, network: false, "stash", "list", "--format=%gs");
+        var gitFlow = CodeCommands.Git(repo, cancel, network: false, "config", "--get-regexp", @"^gitflow\.branch\.");
         return Parse(
             refs.Output,
             CodeCommands.RecordedDefaultBranch(repo, cancel),
             OutputIfSucceeded(reflog),
-            OutputIfSucceeded(stashes));
+            OutputIfSucceeded(stashes),
+            OutputIfSucceeded(gitFlow));
     }
 
     static string OutputIfSucceeded(CodeCommands.RepoResult result)
@@ -117,14 +155,15 @@ static class GitBranches
     /// <summary>
     /// The branches, from what git said:
     /// <paramref name="refs"/>, a line for each branch, local and remote, from for-each-ref,
-    /// "*" for the one checked out, its ref, its upstream, its last commit's time, and the
-    /// folder of the worktree that has it checked out, this one or another, empty for none, each
-    /// after a NUL;
+    /// "*" for the one checked out, its ref, its upstream, its last commit's time, the folder of
+    /// the worktree that has it checked out, this one or another, empty for none, and, for a
+    /// remote's HEAD, the ref of the branch it names, each after a NUL;
     /// <paramref name="recordedDefault"/>, the branch origin's HEAD names, as clone recorded it;
     /// <paramref name="reflog"/>, HEAD's reflog subjects, newest first;
-    /// and <paramref name="stashes"/>, the stashes' subjects.
+    /// <paramref name="stashes"/>, the stashes' subjects;
+    /// and <paramref name="gitFlow"/>, git config's lines of git flow's branches.
     /// </summary>
-    internal static Listing Parse(string refs, string? recordedDefault, string reflog, string stashes)
+    internal static Listing Parse(string refs, string? recordedDefault, string reflog, string stashes, string gitFlow = "")
     {
         const string localPrefix = "refs/heads/";
         const string remotePrefix = "refs/remotes/";
@@ -132,6 +171,7 @@ static class GitBranches
         var locals = new List<(string Name, DateTimeOffset? Committed, string? Upstream, string? Worktree)>();
         var remotes = new List<(string Name, DateTimeOffset? Committed)>();
         var tracked = new HashSet<string>(StringComparer.Ordinal);
+        var remoteDefaults = new List<string>();
         foreach (var line in refs.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             var fields = line.Split('\0');
@@ -169,20 +209,42 @@ static class GitBranches
                 continue;
             }
 
-            // origin/HEAD only names origin's default branch, which is listed itself.
-            if (refName.StartsWith(remotePrefix, StringComparison.Ordinal) &&
-                !refName.EndsWith("/HEAD", StringComparison.Ordinal))
+            if (!refName.StartsWith(remotePrefix, StringComparison.Ordinal))
             {
-                remotes.Add((refName[remotePrefix.Length..], committed));
+                continue;
             }
+
+            // origin/HEAD only names origin's default branch, which is listed itself, and kept
+            // for good.
+            if (refName.EndsWith("/HEAD", StringComparison.Ordinal))
+            {
+                if (fields.Length > 5 &&
+                    DefaultNamed(refName, fields[5]) is { } named)
+                {
+                    remoteDefaults.Add(named);
+                }
+
+                continue;
+            }
+
+            remotes.Add((refName[remotePrefix.Length..], committed));
         }
 
         var stashed = StashedBranches(stashes);
         var localNames = locals.Select(_ => _.Name).ToHashSet(StringComparer.Ordinal);
+        var remoteNames = remotes.Select(_ => _.Name).ToHashSet(StringComparer.Ordinal);
 
         // A remote branch a local one tracks is that branch, so is listed once, as the local one.
+        // One tracking a remote branch git no longer has has seen it deleted from the remote.
         var branches = locals
-            .Select(_ => new Branch(_.Name, false, _.Committed, stashed.Contains(_.Name), _.Upstream, _.Worktree))
+            .Select(_ => new Branch(
+                _.Name,
+                false,
+                _.Committed,
+                stashed.Contains(_.Name),
+                _.Upstream,
+                _.Worktree,
+                _.Upstream != null && !remoteNames.Contains(_.Upstream)))
             .Concat(
                 remotes
                     .Where(_ => !tracked.Contains(_.Name))
@@ -216,7 +278,76 @@ static class GitBranches
                         !longLived.Contains(_) &&
                         !recent.Contains(_))
             .ToList();
-        return new(current, defaultBranch, longLived, recent, other);
+        return new(current, defaultBranch, longLived, recent, other)
+        {
+            KeptNames = KeptForGood(remoteDefaults, gitFlow)
+        };
+    }
+
+    // The branch a remote's HEAD names, its default: develop, for refs/remotes/origin/HEAD naming
+    // refs/remotes/origin/develop. Null where it names none of its remote's.
+    static string? DefaultNamed(string head, string named)
+    {
+        // refs/remotes/origin/ of refs/remotes/origin/HEAD, which the branch it names starts with
+        var remote = head[..^"HEAD".Length];
+        if (named.Length > remote.Length &&
+            named.StartsWith(remote, StringComparison.Ordinal))
+        {
+            return named[remote.Length..];
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The names of the branches kept for good, so never deleted from here, however merged or
+    /// quiet: <paramref name="remoteDefaults"/>, the default branch of each remote, upstream's of
+    /// a fork say, beside origin's; and those git flow keeps, from <paramref name="gitFlow"/>,
+    /// git config's lines of its branches, git flow AVH's "gitflow.branch.develop develop", or
+    /// git-flow-next's "gitflow.branch.develop.type base". Where git flow keeps none, as it isn't
+    /// set up, those named as such branches usually are, <see cref="LongLivedNames"/>, as one is
+    /// kept beside another, master in a repository whose default is develop say.
+    /// </summary>
+    internal static HashSet<string> KeptForGood(IEnumerable<string> remoteDefaults, string gitFlow)
+    {
+        var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        const string branchPrefix = "gitflow.branch.";
+        const string typeSuffix = ".type";
+        foreach (var line in gitFlow.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var space = line.IndexOf(' ');
+            if (space < 0 ||
+                !line.StartsWith(branchPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var key = line[branchPrefix.Length..space];
+            var value = line[(space + 1)..].Trim();
+            if (key.EndsWith(typeSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                // git-flow-next: the branch is named in the key, base where it is kept, topic
+                // where it is a kind of branch, feature say
+                if (value.Equals("base", StringComparison.OrdinalIgnoreCase))
+                {
+                    kept.Add(key[..^typeSuffix.Length]);
+                }
+            }
+            else if (!key.Contains('.') &&
+                     value.Length > 0)
+            {
+                // git flow AVH: master or develop, the branch named by the value
+                kept.Add(value);
+            }
+        }
+
+        if (kept.Count == 0)
+        {
+            kept.UnionWith(LongLivedNames);
+        }
+
+        kept.UnionWith(remoteDefaults);
+        return kept;
     }
 
     // The branches named in LongLivedNames, other than the default, in that order, the local

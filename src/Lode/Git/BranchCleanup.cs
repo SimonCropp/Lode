@@ -3,8 +3,9 @@
 /// with, by how long ago it was last committed to, whether its remote has it, and how far it is
 /// from the default branch, then those picked deleted. Runs the git the user has installed, as
 /// <see cref="GitBranches"/> does. The default branch, others kept for good, another remote's
-/// default or git flow's develop say, the branch checked out, and one another worktree has checked
-/// out, which git won't delete, aren't weighed.
+/// default or git flow's develop say, as a branch's own Delete… won't delete them either, the
+/// branch checked out, and one another worktree has checked out, which git won't delete, aren't
+/// weighed.
 /// </summary>
 static class BranchCleanup
 {
@@ -57,10 +58,10 @@ static class BranchCleanup
 
     /// <summary>
     /// The repository's local branches to weigh, as git has them now, without going to the
-    /// remote: the default branch, others kept for good, as <see cref="KeptForGood(string, string)"/>
-    /// says, unless their remote has deleted them, the branch checked out, and one checked out in
-    /// another worktree left out. Then the remote branches no local branch tracks, as git last
-    /// fetched them, those kept for good left out, each <see cref="Branch.OnlyRemote"/>.
+    /// remote: those kept for good, as <see cref="GitBranches.Listing.IsKeptForGood"/> says, the
+    /// default branch among them, the branch checked out, and one checked out in another
+    /// worktree left out. Then the remote branches no local branch tracks, as git last fetched
+    /// them, those kept for good left out, each <see cref="Branch.OnlyRemote"/>.
     /// </summary>
     public static Listing Read(string repo, Cancel cancel)
     {
@@ -75,6 +76,7 @@ static class BranchCleanup
         var all = listing.LongLived
             .Concat(listing.Recent)
             .Concat(listing.Other)
+            .Where(_ => !listing.IsKeptForGood(_))
             .ToList();
         var locals = all
             .Where(_ => !_.Remote &&
@@ -107,21 +109,11 @@ static class BranchCleanup
 
         var counts = ParseRefs(refs.Output);
         var remoteCounts = ParseRefs(refs.Output, "refs/remotes/");
-        var kept = KeptForGood(repo, cancel);
         var branches = new List<Branch>();
         foreach (var local in locals)
         {
             counts.TryGetValue(local.Name, out var count);
-            var gone = local.Upstream != null &&
-                       count.Track == "gone";
-            // Not one its remote has deleted, master once renamed main there say
-            if (!gone &&
-                kept.Contains(local.Name))
-            {
-                continue;
-            }
-
-            branches.Add(Weigh(repo, local, count, gone, defaultRefs, cancel));
+            branches.Add(Weigh(repo, local, count, defaultRefs, cancel));
         }
 
         // Only those of origin, not upstream's of a fork, which are others', even where the
@@ -138,12 +130,8 @@ static class BranchCleanup
 
         foreach (var remote in remotes)
         {
-            // origin/develop, upstream's main: kept for good there as here
             var slash = remote.Name.IndexOf('/');
-            var name = remote.Name[(slash + 1)..];
-            if (!string.Equals(remote.Name[..slash], ownRemote, StringComparison.Ordinal) ||
-                kept.Contains(name) ||
-                string.Equals(name, defaultRefs?.Name, StringComparison.OrdinalIgnoreCase))
+            if (!string.Equals(remote.Name[..slash], ownRemote, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -205,9 +193,7 @@ static class BranchCleanup
         }
 
         ParseRefs(refs.Output).TryGetValue(current, out var count);
-        var gone = local.Upstream != null &&
-                   count.Track == "gone";
-        return Weigh(repo, local, count, gone, defaultRefs, cancel);
+        return Weigh(repo, local, count, defaultRefs, cancel);
     }
 
     // What for-each-ref is asked of each ref, as ParseRefs reads it: the ref, how it stands with
@@ -351,100 +337,6 @@ static class BranchCleanup
         return null;
     }
 
-    // The names a branch kept for good usually goes by, as a default branch's do, one beside
-    // another: master in a repository whose default is develop, say. Those of a repository git
-    // flow isn't set up in.
-    static string[] usualNames = ["main", "master", "develop", "development", "dev", "trunk"];
-
-    // The branches of the repository kept for good, so never done with, however merged or quiet,
-    // as git says them: each remote's HEAD, and git flow's config.
-    static HashSet<string> KeptForGood(string repo, Cancel cancel)
-    {
-        var heads = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", "--format=%(refname)%00%(symref)", "refs/remotes/*/HEAD"]);
-        var remoteHeads = "";
-        if (heads.Succeeded)
-        {
-            remoteHeads = heads.Output;
-        }
-
-        // Exits 1 where there is none
-        var config = CodeCommands.GitOutput(repo, cancel, ["config", "--get-regexp", @"^gitflow\.branch\."]);
-        var gitFlow = "";
-        if (config.Succeeded)
-        {
-            gitFlow = config.Output;
-        }
-
-        return KeptForGood(remoteHeads, gitFlow);
-    }
-
-    /// <summary>
-    /// The branches kept for good, by name: the default branch of each remote, upstream's of a
-    /// fork say, beside origin's, from for-each-ref's lines of each remote's HEAD, its ref then,
-    /// after a NUL, the ref of the branch it names; and those git flow keeps, from git config's
-    /// lines of its branches, git flow AVH's "gitflow.branch.develop develop", or git-flow-next's
-    /// "gitflow.branch.develop.type base". Where git flow keeps none, as it isn't set up, those
-    /// named as such branches usually are, main, master and develop say.
-    /// </summary>
-    internal static HashSet<string> KeptForGood(string remoteHeads, string gitFlow)
-    {
-        var kept = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        const string branchPrefix = "gitflow.branch.";
-        const string typeSuffix = ".type";
-        foreach (var line in gitFlow.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var space = line.IndexOf(' ');
-            if (space < 0 ||
-                !line.StartsWith(branchPrefix, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var key = line[branchPrefix.Length..space];
-            var value = line[(space + 1)..].Trim();
-            if (key.EndsWith(typeSuffix, StringComparison.OrdinalIgnoreCase))
-            {
-                // git-flow-next: the branch is named in the key, base where it is kept, topic
-                // where it is a kind of branch, feature say
-                if (value.Equals("base", StringComparison.OrdinalIgnoreCase))
-                {
-                    kept.Add(key[..^typeSuffix.Length]);
-                }
-            }
-            else if (!key.Contains('.') &&
-                     value.Length > 0)
-            {
-                // git flow AVH: master or develop, the branch named by the value
-                kept.Add(value);
-            }
-        }
-
-        if (kept.Count == 0)
-        {
-            kept.UnionWith(usualNames);
-        }
-
-        foreach (var line in remoteHeads.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var fields = line.Split('\0');
-            if (fields.Length < 2 ||
-                !fields[0].EndsWith("/HEAD", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            // refs/remotes/origin/ of refs/remotes/origin/HEAD, which the branch it names starts with
-            var remote = fields[0][..^"HEAD".Length];
-            if (fields[1].Length > remote.Length &&
-                fields[1].StartsWith(remote, StringComparison.Ordinal))
-            {
-                kept.Add(fields[1][remote.Length..]);
-            }
-        }
-
-        return kept;
-    }
-
     // The tree of the commit the ref is at. Null where there is no such ref, a remote branch
     // since deleted say.
     static string? TreeOf(string repo, string reference, Cancel cancel)
@@ -461,7 +353,7 @@ static class BranchCleanup
     // The branch as it is weighed: one the default branch, or the local one, has every commit of
     // is merged; for another, what merging it in would change is found as git would merge it,
     // without touching the folder.
-    static Branch Weigh(string repo, GitBranches.Branch local, Counts counts, bool gone, DefaultRefs? defaultRefs, Cancel cancel)
+    static Branch Weigh(string repo, GitBranches.Branch local, Counts counts, DefaultRefs? defaultRefs, Cancel cancel)
     {
         var unpushed = 0;
         if (local.Upstream != null)
@@ -487,7 +379,7 @@ static class BranchCleanup
             local.Name,
             local.Committed,
             local.Upstream,
-            gone,
+            local.Gone,
             unpushed,
             defaultRefs?.Name,
             ahead,
@@ -825,10 +717,35 @@ static class BranchCleanup
     /// branch does, git branch fix origin/release say: that is no branch of its own to go with
     /// it, deleted for everyone.
     /// </summary>
-    internal static string? RemoteToDelete(Branch branch)
+    internal static string? RemoteToDelete(Branch branch) =>
+        RemoteToDelete(branch.Name, branch.Upstream, branch.Gone, branch.OnlyRemote, branch.Default);
+
+    /// <summary>
+    /// The remote branch a branch's own Delete… offers to delete from its remote too, as
+    /// <see cref="RemoteToDelete(Branch)"/> says for Clean up branches, against the default
+    /// branch of <paramref name="listing"/>. None for one only on a remote, which goes from there
+    /// anyway.
+    /// </summary>
+    internal static string? RemoteToDelete(GitBranches.Listing listing, GitBranches.Branch branch)
     {
-        if (branch.Upstream is not { } upstream ||
-            branch.Gone)
+        if (branch.Remote)
+        {
+            return null;
+        }
+
+        string? defaultName = null;
+        if (listing.Default != null)
+        {
+            defaultName = GitBranches.LocalName(listing.Default);
+        }
+
+        return RemoteToDelete(branch.Name, branch.Upstream, branch.Gone, onlyRemote: false, defaultName);
+    }
+
+    static string? RemoteToDelete(string branch, string? upstream, bool gone, bool onlyRemote, string? defaultName)
+    {
+        if (upstream == null ||
+            gone)
         {
             return null;
         }
@@ -841,15 +758,15 @@ static class BranchCleanup
         }
 
         var name = upstream[(slash + 1)..];
-        if (string.Equals(name, branch.Default, StringComparison.OrdinalIgnoreCase) ||
-            usualNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+        if (string.Equals(name, defaultName, StringComparison.OrdinalIgnoreCase) ||
+            GitBranches.LongLivedNames.Contains(name, StringComparer.OrdinalIgnoreCase))
         {
             return null;
         }
 
         // One only on the remote is named as the remote branch it is.
-        if (!branch.OnlyRemote &&
-            !string.Equals(name, branch.Name, StringComparison.Ordinal))
+        if (!onlyRemote &&
+            !string.Equals(name, branch, StringComparison.Ordinal))
         {
             return null;
         }
