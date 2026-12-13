@@ -47,9 +47,26 @@ public class CodeCommandsTests
         var deeper = CodeCommands.FindRepos(code.At("One", "src", "Inner", "lib"), code.Root);
         var aboveTheCodeFolder = CodeCommands.FindRepos(code.At("Code", "Two", "src"), code.At("Code"));
 
-        await Assert.That(inRepo.Select(code.Relative)).IsEquivalentTo(["One"]);
-        await Assert.That(deeper.Select(code.Relative)).IsEquivalentTo(["One/src/Inner"]);
-        await Assert.That(aboveTheCodeFolder).IsEmpty();
+        await Verify(
+                new
+                {
+                    inRepo = inRepo.Select(code.Relative),
+                    deeper = deeper.Select(code.Relative),
+                    aboveTheCodeFolder
+                })
+            .DontIgnoreEmptyCollections()
+            .Snapshot(
+                """
+                {
+                  inRepo: [
+                    One
+                  ],
+                  deeper: [
+                    One/src/Inner
+                  ],
+                  aboveTheCodeFolder: []
+                }
+                """);
     }
 
     // Several folders: the repositories of each, once each, in order.
@@ -75,12 +92,22 @@ public class CodeCommandsTests
     }
 
     [Test]
-    public async Task CommonFolderHoldsThemAll()
-    {
-        await Assert.That(CodeCommands.CommonFolder([@"C:\Code\One", @"C:\Code\Two"])).IsEqualTo(@"C:\Code");
-        await Assert.That(CodeCommands.CommonFolder([@"C:\Code\One", @"C:\Code\Group\Two"])).IsEqualTo(@"C:\Code");
-        await Assert.That(CodeCommands.CommonFolder([@"C:\Code\Group\One", @"C:\Code\Group\Two"])).IsEqualTo(@"C:\Code\Group");
-    }
+    public Task CommonFolderHoldsThemAll() =>
+        Verify(
+                new
+                {
+                    siblings = CodeCommands.CommonFolder([@"C:\Code\One", @"C:\Code\Two"]),
+                    oneDeeper = CodeCommands.CommonFolder([@"C:\Code\One", @"C:\Code\Group\Two"]),
+                    bothDeeper = CodeCommands.CommonFolder([@"C:\Code\Group\One", @"C:\Code\Group\Two"])
+                })
+            .Snapshot(
+                """
+                {
+                  siblings: C:\Code,
+                  oneDeeper: C:\Code,
+                  bothDeeper: C:\Code\Group
+                }
+                """);
 
     // The files as they were go to the Recycle Bin first, here a stand-in, the changed one and
     // the new one, so either can be got back.
@@ -95,13 +122,33 @@ public class CodeCommandsTests
 
         var results = await CodeCommands.Discard(CodeCommands.DiscardTargets([repo]), bin.Recycle);
 
-        await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("original");
-        await Assert.That(File.Exists(Path.Combine(repo, "untracked.txt"))).IsFalse();
-        await Assert.That(bin.Recycled).IsEquivalentTo(["Repo/tracked.txt", "Repo/untracked.txt"], CollectionOrdering.Matching);
-        await Assert.That(bin.Read("Repo/tracked.txt")).IsEqualTo("changed");
-        await Assert.That(bin.Read("Repo/untracked.txt")).IsEqualTo("new");
-        await Assert.That(results.Single().Output).StartsWith("Moved 2 files as they were to the Recycle Bin\n");
+        await Verify(
+                new
+                {
+                    result = results.Single(),
+                    files = Files(repo),
+                    recycled = bin.Contents()
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Moved 2 files as they were to the Recycle Bin
+                HEAD is now at {Sha} Initial
+                  },
+                  files: {
+                    tracked.txt: original
+                  },
+                  recycled: {
+                    Repo/tracked.txt: changed,
+                    Repo/untracked.txt: new
+                  }
+                }
+                """);
     }
 
     // Every uncommitted change, as its prompt says: staged ones too, which the next Push would
@@ -125,13 +172,39 @@ public class CodeCommandsTests
 
         var results = await CodeCommands.Discard(CodeCommands.DiscardTargets([repo]), bin.Recycle);
 
-        await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("original");
-        await Assert.That(File.Exists(Path.Combine(repo, "added.txt"))).IsFalse();
-        await Assert.That(Directory.Exists(Path.Combine(repo, "folder"))).IsFalse();
-        await Assert.That(File.Exists(Path.Combine(repo, "ignored.txt"))).IsTrue();
-        await Assert.That(bin.Recycled).IsEquivalentTo(["Repo/added.txt", "Repo/folder/untracked.txt", "Repo/tracked.txt"], CollectionOrdering.Matching);
-        await Assert.That(bin.Read("Repo/tracked.txt")).IsEqualTo("staged");
+        await Verify(
+                new
+                {
+                    result = results.Single(),
+                    files = Files(repo),
+                    folderKept = Directory.Exists(Path.Combine(repo, "folder")),
+                    recycled = bin.Contents()
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Moved 3 files as they were to the Recycle Bin
+                HEAD is now at {Sha} Ignore
+                Removing folder/
+                  },
+                  files: {
+                    .gitignore: ignored.txt,
+                    ignored.txt: kept,
+                    tracked.txt: original
+                  },
+                  folderKept: false,
+                  recycled: {
+                    Repo/added.txt: added,
+                    Repo/folder/untracked.txt: new,
+                    Repo/tracked.txt: staged
+                  }
+                }
+                """);
     }
 
     // A folder whose every file is new, and staged, is gone once they are put back, as git
@@ -159,11 +232,31 @@ public class CodeCommandsTests
         var targets = CodeCommands.DiscardTargets([added, beside], code.Root);
         var results = await CodeCommands.Discard(targets, bin.Recycle);
 
-        await Assert.That(results.Single().Output).DoesNotContain("directory");
-        await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(Directory.Exists(added)).IsFalse();
-        await Assert.That(File.Exists(Path.Combine(beside, "new.txt"))).IsFalse();
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("");
+        await Verify(
+                new
+                {
+                    result = results.Single(),
+                    files = Files(repo),
+                    addedKept = Directory.Exists(added),
+                    status = Scratch.Git(repo, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output: Moved 3 files as they were to the Recycle Bin
+                  },
+                  files: {
+                    docs/kept.txt: original,
+                    tracked.txt: original
+                  },
+                  addedKept: false,
+                  status: 
+                }
+                """);
     }
 
     // A folder inside a repository is discarded alone, as Purge purges it alone: what is
@@ -193,17 +286,44 @@ public class CodeCommandsTests
         var targets = CodeCommands.DiscardTargets([one], code.Root);
         var results = await CodeCommands.Discard(targets, bin.Recycle);
 
-        await Assert.That(CodeMenu.DiscardQuestion(targets)).IsEqualTo("Discard every uncommitted change, and delete untracked files, in src\\One in Repo?\n\nThe files as they are now go to the Recycle Bin.");
-        await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(one, "one.txt"))).IsEqualTo("original");
-        await Assert.That(File.Exists(Path.Combine(one, "added.txt"))).IsFalse();
-        await Assert.That(File.Exists(Path.Combine(one, "new.txt"))).IsFalse();
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(two, "two.txt"))).IsEqualTo("changed");
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("M  src/Two/two.txt\n?? src/Two/new.txt");
-        await Assert.That(bin.Recycled).IsEquivalentTo(["Repo/src/One/added.txt", "Repo/src/One/new.txt", "Repo/src/One/one.txt"], CollectionOrdering.Matching);
-        await Assert.That(bin.Read("Repo/src/One/one.txt")).IsEqualTo("changed");
-        await Assert.That(bin.Read("Repo/src/One/added.txt")).IsEqualTo("added");
-        await Assert.That(bin.Read("Repo/src/One/new.txt")).IsEqualTo("new");
+        await Verify(
+                new
+                {
+                    question = CodeMenu.DiscardQuestion(targets),
+                    result = results.Single(),
+                    files = Files(repo),
+                    status = Scratch.Git(repo, "status", "--porcelain"),
+                    recycled = bin.Contents()
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  question:
+                Discard every uncommitted change, and delete untracked files, in src\One in Repo?
+
+                The files as they are now go to the Recycle Bin.,
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output: Moved 3 files as they were to the Recycle Bin
+                  },
+                  files: {
+                    src/One/one.txt: original,
+                    src/Two/new.txt: new,
+                    src/Two/two.txt: changed,
+                    tracked.txt: original
+                  },
+                  status:
+                M  src/Two/two.txt
+                ?? src/Two/new.txt,
+                  recycled: {
+                    Repo/src/One/added.txt: added,
+                    Repo/src/One/new.txt: new,
+                    Repo/src/One/one.txt: changed
+                  }
+                }
+                """);
     }
 
     // Files that can't all go to the Recycle Bin, one in use say: nothing is discarded, so
@@ -218,10 +338,27 @@ public class CodeCommandsTests
 
         var results = await CodeCommands.Discard(CodeCommands.DiscardTargets([repo]), _ => Task.FromResult(false));
 
-        await Assert.That(results.Single().Succeeded).IsFalse();
-        await Assert.That(results.Single().Output).IsEqualTo("Not all the files could go to the Recycle Bin, so nothing was discarded. Those that went are there, to restore.");
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("changed");
-        await Assert.That(File.Exists(Path.Combine(repo, "untracked.txt"))).IsTrue();
+        await Verify(
+                new
+                {
+                    result = results.Single(),
+                    files = Files(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: Not all the files could go to the Recycle Bin, so nothing was discarded. Those that went are there, to restore.
+                  },
+                  files: {
+                    tracked.txt: changed,
+                    untracked.txt: new
+                  }
+                }
+                """);
     }
 
     // A folder below the top of a repository is that folder alone, and two in one repository
@@ -245,17 +382,50 @@ public class CodeCommandsTests
                 .Select(_ => $"{code.Relative(_.Repo)}: {string.Join(", ", _.Folders.Select(code.Relative))}")
                 .ToList();
 
-        await Assert.That(Targets("One/src")).IsEquivalentTo(["One: One/src"]);
-        await Assert.That(Targets("One/src", "One/tests", "One/src/Deep")).IsEquivalentTo(["One: One/src, One/tests"]);
-        await Assert.That(Targets("One/src", "One")).IsEquivalentTo(["One: "]);
-        await Assert.That(Targets("Group", "Group/Two/src", "One/tests")).IsEquivalentTo(["Group/Three: ", "Group/Two: ", "One: One/tests"], CollectionOrdering.Matching);
-        await Assert.That(Targets("")).IsEquivalentTo(["Group/Three: ", "Group/Two: ", "One: "], CollectionOrdering.Matching);
+        await Verify(
+                new
+                {
+                    folder = Targets("One/src"),
+                    foldersInOneRepository = Targets("One/src", "One/tests", "One/src/Deep"),
+                    inARepositoryPicked = Targets("One/src", "One"),
+                    inAFolderPicked = Targets("Group", "Group/Two/src", "One/tests"),
+                    codeFolder = Targets(""),
+                    // Its question names each folder by where it is in its repository.
+                    codeFolderQuestion = CodeMenu.DiscardQuestion(CodeCommands.DiscardTargets([code.Root], code.Root)),
+                    foldersQuestion = CodeMenu.DiscardQuestion(CodeCommands.DiscardTargets([code.At("One", "src"), code.At("One", "tests"), code.At("Group", "Two")], code.Root))
+                })
+            .Snapshot(
+                """
+                {
+                  folder: [
+                    One: One/src
+                  ],
+                  foldersInOneRepository: [
+                    One: One/src, One/tests
+                  ],
+                  inARepositoryPicked: [
+                    One: 
+                  ],
+                  inAFolderPicked: [
+                    Group/Three: ,
+                    Group/Two: ,
+                    One: One/tests
+                  ],
+                  codeFolder: [
+                    Group/Three: ,
+                    Group/Two: ,
+                    One: 
+                  ],
+                  codeFolderQuestion:
+                Discard every uncommitted change, and delete untracked files, in 3 repositories (Three, Two, One)?
 
-        // Its question names each folder by where it is in its repository.
-        await Assert.That(CodeMenu.DiscardQuestion(CodeCommands.DiscardTargets([code.Root], code.Root)))
-            .IsEqualTo("Discard every uncommitted change, and delete untracked files, in 3 repositories (Three, Two, One)?\n\nThe files as they are now go to the Recycle Bin.");
-        await Assert.That(CodeMenu.DiscardQuestion(CodeCommands.DiscardTargets([code.At("One", "src"), code.At("One", "tests"), code.At("Group", "Two")], code.Root)))
-            .IsEqualTo("Discard every uncommitted change, and delete untracked files, in Two, src in One, tests in One?\n\nThe files as they are now go to the Recycle Bin.");
+                The files as they are now go to the Recycle Bin.,
+                  foldersQuestion:
+                Discard every uncommitted change, and delete untracked files, in Two, src in One, tests in One?
+
+                The files as they are now go to the Recycle Bin.
+                }
+                """);
     }
 
     // Stands in for the Recycle Bin, so a test run leaves nothing there: each file is moved into
@@ -282,7 +452,19 @@ public class CodeCommandsTests
 
         public string Read(string relative) =>
             File.ReadAllText(code.At("Bin", relative));
+
+        // Each file recycled, by where it was, with what it held.
+        public Dictionary<string, string> Contents() =>
+            Recycled.ToDictionary(_ => _, Read);
     }
+
+    // Each file in a repository but git's own, by where it is in it, with what it holds.
+    static Dictionary<string, string> Files(string repo) =>
+        Directory.EnumerateFiles(repo, "*", SearchOption.AllDirectories)
+            .Select(_ => Path.GetRelativePath(repo, _).Replace('\\', '/'))
+            .Where(_ => _ != ".git" && !_.StartsWith(".git/", StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal)
+            .ToDictionary(_ => _, _ => File.ReadAllText(Path.Combine(repo, _)));
 
     // Git waiting on something that never comes, ssh on a passphrase say, is stopped where it
     // is when cancelled, with whatever it started.
@@ -314,9 +496,28 @@ public class CodeCommandsTests
         var result = await Task.Run(() => CodeCommands.GitToItsEnd(repo, cancel.Token, "-c", "alias.slow=!sleep 2", "slow"), cancel.Token);
         var next = CodeCommands.GitToItsEnd(repo, cancel.Token, "status");
 
-        await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(next.Succeeded).IsFalse();
-        await Assert.That(next.Output).IsEqualTo("Cancelled");
+        await Verify(
+                new
+                {
+                    result,
+                    next
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output: 
+                  },
+                  next: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: Cancelled
+                  }
+                }
+                """);
     }
 
     // Cancelled, a command goes on to no more repositories.
@@ -365,22 +566,31 @@ public class CodeCommandsTests
                 "fatal: the last line"),
             reported.Add);
 
-        await Assert.That(output).IsEqualTo(
-            "Cloning into 'Lode'...\n" +
-            "remote: Counting objects: 100% (2/2), done.\n" +
-            "Receiving objects: 100% (2/2), done.\n" +
-            "\n" +
-            "fatal: the last line");
-        await Assert.That(reported).IsEquivalentTo(
-            [
-                "Cloning into 'Lode'...",
-                "remote: Counting objects:  50% (1/2)",
-                "remote: Counting objects: 100% (2/2), done.",
-                "Receiving objects:  50% (1/2)",
-                "Receiving objects: 100% (2/2), done.",
-                "fatal: the last line"
-            ],
-            CollectionOrdering.Matching);
+        await Verify(
+                new
+                {
+                    output,
+                    reported
+                })
+            .Snapshot(
+                """
+                {
+                  output:
+                Cloning into 'Lode'...
+                remote: Counting objects: 100% (2/2), done.
+                Receiving objects: 100% (2/2), done.
+
+                fatal: the last line,
+                  reported: [
+                    Cloning into 'Lode'...,
+                    remote: Counting objects:  50% (1/2),
+                    remote: Counting objects: 100% (2/2), done.,
+                    Receiving objects:  50% (1/2),
+                    Receiving objects: 100% (2/2), done.,
+                    fatal: the last line
+                  ]
+                }
+                """);
     }
 
     // Cancels as soon as progress is reported, on the thread reporting it.
@@ -463,10 +673,46 @@ public class CodeCommandsTests
         var wholeText = CodeCommands.GitOutput(repo, Cancel.None, show, most: 200_000);
         var wholeBytes = CodeCommands.GitOutput(repo, Cancel.None, show, encoding: Encoding.Latin1, most: 200_000);
 
-        await Assert.That((text.TooLong, text.Succeeded, text.Output)).IsEqualTo((true, false, ""));
-        await Assert.That((bytes.TooLong, bytes.Succeeded, bytes.Output)).IsEqualTo((true, false, ""));
-        await Assert.That((wholeText.TooLong, wholeText.Succeeded, wholeText.Output.Length)).IsEqualTo((false, true, 200_000));
-        await Assert.That((wholeBytes.TooLong, wholeBytes.Succeeded, wholeBytes.Output.Length)).IsEqualTo((false, true, 200_000));
+        await Verify(
+                new
+                {
+                    text = Read(text),
+                    bytes = Read(bytes),
+                    wholeText = Read(wholeText),
+                    wholeBytes = Read(wholeBytes)
+                })
+            .Snapshot(
+                """
+                {
+                  text: {
+                    TooLong: true,
+                    Succeeded: false
+                  },
+                  bytes: {
+                    TooLong: true,
+                    Succeeded: false
+                  },
+                  wholeText: {
+                    TooLong: false,
+                    Succeeded: true,
+                    Length: 200000
+                  },
+                  wholeBytes: {
+                    TooLong: false,
+                    Succeeded: true,
+                    Length: 200000
+                  }
+                }
+                """);
+
+        // How much was read, rather than all of it.
+        static object Read(CodeCommands.GitRead read) =>
+            new
+            {
+                read.TooLong,
+                read.Succeeded,
+                read.Output.Length
+            };
     }
 
     // Run on a thread whose synchronization context posts back to it, as the UI thread's does,
@@ -515,12 +761,27 @@ public class CodeCommandsTests
         var theirOwn = CodeCommands.Git(repo, Cancel.None, network: true, showSsh).Output;
         var theirOwnLocal = CodeCommands.Git(repo, Cancel.None, network: false, showSsh).Output;
 
-        await Assert.That(network).IsEqualTo("[ssh -o BatchMode=yes]");
-        await Assert.That(local).IsEqualTo("[ssh -o BatchMode=yes]");
-        await Assert.That(toItsEnd).IsEqualTo("[ssh -o BatchMode=yes]");
-        await Assert.That(read).IsEqualTo("[ssh -o BatchMode=yes]");
-        await Assert.That(theirOwn).IsEqualTo("[]");
-        await Assert.That(theirOwnLocal).IsEqualTo("[]");
+        await Verify(
+                new
+                {
+                    network,
+                    local,
+                    toItsEnd,
+                    read,
+                    theirOwn,
+                    theirOwnLocal
+                })
+            .Snapshot(
+                """
+                {
+                  network: [ssh -o BatchMode=yes],
+                  local: [ssh -o BatchMode=yes],
+                  toItsEnd: [ssh -o BatchMode=yes],
+                  read: [ssh -o BatchMode=yes],
+                  theirOwn: [],
+                  theirOwnLocal: []
+                }
+                """);
     }
 
     // An LFS repository cloned over ssh runs ssh from its smudge filter, for the files a switch,
@@ -542,9 +803,30 @@ public class CodeCommandsTests
 
         var switched = CodeCommands.GitToItsEnd(repo, Cancel.None, "switch", "main");
 
-        await Assert.That(switched.Succeeded).IsTrue();
-        await Assert.That((await File.ReadAllTextAsync(seen)).Trim()).IsEqualTo("[ssh -o BatchMode=yes]");
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "file.lfs"))).IsEqualTo("content");
+        await Verify(
+                new
+                {
+                    switched,
+                    seen = (await File.ReadAllTextAsync(seen)).Trim(),
+                    checkedOut = await File.ReadAllTextAsync(Path.Combine(repo, "file.lfs"))
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  switched: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Your branch is ahead of 'origin/main' by 1 commit.
+                  (use "git push" to publish your local commits)
+
+                Switched to branch 'main'
+                  },
+                  seen: [ssh -o BatchMode=yes],
+                  checkedOut: content
+                }
+                """);
     }
 
     // Whether the user has an ssh command of their own is read from the config once, not by a
@@ -573,10 +855,23 @@ public class CodeCommandsTests
         CodeCommands.Git(repo, Cancel.None, network: false, "status");
         var onceSwitched = CodeCommands.SshCommandReads(repo);
 
-        await Assert.That(once).IsEqualTo(1);
-        await Assert.That(fromInclude).IsEqualTo("[]");
-        await Assert.That(onceChanged).IsEqualTo(2);
-        await Assert.That(onceSwitched).IsEqualTo(3);
+        await Verify(
+                new
+                {
+                    once,
+                    fromInclude,
+                    onceChanged,
+                    onceSwitched
+                })
+            .Snapshot(
+                """
+                {
+                  once: 1,
+                  fromInclude: [],
+                  onceChanged: 2,
+                  onceSwitched: 3
+                }
+                """);
     }
 
     // Git words what it prints in English, whatever the user's language, since Purge reads its
@@ -617,10 +912,30 @@ public class CodeCommandsTests
         }, showEditors).Output;
 
         await Assert.That(took).IsLessThan(TimeSpan.FromSeconds(20));
-        await Assert.That(commit.Succeeded).IsFalse();
-        await Assert.That(Scratch.Git(repo, "log", "-1", "--format=%s")).IsEqualTo("Initial");
-        await Assert.That(editors).IsEqualTo("[false] [false]");
-        await Assert.That(theirOwn).IsEqualTo("[mine] [false]");
+        await Verify(
+                new
+                {
+                    commit,
+                    lastCommit = Scratch.Git(repo, "log", "-1", "--format=%s"),
+                    editors,
+                    theirOwn
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  commit: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output:
+                error: there was a problem with the editor 'false'
+                Please supply the message using either -m or -F option.
+                  },
+                  lastCommit: Initial,
+                  editors: [false] [false],
+                  theirOwn: [mine] [false]
+                }
+                """);
     }
 
     // Pull rebasing interactively, as pull.rebase=interactive has it, would wait on an editor
@@ -646,10 +961,29 @@ public class CodeCommandsTests
         var result = (await CodeCommands.Pull([repo]).WaitAsync(TimeSpan.FromSeconds(30))).Single();
 
         await Assert.That(started.Elapsed).IsLessThan(TimeSpan.FromSeconds(20));
-        await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(CodeCommands.Unfinished(repo)).IsNull();
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(ours);
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("");
+        await Verify(
+                new
+                {
+                    result,
+                    unfinished = CodeCommands.Unfinished(repo),
+                    status = Scratch.Git(repo, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output:
+                From {Code}\origins\Repo
+                   {Sha}..{Sha}  main       -> origin/main
+                error: there was a problem with the editor 'false'
+                  },
+                  status: 
+                }
+                """);
     }
 
     [Test]
@@ -690,15 +1024,40 @@ public class CodeCommandsTests
         await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "changed");
         Scratch.Git(repo, "commit", "-am", "Earlier");
 
-        await Assert.That(CodeCommands.FindToCommit([repo]).Changed).IsFalse();
+        var changed = CodeCommands.FindToCommit([repo]).Changed;
         var results = await CodeCommands.Push([repo], null);
-
-        await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(Scratch.Git(code.Origin("Repo"), "log", "-1", "--format=%s")).IsEqualTo("Earlier");
-
+        var pushed = Scratch.Git(code.Origin("Repo"), "log", "-1", "--format=%s");
         await File.WriteAllTextAsync(Path.Combine(repo, "new.txt"), "new");
-        await Assert.That(CodeCommands.FindToCommit([repo]).Changed).IsTrue();
-        await Assert.That(CodeMenu.PushOnlyQuestion([repo])).IsEqualTo("Push Repo to origin?\n\nNothing is uncommitted, so only what is committed goes.");
+
+        await Verify(
+                new
+                {
+                    changed,
+                    result = results.Single(),
+                    pushed,
+                    changedWithANewFile = CodeCommands.FindToCommit([repo]).Changed,
+                    question = CodeMenu.PushOnlyQuestion([repo])
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  changed: false,
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                To {Code}\origins\Repo.git
+                   {Sha}..{Sha}  main -> main
+                  },
+                  pushed: Earlier,
+                  changedWithANewFile: true,
+                  question:
+                Push Repo to origin?
+
+                Nothing is uncommitted, so only what is committed goes.
+                }
+                """);
     }
 
     // Push neither looks in nor pushes a repository GitCache knows, fresh, to have nothing to
@@ -739,16 +1098,62 @@ public class CodeCommandsTests
             var found = CodeCommands.FindToCommit(repos);
             var results = await CodeCommands.Push(repos, "Tidy up");
 
-            await Assert.That(found.Changed).IsTrue();
-            await Assert.That(found.Untracked.NewFiles).IsEqualTo(1);
-            await Assert.That(results.Select(_ => code.Relative(_.Repo))).IsEquivalentTo(["Ahead", "Changed", "Known", "Synced"], CollectionOrdering.Matching);
-            await Assert.That(results.All(_ => _.Succeeded)).IsTrue();
-            await Assert.That(results[2].Output).IsEqualTo("Nothing to push: everything up-to-date");
-            await Assert.That(results[3].Output).IsEqualTo("Nothing to push: everything up-to-date");
             await Assert.That(Scratch.Git(code.Origin("Known"), "rev-parse", "main")).IsEqualTo(knownOrigin);
-            await Assert.That(Scratch.Git(known, "status", "--porcelain")).IsEqualTo("?? new.txt");
-            await Assert.That(Scratch.Git(code.Origin("Ahead"), "log", "-1", "--format=%s")).IsEqualTo("Ahead");
-            await Assert.That(Scratch.Git(code.Origin("Changed"), "log", "-1", "--format=%s")).IsEqualTo("Tidy up");
+            await Verify(
+                    new
+                    {
+                        found.Changed,
+                        found.Untracked.NewFiles,
+                        results,
+                        knownStatus = Scratch.Git(known, "status", "--porcelain"),
+                        aheadPushed = Scratch.Git(code.Origin("Ahead"), "log", "-1", "--format=%s"),
+                        changedPushed = Scratch.Git(code.Origin("Changed"), "log", "-1", "--format=%s")
+                    })
+                .ScrubLinesWithReplace(code.Scrub)
+                .Snapshot(
+                    """
+                    {
+                      Changed: true,
+                      NewFiles: 1,
+                      results: [
+                        {
+                          Repo: {Code}\Ahead,
+                          Succeeded: true,
+                          Output:
+                    On branch main
+                    Your branch is ahead of 'origin/main' by 1 commit.
+                      (use "git push" to publish your local commits)
+
+                    nothing to commit, working tree clean
+                    To {Code}\origins\Ahead.git
+                       {Sha}..{Sha}  main -> main
+                        },
+                        {
+                          Repo: {Code}\Changed,
+                          Succeeded: true,
+                          Output:
+                    [main {Sha}] Tidy up
+                     1 file changed, 1 insertion(+)
+                     create mode 100644 new.txt
+                    To {Code}\origins\Changed.git
+                       {Sha}..{Sha}  main -> main
+                        },
+                        {
+                          Repo: {Code}\Known,
+                          Succeeded: true,
+                          Output: Nothing to push: everything up-to-date
+                        },
+                        {
+                          Repo: {Code}\Synced,
+                          Succeeded: true,
+                          Output: Nothing to push: everything up-to-date
+                        }
+                      ],
+                      knownStatus: ?? new.txt,
+                      aheadPushed: Ahead,
+                      changedPushed: Tidy up
+                    }
+                    """);
         }
         finally
         {
@@ -791,16 +1196,42 @@ public class CodeCommandsTests
         await File.WriteAllTextAsync(Path.Combine(repo, "Source", "new.txt"), "new");
         await File.WriteAllTextAsync(Path.Combine(repo, "build.log"), "ignored");
 
-        await Assert.That(CodeCommands.FindToCommit([repo]).Untracked.NewFiles).IsEqualTo(1);
+        var newFiles = CodeCommands.FindToCommit([repo]).Untracked.NewFiles;
         var results = await CodeCommands.Push([repo], "Add new");
 
-        await Assert.That(results.Single().Succeeded).IsTrue();
         var origin = code.Origin("Repo");
-        await Assert.That(Scratch.Git(origin, "log", "-1", "--format=%s")).IsEqualTo("Add new");
-        var files = Scratch.Git(origin, "ls-tree", "-r", "--name-only", "HEAD").Split('\n');
-        await Assert.That(files).Contains("Source/new.txt");
-        await Assert.That(files).DoesNotContain("build.log");
-        await Assert.That(CodeCommands.FindToCommit([repo]).Untracked.NewFiles).IsEqualTo(0);
+        await Verify(
+                new
+                {
+                    newFiles,
+                    result = results.Single(),
+                    pushed = Scratch.Git(origin, "log", "-1", "--format=%s"),
+                    pushedFiles = Scratch.Git(origin, "ls-tree", "-r", "--name-only", "HEAD").Split('\n'),
+                    newFilesAfter = CodeCommands.FindToCommit([repo]).Untracked.NewFiles
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  newFiles: 1,
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                [main {Sha}] Add new
+                 1 file changed, 1 insertion(+)
+                 create mode 100644 Source/new.txt
+                To {Code}\origins\Repo.git
+                   {Sha}..{Sha}  main -> main
+                  },
+                  pushed: Add new,
+                  pushedFiles: [
+                    .gitignore,
+                    Source/new.txt,
+                    tracked.txt
+                  ]
+                }
+                """);
     }
 
     // A repository of its own inside, git doesn't track, a clone or a worktree say: added, it
@@ -825,16 +1256,48 @@ public class CodeCommandsTests
         var untracked = CodeCommands.FindToCommit([repo]).Untracked;
         var results = await CodeCommands.Push([repo], "Add new");
 
-        await Assert.That(untracked.NewFiles).IsEqualTo(2);
-        await Assert.That(untracked.Repos).IsEquivalentTo([inner]);
-        await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(results.Single().Output).StartsWith("Left out tools/Inner [v1]/, a repository of its own\n");
         var origin = code.Origin("Repo");
-        await Assert.That(Scratch.Git(origin, "log", "-1", "--format=%s")).IsEqualTo("Add new");
-        var pushed = Scratch.Git(origin, "ls-tree", "-r", "--name-only", "HEAD").Split('\n');
-        await Assert.That(pushed).IsEquivalentTo(["tools/Inner v", "tools/new.txt", "tracked.txt"]);
         await Assert.That(Scratch.Git(repo, "ls-tree", "-r", "HEAD")).DoesNotContain("160000");
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("?? \"tools/Inner [v1]/\"");
+        await Verify(
+                new
+                {
+                    untracked,
+                    result = results.Single(),
+                    pushed = Scratch.Git(origin, "log", "-1", "--format=%s"),
+                    pushedFiles = Scratch.Git(origin, "ls-tree", "-r", "--name-only", "HEAD").Split('\n'),
+                    status = Scratch.Git(repo, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  untracked: {
+                    NewFiles: 2,
+                    Repos: [
+                      {Code}\Repo\tools\Inner [v1]
+                    ]
+                  },
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Left out tools/Inner [v1]/, a repository of its own
+                [main {Sha}] Add new
+                 2 files changed, 2 insertions(+)
+                 create mode 100644 tools/Inner v
+                 create mode 100644 tools/new.txt
+                To {Code}\origins\Repo.git
+                   {Sha}..{Sha}  main -> main
+                  },
+                  pushed: Add new,
+                  pushedFiles: [
+                    tools/Inner v,
+                    tools/new.txt,
+                    tracked.txt
+                  ],
+                  status: ?? "tools/Inner [v1]/"
+                }
+                """);
     }
 
     // What Push asks says how many new files go in, there being any, and which repositories of
@@ -886,11 +1349,28 @@ public class CodeCommandsTests
 
         var results = await CodeCommands.Push([repo], "Tidy up");
 
-        await Assert.That(merge.Succeeded).IsFalse();
-        await Assert.That(results.Single().Succeeded).IsFalse();
-        await Assert.That(results.Single().Output).Contains("still in conflict");
-        await Assert.That(Scratch.Git(repo, "log", "-1", "--format=%s")).IsEqualTo("Ours");
-        await Assert.That(Scratch.Git(code.Origin("Repo"), "log", "-1", "--format=%s")).IsEqualTo("Theirs");
+        await Verify(
+                new
+                {
+                    mergeSucceeded = merge.Succeeded,
+                    result = results.Single(),
+                    lastCommit = Scratch.Git(repo, "log", "-1", "--format=%s"),
+                    originLastCommit = Scratch.Git(code.Origin("Repo"), "log", "-1", "--format=%s")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  mergeSucceeded: false,
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: Files in it are still in conflict, from a merge not finished, so nothing was committed or pushed. Settle its conflicts in Changes and commit it, or abort it there.
+                  },
+                  lastCommit: Ours,
+                  originLastCommit: Theirs
+                }
+                """);
     }
 
     // On a commit, not a branch, as part way through a rebase: the commit would be one no
@@ -905,9 +1385,24 @@ public class CodeCommandsTests
 
         var results = await CodeCommands.Push([repo], "Tidy up");
 
-        await Assert.That(results.Single().Succeeded).IsFalse();
-        await Assert.That(results.Single().Output).Contains("No branch is checked out");
-        await Assert.That(Scratch.Git(repo, "log", "-1", "--format=%s")).IsEqualTo("Initial");
+        await Verify(
+                new
+                {
+                    result = results.Single(),
+                    lastCommit = Scratch.Git(repo, "log", "-1", "--format=%s")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: No branch is checked out in it, so nothing was committed or pushed.
+                  },
+                  lastCommit: Initial
+                }
+                """);
     }
 
     // A branch made here, as Lode makes one, tracks none: git's push, as push.default=simple
@@ -992,8 +1487,6 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.Pull([repo])).Single();
 
-        await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(result.Output).EndsWith("Fast-forwarded too, being only behind what they track: behind.");
         await Assert.That(Scratch.Git(repo, "rev-parse", "main")).IsEqualTo(Scratch.Git(repo, "rev-parse", "origin/main"));
         await Assert.That(Scratch.Git(repo, "rev-parse", "behind")).IsEqualTo(Scratch.Git(repo, "rev-parse", "origin/behind"));
         await Assert.That(Scratch.Git(repo, "rev-parse", "behind")).IsNotEqualTo(before["behind"]);
@@ -1002,7 +1495,34 @@ public class CodeCommandsTests
             await Assert.That(Scratch.Git(repo, "rev-parse", branch)).IsEqualTo(before[branch]);
         }
 
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("");
+        await Verify(
+                new
+                {
+                    result,
+                    status = Scratch.Git(repo, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                From {Code}\origins\Repo
+                   {Sha}..{Sha}  main       -> origin/main
+                   {Sha}..{Sha}  behind     -> origin/behind
+                   {Sha}..{Sha}  diverged   -> origin/diverged
+                   {Sha}..{Sha}  elsewhere  -> origin/elsewhere
+                Updating {Sha}..{Sha}
+                Fast-forward
+                 tracked.txt | 2 +-
+                 1 file changed, 1 insertion(+), 1 deletion(-)
+                Fast-forwarded too, being only behind what they track: behind.
+                  },
+                  status: 
+                }
+                """);
     }
 
     // A branch another worktree is part way through rebasing is left where it is, though only
@@ -1033,12 +1553,31 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.Pull([repo])).Single();
 
-        await Assert.That(rebase.Succeeded).IsFalse();
-        await Assert.That(Scratch.Git(worktree, "branch", "--show-current")).IsEqualTo("");
-        await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(result.Output).DoesNotContain("Fast-forwarded");
         await Assert.That(Scratch.Git(repo, "rev-parse", "feature")).IsEqualTo(before);
         await Assert.That(Scratch.Git(repo, "rev-parse", "origin/feature")).IsNotEqualTo(before);
+        await Verify(
+                new
+                {
+                    rebaseSucceeded = rebase.Succeeded,
+                    worktreeBranch = Scratch.Git(worktree, "branch", "--show-current"),
+                    result
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  rebaseSucceeded: false,
+                  worktreeBranch: ,
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                From {Code}\origins\Repo
+                   {Sha}..{Sha}  feature    -> origin/feature
+                Already up to date.
+                  }
+                }
+                """);
     }
 
     // The repository and origin each changed the same line since they last agreed, as a
@@ -1089,10 +1628,32 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.PullThenPush([repo])).Single();
 
-        await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(result.Output).Contains("Pulling origin/main would conflict, so nothing was pulled or pushed. The merge was undone");
-        await Assert.That(CodeCommands.Unfinished(repo)).IsNull();
         await Assert.That(Scratch.Git(code.Origin("Repo"), "rev-parse", "main")).IsEqualTo(origin);
+        await Verify(
+                new
+                {
+                    result,
+                    unfinished = CodeCommands.Unfinished(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output:
+                From {Code}\origins\Repo
+                   {Sha}..{Sha}  main       -> origin/main
+                Auto-merging tracked.txt
+                CONFLICT (content): Merge conflict in tracked.txt
+                Automatic merge failed; fix conflicts and then commit the result.
+                Pulling origin/main would conflict, so nothing was pulled or pushed. The merge was undone: pull it yourself, settling the conflicts.
+                In conflict:
+                tracked.txt
+                  }
+                }
+                """);
     }
 
     // Part way through a merge of the user's own, its conflicts settled, waiting to be
@@ -1110,11 +1671,30 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.Pull([repo])).Single();
 
-        await Assert.That(merge.Succeeded).IsFalse();
-        await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(result.Output).IsEqualTo("It is part way through a merge, so nothing was pulled. Settle its conflicts in Changes and commit it, or abort it there.");
-        await Assert.That(CodeCommands.Unfinished(repo)).IsEqualTo("merge");
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("settled");
+        await Verify(
+                new
+                {
+                    mergeSucceeded = merge.Succeeded,
+                    result,
+                    unfinished = CodeCommands.Unfinished(repo),
+                    files = Files(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  mergeSucceeded: false,
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: It is part way through a merge, so nothing was pulled. Settle its conflicts in Changes and commit it, or abort it there.
+                  },
+                  unfinished: merge,
+                  files: {
+                    tracked.txt: settled
+                  }
+                }
+                """);
     }
 
     // Cancelled while it fetches, a pull stops where it is, having changed nothing: not the
@@ -1339,11 +1919,35 @@ public class CodeCommandsTests
         var git = await Task.Run(() => CodeCommands.GitToItsEnd(byGit, Cancel.None, "pull"));
         var lode = await Task.Run(() => GitPull.Run(byLode, Cancel.None));
 
-        await Assert.That(git.Succeeded).IsTrue();
-        await Assert.That(lode.Succeeded).IsTrue();
-        await Assert.That(Scratch.Git(byGit, "log", "--format=%s")).IsEqualTo("Ours\nTheirs\nInitial");
-        await Assert.That(Scratch.Git(byLode, "log", "--format=%s")).IsEqualTo("Ours\nTheirs\nInitial");
-        await Assert.That(File.Exists(Path.Combine(byLode, "dropped.txt"))).IsFalse();
+        await Verify(
+                new
+                {
+                    gitSucceeded = git.Succeeded,
+                    lodeSucceeded = lode.Succeeded,
+                    byGit = Scratch.Git(byGit, "log", "--format=%s"),
+                    byLode = Scratch.Git(byLode, "log", "--format=%s"),
+                    byLodeFiles = Files(byLode)
+                })
+            .Snapshot(
+                """
+                {
+                  gitSucceeded: true,
+                  lodeSucceeded: true,
+                  byGit:
+                Ours
+                Theirs
+                Initial,
+                  byLode:
+                Ours
+                Theirs
+                Initial,
+                  byLodeFiles: {
+                    ours.txt: ours,
+                    theirs.txt: theirs,
+                    tracked.txt: original
+                  }
+                }
+                """);
     }
 
     // A branch with nothing in common with origin's, made here rather than cloned say, is
@@ -1372,10 +1976,27 @@ public class CodeCommandsTests
         var git = await Task.Run(() => CodeCommands.GitToItsEnd(apart[0], Cancel.None, "pull"));
         var lode = await Task.Run(() => GitPull.Run(apart[1], Cancel.None));
 
-        await Assert.That(git.Succeeded).IsTrue();
-        await Assert.That(lode.Succeeded).IsTrue();
-        await Assert.That(Scratch.Git(apart[0], "log", "--format=%s")).IsEqualTo("Ours\nInitial");
-        await Assert.That(Scratch.Git(apart[1], "log", "--format=%s")).IsEqualTo("Ours\nInitial");
+        await Verify(
+                new
+                {
+                    gitSucceeded = git.Succeeded,
+                    lodeSucceeded = lode.Succeeded,
+                    byGit = Scratch.Git(apart[0], "log", "--format=%s"),
+                    byLode = Scratch.Git(apart[1], "log", "--format=%s")
+                })
+            .Snapshot(
+                """
+                {
+                  gitSucceeded: true,
+                  lodeSucceeded: true,
+                  byGit:
+                Ours
+                Initial,
+                  byLode:
+                Ours
+                Initial
+                }
+                """);
     }
 
     // Origin given a commit the repository hasn't got, from another clone, adding a file.
@@ -1432,9 +2053,24 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.Push([repo], "Tidy up")).Single();
 
-        await Assert.That(CodeCommands.Unfinished(repo)).IsEqualTo("rebase");
-        await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(result.Output).IsEqualTo("Files in it are still in conflict, from a rebase not finished, so nothing was committed or pushed. Go on with it once its conflicts are settled, git rebase --continue, or give it up, git rebase --abort.");
+        await Verify(
+                new
+                {
+                    unfinished = CodeCommands.Unfinished(repo),
+                    result
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  unfinished: rebase,
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: Files in it are still in conflict, from a rebase not finished, so nothing was committed or pushed. Go on with it once its conflicts are settled, git rebase --continue, or give it up, git rebase --abort.
+                  }
+                }
+                """);
     }
 
     // A fork's Fetch learns what upstream has too, as GitHub Desktop's does.
@@ -1469,21 +2105,79 @@ public class CodeCommandsTests
         Scratch.Git(elsewhere, "push", "origin", "--delete", "merged");
         Scratch.Git(forkElsewhere, "push", "origin", "--delete", "merged");
         Scratch.Git(code.At("ForkUpstream"), "push", "origin", "--delete", "released");
-        string[] before =
-        [
-            Scratch.Git(repo, "branch", "--remotes", "--list", "origin/merged"),
-            Scratch.Git(fork, "branch", "--remotes", "--list", "origin/merged"),
-            Scratch.Git(fork, "branch", "--remotes", "--list", "upstream/released")
-        ];
+        var before = new
+        {
+            repo = RemoteBranches(repo),
+            fork = RemoteBranches(fork)
+        };
 
         var results = await CodeCommands.Fetch([repo, fork]);
 
-        await Assert.That(results.Where(_ => !_.Succeeded)).IsEmpty();
-        await Assert.That(before).IsEquivalentTo(["origin/merged", "origin/merged", "upstream/released"], CollectionOrdering.Matching);
-        await Assert.That(Scratch.Git(repo, "branch", "--remotes", "--list", "origin/merged")).IsEmpty();
-        await Assert.That(Scratch.Git(fork, "branch", "--remotes", "--list", "origin/merged")).IsEmpty();
-        await Assert.That(Scratch.Git(fork, "branch", "--remotes", "--list", "upstream/released")).IsEmpty();
-        await Assert.That(Scratch.Git(repo, "branch", "--remotes", "--list", "origin/main")).IsEqualTo("origin/main");
+        await Verify(
+                new
+                {
+                    before,
+                    results,
+                    after = new
+                    {
+                        repo = RemoteBranches(repo),
+                        fork = RemoteBranches(fork)
+                    }
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  before: {
+                    repo: [
+                      origin/main,
+                      origin/merged
+                    ],
+                    fork: [
+                      origin/main,
+                      origin/merged,
+                      upstream/main,
+                      upstream/released
+                    ]
+                  },
+                  results: [
+                    {
+                      Repo: {Code}\Repo,
+                      Succeeded: true,
+                      Output:
+                From {Code}\origins\Repo
+                 - [deleted]         (none)     -> origin/merged
+                    },
+                    {
+                      Repo: {Code}\Fork,
+                      Succeeded: true,
+                      Output:
+                Fetching origin
+                Fetching upstream
+
+                From {Code}\origins\Fork
+                 - [deleted]         (none)     -> origin/merged
+                From {Code}\origins\ForkUpstream
+                 - [deleted]         (none)     -> upstream/released
+                    }
+                  ],
+                  after: {
+                    repo: [
+                      origin/main
+                    ],
+                    fork: [
+                      origin/main,
+                      upstream/main
+                    ]
+                  }
+                }
+                """);
+
+        // Not where each remote's HEAD points, which later versions of git fetch.
+        static IEnumerable<string> RemoteBranches(string repo) =>
+            Scratch.Git(repo, "branch", "--remotes", "--format=%(refname:lstrip=2)")
+                .Split('\n')
+                .Where(_ => !_.EndsWith("/HEAD", StringComparison.Ordinal));
     }
 
     [Test]
@@ -1543,12 +2237,43 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.SyncFork([fork])).Single();
 
-        await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(File.Exists(Path.Combine(fork, "mine.txt"))).IsTrue();
-        await Assert.That(File.Exists(Path.Combine(fork, "upstream.txt"))).IsTrue();
-        // The commit, then its two parents.
-        await Assert.That(Scratch.Git(fork, "rev-list", "--parents", "-1", "HEAD").Split(' ').Length).IsEqualTo(3);
         await Assert.That(Scratch.Git(code.Origin("Repo"), "rev-parse", "main")).IsEqualTo(Scratch.Git(fork, "rev-parse", "HEAD"));
+        await Verify(
+                new
+                {
+                    result,
+                    files = Files(fork),
+                    // The commit, then its two parents.
+                    commitAndParents = Scratch.Git(fork, "rev-list", "--parents", "-1", "HEAD").Split(' ').Length
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Fetching origin
+                Fetching upstream
+
+                From {Code}\origins\RepoUpstream
+                   {Sha}..{Sha}  main       -> upstream/main
+                Merge made by the 'ort' strategy.
+                 upstream.txt | 1 +
+                 1 file changed, 1 insertion(+)
+                 create mode 100644 upstream.txt
+                To {Code}\origins\Repo.git
+                   {Sha}..{Sha}  main -> main
+                  },
+                  files: {
+                    mine.txt: mine,
+                    tracked.txt: original,
+                    upstream.txt: upstream
+                  },
+                  commitAndParents: 3
+                }
+                """);
     }
 
     // Both changed the same line: the merge is undone, so the fork isn't left part way through
@@ -1566,13 +2291,39 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.SyncFork([fork])).Single();
 
-        await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(result.Output).Contains("would conflict");
-        await Assert.That(result.Output).Contains("tracked.txt");
-        await Assert.That(File.Exists(Path.Combine(fork, ".git", "MERGE_HEAD"))).IsFalse();
-        await Assert.That(Scratch.Git(fork, "status", "--porcelain")).IsEqualTo("");
         await Assert.That(Scratch.Git(fork, "rev-parse", "HEAD")).IsEqualTo(mine);
         await Assert.That(Scratch.Git(code.Origin("Repo"), "rev-parse", "main")).IsEqualTo(origin);
+        await Verify(
+                new
+                {
+                    result,
+                    merging = File.Exists(Path.Combine(fork, ".git", "MERGE_HEAD")),
+                    status = Scratch.Git(fork, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output:
+                Fetching origin
+                Fetching upstream
+
+                From {Code}\origins\RepoUpstream
+                   {Sha}..{Sha}  main       -> upstream/main
+                Auto-merging tracked.txt
+                CONFLICT (content): Merge conflict in tracked.txt
+                Automatic merge failed; fix conflicts and then commit the result.
+                Merging upstream/main would conflict, so nothing was pushed. The merge was undone: merge it yourself, settling the conflicts.
+                In conflict:
+                tracked.txt
+                  },
+                  merging: false,
+                  status: 
+                }
+                """);
     }
 
     // As Pull: part way through a merge of the user's own, its conflicts settled, the merge git
@@ -1592,11 +2343,30 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.SyncFork([fork])).Single();
 
-        await Assert.That(merge.Succeeded).IsFalse();
-        await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(result.Output).IsEqualTo("It is part way through a merge, so nothing was merged or pushed. Settle its conflicts in Changes and commit it, or abort it there.");
-        await Assert.That(CodeCommands.Unfinished(fork)).IsEqualTo("merge");
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(fork, "tracked.txt"))).IsEqualTo("settled");
+        await Verify(
+                new
+                {
+                    mergeSucceeded = merge.Succeeded,
+                    result,
+                    unfinished = CodeCommands.Unfinished(fork),
+                    files = Files(fork)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  mergeSucceeded: false,
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: It is part way through a merge, so nothing was merged or pushed. Settle its conflicts in Changes and commit it, or abort it there.
+                  },
+                  unfinished: merge,
+                  files: {
+                    tracked.txt: settled
+                  }
+                }
+                """);
     }
 
     // Git won't merge over an uncommitted change to a file the merge changes: nothing is
@@ -1612,10 +2382,39 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.SyncFork([fork])).Single();
 
-        await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(result.Output).Contains("Couldn't merge upstream/main");
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(fork, "tracked.txt"))).IsEqualTo("uncommitted");
         await Assert.That(Scratch.Git(fork, "rev-parse", "HEAD")).IsEqualTo(before);
+        await Verify(
+                new
+                {
+                    result,
+                    files = Files(fork)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output:
+                Fetching origin
+                Fetching upstream
+
+                From {Code}\origins\RepoUpstream
+                   {Sha}..{Sha}  main       -> upstream/main
+                Updating {Sha}..{Sha}
+
+                error: Your local changes to the following files would be overwritten by merge:
+                	tracked.txt
+                Please commit your changes or stash them before you merge.
+                Aborting
+                Couldn't merge upstream/main, so nothing was merged or pushed.
+                  },
+                  files: {
+                    tracked.txt: uncommitted
+                  }
+                }
+                """);
     }
 
     // Origin has a commit the fork hasn't, from syncing on GitHub say: it comes in first, so the
@@ -1634,10 +2433,47 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.SyncFork([fork])).Single();
 
-        await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(File.Exists(Path.Combine(fork, "other.txt"))).IsTrue();
-        await Assert.That(File.Exists(Path.Combine(fork, "upstream.txt"))).IsTrue();
         await Assert.That(Scratch.Git(code.Origin("Repo"), "rev-parse", "main")).IsEqualTo(Scratch.Git(fork, "rev-parse", "HEAD"));
+        await Verify(
+                new
+                {
+                    result,
+                    files = Files(fork)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Fetching origin
+                Fetching upstream
+
+                From {Code}\origins\Repo
+                   {Sha}..{Sha}  main       -> origin/main
+                From {Code}\origins\RepoUpstream
+                   {Sha}..{Sha}  main       -> upstream/main
+                Updating {Sha}..{Sha}
+                Fast-forward
+                 other.txt | 1 +
+                 1 file changed, 1 insertion(+)
+                 create mode 100644 other.txt
+                Merge made by the 'ort' strategy.
+                 upstream.txt | 1 +
+                 1 file changed, 1 insertion(+)
+                 create mode 100644 upstream.txt
+                To {Code}\origins\Repo.git
+                   {Sha}..{Sha}  main -> main
+                  },
+                  files: {
+                    other.txt: other,
+                    tracked.txt: original,
+                    upstream.txt: upstream
+                  }
+                }
+                """);
     }
 
     // Commits both here and on origin, that the other hasn't: there is no telling how that is to
@@ -1711,11 +2547,41 @@ public class CodeCommandsTests
 
         var result = (await CodeCommands.SyncFork([fork])).Single();
 
-        await Assert.That(result.Succeeded).IsTrue();
-        await Assert.That(result.Output).EndsWith("Published feature to origin, as origin/feature, which it tracks from now on.");
         await Assert.That(Scratch.Git(fork, "rev-parse", "HEAD")).IsEqualTo(upstream);
         await Assert.That(Scratch.Git(code.Origin("Repo"), "rev-parse", "feature")).IsEqualTo(upstream);
-        await Assert.That(Scratch.Git(fork, "rev-parse", "--abbrev-ref", "feature@{upstream}")).IsEqualTo("origin/feature");
+        await Verify(
+                new
+                {
+                    result,
+                    tracks = Scratch.Git(fork, "rev-parse", "--abbrev-ref", "feature@{upstream}")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Fetching origin
+                Fetching upstream
+
+                From {Code}\origins\RepoUpstream
+                   {Sha}..{Sha}  main       -> upstream/main
+                Updating {Sha}..{Sha}
+                Fast-forward
+                 upstream.txt | 1 +
+                 1 file changed, 1 insertion(+)
+                 create mode 100644 upstream.txt
+                branch 'feature' set up to track 'origin/feature'.
+
+                To {Code}\origins\Repo.git
+                 * [new branch]      HEAD -> feature
+                Published feature to origin, as origin/feature, which it tracks from now on.
+                  },
+                  tracks: origin/feature
+                }
+                """);
     }
 
     // A tag goes on the commit each repository is at, and to origin. A second of the same name
@@ -1729,10 +2595,34 @@ public class CodeCommandsTests
         var tagged = (await CodeCommands.Tag([repo], "v1.0")).Single();
         var again = (await CodeCommands.Tag([repo], "v1.0")).Single();
 
-        await Assert.That(tagged.Succeeded).IsTrue();
-        await Assert.That(again.Succeeded).IsFalse();
         await Assert.That(Scratch.Git(repo, "rev-parse", "v1.0^{commit}")).IsEqualTo(Scratch.Git(repo, "rev-parse", "HEAD"));
-        await Assert.That(Scratch.Git(code.Origin("Repo"), "tag")).IsEqualTo("v1.0");
+        await Verify(
+                new
+                {
+                    tagged,
+                    again,
+                    originTags = Scratch.Git(code.Origin("Repo"), "tag")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  tagged: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Tagged v1.0
+                To {Code}\origins\Repo.git
+                 * [new tag]         v1.0 -> v1.0
+                  },
+                  again: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: fatal: tag 'v1.0' already exists
+                  },
+                  originTags: v1.0
+                }
+                """);
     }
 
     // With tag.gpgSign set, a tag is signed, which takes a message, and git would wait on an
@@ -1791,12 +2681,35 @@ public class CodeCommandsTests
 
         var reverted = (await CodeCommands.Revert(repo, Commit(repo, second))).Single();
 
-        await Assert.That(reverted.Succeeded).IsTrue();
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD^")).IsEqualTo(third);
-        await Assert.That(Scratch.Git(repo, "log", "-1", "--format=%s")).IsEqualTo("Revert \"Second\"");
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("original");
-        await Assert.That(File.Exists(Path.Combine(repo, "other.txt"))).IsTrue();
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEmpty();
+        await Verify(
+                new
+                {
+                    reverted,
+                    lastCommit = Scratch.Git(repo, "log", "-1", "--format=%s"),
+                    files = Files(repo),
+                    status = Scratch.Git(repo, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  reverted: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                [main {Sha}] Revert "Second"
+                 Date: {Date}
+                 1 file changed, 1 insertion(+), 1 deletion(-)
+                  },
+                  lastCommit: Revert "Second",
+                  files: {
+                    other.txt: other,
+                    tracked.txt: original
+                  },
+                  status: 
+                }
+                """);
     }
 
     // A merge is undone against its first parent, the branch it was merged into.
@@ -1819,9 +2732,31 @@ public class CodeCommandsTests
 
         var reverted = (await CodeCommands.Revert(repo, Commit(repo, merge))).Single();
 
-        await Assert.That(reverted.Succeeded).IsTrue();
-        await Assert.That(File.Exists(Path.Combine(repo, "feature.txt"))).IsFalse();
-        await Assert.That(File.Exists(Path.Combine(repo, "main.txt"))).IsTrue();
+        await Verify(
+                new
+                {
+                    reverted,
+                    files = Files(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  reverted: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                [main {Sha}] Revert "Merge branch 'feature'"
+                 Date: {Date}
+                 1 file changed, 1 deletion(-)
+                 delete mode 100644 feature.txt
+                  },
+                  files: {
+                    main.txt: main,
+                    tracked.txt: original
+                  }
+                }
+                """);
     }
 
     // One that conflicts with what has changed since is given up: nothing committed, and the
@@ -1840,11 +2775,33 @@ public class CodeCommandsTests
 
         var reverted = (await CodeCommands.Revert(repo, Commit(repo, second))).Single();
 
-        await Assert.That(reverted.Succeeded).IsFalse();
-        await Assert.That(reverted.Output).Contains("given up");
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(third);
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEmpty();
-        await Assert.That(File.Exists(Path.Combine(repo, ".git", "REVERT_HEAD"))).IsFalse();
+        await Verify(
+                new
+                {
+                    reverted,
+                    status = Scratch.Git(repo, "status", "--porcelain"),
+                    reverting = File.Exists(Path.Combine(repo, ".git", "REVERT_HEAD"))
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .ScrubLinesWithReplace(_ => _.Replace(second[..7], "{second}"))
+            .Snapshot(
+                """
+                {
+                  reverted: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output:
+                Auto-merging tracked.txt
+                CONFLICT (content): Merge conflict in tracked.txt
+
+                error: could not revert {second}... Second
+                The revert conflicts with what has changed since, so it was given up, and nothing was committed.
+                  },
+                  status: ,
+                  reverting: false
+                }
+                """);
     }
 
     // History's Undo commit: the last commit off the branch, its changes left uncommitted and
@@ -1864,12 +2821,38 @@ public class CodeCommandsTests
 
         var undone = (await CodeCommands.UndoCommit(repo, Commit(repo, second))).Single();
 
-        await Assert.That(undone.Succeeded).IsTrue();
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(initial);
-        await Assert.That(Scratch.Git(repo, "diff", "--name-only")).IsEqualTo("tracked.txt");
-        await Assert.That(Scratch.Git(repo, "diff", "--cached", "--name-only")).IsEmpty();
-        await Assert.That(Scratch.Git(repo, "ls-files", "--others", "--exclude-standard").Split('\n')).IsEquivalentTo(["added.txt", "other.txt"]);
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("changed");
+        await Verify(
+                new
+                {
+                    undone,
+                    unstaged = Scratch.Git(repo, "diff", "--name-only"),
+                    staged = Scratch.Git(repo, "diff", "--cached", "--name-only"),
+                    untracked = Scratch.Git(repo, "ls-files", "--others", "--exclude-standard").Split('\n'),
+                    files = Files(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  undone: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output: 
+                  },
+                  unstaged: tracked.txt,
+                  staged: ,
+                  untracked: [
+                    added.txt,
+                    other.txt
+                  ],
+                  files: {
+                    added.txt: added,
+                    other.txt: other,
+                    tracked.txt: changed
+                  }
+                }
+                """);
     }
 
     // The first commit undone leaves the branch with none, still checked out, its files staged.
@@ -1888,10 +2871,28 @@ public class CodeCommandsTests
 
         var undone = (await CodeCommands.UndoCommit(repo, Commit(repo, first))).Single();
 
-        await Assert.That(undone.Succeeded).IsTrue();
-        await Assert.That(CodeCommands.Git(repo, "rev-parse", "--verify", "--quiet", "HEAD").Succeeded).IsFalse();
-        await Assert.That(Scratch.Git(repo, "symbolic-ref", "--short", "HEAD")).IsEqualTo("main");
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("A  first.txt");
+        await Verify(
+                new
+                {
+                    undone,
+                    hasACommit = CodeCommands.Git(repo, "rev-parse", "--verify", "--quiet", "HEAD").Succeeded,
+                    branch = Scratch.Git(repo, "symbolic-ref", "--short", "HEAD"),
+                    status = Scratch.Git(repo, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  undone: {
+                    Repo: {Code}\Fresh,
+                    Succeeded: true,
+                    Output: 
+                  },
+                  hasACommit: false,
+                  branch: main,
+                  status: A  first.txt
+                }
+                """);
     }
 
     // Nothing is undone where the commit has been pushed, or isn't the last any more, as
@@ -1911,12 +2912,34 @@ public class CodeCommandsTests
 
         var olderUndone = (await CodeCommands.UndoCommit(repo, Commit(repo, second))).Single();
 
-        await Assert.That(pushedUndone.Succeeded).IsFalse();
-        await Assert.That(pushedUndone.Output).IsEqualTo($"Nothing was undone: {pushed[..7]} has been pushed, and changing it would mean pushing with force.");
-        await Assert.That(olderUndone.Succeeded).IsFalse();
-        await Assert.That(olderUndone.Output).IsEqualTo($"Nothing was undone: {second[..7]} isn't the last commit on the branch any more.");
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(third);
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEmpty();
+        await Verify(
+                new
+                {
+                    pushedUndone,
+                    olderUndone,
+                    status = Scratch.Git(repo, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .ScrubLinesWithReplace(_ => _
+                .Replace(pushed[..7], "{pushed}")
+                .Replace(second[..7], "{second}"))
+            .Snapshot(
+                """
+                {
+                  pushedUndone: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: Nothing was undone: {pushed} has been pushed, and changing it would mean pushing with force.
+                  },
+                  olderUndone: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: Nothing was undone: {second} isn't the last commit on the branch any more.
+                  },
+                  status: 
+                }
+                """);
     }
 
     // On a branch tracking none, as GitHub Desktop has it: a commit no remote's branch has is
@@ -1935,11 +2958,32 @@ public class CodeCommandsTests
 
         var undone = (await CodeCommands.UndoCommit(repo, Commit(repo, feature))).Single();
 
-        await Assert.That(atOrigin.Succeeded).IsFalse();
-        await Assert.That(atOrigin.Output).IsEqualTo($"Nothing was undone: {initial[..7]} is on a remote's branch already.");
-        await Assert.That(undone.Succeeded).IsTrue();
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(initial);
-        await Assert.That(Scratch.Git(repo, "diff", "--name-only")).IsEqualTo("tracked.txt");
+        await Verify(
+                new
+                {
+                    atOrigin,
+                    undone,
+                    unstaged = Scratch.Git(repo, "diff", "--name-only")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .ScrubLinesWithReplace(_ => _.Replace(initial[..7], "{initial}"))
+            .Snapshot(
+                """
+                {
+                  atOrigin: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output: Nothing was undone: {initial} is on a remote's branch already.
+                  },
+                  undone: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output: 
+                  },
+                  unstaged: tracked.txt
+                }
+                """);
     }
 
     // What Undo commit asks: what becomes of the commit, of what is typed and uncommitted
@@ -1957,14 +3001,41 @@ public class CodeCommandsTests
             Parents = []
         };
 
-        await Assert.That(CodeMenu.UndoCommitQuestion(@"C:\Code\Lode", commit, false, false))
-            .IsEqualTo("Undo e5f1a2b \"Rename several items\" in Lode?\n\nIt comes off the branch, its changes left uncommitted, and its summary and description go in Changes, to commit again.");
-        await Assert.That(CodeMenu.UndoCommitQuestion(@"C:\Code\Lode", commit, true, true))
-            .IsEqualTo("Undo e5f1a2b \"Rename several items\" in Lode?\n\nIt comes off the branch, its changes left uncommitted, and its summary and description go in Changes, to commit again. They replace what is typed there.\n\nWhat is uncommitted already stays as it is, among its changes.");
-        await Assert.That(CodeMenu.UndoCommitQuestion(@"C:\Code\Lode", merge, false, false))
-            .EndsWith("\n\nIt is a merge: what it brought in is left uncommitted, and the commits it merged are no longer on the branch.");
-        await Assert.That(CodeMenu.UndoCommitQuestion(@"C:\Code\Lode", first, false, false))
-            .EndsWith("\n\nIt is the first commit: the branch is left with none, its files staged.");
+        await Verify(
+                new
+                {
+                    commit = CodeMenu.UndoCommitQuestion(@"C:\Code\Lode", commit, false, false),
+                    typedAndUncommitted = CodeMenu.UndoCommitQuestion(@"C:\Code\Lode", commit, true, true),
+                    merge = CodeMenu.UndoCommitQuestion(@"C:\Code\Lode", merge, false, false),
+                    first = CodeMenu.UndoCommitQuestion(@"C:\Code\Lode", first, false, false)
+                })
+            .Snapshot(
+                """
+                {
+                  commit:
+                Undo e5f1a2b "Rename several items" in Lode?
+
+                It comes off the branch, its changes left uncommitted, and its summary and description go in Changes, to commit again.,
+                  typedAndUncommitted:
+                Undo e5f1a2b "Rename several items" in Lode?
+
+                It comes off the branch, its changes left uncommitted, and its summary and description go in Changes, to commit again. They replace what is typed there.
+
+                What is uncommitted already stays as it is, among its changes.,
+                  merge:
+                Undo e5f1a2b "Rename several items" in Lode?
+
+                It comes off the branch, its changes left uncommitted, and its summary and description go in Changes, to commit again.
+
+                It is a merge: what it brought in is left uncommitted, and the commits it merged are no longer on the branch.,
+                  first:
+                Undo e5f1a2b "Rename several items" in Lode?
+
+                It comes off the branch, its changes left uncommitted, and its summary and description go in Changes, to commit again.
+
+                It is the first commit: the branch is left with none, its files staged.
+                }
+                """);
     }
 
     // Given a commit, as History tags the one picked, the tag goes on that, not the one checked
@@ -2052,11 +3123,46 @@ public class CodeCommandsTests
         var branch = (await CodeCommands.Tag([repo], "v1.0", commit: first)).Single();
         var otherBranch = (await CodeCommands.Tag([repo], "v0.1", commit: other)).Single();
 
-        await Assert.That((branch.Succeeded, otherBranch.Succeeded)).IsEqualTo((true, true));
         await Assert.That(Scratch.Git(code.Origin("Repo"), "rev-parse", "feature")).IsEqualTo(first);
-        await Assert.That(Scratch.Git(repo, "rev-parse", "--abbrev-ref", "@{upstream}")).IsEqualTo("origin/feature");
         await Assert.That(Scratch.Git(code.Origin("Repo"), "rev-parse", "v0.1^{commit}")).IsEqualTo(other);
-        await Assert.That(Scratch.Git(code.Origin("Repo"), "branch", "--list", "other")).IsEqualTo("");
+        await Verify(
+                new
+                {
+                    branch,
+                    otherBranch,
+                    tracks = Scratch.Git(repo, "rev-parse", "--abbrev-ref", "@{upstream}"),
+                    originBranches = Scratch.Git(code.Origin("Repo"), "branch", "--format=%(refname:short)").Split('\n')
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            // The branch goes up to the commit given, which push names by its SHA.
+            .ScrubLinesWithReplace(_ => _.Replace(first, "{first}"))
+            .Snapshot(
+                """
+                {
+                  branch: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Tagged v1.0
+                To {Code}\origins\Repo.git
+                 * [new branch]      {first} -> feature
+                 * [new tag]         v1.0 -> v1.0
+                  },
+                  otherBranch: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Tagged v0.1
+                To {Code}\origins\Repo.git
+                 * [new tag]         v0.1 -> v0.1
+                  },
+                  tracks: origin/feature,
+                  originBranches: [
+                    feature,
+                    main
+                  ]
+                }
+                """);
     }
 
     // Commits not yet pushed go with the tag, so origin's branch has the commit tagged, not only
@@ -2100,12 +3206,48 @@ public class CodeCommandsTests
         var committed = (await CodeCommands.Tag([asked], "v1.0", commitMessage: "Release")).Single();
         var left = (await CodeCommands.Tag([notAsked], "v1.0")).Single();
 
-        await Assert.That((committed.Succeeded, left.Succeeded)).IsEqualTo((true, true));
-        await Assert.That(Scratch.Git(asked, "log", "-1", "--format=%s", "v1.0")).IsEqualTo("Release");
-        await Assert.That(Scratch.Git(asked, "status", "--porcelain")).IsEqualTo("");
         await Assert.That(Scratch.Git(code.Origin("Asked"), "rev-parse", "main")).IsEqualTo(Scratch.Git(asked, "rev-parse", "HEAD"));
         await Assert.That(Scratch.Git(notAsked, "rev-parse", "v1.0^{commit}")).IsEqualTo(before);
-        await Assert.That(Scratch.Git(notAsked, "status", "--porcelain")).IsNotEqualTo("");
+        await Verify(
+                new
+                {
+                    committed,
+                    left,
+                    tagged = Scratch.Git(asked, "log", "-1", "--format=%s", "v1.0"),
+                    askedStatus = Scratch.Git(asked, "status", "--porcelain"),
+                    notAskedStatus = Scratch.Git(notAsked, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  committed: {
+                    Repo: {Code}\Asked,
+                    Succeeded: true,
+                    Output:
+                [main {Sha}] Release
+                 2 files changed, 2 insertions(+), 1 deletion(-)
+                 create mode 100644 new.txt
+                Tagged v1.0
+                To {Code}\origins\Asked.git
+                   {Sha}..{Sha}  HEAD -> main
+                 * [new tag]         v1.0 -> v1.0
+                  },
+                  left: {
+                    Repo: {Code}\NotAsked,
+                    Succeeded: true,
+                    Output:
+                Tagged v1.0
+                To {Code}\origins\NotAsked.git
+                 * [new tag]         v1.0 -> v1.0
+                  },
+                  tagged: Release,
+                  askedStatus: ,
+                  notAskedStatus:
+                M tracked.txt
+                ?? new.txt
+                }
+                """);
     }
 
     // A branch diverged from origin's, as last fetched, is left untagged, to be pulled first.
@@ -2138,13 +3280,47 @@ public class CodeCommandsTests
         var known = (await CodeCommands.Tag([fetched], "v1.0")).Single();
         var refused = (await CodeCommands.Tag([unfetched], "v1.0")).Single();
 
-        await Assert.That((known.Succeeded, refused.Succeeded)).IsEqualTo((false, false));
-        await Assert.That(known.Output).Contains("Pull first");
-        await Assert.That(refused.Output).Contains("The tag was taken off again");
-        await Assert.That(Scratch.Git(fetched, "tag")).IsEqualTo("");
-        await Assert.That(Scratch.Git(unfetched, "tag")).IsEqualTo("");
-        await Assert.That(Scratch.Git(code.Origin("Fetched"), "tag")).IsEqualTo("");
-        await Assert.That(Scratch.Git(code.Origin("Unfetched"), "tag")).IsEqualTo("");
+        await Verify(
+                new
+                {
+                    known,
+                    refused,
+                    tags = new
+                    {
+                        fetched = Scratch.Git(fetched, "tag"),
+                        unfetched = Scratch.Git(unfetched, "tag"),
+                        fetchedOrigin = Scratch.Git(code.Origin("Fetched"), "tag"),
+                        unfetchedOrigin = Scratch.Git(code.Origin("Unfetched"), "tag")
+                    }
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  known: {
+                    Repo: {Code}\Fetched,
+                    Succeeded: false,
+                    Output: main and origin's have each got commits the other hasn't, so nothing was tagged or pushed. Pull first.
+                  },
+                  refused: {
+                    Repo: {Code}\Unfetched,
+                    Succeeded: false,
+                    Output:
+                error: atomic push failed for ref refs/heads/main. status: 5
+                To {Code}\origins\Unfetched.git
+                 ! [rejected]        HEAD -> main (fetch first)
+                 ! [rejected]        v1.0 -> v1.0 (atomic push failed)
+                error: failed to push some refs to '{Code}\origins\Unfetched.git'
+                The tag was taken off again, as it didn't reach origin.
+                  },
+                  tags: {
+                    fetched: ,
+                    unfetched: ,
+                    fetchedOrigin: ,
+                    unfetchedOrigin: 
+                  }
+                }
+                """);
     }
 
     // A branch origin hasn't got goes with the tag, and tracks origin's from then on. Detached,
@@ -2164,11 +3340,44 @@ public class CodeCommandsTests
 
         var results = await CodeCommands.Tag([branched, detached], "v1.0");
 
-        await Assert.That(results.All(_ => _.Succeeded)).IsTrue();
         await Assert.That(Scratch.Git(code.Origin("Branched"), "rev-parse", "feature")).IsEqualTo(Scratch.Git(branched, "rev-parse", "HEAD"));
-        await Assert.That(Scratch.Git(branched, "rev-parse", "--abbrev-ref", "@{upstream}")).IsEqualTo("origin/feature");
         await Assert.That(Scratch.Git(code.Origin("Detached"), "rev-parse", "v1.0^{commit}")).IsEqualTo(Scratch.Git(detached, "rev-parse", "HEAD"));
-        await Assert.That(Scratch.Git(code.Origin("Detached"), "branch", "--format=%(refname:short)")).IsEqualTo("main");
+        await Verify(
+                new
+                {
+                    results,
+                    branchedTracks = Scratch.Git(branched, "rev-parse", "--abbrev-ref", "@{upstream}"),
+                    detachedOriginBranches = Scratch.Git(code.Origin("Detached"), "branch", "--format=%(refname:short)")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  results: [
+                    {
+                      Repo: {Code}\Branched,
+                      Succeeded: true,
+                      Output:
+                Tagged v1.0
+                branch 'feature' set up to track 'origin/feature'.
+
+                To {Code}\origins\Branched.git
+                 * [new branch]      HEAD -> feature
+                 * [new tag]         v1.0 -> v1.0
+                    },
+                    {
+                      Repo: {Code}\Detached,
+                      Succeeded: true,
+                      Output:
+                Tagged v1.0
+                To {Code}\origins\Detached.git
+                 * [new tag]         v1.0 -> v1.0
+                    }
+                  ],
+                  branchedTracks: origin/feature,
+                  detachedOriginBranches: main
+                }
+                """);
     }
 
     // The tag offered is the one after the latest, where that is numbers and dots, and the same
@@ -2182,15 +3391,30 @@ public class CodeCommandsTests
                 Tag = tag
             }, []);
 
-        await Assert.That(CodeMenu.NextTag("2.0.0")).IsEqualTo("2.0.1");
-        await Assert.That(CodeMenu.NextTag("v1.9")).IsEqualTo("v1.10");
-        await Assert.That(CodeMenu.NextTag("7")).IsEqualTo("8");
-        await Assert.That(CodeMenu.NextTag("133.0.88364-dev")).IsNull();
-        await Assert.That(CodeMenu.NextTag("release")).IsNull();
-        await Assert.That(CodeMenu.NextTag(null)).IsNull();
-        await Assert.That(CodeMenu.SuggestTag([Read("2.0.0"), Read("2.0.0")])).IsEqualTo("2.0.1");
-        await Assert.That(CodeMenu.SuggestTag([Read("2.0.0"), Read("1.0.0")])).IsEqualTo("");
-        await Assert.That(CodeMenu.SuggestTag([Read(null)])).IsEqualTo("");
+        await Verify(
+                new
+                {
+                    after = new[] { "2.0.0", "v1.9", "7", "133.0.88364-dev", "release" }.ToDictionary(_ => _, CodeMenu.NextTag),
+                    afterNone = CodeMenu.NextTag(null),
+                    same = CodeMenu.SuggestTag([Read("2.0.0"), Read("2.0.0")]),
+                    differing = CodeMenu.SuggestTag([Read("2.0.0"), Read("1.0.0")]),
+                    none = CodeMenu.SuggestTag([Read(null)])
+                })
+            .Snapshot(
+                """
+                {
+                  after: {
+                    133.0.88364-dev: null,
+                    2.0.0: 2.0.1,
+                    7: 8,
+                    release: null,
+                    v1.9: v1.10
+                  },
+                  same: 2.0.1,
+                  differing: ,
+                  none: 
+                }
+                """);
     }
 
     // Tag reads the commit checked out, to say it by its short SHA and subject, and its tags.
@@ -2340,20 +3564,71 @@ public class CodeCommandsTests
         var localOnly = (await CodeCommands.DeleteTag([repo], "local-only")).Single();
         var missing = (await CodeCommands.DeleteTag([repo], "missing")).Single();
 
-        await Assert.That((pushed.Succeeded, localOnly.Succeeded, missing.Succeeded)).IsEqualTo((true, true, false));
-        await Assert.That(Scratch.Git(repo, "tag")).IsEqualTo("");
-        await Assert.That(Scratch.Git(code.Origin("Repo"), "tag")).IsEqualTo("");
+        await Verify(
+                new
+                {
+                    pushed,
+                    localOnly,
+                    missing,
+                    tags = Scratch.Git(repo, "tag"),
+                    originTags = Scratch.Git(code.Origin("Repo"), "tag")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  pushed: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Deleted tag 'v1.0' (was {Sha})
+                To {Code}\origins\Repo.git
+                 - [deleted]         v1.0
+                  },
+                  localOnly: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Deleted tag 'local-only' (was {Sha})
+                remote: warning: deleting a non-existent ref
+                To {Code}\origins\Repo.git
+                 - [deleted]         local-only
+                  },
+                  missing: {
+                    Repo: {Code}\Repo,
+                    Succeeded: false,
+                    Output:
+                error: tag 'missing' not found.
+                remote: warning: deleting a non-existent ref
+                To {Code}\origins\Repo.git
+                 - [deleted]         missing
+                  },
+                  tags: ,
+                  originTags: 
+                }
+                """);
     }
 
     // Git refuses an empty commit message, and a tag with a space in it.
     [Test]
-    public async Task WhatTheGitDialogTakes()
-    {
-        await Assert.That(CodeMenu.GitTextForm.IsValid("refs or cleanup", isTagName: false)).IsTrue();
-        await Assert.That(CodeMenu.GitTextForm.IsValid("", isTagName: false)).IsFalse();
-        await Assert.That(CodeMenu.GitTextForm.IsValid("v1.0", isTagName: true)).IsTrue();
-        await Assert.That(CodeMenu.GitTextForm.IsValid("v 1", isTagName: true)).IsFalse();
-    }
+    public Task WhatTheGitDialogTakes() =>
+        Verify(
+                new
+                {
+                    message = CodeMenu.GitTextForm.IsValid("refs or cleanup", isTagName: false),
+                    emptyMessage = CodeMenu.GitTextForm.IsValid("", isTagName: false),
+                    tag = CodeMenu.GitTextForm.IsValid("v1.0", isTagName: true),
+                    tagWithASpace = CodeMenu.GitTextForm.IsValid("v 1", isTagName: true)
+                })
+            .Snapshot(
+                """
+                {
+                  message: true,
+                  emptyMessage: false,
+                  tag: true,
+                  tagWithASpace: false
+                }
+                """);
 
     // A clone records origin's default branch, which need not be called main, and switching
     // makes a local branch of it where there is none yet.
@@ -2371,9 +3646,29 @@ public class CodeCommandsTests
 
         var results = await CodeCommands.SwitchToDefaultBranch([clone]);
 
-        await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(Scratch.Git(clone, "branch", "--show-current")).IsEqualTo("trunk");
-        await Assert.That(Scratch.Git(clone, "rev-parse", "--abbrev-ref", "trunk@{upstream}")).IsEqualTo("origin/trunk");
+        await Verify(
+                new
+                {
+                    result = results.Single(),
+                    branch = Scratch.Git(clone, "branch", "--show-current"),
+                    tracks = Scratch.Git(clone, "rev-parse", "--abbrev-ref", "trunk@{upstream}")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Clone,
+                    Succeeded: true,
+                    Output:
+                branch 'trunk' set up to track 'origin/trunk'.
+
+                Switched to a new branch 'trunk'
+                  },
+                  branch: trunk,
+                  tracks: origin/trunk
+                }
+                """);
     }
 
     // What git warns of, on its error stream, is no change and no file in conflict: a setting
@@ -2392,10 +3687,30 @@ public class CodeCommandsTests
         var conflicts = CodeCommands.WhyNotChange(repo, "it wasn't committed to");
         var results = await CodeCommands.SwitchToDefaultBranch([repo]);
 
+        // Each version of git words the warning its own way.
         await Assert.That(warned.Output).Contains("core.useBuiltinFSMonitor");
-        await Assert.That(conflicts).IsNull();
-        await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(Scratch.Git(repo, "branch", "--show-current")).IsEqualTo("main");
+        await Verify(
+                new
+                {
+                    conflicts,
+                    result = results.Single(),
+                    branch = Scratch.Git(repo, "branch", "--show-current")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Repo,
+                    Succeeded: true,
+                    Output:
+                Your branch is up to date with 'origin/main'.
+
+                Switched to branch 'main'
+                  },
+                  branch: main
+                }
+                """);
     }
 
     // In a fork, with origin and upstream both fetched, and no branch here of the default
@@ -2414,9 +3729,29 @@ public class CodeCommandsTests
 
         var results = await CodeCommands.SwitchToDefaultBranch([clone]);
 
-        await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(Scratch.Git(clone, "branch", "--show-current")).IsEqualTo("main");
-        await Assert.That(Scratch.Git(clone, "rev-parse", "--abbrev-ref", "main@{upstream}")).IsEqualTo("origin/main");
+        await Verify(
+                new
+                {
+                    result = results.Single(),
+                    branch = Scratch.Git(clone, "branch", "--show-current"),
+                    tracks = Scratch.Git(clone, "rev-parse", "--abbrev-ref", "main@{upstream}")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  result: {
+                    Repo: {Code}\Clone,
+                    Succeeded: true,
+                    Output:
+                branch 'main' set up to track 'origin/main'.
+
+                Switched to a new branch 'main'
+                  },
+                  branch: main,
+                  tracks: origin/main
+                }
+                """);
     }
 
     // A repository made by init, then given an origin, has no default branch recorded, so
@@ -2462,18 +3797,62 @@ public class CodeCommandsTests
 
         var results = await CodeCommands.SwitchToDefaultBranch([changed, clean, staged, untracked]);
 
-        await Assert.That(results.Select(_ => (code.Relative(_.Repo), _.Succeeded, Branch: Scratch.Git(_.Repo, "branch", "--show-current"))))
-            .IsEquivalentTo(
-            [
-                ("Changed", false, "feature"),
-                ("Clean", true, "main"),
-                ("Staged", false, "feature"),
-                ("Untracked", false, "feature")
-            ]);
-        await Assert.That(results[0].Output).IsEqualTo("Uncommitted changes, so not switched:\nM tracked.txt");
-        await Assert.That(results[2].Output).IsEqualTo("Uncommitted changes, so not switched:\nA  added.txt");
-        await Assert.That(results[3].Output).IsEqualTo("Uncommitted changes, so not switched:\n?? new.txt");
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(changed, "tracked.txt"))).IsEqualTo("changed");
+        await Verify(
+                new
+                {
+                    results = results.Select(_ => new
+                    {
+                        Repo = code.Relative(_.Repo),
+                        _.Succeeded,
+                        _.Output,
+                        Branch = Scratch.Git(_.Repo, "branch", "--show-current")
+                    }),
+                    changedFiles = Files(changed)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  results: [
+                    {
+                      Repo: Changed,
+                      Succeeded: false,
+                      Output:
+                Uncommitted changes, so not switched:
+                M tracked.txt,
+                      Branch: feature
+                    },
+                    {
+                      Repo: Clean,
+                      Succeeded: true,
+                      Output:
+                Your branch is up to date with 'origin/main'.
+
+                Switched to branch 'main',
+                      Branch: main
+                    },
+                    {
+                      Repo: Staged,
+                      Succeeded: false,
+                      Output:
+                Uncommitted changes, so not switched:
+                A  added.txt,
+                      Branch: feature
+                    },
+                    {
+                      Repo: Untracked,
+                      Succeeded: false,
+                      Output:
+                Uncommitted changes, so not switched:
+                ?? new.txt,
+                      Branch: feature
+                    }
+                  ],
+                  changedFiles: {
+                    tracked.txt: changed
+                  }
+                }
+                """);
     }
 
     // A repository with no origin has no default branch to go to.
@@ -2625,11 +4004,75 @@ public class CodeCommandsTests
         var fetched = await CodeCommands.Fetch(repos);
         var pulled = await CodeCommands.Pull(repos);
 
-        await Assert.That(repos.Select(code.Relative)).IsEquivalentTo(["Elsewhere", "Repo", "Repo-feature"], CollectionOrdering.Matching);
-        await Assert.That(fetched.Where(_ => !_.Succeeded)).IsEmpty();
-        await Assert.That(pulled.Where(_ => !_.Succeeded)).IsEmpty();
-        await Assert.That(File.Exists(Path.Combine(repo, "main.txt"))).IsTrue();
-        await Assert.That(File.Exists(Path.Combine(worktree, "feature.txt"))).IsTrue();
+        await Verify(
+                new
+                {
+                    fetched,
+                    pulled,
+                    repoFiles = Files(repo),
+                    worktreeFiles = Files(worktree)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  fetched: [
+                    {
+                      Repo: {Code}\Elsewhere,
+                      Succeeded: true,
+                      Output: 
+                    },
+                    {
+                      Repo: {Code}\Repo,
+                      Succeeded: true,
+                      Output:
+                From {Code}\origins\Repo
+                   {Sha}..{Sha}  main       -> origin/main
+                   {Sha}..{Sha}  feature    -> origin/feature
+                    },
+                    {
+                      Repo: {Code}\Repo-feature,
+                      Succeeded: true,
+                      Output: 
+                    }
+                  ],
+                  pulled: [
+                    {
+                      Repo: {Code}\Elsewhere,
+                      Succeeded: true,
+                      Output: Already up to date.
+                    },
+                    {
+                      Repo: {Code}\Repo,
+                      Succeeded: true,
+                      Output:
+                Updating {Sha}..{Sha}
+                Fast-forward
+                 main.txt | 1 +
+                 1 file changed, 1 insertion(+)
+                 create mode 100644 main.txt
+                    },
+                    {
+                      Repo: {Code}\Repo-feature,
+                      Succeeded: true,
+                      Output:
+                Updating {Sha}..{Sha}
+                Fast-forward
+                 feature.txt | 1 +
+                 1 file changed, 1 insertion(+)
+                 create mode 100644 feature.txt
+                    }
+                  ],
+                  repoFiles: {
+                    main.txt: main,
+                    tracked.txt: original
+                  },
+                  worktreeFiles: {
+                    feature.txt: feature,
+                    tracked.txt: original
+                  }
+                }
+                """);
     }
 
     // Worktrees beside their repository, each on a branch since deleted from origin, as a pull
@@ -2668,25 +4111,86 @@ public class CodeCommandsTests
         var results = await CodeCommands.Pull(CodeCommands.FindRepos(code.Root));
         var outcome = CodeCommands.GitOutcome(results);
 
-        var byName = results.ToDictionary(_ => code.Relative(_.Repo));
-        await Assert.That(byName["Repo-merged"].Succeeded).IsFalse();
-        await Assert.That(byName["Repo-merged"].Gone).IsEqualTo(new CodeCommands.GoneBranch("merged", "origin", true, true));
-        await Assert.That(byName["Repo-merged"].Output).StartsWith(
-            """
-                origin/merged, the branch merged tracks, has gone from origin, deleted there once merged say, so there is nothing to pull.
-                Its changes are in main, squashed in say.
-                """.ReplaceLineEndings("\n"));
-        await Assert.That(byName["Repo-unmerged"].Gone).IsEqualTo(new CodeCommands.GoneBranch("unmerged", "origin", false, true));
-        await Assert.That(byName["Repo-unmerged"].Output).Contains("\nIt has 1 commit main hasn't got.");
-        await Assert.That(byName["Repo"].Succeeded).IsTrue();
-        await Assert.That(byName["Repo"].Gone).IsNull();
-        await Assert.That(outcome.Succeeded).IsTrue();
-        await Assert.That(outcome.Summary).IsEqualTo("2 of 4 with nothing to pull: branch gone");
-        await Assert.That(outcome.Stays).IsTrue();
-        await Assert.That(outcome.Next?.Text).IsEqualTo("Delete merged worktree");
-        await Assert.That(outcome.Details).StartsWith("Repo-merged: nothing to pull");
-        await Assert.That(Directory.Exists(merged)).IsTrue();
-        await Assert.That(Directory.Exists(unmerged)).IsTrue();
+        await Verify(
+                new
+                {
+                    // What each said is in the outcome's details.
+                    results = results.Select(_ => new
+                    {
+                        Repo = code.Relative(_.Repo),
+                        _.Succeeded,
+                        _.Gone
+                    }),
+                    outcome,
+                    outcome.Stays,
+                    Next = outcome.Next?.Text,
+                    mergedKept = Directory.Exists(merged),
+                    unmergedKept = Directory.Exists(unmerged)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  results: [
+                    {
+                      Repo: Elsewhere,
+                      Succeeded: true
+                    },
+                    {
+                      Repo: Repo,
+                      Succeeded: true
+                    },
+                    {
+                      Repo: Repo-merged,
+                      Succeeded: false,
+                      Gone: {
+                        Branch: merged,
+                        Remote: origin,
+                        Merged: true,
+                        Worktree: true
+                      }
+                    },
+                    {
+                      Repo: Repo-unmerged,
+                      Succeeded: false,
+                      Gone: {
+                        Branch: unmerged,
+                        Remote: origin,
+                        Merged: false,
+                        Worktree: true
+                      }
+                    }
+                  ],
+                  outcome: {
+                    Succeeded: true,
+                    Summary: 2 of 4 with nothing to pull: branch gone,
+                    Details:
+                Repo-merged: nothing to pull
+                  origin/merged, the branch merged tracks, has gone from origin, deleted there once merged say, so there is nothing to pull.
+                  Its changes are in main, squashed in say.
+
+                Repo-unmerged: nothing to pull
+                  origin/unmerged, the branch unmerged tracks, has gone from origin, deleted there once merged say, so there is nothing to pull.
+                  It has 1 commit main hasn't got.
+
+                Elsewhere: done
+                  Already up to date.
+
+                Repo: done
+                  From {Code}\origins\Repo
+                  {Sha}..{Sha}  main       -> origin/main
+                  Updating {Sha}..{Sha}
+                  Fast-forward
+                  merged.txt | 1 +
+                  1 file changed, 1 insertion(+)
+                  create mode 100644 merged.txt
+                  },
+                  Stays: true,
+                  Next: Delete merged worktree,
+                  mergedKept: true,
+                  unmergedKept: true
+                }
+                """);
     }
 
     // Each worktree is deleted as Delete worktree deletes it, its branch kept, but one with a
@@ -2707,16 +4211,45 @@ public class CodeCommandsTests
         Scratch.Git(merged, "switch", "merged");
         var deleted = (await CodeCommands.DeleteMergedWorktrees(gone)).Single();
 
-        await Assert.That(gone.Single().Gone?.Merged).IsTrue();
-        await Assert.That(refused.Succeeded).IsFalse();
-        await Assert.That(refused.Repo).IsEqualTo(merged);
-        await Assert.That(refused.Output).Contains("contains modified or untracked files");
-        await Assert.That(switched.Succeeded).IsFalse();
-        await Assert.That(switched.Output).IsEqualTo("merged isn't checked out in it any more, so it wasn't deleted.");
-        await Assert.That(deleted.Succeeded).IsTrue();
-        await Assert.That(deleted.Output).IsEqualTo("Deleted, its branch, merged, kept, for Clean up branches.");
-        await Assert.That(Directory.Exists(merged)).IsFalse();
-        await Assert.That(Scratch.Git(code.At("Repo"), "branch", "--list", "merged", "--format=%(refname:short)")).IsEqualTo("merged");
+        await Verify(
+                new
+                {
+                    gone = gone.Single().Gone,
+                    refused,
+                    switched,
+                    deleted,
+                    worktreeKept = Directory.Exists(merged),
+                    branch = Scratch.Git(code.At("Repo"), "branch", "--list", "merged", "--format=%(refname:short)")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  gone: {
+                    Branch: merged,
+                    Remote: origin,
+                    Merged: true,
+                    Worktree: true
+                  },
+                  refused: {
+                    Repo: {Code}\Repo-merged,
+                    Succeeded: false,
+                    Output: fatal: '{Code}\Repo-merged' contains modified or untracked files, use --force to delete it
+                  },
+                  switched: {
+                    Repo: {Code}\Repo-merged,
+                    Succeeded: false,
+                    Output: merged isn't checked out in it any more, so it wasn't deleted.
+                  },
+                  deleted: {
+                    Repo: {Code}\Repo-merged,
+                    Succeeded: true,
+                    Output: Deleted, its branch, merged, kept, for Clean up branches.
+                  },
+                  worktreeKept: false,
+                  branch: merged
+                }
+                """);
     }
 
     [Test]
@@ -2820,15 +4353,42 @@ public class CodeCommandsTests
 
         var several = CodeCommands.GitOutcome([done, gone, failed]);
 
-        await Assert.That(several.Summary).IsEqualTo("1 of 3 failed, 1 with nothing to pull: branch gone");
-        await Assert.That(several.Succeeded).IsFalse();
-        await Assert.That(several.Next).IsNull();
-        await Assert.That(several.Details.Split('\n').Where(_ => !_.StartsWith(' ') && _.Trim().Length > 0).Select(_ => _.Trim()))
-            .IsEquivalentTo(["Bad: FAILED", "Repo-feature: nothing to pull", "Good: done"], CollectionOrdering.Matching);
-        await Assert.That(CodeCommands.GitOutcome([gone, done]).Summary).IsEqualTo("1 of 2 with nothing to pull: branch gone");
-        await Assert.That(CodeCommands.GitOutcome([gone]).Summary).IsEqualTo("Nothing to pull: branch gone");
-        await Assert.That(CodeCommands.GitOutcome([gone]).Succeeded).IsTrue();
-        await Assert.That(CodeCommands.GitOutcome([done]).Stays).IsFalse();
+        await Verify(
+                new
+                {
+                    several,
+                    severalNext = several.Next?.Text,
+                    goneAndDone = CodeCommands.GitOutcome([gone, done]).Summary,
+                    goneAlone = CodeCommands.GitOutcome([gone]),
+                    doneStays = CodeCommands.GitOutcome([done]).Stays
+                })
+            .Snapshot(
+                """
+                {
+                  several: {
+                    Succeeded: false,
+                    Summary: 1 of 3 failed, 1 with nothing to pull: branch gone,
+                    Details:
+                Bad: FAILED
+                  Failed
+
+                Repo-feature: nothing to pull
+                  Gone
+
+                Good: done
+                  Done
+                  },
+                  goneAndDone: 1 of 2 with nothing to pull: branch gone,
+                  goneAlone: {
+                    Succeeded: true,
+                    Summary: Nothing to pull: branch gone,
+                    Details:
+                Repo-feature: nothing to pull
+                  Gone
+                  },
+                  doneStays: false
+                }
+                """);
     }
 
     [Test]
@@ -2839,7 +4399,7 @@ public class CodeCommandsTests
                 {
                   Succeeded: true,
                   Summary: No git repositories,
-                  Details: 
+                  Details:
                 }
                 """);
 
@@ -2959,7 +4519,7 @@ public class CodeCommandsTests
                 {
                   Succeeded: true,
                   Summary: Nothing to update,
-                  Details: 
+                  Details:
                 }
                 """);
 
@@ -3007,10 +4567,28 @@ public class CodeCommandsTests
         var fine = await CodeCommands.UpdateNugets([code.At("One"), code.At("Two")]);
         var oneMissing = await CodeCommands.UpdateNugets([code.At("Missing"), code.At("One")]);
 
-        await Assert.That(fine).IsEqualTo(new(true, "Nothing to update", ""));
-        await Assert.That(oneMissing.Succeeded).IsFalse();
-        await Assert.That(oneMissing.Summary).IsEqualTo("Nothing to update, 1 problem");
-        await Assert.That(oneMissing.Details).StartsWith("Missing: ");
+        await Verify(
+                new
+                {
+                    fine,
+                    oneMissing
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  fine: {
+                    Succeeded: true,
+                    Summary: Nothing to update,
+                    Details: 
+                  },
+                  oneMissing: {
+                    Succeeded: false,
+                    Summary: Nothing to update, 1 problem,
+                    Details: Missing: Target directory does not exist: {Code}\Missing
+                  }
+                }
+                """);
     }
 
     public sealed class Scratch : IDisposable
@@ -3028,6 +4606,43 @@ public class CodeCommandsTests
 
         public string Origin(string name) =>
             At("origins", $"{name}.git");
+
+        /// <summary>
+        /// A line of a snapshot of what git did, less what is new each run: the scratch folder,
+        /// as Lode and git each write it, the commits git names by SHA, a range of them, as
+        /// fetch, pull and push say where they moved a branch from and to, the one it made, as
+        /// commit and revert say it, the one reset left it at, and a tag's, deleted, and the date
+        /// of a commit made. Git's hints go, which each version words its own way, and so do the
+        /// spaces a remote pads its lines with, which an editor tidying the test would take off
+        /// the snapshot.
+        /// </summary>
+        public string? Scrub(string line)
+        {
+            if (line.StartsWith("hint:", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            line = line
+                .Replace(Root, "{Code}")
+                .Replace(Root.Replace('\\', '/'), "{Code}");
+            line = shaRange.Replace(line, "{Sha}$1{Sha}");
+            line = commitMade.Replace(line, "[$1 {Sha}]");
+            line = resetTo.Replace(line, "$1{Sha}");
+            line = tagWas.Replace(line, "$1{Sha})");
+            line = commitDate.Replace(line, "$1{Date}");
+            return line.TrimEnd();
+        }
+
+        static readonly Regex shaRange = new(@"\b[0-9a-f]{7,40}(\.{2,3})[0-9a-f]{7,40}\b");
+
+        static readonly Regex commitMade = new(@"^\[(.+) [0-9a-f]{7,40}\]");
+
+        static readonly Regex resetTo = new(@"(HEAD is now at )[0-9a-f]{7,40}\b");
+
+        static readonly Regex tagWas = new(@"(\(was )[0-9a-f]{7,40}\)");
+
+        static readonly Regex commitDate = new(@"^( Date: ).+");
 
         // A repository and a fork, as CreateRepo and CreateFork make them, made with git once a
         // run and copied from then on. A copy is the same, without the processes, nine for a

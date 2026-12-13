@@ -42,7 +42,7 @@ public class GitConfigTests
         // A value may have line breaks of its own: only the first follows the key.
         return result.Output
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Select(_ => new System.Text.RegularExpressions.Regex("\n").Replace(_, "=", 1))
+            .Select(_ => string.Join('=', _.Split('\n', 2)))
             .ToList();
     }
 

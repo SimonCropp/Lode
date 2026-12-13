@@ -9,6 +9,7 @@ global using System.Net.Sockets;
 global using System.Runtime.InteropServices;
 global using System.Security.Cryptography;
 global using System.Text.Json;
+global using System.Text.RegularExpressions;
 global using Microsoft.Win32;
 global using NuGet.Versioning;
 global using TUnit.Assertions.Enums;
