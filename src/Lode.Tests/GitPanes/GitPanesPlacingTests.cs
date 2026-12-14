@@ -139,6 +139,28 @@ public class GitPanesPlacingTests
         await Assert.That(window.ListFocused).IsEqualTo(1);
     }
 
+    // From both beside the list to one, as a maximized window is snapped to half the screen, the
+    // one left fills the column: its part kept the width it had beside the other, the pane running
+    // past the window's edge, its commit button cut off.
+    [Test]
+    public async Task FromBothBesideToOneFillsTheColumn()
+    {
+        using var stubs = new PaneStubs();
+        using var window = new Window(2400);
+        window.Settings.PaneWidth = 600;
+        await window.ShowRepo("Docs");
+        var panes = window.Panes;
+        var changes = panes.ChangesPane;
+
+        window.Settings.PaneWidth = 380;
+        window.Resize(medium);
+
+        var column = panes.ColumnSplit.Panel1;
+        var right = window.Host.RectangleToClient(changes.RectangleToScreen(changes.ClientRectangle)).Right;
+        await Assert.That(panes.Describe()).IsEqualTo("Docs: medium, Changes showing, History hidden, strip hidden");
+        await Assert.That((changes.Bounds, right)).IsEqualTo((column.ClientRectangle, window.Host.Width));
+    }
+
     // The line beside the list dragged keeps the width it leaves a pane, half of it with the two
     // side by side; the line between them dragged keeps the share of the room it leaves Changes.
     // Both kept at 100% scale.

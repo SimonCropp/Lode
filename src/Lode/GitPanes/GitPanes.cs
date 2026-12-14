@@ -733,6 +733,7 @@ sealed class GitPanes : IDisposable
             var both = changesBeside && historyBeside;
             SetLeastSizes(both);
             paneSplit.SetPanel2Size(ColumnWidth(both));
+            FillColumn();
             if (both)
             {
                 SetColumnLeastSizes();
@@ -748,6 +749,24 @@ sealed class GitPanes : IDisposable
         Strip.Visible = stripShown;
         changes.Showing = changesBeside || (inRepo && floating == GitPane.Changes);
         history.Showing = historyBeside || (inRepo && floating == GitPane.History);
+    }
+
+    // With one part of the column collapsed, the other is to fill it, which SplitContainer sees to
+    // only as the part is collapsed: made narrower after, from both beside the list to one as the
+    // window is snapped to half the screen say, the part left kept its width, the pane in it cut
+    // off at the window's edge. Collapsed again, now the column is as wide as it is to be.
+    void FillColumn()
+    {
+        if (columnSplit.Panel1Collapsed)
+        {
+            columnSplit.Panel1Collapsed = false;
+            columnSplit.Panel1Collapsed = true;
+        }
+        else if (columnSplit.Panel2Collapsed)
+        {
+            columnSplit.Panel2Collapsed = false;
+            columnSplit.Panel2Collapsed = true;
+        }
     }
 
     // In the column, filling its part, or over the list, hidden until slid out.
