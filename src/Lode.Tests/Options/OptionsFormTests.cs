@@ -1367,9 +1367,27 @@ public class OptionsFormTests
 
         using var form = Show(replacement, settings, updates);
         form.ShowPage(page);
+
+        // One pass of messages doesn't always get every nested panel created and laid out, and a
+        // capture then misses whole rows. Make sure all of the page exists, then lay out and draw.
+        CreateHandles(form);
+        form.PerformLayout();
         form.Refresh();
         Application.DoEvents();
         await Verify(form);
+    }
+
+    // Only for what shows, as nothing else is drawn: the pages not picked are left without.
+    static void CreateHandles(Control control)
+    {
+        _ = control.Handle;
+        foreach (Control child in control.Controls)
+        {
+            if (child.Visible)
+            {
+                CreateHandles(child);
+            }
+        }
     }
 #endif
 
@@ -1983,23 +2001,7 @@ public class OptionsFormTests
         };
         form.Show();
         Application.DoEvents();
-
-        // One pass of messages doesn't always get every nested panel created and laid out, and a
-        // capture then misses whole rows. Make sure all of it exists, then lay out and draw.
-        CreateHandles(form);
-        form.PerformLayout();
-        form.Refresh();
-        Application.DoEvents();
         return form;
-    }
-
-    static void CreateHandles(Control control)
-    {
-        _ = control.Handle;
-        foreach (Control child in control.Controls)
-        {
-            CreateHandles(child);
-        }
     }
 
     static void Click(Form form, string name)
