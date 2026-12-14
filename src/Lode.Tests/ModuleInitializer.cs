@@ -37,6 +37,10 @@ public static class ModuleInitializer
         Zip.MoveIntoPlace = (_, _, destination) =>
             throw new InvalidOperationException($"Lode moved what it extracted into {destination} through the shell, whose dialog nobody in a test run is there to answer.");
 
+        // What other programs on this machine have open is not looked into for a folder a test
+        // could not move, rename or delete: a test that expects one to be in use says what has it.
+        InUse.Find = _ => [];
+
         // Unscaled, so captures describe the app rather than the display of whoever ran them.
         Application.SetHighDpiMode(HighDpiMode.DpiUnaware);
         Application.EnableVisualStyles();

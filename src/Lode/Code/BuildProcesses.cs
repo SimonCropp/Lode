@@ -62,6 +62,28 @@ static class BuildProcesses
     }
 
     /// <summary>
+    /// What a process is to a build, by the name of its program and, for a dotnet, what it runs.
+    /// Null for one that is neither MSBuild nor the compiler server.
+    /// </summary>
+    internal static string? ServerOf(string processName, int processId)
+    {
+        foreach (var name in executables)
+        {
+            if (string.Equals(name, processName, StringComparison.OrdinalIgnoreCase))
+            {
+                return name;
+            }
+        }
+
+        if (string.Equals(processName, "dotnet", StringComparison.OrdinalIgnoreCase))
+        {
+            return ServerIn(CommandLine(processId));
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Which server a dotnet runs, from its command line: <c>dotnet MSBuild.dll -nodemode:1</c>
     /// for a node a build left, <c>dotnet exec VBCSCompiler.dll</c> for the compiler server. Null
     /// for anything else, an app or a build still going say.

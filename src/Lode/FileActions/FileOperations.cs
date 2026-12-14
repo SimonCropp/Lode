@@ -56,7 +56,8 @@ static class FileOperations
                         owner,
                         kind,
                         () => ShellFileOperation.Run(owner, kind, batch, destination, flags),
-                        outcomes.Add);
+                        outcomes.Add,
+                        batch);
                 }
 
                 // One change, for one Ctrl+Z, however many batches it took.
@@ -192,7 +193,8 @@ static class FileOperations
                 {
                     UndoHistory.Instance.RecordRename(path, renamed);
                 }
-            });
+            },
+            [path]);
         return succeeded &&
                there;
     }
@@ -220,7 +222,8 @@ static class FileOperations
                 renamed = pairs
                     .Select(_ => _.To)
                     .ToList();
-            });
+            },
+            paths);
         return renamed;
     }
 
@@ -290,30 +293,193 @@ static class FileOperations
     // would freeze the window. Each operation gets its own STA thread instead. What could not
     // be done is said there, as the shell's own dialogs are, since nothing waits on the task.
     static Task<bool> RunInBackground(IntPtr owner, ShellFileOperation.Kind kind, IReadOnlyCollection<string> sources, string? destination, uint flags, Action<ShellFileOperation.Outcome> done) =>
-        OnStaThread(() => Report(owner, kind, () => ShellFileOperation.Run(owner, kind, sources, destination, flags), done));
+        OnStaThread(() => Report(owner, kind, () => ShellFileOperation.Run(owner, kind, sources, destination, flags), done, sources));
 
     // Runs the operation and says what was not there, and why none of it was done when it
-    // could not be. False then.
-    static bool Report(IntPtr owner, ShellFileOperation.Kind kind, Func<ShellFileOperation.Outcome> run, Action<ShellFileOperation.Outcome> done)
+    // could not be. False then. Where it was not all done, and other programs have open the
+    // folders it was to take away, they are asked about, and it is run again once they have
+    // let go.
+    internal static bool Report(IntPtr owner, ShellFileOperation.Kind kind, Func<ShellFileOperation.Outcome> run, Action<ShellFileOperation.Outcome> done, IReadOnlyCollection<string>? taken = null)
     {
-        ShellFileOperation.Outcome outcome;
-        try
+        var again = false;
+        while (true)
         {
-            outcome = run();
+            ShellFileOperation.Outcome outcome;
+            try
+            {
+                outcome = run();
+            }
+            catch (Exception exception)
+            {
+                Warn(owner, exception.Message);
+                return false;
+            }
+
+            done(outcome);
+
+            // Run again, what is not there is what the time before took.
+            if (!again &&
+                MissingMessage(kind, outcome.Missing) is { } message)
+            {
+                Warn(owner, message);
+            }
+
+            if (outcome.Succeeded ||
+                taken == null ||
+                !LetGoByOthers(owner, kind, taken))
+            {
+                return outcome.Succeeded;
+            }
+
+            again = true;
         }
-        catch (Exception exception)
+    }
+
+    /// <summary>
+    /// What to do about folders other programs have open: end those a build left running, look
+    /// again, or leave it.
+    /// </summary>
+    internal enum InUseAnswer
+    {
+        End,
+        TryAgain,
+        Cancel
+    }
+
+    // Windows won't move a folder, rename it or send it to the Recycle Bin while a program has
+    // it, or anything in it, open, and its "Folder In Use" dialog seldom says which. So once
+    // it has not been done, what has open the folders still there is found, and asked about by
+    // name, until nothing has. Looked for only then, as it takes a moment, which an operation
+    // nothing stops does not wait for. True when they have let go, for it to be run again;
+    // false when nothing had them, so that was not why, or it is left.
+    static bool LetGoByOthers(IntPtr owner, ShellFileOperation.Kind kind, IReadOnlyCollection<string> taken)
+    {
+        if (kind == ShellFileOperation.Kind.Copy)
         {
-            Warn(owner, exception.Message);
             return false;
         }
 
-        done(outcome);
-        if (MissingMessage(kind, outcome.Missing) is { } message)
+        var folders = taken
+            .Where(Directory.Exists)
+            .ToList();
+        if (folders.Count == 0)
         {
-            Warn(owner, message);
+            return false;
         }
 
-        return outcome.Succeeded;
+        var asked = false;
+        while (true)
+        {
+            var holders = InUse.Find(folders);
+            if (holders.Count == 0)
+            {
+                return asked;
+            }
+
+            asked = true;
+            switch (AskInUse(owner, kind, folders, holders))
+            {
+                case InUseAnswer.End:
+                    BuildProcesses.End(InUse.Endable(holders));
+                    break;
+                case InUseAnswer.TryAgain:
+                    break;
+                default:
+                    return false;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Asks what to do about <paramref name="folders"/>, which <paramref name="holders"/> have
+    /// open. Tests replace it, to answer.
+    /// </summary>
+    internal static Func<IntPtr, ShellFileOperation.Kind, IReadOnlyList<string>, IReadOnlyList<InUse.Holder>, InUseAnswer> AskInUse { get; set; } =
+        (owner, kind, folders, holders) =>
+        {
+            var tryAgain = new TaskDialogButton("Try again");
+            var cancel = TaskDialogButton.Cancel;
+            var page = new TaskDialogPage
+            {
+                Caption = "Folder in use",
+                Heading = InUseHeading(kind, folders),
+                Text = InUseText(kind, holders),
+                Icon = TaskDialogIcon.Warning,
+                DefaultButton = tryAgain,
+                AllowCancel = true
+            };
+            TaskDialogButton? end = null;
+            var endable = InUse.Endable(holders);
+            if (endable.Count > 0)
+            {
+                end = new($"End {BuildProcesses.Describe(endable)}");
+                page.Buttons.Add(end);
+                page.DefaultButton = end;
+            }
+
+            page.Buttons.Add(tryAgain);
+            page.Buttons.Add(cancel);
+            TaskDialogButton clicked;
+            if (owner == IntPtr.Zero)
+            {
+                clicked = MessageBoxes.ShowDialog(page);
+            }
+            else
+            {
+                clicked = MessageBoxes.ShowDialog(new Owner(owner), page);
+            }
+
+            if (clicked == end)
+            {
+                return InUseAnswer.End;
+            }
+
+            if (clicked == tryAgain)
+            {
+                return InUseAnswer.TryAgain;
+            }
+
+            return InUseAnswer.Cancel;
+        };
+
+    static string InUseVerb(ShellFileOperation.Kind kind) =>
+        kind switch
+        {
+            ShellFileOperation.Kind.Move => "Move",
+            ShellFileOperation.Kind.Delete => "Delete",
+            _ => "Rename"
+        };
+
+    internal static string InUseHeading(ShellFileOperation.Kind kind, IReadOnlyList<string> folders)
+    {
+        if (folders.Count == 1)
+        {
+            return $"{NameOf(folders[0])} is in use";
+        }
+
+        return $"Folders to {InUseVerb(kind).ToLowerInvariant()} are in use";
+    }
+
+    /// <summary>
+    /// What the question says: what has it open, that Windows won't take it away meanwhile, and
+    /// which of them a build left running, that can be ended.
+    /// </summary>
+    internal static string InUseText(ShellFileOperation.Kind kind, IReadOnlyList<InUse.Holder> holders)
+    {
+        var verb = InUseVerb(kind).ToLowerInvariant();
+        var text = $"Open in: {InUse.Describe(holders)}.\n\nWindows can't {verb} a folder while a program has it, or anything in it, open.";
+        var endable = InUse.Endable(holders);
+        if (endable.Count == holders.Count)
+        {
+            return $"{text} A build left these running for the next one, so they can be ended.";
+        }
+
+        if (endable.Count > 0)
+        {
+            return $"{text} A build left {BuildProcesses.Describe(endable)} running for the next one, so those can be ended. Close it in the rest, then try again.";
+        }
+
+        return $"{text} Close it there, then try again.";
     }
 
     /// <summary>

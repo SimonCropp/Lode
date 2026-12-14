@@ -489,4 +489,29 @@ static partial class NativeMethods
 
     [LibraryImport("ntdll.dll")]
     public static partial int NtQueryInformationProcess(SafeProcessHandle process, int informationClass, [Out] byte[] information, int length, out int returnLength);
+
+    public const uint ProcessDuplicateHandle = 0x0040;
+    public const uint DuplicateSameAccess = 0x0002;
+    public const uint FileTypeDisk = 0x0001;
+
+    // SYSTEM_INFORMATION_CLASS's SystemExtendedHandleInformation: every handle of every process.
+    public const int SystemExtendedHandleInformation = 64;
+    public const int StatusInfoLengthMismatch = unchecked((int)0xC0000004);
+
+    [LibraryImport("ntdll.dll")]
+    public static partial int NtQuerySystemInformation(int informationClass, [Out] byte[] information, int length, out int returnLength);
+
+    [LibraryImport("kernel32.dll")]
+    public static partial IntPtr GetCurrentProcess();
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool DuplicateHandle(SafeProcessHandle sourceProcess, IntPtr source, IntPtr targetProcess, out SafeFileHandle target, uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint options);
+
+    [LibraryImport("kernel32.dll")]
+    public static partial uint GetFileType(SafeFileHandle file);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static unsafe partial bool QueryFullProcessImageNameW(SafeProcessHandle process, uint flags, char* path, ref uint length);
 }
