@@ -1,3 +1,5 @@
+using TUnit.Core.Enums;
+
 // TUnit gives every test, keyed or not, one of a fixed number of slots, twice the processors.
 // A window test takes the windows key and only then queues for a slot, behind the parallel
 // tests, which hold theirs for as long as they run, so the windows lane, which takes as long as
@@ -36,3 +38,12 @@ sealed class OutsideTheWindowsLaneAttribute : Attribute, ITestRegisteredEventRec
         public int Limit { get; } = Math.Max(4, Environment.ProcessorCount / 2);
     }
 }
+
+/// <summary>
+/// For window tests that run git: last of the windows lane, once the tests outside it are done.
+/// Run beside them, all running git too, each git took several times as long, every other window
+/// test waiting meanwhile. The windows lane takes longer than the rest, so it has a stretch to
+/// itself at its end, where these go.
+/// </summary>
+sealed class LastInTheWindowsLaneAttribute() :
+    ExecutionPriorityAttribute(Priority.Low);

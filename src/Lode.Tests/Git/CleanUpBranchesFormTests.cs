@@ -8,6 +8,8 @@
 // WinForms keeps one unlocked table of every window it creates, so windows made on two
 // threads at once can corrupt it. Every test that makes windows takes turns.
 [NotInParallel("windows")]
+// By then BranchCleanupTests, outside the windows lane, has made the repository Repo copies.
+[LastInTheWindowsLane]
 public class CleanUpBranchesFormTests
 {
     static DateTimeOffset now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);

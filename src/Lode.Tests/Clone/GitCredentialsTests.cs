@@ -11,6 +11,7 @@
 /// be written down with what these tests' listings told them.
 /// </remarks>
 [NotInParallel("windows")]
+[LastInTheWindowsLane]
 public class GitCredentialsTests
 {
     // GitHub took the credential, so git is told to keep it, as Git Credential Manager keeps one

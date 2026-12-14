@@ -261,6 +261,7 @@ public class GitPushTests
     [Test]
     [WindowThread]
     [NotInParallel("windows")]
+    [LastInTheWindowsLane]
     public async Task PullThenPushTakesTheRefusedPushsPlace()
     {
         using var code = new Scratch();
@@ -301,6 +302,7 @@ public class GitPushTests
     [Test]
     [WindowThread]
     [NotInParallel("windows")]
+    [LastInTheWindowsLane]
     [Arguments(1)]
     [Arguments(0)]
     public async Task PushKnownToBeRefusedAsksToPullFirst(int behind)
@@ -358,6 +360,7 @@ public class GitPushTests
     [Test]
     [WindowThread]
     [NotInParallel("windows")]
+    [LastInTheWindowsLane]
     public async Task GitMenuPushWithoutAsking()
     {
         using var code = new Scratch();
@@ -399,6 +402,7 @@ public class GitPushTests
     [Test]
     [WindowThread]
     [NotInParallel("windows")]
+    [LastInTheWindowsLane]
     public async Task PushWithoutAskingFromNowOn()
     {
         using var code = new Scratch();
@@ -472,6 +476,7 @@ public class GitPushTests
     [Test]
     [WindowThread]
     [NotInParallel("windows")]
+    [LastInTheWindowsLane]
     [Arguments(false)]
     [Arguments(true)]
     public async Task ClickedTwiceQuicklyPushesOnce(bool withoutAsking)

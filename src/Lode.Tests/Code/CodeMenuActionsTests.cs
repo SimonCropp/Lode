@@ -1,4 +1,3 @@
-using TUnit.Core.Enums;
 using static CodeCommandsTests;
 
 /// <summary>
@@ -7,9 +6,7 @@ using static CodeCommandsTests;
 /// in the temp folder. What each runs is tested on its own; these are of what asks for it, and
 /// what it does with the answer.
 /// </summary>
-// Last of the window tests, once the tests that run beside them are done: these run git, which
-// took three times as long with those running git too, every other window test waiting meanwhile.
-[ExecutionPriority(Priority.Low)]
+[LastInTheWindowsLane]
 public class CodeMenuActionsTests
 {
     // History's Revert commit asks first. Cancelled, nothing is done; answered, a commit undoing

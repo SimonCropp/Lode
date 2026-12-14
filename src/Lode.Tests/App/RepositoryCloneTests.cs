@@ -416,6 +416,7 @@ public class RepositoryCloneTests
     [Test]
     [WindowThread]
     [NotInParallel(["windows", "gitConfigEnvironment"])]
+    [LastInTheWindowsLane]
     public async Task OfferClonesThenOpensTheFile()
     {
         using var code = new CodeCommandsTests.Scratch();
@@ -452,6 +453,7 @@ public class RepositoryCloneTests
     [Test]
     [WindowThread]
     [NotInParallel(["windows", "gitConfigEnvironment"])]
+    [LastInTheWindowsLane]
     public async Task OfferSaysWhyACloneFailed()
     {
         using var code = new CodeCommandsTests.Scratch();
@@ -502,6 +504,7 @@ public class RepositoryCloneTests
     [Test]
     [WindowThread]
     [NotInParallel(["windows", "gitConfigEnvironment"])]
+    [LastInTheWindowsLane]
     public async Task OfferAsksBeforeFetchingTheSubmodules()
     {
         using var code = new CodeCommandsTests.Scratch();
@@ -549,6 +552,7 @@ public class RepositoryCloneTests
     [Test]
     [WindowThread]
     [NotInParallel(["windows", "gitConfigEnvironment"])]
+    [LastInTheWindowsLane]
     public async Task OfferLeavesTheSubmodulesOutWhenDeclined()
     {
         using var code = new CodeCommandsTests.Scratch();
@@ -589,6 +593,7 @@ public class RepositoryCloneTests
     [Test]
     [WindowThread]
     [NotInParallel(["windows", "gitConfigEnvironment"])]
+    [LastInTheWindowsLane]
     public async Task OfferSaysWhyTheSubmodulesCouldNotBeFetched()
     {
         using var code = new CodeCommandsTests.Scratch();
