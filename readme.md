@@ -974,6 +974,7 @@ A fork on GitHub gets the repository it was made from as its `upstream` remote, 
  * One ticked by hand whose version hasn't reached its minimum publish age is warned of under the list, by name.
  * The box beside how many are ticked, under the list, ticks every one, whatever its age, or unticks them all where every one is ticked.
  * **Reset** puts the **Minimum publish age** and the ticks back as they were when the dialog opened, leaving **Build afterwards** as it is.
+ * Right-click those selected, one or several, or every one with Ctrl+A, to **Copy** them, Ctrl+C too, a line each, as the list shows them, then the file each is in, a cell to a tab, so they paste into a spreadsheet; or **Copy package name**, each once.
  * A package changed in its file since it was listed is left as it is. One ticked is updated even where the minimum publish age `nuget.config` sets holds its version back, as it was picked.
  * Nothing to update, nothing is asked.
 

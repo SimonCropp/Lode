@@ -136,6 +136,68 @@ public class NugetPreviewTests
     [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OnClick")]
     static extern void Click(Control control, EventArgs e);
 
+    // A key pressed in a control, as pressing it does, without its dialog shown.
+    [UnsafeAccessor(UnsafeAccessorKind.Method, Name = "OnKeyDown")]
+    static extern void KeyDown(Control control, KeyEventArgs e);
+
+    // NUnit's update in two files, both selected, has their rows copied, a line each, each with the
+    // file it is in, a cell to a tab, and NUnit's name copied once. Ctrl+A selects Verify's too, so
+    // the menu offers the names, and Ctrl+C copies the three rows. With none selected, there is no
+    // menu.
+    [Test]
+    public async Task CopiesTheRowsSelected()
+    {
+        var elsewhere = changes[3] with
+        {
+            File = Path.Combine(folder, @"src\Other\Other.csproj")
+        };
+        using var form = new NugetPreviewForm(folder, [changes[0], changes[3], elsewhere], 168, now);
+        _ = form.Updates.Handle;
+        var none = form.RowMenu();
+        form.Updates.Items[1].Selected = true;
+        form.Updates.Items[2].Selected = true;
+        var copied = new List<string>();
+        var setClipboardText = FolderView.SetClipboardText;
+        FolderView.SetClipboardText = copied.Add;
+        List<string> oneName;
+        List<string> twoNames;
+        try
+        {
+            using (var menu = form.RowMenu()!)
+            {
+                oneName = [.. menu.Items.Cast<ToolStripItem>().Select(_ => _.Text!)];
+                menu.Items[0].PerformClick();
+                menu.Items[1].PerformClick();
+            }
+
+            KeyDown(form.Updates, new(Keys.Control | Keys.A));
+            using (var menu = form.RowMenu()!)
+            {
+                twoNames = [.. menu.Items.Cast<ToolStripItem>().Select(_ => _.Text!)];
+            }
+
+            KeyDown(form.Updates, new(Keys.Control | Keys.C));
+        }
+        finally
+        {
+            FolderView.SetClipboardText = setClipboardText;
+        }
+
+        var verify = string.Join('\t', "Verify", "33.8.0", "33.9.0", "2 days ago", "7 days", @"src\Directory.Packages.props");
+        var nunit = string.Join('\t', "NUnit", "3.13.0", "4.3.2", "1 month ago", "7 days", @"src\Tests\Tests.csproj");
+        var nunitElsewhere = string.Join('\t', "NUnit", "3.13.0", "4.3.2", "1 month ago", "7 days", @"src\Other\Other.csproj");
+        await Assert.That(none).IsNull();
+        await Assert.That(oneName).IsEquivalentTo(["Copy", "Copy package name"], CollectionOrdering.Matching);
+        await Assert.That(twoNames).IsEquivalentTo(["Copy", "Copy package names"], CollectionOrdering.Matching);
+        await Assert.That(copied).IsEquivalentTo(
+            [
+                string.Join(Environment.NewLine, nunit, nunitElsewhere),
+                "NUnit",
+                string.Join(Environment.NewLine, verify, nunit, nunitElsewhere)
+            ],
+            CollectionOrdering.Matching);
+    }
+
     // Verify, 2 days old, and dotnet-ef, whose source didn't say when, ticked by hand short of the 7
     // days, are warned of under the list.
     [Test]

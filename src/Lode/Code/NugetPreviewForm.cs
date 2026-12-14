@@ -10,7 +10,8 @@
 /// that hasn't reached its minimum publish age, by hand, is warned of under the list. Under that,
 /// how many are ticked has a box that ticks every one, whatever its age, or unticks them all where
 /// every one is ticked, and Reset puts the minimum publish age and the ticks back as they were when
-/// it opened. Update makes those ticked, then builds where Build afterwards is ticked.
+/// it opened. Those selected, one or several, or every one by Ctrl+A, are copied, by right-click
+/// or Ctrl+C. Update makes those ticked, then builds where Build afterwards is ticked.
 /// </summary>
 class NugetPreviewForm : Form
 {
@@ -285,6 +286,8 @@ class NugetPreviewForm : Form
         TickByMinPublishAge();
         minPublishAge.SelectedIndexChanged += (_, _) => TickByMinPublishAge();
         list.ItemChecked += (_, _) => ShowTicks();
+        list.MouseUp += OnListMouseUp;
+        list.KeyDown += OnListKeyDown;
     }
 
     /// <summary>
@@ -397,6 +400,155 @@ class NugetPreviewForm : Form
         }
 
         accept.Enabled = ticked > 0;
+    }
+
+    // An update right-clicked has the menu of those selected: of them all where it is one of them,
+    // as several are, otherwise of it alone, selected in their place.
+    void OnListMouseUp(object? sender, MouseEventArgs args)
+    {
+        if (args.Button != MouseButtons.Right)
+        {
+            return;
+        }
+
+        if (list.HitTest(args.Location).Item is not { } item)
+        {
+            return;
+        }
+
+        if (!item.Selected)
+        {
+            list.SelectedItems.Clear();
+            item.Selected = true;
+        }
+
+        item.Focused = true;
+        ShowMenu(args.Location);
+    }
+
+    // Ctrl+A selects every update, Ctrl+C copies those selected, and the menu key or Shift+F10
+    // shows their menu, under the one with the focus, or the first of them where it isn't one.
+    void OnListKeyDown(object? sender, KeyEventArgs args)
+    {
+        switch (args.KeyData)
+        {
+            case Keys.Control | Keys.A:
+                SelectAll();
+                break;
+            case Keys.Control | Keys.C:
+                CopyRows();
+                break;
+            case Keys.Apps:
+            case Keys.Shift | Keys.F10:
+                if (list.SelectedItems.Count > 0)
+                {
+                    var under = list.SelectedItems[0];
+                    if (list.FocusedItem is { Selected: true } focused)
+                    {
+                        under = focused;
+                    }
+
+                    var bounds = under.Bounds;
+                    ShowMenu(new(bounds.Left + 20, bounds.Bottom));
+                }
+
+                break;
+            default:
+                return;
+        }
+
+        args.Handled = true;
+        args.SuppressKeyPress = true;
+    }
+
+    void SelectAll()
+    {
+        list.BeginUpdate();
+        foreach (ListViewItem item in list.Items)
+        {
+            item.Selected = true;
+        }
+
+        list.EndUpdate();
+    }
+
+    void ShowMenu(Point location)
+    {
+        if (RowMenu() is not { } menu)
+        {
+            return;
+        }
+
+        menu.Closed += (_, _) => BeginInvoke(menu.Dispose);
+        menu.Show(list, location);
+    }
+
+    /// <summary>
+    /// The right-click menu of the updates selected: Copy, their rows, and Copy package name, or
+    /// names where they are of more than one. None where none is selected.
+    /// </summary>
+    internal ExplorerMenu? RowMenu()
+    {
+        var selected = SelectedChanges();
+        if (selected.Count == 0)
+        {
+            return null;
+        }
+
+        var menu = new ExplorerMenu();
+        menu.Items.Add(
+            new ToolStripMenuItem("Copy", null, (_, _) => CopyRows())
+            {
+                ShortcutKeyDisplayString = "Ctrl+C"
+            });
+        var names = "Copy package name";
+        if (PackageNames(selected).Count() > 1)
+        {
+            names = "Copy package names";
+        }
+
+        menu.Items.Add(names, null, (_, _) => Copy(PackageNames(SelectedChanges())));
+        return menu;
+    }
+
+    List<PackageChange> SelectedChanges() =>
+        list.SelectedItems
+            .Cast<ListViewItem>()
+            .Select(_ => (PackageChange) _.Tag!)
+            .ToList();
+
+    // Each package once, though it is updated in several files.
+    static IEnumerable<string> PackageNames(IEnumerable<PackageChange> changes) =>
+        changes
+            .Select(_ => _.Package)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+    // The rows selected, a line each, as the list shows them, then the file each is in, as its
+    // group heads it, so that the same package in several files can be told apart, a cell to a
+    // tab, so that they paste into a spreadsheet a cell at a time.
+    void CopyRows() =>
+        Copy(
+            list.SelectedItems
+                .Cast<ListViewItem>()
+                .Select(RowText));
+
+    static string RowText(ListViewItem item)
+    {
+        var cells = item.SubItems
+            .Cast<ListViewItem.ListViewSubItem>()
+            .Select(_ => _.Text)
+            .Append(item.Group!.Header);
+        return string.Join('\t', cells);
+    }
+
+    // Nothing where none is selected, leaving what is on the clipboard.
+    static void Copy(IEnumerable<string> lines)
+    {
+        var text = string.Join(Environment.NewLine, lines);
+        if (text.Length > 0)
+        {
+            FolderView.SetClipboardText(text);
+        }
     }
 
     // The columns as wide as what is in them, but no narrower than their headings, once the list
