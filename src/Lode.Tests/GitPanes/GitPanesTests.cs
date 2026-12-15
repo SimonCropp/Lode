@@ -1036,7 +1036,7 @@ public partial class GitPanesTests
         Click(list, 1);
         await Assert.That(list.SelectedIndices.Count).IsEqualTo(0);
         await Assert.That(pane.FileList.VirtualListSize).IsEqualTo(0);
-        PumpFor(TimeSpan.FromMilliseconds(SystemInformation.DoubleClickTime * 2 + 200));
+        await UntilTimers(list, nameEditTimer);
         await Assert.That(list.SelectedIndices.Count).IsEqualTo(0);
         await Assert.That(pane.FileList.VirtualListSize).IsEqualTo(0);
 
@@ -1071,7 +1071,7 @@ public partial class GitPanesTests
         await Assert.That(list.SelectedIndices.Cast<int>().ToList()).IsEquivalentTo([0]);
 
         Click(list, 0, controlHeld);
-        PumpFor(TimeSpan.FromMilliseconds(SystemInformation.DoubleClickTime * 2 + 200));
+        await UntilTimers(list, nameEditTimer, afterNameEditTimer);
 
         await Assert.That(list.SelectedIndices.Cast<int>().ToList()).IsEquivalentTo([0]);
         await Assert.That(pane.FileList.VirtualListSize).IsEqualTo(PaneStubs.CommitFiles.Count);
@@ -1097,7 +1097,7 @@ public partial class GitPanesTests
         await Assert.That(list.SelectedIndices.Cast<int>().ToList()).IsEquivalentTo([0]);
 
         Keystroke.Holding(Keys.LButton, () => Click(list, 0));
-        PumpFor(TimeSpan.FromMilliseconds(SystemInformation.DoubleClickTime * 2 + 200));
+        await UntilTimers(list, nameEditTimer);
 
         await Assert.That(list.SelectedIndices.Count).IsEqualTo(0);
         await Assert.That(pane.FileList.VirtualListSize).IsEqualTo(0);
@@ -1156,7 +1156,7 @@ public partial class GitPanesTests
 
         Click(list, 0);
         await Assert.That(list.SelectedIndices.Count).IsEqualTo(0);
-        PumpFor(TimeSpan.FromMilliseconds(SystemInformation.DoubleClickTime * 2 + 200));
+        await UntilTimers(list, nameEditTimer);
         await Assert.That(list.SelectedIndices.Count).IsEqualTo(0);
 
         pane.Reload();
@@ -1273,7 +1273,7 @@ public partial class GitPanesTests
         var pane = form.GitPanes.HistoryPane;
         var list = pane.CommitList;
         Click(list, 0);
-        PumpFor(TimeSpan.FromMilliseconds(SystemInformation.DoubleClickTime * 2 + 200));
+        await UntilTimers(list, nameEditTimer);
         await Assert.That(list.SelectedIndices.Count).IsEqualTo(0);
 
         pane.Bind(fixture.At("Source"));
@@ -1386,8 +1386,11 @@ public partial class GitPanesTests
             GitCache.ChangedAt(Path.Combine([repo, .. path]));
             await Pump.Until(() => Volatile.Read(ref changesRead) > changesBefore);
 
-            // Long enough for whatever else the change was told of with to have come too.
-            await Pump.For(TimeSpan.FromMilliseconds(300));
+            // Long enough for whatever else the change was told of with to have come too, unless
+            // History has read again already.
+            var told = Stopwatch.GetTimestamp();
+            await Pump.Until(() => Volatile.Read(ref historyRead) > historyBefore ||
+                                   Stopwatch.GetElapsedTime(told) > TimeSpan.FromMilliseconds(300));
             await PaneStubs.Settled(form);
             return Volatile.Read(ref historyRead) > historyBefore;
         }
@@ -1720,7 +1723,7 @@ public partial class GitPanesTests
         await Assert.That(files.TopItem?.Index).IsEqualTo(10);
 
         Click(commits, 0);
-        PumpFor(TimeSpan.FromMilliseconds(SystemInformation.DoubleClickTime * 2 + 200));
+        await UntilTimers(commits, nameEditTimer);
         await Assert.That(files.VirtualListSize).IsEqualTo(0);
 
         Click(commits, 0);
@@ -2821,6 +2824,51 @@ public partial class GitPanesTests
         PostMessage(list.Handle, 0x0202, keys, point);
         NativeMethods.SendMessage(list.Handle, 0x0201, 1 | keys, point);
         Application.DoEvents();
+    }
+
+    // comctl32's timers for the list. A click on the row already picked sets IDT_NAMEEDIT, which
+    // comes once the double-click time has passed with no second click: see RowList. Where the
+    // list is left to take that up, as after a click with Ctrl, it sets another, which comes as
+    // long again after.
+    const int nameEditTimer = 42;
+    const int afterNameEditTimer = 43;
+
+    // Messages handled until each of the list's timers given has come and been taken up: what a
+    // click leaves to happen once the double-click time has passed has happened. Rather than for
+    // as long as they could take, twice the double-click time and more, which was most of what
+    // these tests took.
+    static async Task UntilTimers(RowList list, params int[] timers)
+    {
+        var watch = new TimerWatch(list.Handle, timers);
+        Application.AddMessageFilter(watch);
+        try
+        {
+            await Pump.Until(() => watch.AllCame);
+        }
+        finally
+        {
+            Application.RemoveMessageFilter(watch);
+        }
+    }
+
+    // Sees the window's messages as they are taken from its queue, before they are handled.
+    sealed class TimerWatch(IntPtr window, int[] timers) : IMessageFilter
+    {
+        const int timerMessage = 0x0113;
+        HashSet<int> came = [];
+
+        public bool AllCame => timers.All(came.Contains);
+
+        public bool PreFilterMessage(ref Message message)
+        {
+            if (message.Msg == timerMessage &&
+                message.HWnd == window)
+            {
+                came.Add((int) message.WParam);
+            }
+
+            return false;
+        }
     }
 
     static void ClickAt(RowList list, Point at)
