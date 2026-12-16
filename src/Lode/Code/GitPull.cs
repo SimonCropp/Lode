@@ -379,7 +379,7 @@ static class GitPull
             else if (weighed.Files == 0)
             {
                 merged = true;
-                text += $"\nIts changes are in {defaultBranch}, squashed in say.";
+                text += $"\nIts changes are already in {defaultBranch}, likely squash-merged.";
             }
             else if (weighed.Ahead is { } ahead)
             {

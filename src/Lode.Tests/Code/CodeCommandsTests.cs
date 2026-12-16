@@ -4167,7 +4167,7 @@ public class CodeCommandsTests
                     Details:
                 Repo-merged: nothing to pull
                   origin/merged, the branch merged tracks, has gone from origin, deleted there once merged say, so there is nothing to pull.
-                  Its changes are in main, squashed in say.
+                  Its changes are already in main, likely squash-merged.
 
                 Repo-unmerged: nothing to pull
                   origin/unmerged, the branch unmerged tracks, has gone from origin, deleted there once merged say, so there is nothing to pull.

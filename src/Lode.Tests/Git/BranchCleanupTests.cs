@@ -322,7 +322,7 @@ public class BranchCleanupTests
             .Snapshot(
                 """
                 [x] merged: Merged into main
-                [x] squashed: Its changes are in main, squashed in say
+                [x] squashed: Its changes are already in main, likely squash-merged
                 [x] gone: Deleted from origin
                 [x] stale-pushed: No commits in 3 months, and origin has every one
                 [ ] stale-local: No commits in 3 months, but never published

@@ -477,7 +477,7 @@ static class BranchCleanup
 
         if (branch.Files == 0)
         {
-            return new(true, $"Its changes are in {branch.Default}, squashed in say");
+            return new(true, $"Its changes are already in {branch.Default}, likely squash-merged");
         }
 
         if (branch is {Gone: true, Upstream: { } gone})

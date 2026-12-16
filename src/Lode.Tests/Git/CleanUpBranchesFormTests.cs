@@ -128,7 +128,7 @@ public class CleanUpBranchesFormTests
                 [ ] old-ahead | 4 months ago | origin/old-ahead, 2 not pushed | 1 commit, 1 file | No commits in 3 months, but 2 commits aren't pushed
                 [x] merged | 2 months ago | origin/merged | Merged | Merged into main
                 [ ] quiet | 1 month ago | origin/quiet | 1 commit, 1 file | Committed to within 3 months
-                [x] squashed | 1 month ago | Not published | Changes merged | Its changes are in main, squashed in say
+                [x] squashed | 1 month ago | Not published | Changes merged | Its changes are already in main, likely squash-merged
                 [x] gone | 10 days ago | Deleted from origin | 2 commits, 4 files | Deleted from origin
                 [ ] recent | 2 days ago | origin/recent | 1 commit, 1 file | Committed to within 3 months
                 Warning: gone is ticked, though it has commits neither its default branch nor its remote has.
