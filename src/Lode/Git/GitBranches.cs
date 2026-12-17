@@ -813,7 +813,7 @@ static class GitBranches
     // name like [x].txt isn't taken as a pattern. What git says goes in errors, should it fail.
     static void Restore(string repo, string source, string where, List<string>? paths, List<string> errors)
     {
-        if (paths is not { Count: > 0 })
+        if (paths is not {Count: > 0})
         {
             return;
         }
@@ -841,14 +841,16 @@ static class GitBranches
         return null;
     }
 
+    // Submodules come along to the commits the branch has for them: see
+    // GitSubmodules.KeepingInStep.
     static CodeCommands.RepoResult SwitchTo(string repo, Branch target, Cancel cancel)
     {
         if (target.Remote)
         {
-            return CodeCommands.GitToItsEnd(repo, cancel, "switch", "--track", target.Name);
+            return GitSubmodules.KeepingInStep(repo, cancel, () => CodeCommands.GitToItsEnd(repo, cancel, "switch", "--track", target.Name));
         }
 
-        return CodeCommands.GitToItsEnd(repo, cancel, "switch", target.Name);
+        return GitSubmodules.KeepingInStep(repo, cancel, () => CodeCommands.GitToItsEnd(repo, cancel, "switch", target.Name));
     }
 
     // The local branch switching to a branch leaves checked out: origin/feature's is feature.
@@ -1002,7 +1004,8 @@ static class GitBranches
     /// Makes a branch called <paramref name="name"/> at the commit checked out, and switches to
     /// it. What is uncommitted comes along: it is the same commit. Or, for History's Create
     /// branch from commit, at <paramref name="at"/>, a commit's sha: what is uncommitted comes
-    /// along unless git would have to overwrite it, when nothing is made.
+    /// along unless git would have to overwrite it, when nothing is made. Submodules come along
+    /// to the commits it has for them: see <see cref="GitSubmodules.KeepingInStep"/>.
     /// </summary>
     public static CodeCommands.RepoResult Create(string repo, string name, Cancel cancel, string? at = null)
     {
@@ -1011,16 +1014,17 @@ static class GitBranches
             return CodeCommands.GitToItsEnd(repo, cancel, "switch", "-c", name);
         }
 
-        return CodeCommands.GitToItsEnd(repo, cancel, "switch", "-c", name, at);
+        return GitSubmodules.KeepingInStep(repo, cancel, () => CodeCommands.GitToItsEnd(repo, cancel, "switch", "-c", name, at));
     }
 
     /// <summary>
     /// History's Checkout commit: <paramref name="sha"/> checked out on no branch, the branch
     /// left where it was. What is uncommitted comes along unless git would have to overwrite it,
-    /// when nothing is checked out.
+    /// when nothing is checked out. Submodules come along to the commits it has for them: see
+    /// <see cref="GitSubmodules.KeepingInStep"/>.
     /// </summary>
     public static CodeCommands.RepoResult CheckoutCommit(string repo, string sha, Cancel cancel) =>
-        CodeCommands.GitToItsEnd(repo, cancel, "switch", "--detach", sha);
+        GitSubmodules.KeepingInStep(repo, cancel, () => CodeCommands.GitToItsEnd(repo, cancel, "switch", "--detach", sha));
 
     /// <summary>
     /// Renames the local branch <paramref name="name"/> to <paramref name="newName"/>. The branch

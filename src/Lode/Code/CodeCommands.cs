@@ -255,7 +255,8 @@ static class CodeCommands
     // conflict, is undone. Run on a folder of repositories, one left part way would be found only
     // later, its Push refused till it was settled. Part way through a merge or a rebase of the
     // user's own already, which git would refuse to pull into, nothing is pulled: undoing the pull
-    // would undo that too, its conflicts settled perhaps, waiting to be committed.
+    // would undo that too, its conflicts settled perhaps, waiting to be committed. Submodules the
+    // pull moved on come along, once any undo is done: see GitSubmodules.KeepingInStep.
     static RepoResult Pull(string repo, Cancel cancel, string notDone)
     {
         if (Unfinished(repo) is { } before)
@@ -265,17 +266,25 @@ static class CodeCommands
 
         // Not while the background fetch is fetching it: see FetchTurn.
         using var turn = FetchTurn.Take(repo, cancel);
-        var pull = GitPull.Run(repo, cancel);
-        if (!pull.Succeeded &&
-            Unfinished(repo) is { } unfinished)
-        {
-            var (undone, conflict) = Undo(repo, unfinished, Pulling, notDone, "pull it yourself", "git pull");
-            pull = pull with
+        var pull = GitSubmodules.KeepingInStep(
+            repo,
+            cancel,
+            () =>
             {
-                Output = $"{pull.Output}\n{undone}".Trim(),
-                Conflict = conflict
-            };
-        }
+                var pulled = GitPull.Run(repo, cancel);
+                if (pulled.Succeeded ||
+                    Unfinished(repo) is not { } unfinished)
+                {
+                    return pulled;
+                }
+
+                var (undone, conflict) = Undo(repo, unfinished, Pulling, notDone, "pull it yourself", "git pull");
+                return pulled with
+                {
+                    Output = $"{pulled.Output}\n{undone}".Trim(),
+                    Conflict = conflict
+                };
+            });
 
         if (cancel.IsCancellationRequested ||
             FastForwardOthers(repo) is not { } others)
@@ -519,10 +528,11 @@ static class CodeCommands
     /// one tracking none to one of its own name there, which it tracks from then on, as Push does.
     /// A branch that has diverged from origin is left as it is, as is one whose merge would
     /// conflict: the merge is undone, so none is left part way through one. Nor is one merged
-    /// into that is part way through a merge or a rebase already.
+    /// into that is part way through a merge or a rebase already. Submodules upstream moved on
+    /// come along: see <see cref="GitSubmodules.KeepingInStep"/>.
     /// </summary>
     public static Task<List<RepoResult>> SyncFork(IReadOnlyList<string> repos, IProgress<string>? progress = null, Cancel cancel = default) =>
-        ForEach(repos, progress, cancel, repo => SyncFork(repo, cancel));
+        ForEach(repos, progress, cancel, repo => GitSubmodules.KeepingInStep(repo, cancel, () => SyncFork(repo, cancel)));
 
     static RepoResult SyncFork(string repo, Cancel cancel)
     {
@@ -808,7 +818,7 @@ static class CodeCommands
                 // Where there is no local branch of that name yet, git makes one tracking
                 // origin's: told that origin's is the one, as in a fork upstream has a branch
                 // of the name too, and git, finding it on two remotes, makes none.
-                return GitToItsEnd(repo, cancel, "-c", "checkout.defaultRemote=origin", "switch", branch.Output);
+                return GitSubmodules.KeepingInStep(repo, cancel, () => GitToItsEnd(repo, cancel, "-c", "checkout.defaultRemote=origin", "switch", branch.Output));
             });
 
     const string originHead = "refs/remotes/origin/";
