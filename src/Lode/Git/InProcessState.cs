@@ -7,8 +7,9 @@
 static class InProcessState
 {
     /// <summary>
-    /// Null where the repository can't be read here. None of its files stay open once this
-    /// returns, as Windows would then not let them, or the folder, be deleted.
+    /// Null where the repository can't be read here, or has nothing to read yet. None of its
+    /// files stay open once this returns, as Windows would then not let them, or the folder, be
+    /// deleted.
     /// </summary>
     public static GitState? FromFiles(string repo, Cancel cancel)
     {
@@ -19,8 +20,12 @@ static class InProcessState
 
         try
         {
+            // Until git clone has fetched the repository and checked its branch out, HEAD names
+            // refs/heads/.invalid, which no branch can be called: there is no branch, nor any
+            // commit, to show yet. Git can't name it either.
             using var repository = GitRepository.Open(repo);
-            if (repository == null)
+            if (repository == null ||
+                repository.HeadRef == "refs/heads/.invalid")
             {
                 return null;
             }
@@ -46,7 +51,7 @@ static class InProcessState
             {
                 state = state with
                 {
-                    Unpublished = GitState.IsUnpublished(_ => repository.Config.Get(_) is { Length: > 0 }, branch)
+                    Unpublished = GitState.IsUnpublished(_ => repository.Config.Get(_) is {Length: > 0}, branch)
                 };
             }
 

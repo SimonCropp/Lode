@@ -46,11 +46,23 @@ sealed class GitCells
     }
 
     /// <summary>
-    /// What the column says of the item: a repository's state, a file's change, or how many
-    /// changes a folder holds. Nothing for one that hasn't changed, or that isn't known yet.
+    /// The folders being cloned into, which the column says so of till each clone is done,
+    /// whatever has been read of them meanwhile.
+    /// </summary>
+    public IReadOnlySet<string> Cloning { get; init; } = new HashSet<string>();
+
+    /// <summary>
+    /// What the column says of the item: a repository's state, that it is being cloned, a file's
+    /// change, or how many changes a folder holds. Nothing for one that hasn't changed, or that
+    /// isn't known yet.
     /// </summary>
     public string Text(FileEntry entry)
     {
+        if (Cloning.Contains(entry.FullPath))
+        {
+            return "Cloning…";
+        }
+
         if (repos.TryGetValue(entry.FullPath, out var state))
         {
             return state.Describe();

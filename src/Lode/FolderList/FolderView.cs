@@ -171,6 +171,9 @@ sealed class FolderView : UserControl
     // The sites the repositories' origins are on, read with their states.
     Dictionary<string, RemoteSite> gitSites = new(StringComparer.OrdinalIgnoreCase);
 
+    // The folders the Actions panel was cloning into as the Git column was last made.
+    HashSet<string> cloning = new(StringComparer.OrdinalIgnoreCase);
+
     GitCells gitCells = GitCells.None;
 
     // The reading of the states under way, one at a time: asked for again meanwhile, it reads
@@ -2348,6 +2351,7 @@ sealed class FolderView : UserControl
         gitPending = false;
         gitStates.Clear();
         gitSites.Clear();
+        cloning = new(StringComparer.OrdinalIgnoreCase);
         gitCells = GitCells.None;
         repos = new(StringComparer.OrdinalIgnoreCase);
         containingRepo = null;
@@ -2435,7 +2439,7 @@ sealed class FolderView : UserControl
     /// <summary>
     /// Reads again the state of the repository the folder is in, and of those it lists while
     /// the Git, Tag or Version column shows: the folder was read, or the window came back to the front, where
-    /// a commit made in a terminal meanwhile changed it, or a git action finished. A view nobody
+    /// a commit made in a terminal meanwhile changed it, or a git action started or finished. A view nobody
     /// can see reads once it shows.
     /// </summary>
     public void ReadGitState()
@@ -2444,6 +2448,15 @@ sealed class FolderView : UserControl
             IsDisposed)
         {
             return;
+        }
+
+        // A clone started or done in the Actions panel, which has the Git column made again: its
+        // folder says it is being cloned till it is done, then what is read of it.
+        var nowCloning = RepositoryClone.Cloning();
+        if (!nowCloning.SetEquals(cloning))
+        {
+            cloning = nowCloning;
+            GitStatesChanged();
         }
 
         var wanted = new List<string>();
@@ -2702,7 +2715,10 @@ sealed class FolderView : UserControl
             gitStates.TryGetValue(containingRepo, out containing);
         }
 
-        gitCells = new(gitStates, containingRepo, containing);
+        gitCells = new(gitStates, containingRepo, containing)
+        {
+            Cloning = cloning
+        };
         rowsStale = true;
         if (sortColumn is gitColumn or tagColumn or versionColumn &&
             !editing)

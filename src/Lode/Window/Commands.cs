@@ -87,13 +87,13 @@ sealed class Commands
             {
                 Glyph = Icons.LargeIcons,
                 Shortcut = "Ctrl+Shift+2",
-                Checked = window.ActiveView is { LargeIcons: true }
+                Checked = window.ActiveView is {LargeIcons: true}
             },
             new("Details", () => ShowLargeIcons(false), window.ActiveView != null)
             {
                 Glyph = Icons.Details,
                 Shortcut = "Ctrl+Shift+6",
-                Checked = window.ActiveView is { LargeIcons: false }
+                Checked = window.ActiveView is {LargeIcons: false}
             },
             new("Show hidden items", ToggleHidden)
             {
@@ -332,7 +332,7 @@ sealed class Commands
     {
         foreach (var command in viewCommands)
         {
-            if (command is not { Enabled: true })
+            if (command is not {Enabled: true})
             {
                 continue;
             }
@@ -594,7 +594,7 @@ sealed class Commands
 
     void OpenTerminal(bool admin)
     {
-        if (window.ActiveView is { IsReadOnly: false } view)
+        if (window.ActiveView is {IsReadOnly: false} view)
         {
             FileOperations.OpenTerminal(view.CurrentPath, admin);
         }
@@ -726,7 +726,7 @@ sealed class Commands
     {
         var cloned = false;
         await ActionLog.Run(
-            "Git clone",
+            RepositoryClone.ActionTitle,
             [destination],
             async (progress, cancel) =>
             {

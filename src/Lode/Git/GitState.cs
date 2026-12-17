@@ -228,7 +228,10 @@ sealed record GitState(string? Branch, string? Commit, int Ahead, int Behind, IR
     /// </summary>
     public static GitState? FromGit(string repo, Cancel cancel)
     {
-        if (Status(repo, cancel) is not { } state)
+        // Git can name no branch, nor commit, of a repository git clone is still fetching, whose
+        // HEAD names refs/heads/.invalid till then: there is nothing to show of it yet.
+        if (Status(repo, cancel) is not { } state ||
+            state is {Branch: "(unknown)", Commit: null})
         {
             return null;
         }

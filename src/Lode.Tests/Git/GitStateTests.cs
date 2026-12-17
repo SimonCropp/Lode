@@ -20,7 +20,10 @@ public class GitStateTests
                 "# branch.upstream origin/main",
                 "# branch.ab +0 -0"));
 
-        await Assert.That(state).IsEqualTo(new GitState("main", commit, 0, 0, []) with { UpstreamName = "origin/main" });
+        await Assert.That(state).IsEqualTo(new GitState("main", commit, 0, 0, []) with
+        {
+            UpstreamName = "origin/main"
+        });
     }
 
     // One entry a path, whatever has happened to it, in order of their paths. A rename's entry
@@ -94,7 +97,10 @@ public class GitStateTests
                 "# branch.upstream origin/feature",
                 "# branch.ab +12 -3"));
 
-        await Assert.That(state).IsEqualTo(new GitState("feature", commit, 12, 3, []) with { UpstreamName = "origin/feature" });
+        await Assert.That(state).IsEqualTo(new GitState("feature", commit, 12, 3, []) with
+        {
+            UpstreamName = "origin/feature"
+        });
     }
 
     // The branch tracked is kept as git names it, the remote's name, then the branch's there,
@@ -122,9 +128,16 @@ public class GitStateTests
                 "# branch.upstream upstream/main",
                 "# branch.ab +0 -0"));
 
-        await Assert.That(tracked).IsEqualTo(new GitState("fix", commit, 1, 0, []) with { UpstreamName = "origin/feature/x" });
+        await Assert.That(tracked).IsEqualTo(new GitState("fix", commit, 1, 0, []) with
+        {
+            UpstreamName = "origin/feature/x"
+        });
         await Assert.That(tracked.OriginBranch).IsEqualTo("feature/x");
-        await Assert.That(gone).IsEqualTo(new GitState("merged", commit, 0, 0, []) with { UpstreamName = "origin/merged", UpstreamGone = true });
+        await Assert.That(gone).IsEqualTo(new GitState("merged", commit, 0, 0, []) with
+        {
+            UpstreamName = "origin/merged",
+            UpstreamGone = true
+        });
         await Assert.That(gone.Upstream).IsTrue();
         await Assert.That(gone.OriginBranch).IsNull();
         await Assert.That(otherRemote.OriginBranch).IsNull();
@@ -138,12 +151,26 @@ public class GitStateTests
     [Test]
     public async Task ABranchWhoseTrackedBranchIsGoneHasCommitsToPush()
     {
-        var gone = new GitState("main", commit, 0, 0, []) with { UpstreamName = "origin/main", UpstreamGone = true };
+        var gone = new GitState("main", commit, 0, 0, []) with
+        {
+            UpstreamName = "origin/main",
+            UpstreamGone = true
+        };
 
         await Assert.That(gone.NothingToPush).IsFalse();
-        await Assert.That((gone with { Commit = null }).NothingToPush).IsTrue();
-        await Assert.That((gone with { UpstreamGone = false }).NothingToPush).IsTrue();
-        await Assert.That((gone with { UpstreamName = null, UpstreamGone = false }).NothingToPush).IsFalse();
+        await Assert.That((gone with
+        {
+            Commit = null
+        }).NothingToPush).IsTrue();
+        await Assert.That((gone with
+        {
+            UpstreamGone = false
+        }).NothingToPush).IsTrue();
+        await Assert.That((gone with
+        {
+            UpstreamName = null,
+            UpstreamGone = false
+        }).NothingToPush).IsFalse();
     }
 
     [Test]
@@ -185,10 +212,16 @@ public class GitStateTests
         await Assert.That(State("main", 1, 0, 0).Describe()).IsEqualTo("main · 1 change");
         await Assert.That(State("main", 1234, 2, 1).Describe()).IsEqualTo("main · 1,234 changes · 2 ahead · 1 behind");
         await Assert.That(State("main", 0, 0, 5).Describe()).IsEqualTo("main · 5 behind");
-        await Assert.That((State("main", 0, 1, 0) with { ForkBehind = 12 }).Describe()).IsEqualTo("main · 1 ahead · 12 behind upstream");
+        await Assert.That((State("main", 0, 1, 0) with
+        {
+            ForkBehind = 12
+        }).Describe()).IsEqualTo("main · 1 ahead · 12 behind upstream");
         await Assert.That(State(null, 2, 0, 0).Describe()).IsEqualTo("Detached at 0123456 · 2 changes");
         await Assert.That(new GitState("main", null, 0, 0, []).Describe()).IsEqualTo("main · no commits yet");
-        await Assert.That((State("feature", 1, 0, 0) with { Unpublished = true }).Describe()).IsEqualTo("feature · 1 change · not published");
+        await Assert.That((State("feature", 1, 0, 0) with
+        {
+            Unpublished = true
+        }).Describe()).IsEqualTo("feature · 1 change · not published");
     }
 
     // The status bar shows each part on its own, to act on: the same text as Describe, part by
@@ -239,7 +272,10 @@ public class GitStateTests
 
         var state = await Read(repo);
 
-        await Assert.That(state).IsEqualTo(new GitState("main", Head(repo), 0, 0, []) with { UpstreamName = "origin/main" });
+        await Assert.That(state).IsEqualTo(new GitState("main", Head(repo), 0, 0, []) with
+        {
+            UpstreamName = "origin/main"
+        });
     }
 
     // A file changed, one staged, one untracked and a folder of them, each one change, and one
@@ -270,20 +306,20 @@ public class GitStateTests
 
         await Assert.That(state).IsEqualTo(
             new GitState(
-                "main",
-                Head(repo),
-                1,
-                0,
-                [
-                    new("New", GitChange.Untracked),
-                    new("loose.txt", GitChange.Untracked),
-                    new("src/deep.txt", GitChange.Modified),
-                    new("staged.txt", GitChange.Added),
-                    new("tracked.txt", GitChange.Modified)
-                ]) with
-            {
-                UpstreamName = "origin/main"
-            });
+                    "main",
+                    Head(repo),
+                    1,
+                    0,
+                    [
+                        new("New", GitChange.Untracked),
+                        new("loose.txt", GitChange.Untracked),
+                        new("src/deep.txt", GitChange.Modified),
+                        new("staged.txt", GitChange.Added),
+                        new("tracked.txt", GitChange.Modified)
+                    ]) with
+                {
+                    UpstreamName = "origin/main"
+                });
     }
 
     // Staged as a rename, the file is one change, not one gone and one new. One deleted, staged
@@ -322,11 +358,17 @@ public class GitStateTests
         CodeCommandsTests.Scratch.Git(other, "push");
         Commit(repo, "mine.txt");
 
-        await Assert.That(await Read(repo)).IsEqualTo(new GitState("main", Head(repo), 1, 0, []) with { UpstreamName = "origin/main" });
+        await Assert.That(await Read(repo)).IsEqualTo(new GitState("main", Head(repo), 1, 0, []) with
+        {
+            UpstreamName = "origin/main"
+        });
 
         CodeCommandsTests.Scratch.Git(repo, "fetch");
 
-        await Assert.That(await Read(repo)).IsEqualTo(new GitState("main", Head(repo), 1, 1, []) with { UpstreamName = "origin/main" });
+        await Assert.That(await Read(repo)).IsEqualTo(new GitState("main", Head(repo), 1, 1, []) with
+        {
+            UpstreamName = "origin/main"
+        });
     }
 
     // A branch made here tracks none, so is yet to be published, until Push publishes it. Not in
@@ -339,12 +381,18 @@ public class GitStateTests
         var repo = code.CreateRepo("Repo");
         CodeCommandsTests.Scratch.Git(repo, "switch", "-c", "feature");
 
-        await Assert.That(await Read(repo)).IsEqualTo(new GitState("feature", Head(repo), 0, 0, []) with { Unpublished = true });
+        await Assert.That(await Read(repo)).IsEqualTo(new GitState("feature", Head(repo), 0, 0, []) with
+        {
+            Unpublished = true
+        });
 
         var pushed = await CodeCommands.Push([repo], null);
 
         await Assert.That(pushed[0].Succeeded).IsTrue();
-        await Assert.That(await Read(repo)).IsEqualTo(new GitState("feature", Head(repo), 0, 0, []) with { UpstreamName = "origin/feature" });
+        await Assert.That(await Read(repo)).IsEqualTo(new GitState("feature", Head(repo), 0, 0, []) with
+        {
+            UpstreamName = "origin/feature"
+        });
 
         CodeCommandsTests.Scratch.Git(repo, "switch", "-c", "elsewhere");
         CodeCommandsTests.Scratch.Git(repo, "config", "branch.elsewhere.remote", "origin");
@@ -367,11 +415,18 @@ public class GitStateTests
         code.CommitUpstream("Repo", "one.txt", "one");
         code.CommitUpstream("Repo", "two.txt", "two");
 
-        await Assert.That(await Read(fork)).IsEqualTo(new GitState("main", Head(fork), 0, 0, []) with { UpstreamName = "origin/main" });
+        await Assert.That(await Read(fork)).IsEqualTo(new GitState("main", Head(fork), 0, 0, []) with
+        {
+            UpstreamName = "origin/main"
+        });
 
         CodeCommandsTests.Scratch.Git(fork, "fetch", "upstream");
 
-        await Assert.That(await Read(fork)).IsEqualTo(new GitState("main", Head(fork), 0, 0, []) with { UpstreamName = "origin/main", ForkBehind = 2 });
+        await Assert.That(await Read(fork)).IsEqualTo(new GitState("main", Head(fork), 0, 0, []) with
+        {
+            UpstreamName = "origin/main",
+            ForkBehind = 2
+        });
     }
 
     // The branch tracked, as both readers name it: origin's by the branch's own name and by
@@ -408,16 +463,16 @@ public class GitStateTests
         var ambiguous = await Tracked("main");
 
         await Verify(
-            new
-            {
-                main,
-                sameName,
-                otherName,
-                local,
-                otherRemote,
-                gone,
-                ambiguous
-            })
+                new
+                {
+                    main,
+                    sameName,
+                    otherName,
+                    local,
+                    otherRemote,
+                    gone,
+                    ambiguous
+                })
             .Snapshot(
                 """
                 {
@@ -471,7 +526,10 @@ public class GitStateTests
 
         var state = await Read(repo);
 
-        await Assert.That(state).IsEqualTo(new GitState("main", Head(repo), 1, 1, [new("tracked.txt", GitChange.Conflicted)]) with { UpstreamName = "origin/main" });
+        await Assert.That(state).IsEqualTo(new GitState("main", Head(repo), 1, 1, [new("tracked.txt", GitChange.Conflicted)]) with
+        {
+            UpstreamName = "origin/main"
+        });
     }
 
     [Test]
@@ -513,7 +571,11 @@ public class GitStateTests
 
         var state = await Read(tree);
 
-        await Assert.That(state).IsEqualTo(new GitState("feature", Head(tree), 0, 0, [new("tracked.txt", GitChange.Modified)]) with { Unpublished = true, Worktrees = 2 });
+        await Assert.That(state).IsEqualTo(new GitState("feature", Head(tree), 0, 0, [new("tracked.txt", GitChange.Modified)]) with
+        {
+            Unpublished = true,
+            Worktrees = 2
+        });
     }
 
     // Names with spaces and letters beyond ASCII come through as they are, from both.
@@ -645,6 +707,24 @@ public class GitStateTests
         await Assert.That(InProcessState.FromFiles(folder, Cancel.None)).IsNull();
     }
 
+    // Till git clone has fetched a repository and checked its branch out, HEAD names
+    // refs/heads/.invalid, which no branch can be called, and git calls (unknown): there is
+    // nothing to show of it yet, however it is read. Read as it was, the Git column said
+    // ".invalid · no commits yet".
+    [Test]
+    public async Task ARepositoryBeingClonedIsNull()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.At("Cloning");
+        Directory.CreateDirectory(repo);
+        CodeCommandsTests.Scratch.Git(repo, "init", "-q");
+        await File.WriteAllTextAsync(Path.Combine(repo, ".git", "HEAD"), "ref: refs/heads/.invalid\n");
+
+        await Assert.That(GitState.FromGit(repo, Cancel.None)).IsNull();
+        await Assert.That(InProcessState.FromFiles(repo, Cancel.None)).IsNull();
+        await Assert.That(InProcessState.FromFaster(repo, Cancel.None)).IsNull();
+    }
+
     // A file whose times aren't those staged, touched say, is hashed as git would stage it to see
     // whether it changed: CRLFs in it made LFs where core.autocrlf or text says, but not where
     // what is staged has CRLFs already, nor in a binary file. One changed to the same size is a
@@ -668,7 +748,15 @@ public class GitStateTests
         await File.WriteAllTextAsync(Path.Combine(repo, "same.txt"), "abd\n");
 
         var earlier = DateTime.UtcNow.AddMinutes(-5);
-        foreach (var file in new[] { "lines.txt", "lines.text", "data.bin", "staged.txt", "same.txt", "tracked.txt" })
+        foreach (var file in new[]
+                 {
+                     "lines.txt",
+                     "lines.text",
+                     "data.bin",
+                     "staged.txt",
+                     "same.txt",
+                     "tracked.txt"
+                 })
         {
             File.SetLastWriteTimeUtc(Path.Combine(repo, file), earlier);
         }
@@ -711,7 +799,15 @@ public class GitStateTests
 
         var state = await Read(repo);
 
-        await Assert.That(state with { Files = [] }).IsEqualTo(new GitState("main", Head(repo), 1, 1, []) with { UpstreamName = "origin/main", Tag = "v1.0", Version = "1.0" });
+        await Assert.That(state with
+        {
+            Files = []
+        }).IsEqualTo(new GitState("main", Head(repo), 1, 1, []) with
+        {
+            UpstreamName = "origin/main",
+            Tag = "v1.0",
+            Version = "1.0"
+        });
         await Assert.That(state.Files)
             .IsEquivalentTo<IReadOnlyList<GitFile>, GitFile>(
                 [
@@ -741,9 +837,22 @@ public class GitStateTests
 
         foreach (var file in new[]
                  {
-                     "a.log", "keep.log", "build/out.dll", "top.txt", "sub/top.txt", "sub/y.cache", "sub/z.txt",
-                     "only/a.log", "only/build/x.txt", "only/.keep.log", "docs/a/b/c.tmp", "docs/d.txt", "excluded.txt",
-                     "Obj/x.txt", "sub/obj/y.txt", "holds/inner/keep.log"
+                     "a.log",
+                     "keep.log",
+                     "build/out.dll",
+                     "top.txt",
+                     "sub/top.txt",
+                     "sub/y.cache",
+                     "sub/z.txt",
+                     "only/a.log",
+                     "only/build/x.txt",
+                     "only/.keep.log",
+                     "docs/a/b/c.tmp",
+                     "docs/d.txt",
+                     "excluded.txt",
+                     "Obj/x.txt",
+                     "sub/obj/y.txt",
+                     "holds/inner/keep.log"
                  })
         {
             var path = Path.Combine(repo, file);

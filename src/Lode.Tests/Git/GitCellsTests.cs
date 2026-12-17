@@ -28,7 +28,30 @@ public class GitCellsTests
         await Assert.That(cells.Text(Folder("other"))).IsEmpty();
         await Assert.That(cells.Mark(Folder("Src"))).IsEqualTo("4");
         await Assert.That(cells.Change(Folder(@"src\app"))).IsEqualTo(GitChange.Modified);
-        await Assert.That(cells.Text(Folder(@"src\App\Deep\one.cs") with { IsDirectory = false })).IsEqualTo("Modified");
+        await Assert.That(cells.Text(Folder(@"src\App\Deep\one.cs") with
+        {
+            IsDirectory = false
+        })).IsEqualTo("Modified");
+    }
+
+    // A folder being cloned into says so, however its name is cased, whatever has been read of
+    // it; the rest say what was read of them.
+    [Test]
+    public async Task AFolderBeingClonedSaysSo()
+    {
+        var states = new Dictionary<string, GitState>
+        {
+            [Path.Combine(root, "Cloned")] = new("main", null, 0, 0, []),
+            [Path.Combine(root, "Read")] = new("main", null, 0, 0, [])
+        };
+        var cells = new GitCells(states, null, null)
+        {
+            Cloning = new HashSet<string>([Path.Combine(root, "cloned"), Path.Combine(root, "New")], StringComparer.OrdinalIgnoreCase)
+        };
+
+        await Assert.That(cells.Text(Folder("Cloned"))).IsEqualTo("Cloning…");
+        await Assert.That(cells.Text(Folder("New"))).IsEqualTo("Cloning…");
+        await Assert.That(cells.Text(Folder("Read"))).IsEqualTo("main · no commits yet");
     }
 
     static FileEntry Folder(string path) =>

@@ -29,20 +29,20 @@ public class FolderViewTests
             ("Folder.lnk", true)
         ];
         return Verify(entries.ToDictionary(
-            _ => $"{_.Name} (directory: {_.IsDirectory})",
-            _ => FolderView.DisplayName(
-                new(_.Name, $@"C:\{_.Name}", _.IsDirectory, 0, default, _.IsDirectory ? FileAttributes.Directory : FileAttributes.Normal))))
-                .Snapshot(
-                    """
-                    {
-                      .lnk (directory: False): .lnk,
-                      DbToMermaid.slnx.lnk (directory: False): DbToMermaid.slnx,
-                      Folder.lnk (directory: True): Folder.lnk,
-                      notes.txt (directory: False): notes.txt,
-                      Site.url (directory: False): Site,
-                      UPPER.LNK (directory: False): UPPER
-                    }
-                    """);
+                _ => $"{_.Name} (directory: {_.IsDirectory})",
+                _ => FolderView.DisplayName(
+                    new(_.Name, $@"C:\{_.Name}", _.IsDirectory, 0, default, _.IsDirectory ? FileAttributes.Directory : FileAttributes.Normal))))
+            .Snapshot(
+                """
+                {
+                  .lnk (directory: False): .lnk,
+                  DbToMermaid.slnx.lnk (directory: False): DbToMermaid.slnx,
+                  Folder.lnk (directory: True): Folder.lnk,
+                  notes.txt (directory: False): notes.txt,
+                  Site.url (directory: False): Site,
+                  UPPER.LNK (directory: False): UPPER
+                }
+                """);
     }
 
     // As in Explorer: what the shortcut points at, with the shell's arrow over it.
@@ -79,7 +79,10 @@ public class FolderViewTests
 
         async Task<FolderView> OpenWithTheIcons(Form form, string path)
         {
-            var view = new FolderView(new() {ShowHidden = false}, noPlaces)
+            var view = new FolderView(new()
+            {
+                ShowHidden = false
+            }, noPlaces)
             {
                 Dock = DockStyle.Fill
             };
@@ -137,6 +140,7 @@ public class FolderViewTests
         };
         var started = new List<string>();
         view.OpenFile = (_, path) => started.Add(path);
+
         void OpenItem(string name) =>
             view.ItemCommands([view.Entries.First(_ => _.Name == name)]).First(_ => _?.Id == "open")!.Action();
 
@@ -211,6 +215,7 @@ public class FolderViewTests
 
         await File.WriteAllBytesAsync(fixture.At("Docs", "NOTES.aleph"), new byte[5]);
         using var view = await Open(fixture.Root, Promoting("*.aleph"));
+
         List<string> Shown() =>
             view.Entries
                 .Select(FolderView.DisplayName)
@@ -218,14 +223,14 @@ public class FolderViewTests
                 .ToList();
 
         await Assert.That(Shown()).IsEquivalentTo(
-            [
-                "guide.aleph",
-                "main.aleph",
-                "notes.aleph",
-                "NOTES.aleph (Docs)",
-                "Twice.aleph (Docs)",
-                "Twice.aleph (Source)"
-            ]);
+        [
+            "guide.aleph",
+            "main.aleph",
+            "notes.aleph",
+            "NOTES.aleph (Docs)",
+            "Twice.aleph (Docs)",
+            "Twice.aleph (Source)"
+        ]);
 
         var row = view.FindRow("Twice", 0);
         await Assert.That(view.List.Items[row].Text).IsEqualTo("Twice.aleph (Docs)");
@@ -322,6 +327,7 @@ public class FolderViewTests
     {
         using var fixture = Fixture.Create();
         using var view = await Open(fixture.Root);
+
         QuickMenu.Command? Location(params string[] names) =>
             view.ItemCommands(view.Entries.Where(_ => names.Contains(_.Name)).ToList())
                 .SingleOrDefault(_ => _?.Id == "openFileLocation");
@@ -816,7 +822,10 @@ public class FolderViewTests
     {
         using var fixture = Fixture.Create();
         await File.WriteAllTextAsync(fixture.At("Cache", "cached.aleph"), "");
-        using var view = await Open(fixture.Root, new() {ShowHidden = true});
+        using var view = await Open(fixture.Root, new()
+        {
+            ShowHidden = true
+        });
 
         view.Filter = "*.aleph";
         await Pump.Loaded(view);
@@ -858,7 +867,10 @@ public class FolderViewTests
         await File.WriteAllTextAsync(Path.Combine(repo, "src", "NewLogs", "run.log"), "");
         Directory.CreateDirectory(Path.Combine(repo, "bin", "NewBuild"));
         Directory.CreateDirectory(Path.Combine(repo, "src", "NewIgnored"));
-        using var view = await Open(repo, new() {ShowHidden = true});
+        using var view = await Open(repo, new()
+        {
+            ShowHidden = true
+        });
 
         view.Filter = "New";
         await Pump.Loaded(view);
@@ -890,9 +902,14 @@ public class FolderViewTests
         await File.WriteAllTextAsync(Path.Combine(repo, ".git", "notes"), "");
         Directory.CreateDirectory(code.At("Plain", "bin"));
         await File.WriteAllTextAsync(code.At("Plain", "bin", "notes.dll"), "");
+
         async Task<List<string>> Found(bool includeIgnored)
         {
-            using var view = await Open(code.Root, new() { ShowHidden = true, SearchIgnored = includeIgnored });
+            using var view = await Open(code.Root, new()
+            {
+                ShowHidden = true,
+                SearchIgnored = includeIgnored
+            });
             view.Filter = "notes";
             await Pump.Loaded(view);
             return view.Entries
@@ -1001,15 +1018,15 @@ public class FolderViewTests
         view.Filter = "";
 
         await Verify(
-            new
-            {
-                searched,
-                startsSorted,
-                firstRow = cells,
-                sorted,
-                descending,
-                cleared = view.ColumnTitles
-            })
+                new
+                {
+                    searched,
+                    startsSorted,
+                    firstRow = cells,
+                    sorted,
+                    descending,
+                    cleared = view.ColumnTitles
+                })
             .Snapshot(
                 """
                 {
@@ -1075,11 +1092,11 @@ public class FolderViewTests
         await Pump.Loaded(view);
 
         await Verify(
-            new
-            {
-                linked = Directory.Exists(Path.Combine(link, "Docs")),
-                rows = view.Entries.Select(_ => Row(_, view.CurrentPath))
-            })
+                new
+                {
+                    linked = Directory.Exists(Path.Combine(link, "Docs")),
+                    rows = view.Entries.Select(_ => Row(_, view.CurrentPath))
+                })
             .Snapshot(
                 """
                 {
@@ -1109,12 +1126,12 @@ public class FolderViewTests
         await Pump.Loaded(view);
 
         await Verify(
-            new
-            {
-                searching,
-                status = view.StatusText,
-                emptyText = view.EmptyText
-            })
+                new
+                {
+                    searching,
+                    status = view.StatusText,
+                    emptyText = view.EmptyText
+                })
             .Snapshot(
                 """
                 {
@@ -1132,19 +1149,27 @@ public class FolderViewTests
     [Test]
     public Task TextAFilterSearchesFor() =>
         Verify(
-            new[] {"11.0", "\"11.0", "*.csproj", "*version*", "v?.*", "a*b"}
-                .ToDictionary(_ => _, _ => FolderView.TextFor(_).ToString()))
-                .Snapshot(
-                    """
+                new[]
                     {
-                      "11.0: ("11.0, False),
-                      *.csproj: (.csproj, False),
-                      *version*: (version, False),
-                      11.0: (11.0, False),
-                      a*b: (a.*b, True),
-                      v?.*: (v.\., True)
+                        "11.0",
+                        "\"11.0",
+                        "*.csproj",
+                        "*version*",
+                        "v?.*",
+                        "a*b"
                     }
-                    """);
+                    .ToDictionary(_ => _, _ => FolderView.TextFor(_).ToString()))
+            .Snapshot(
+                """
+                {
+                  "11.0: ("11.0, False),
+                  *.csproj: (.csproj, False),
+                  *version*: (version, False),
+                  11.0: (11.0, False),
+                  a*b: (a.*b, True),
+                  v?.*: (v.\., True)
+                }
+                """);
 
     // A search stops once it has found the most it may in the subfolders, and says so. The
     // folder's own matches are shown whatever.
@@ -1187,7 +1212,11 @@ public class FolderViewTests
         using var view = await Open(fixture.Root);
         view.Filter = "*.aleph";
         await Pump.Loaded(view);
-        var picked = new[] {fixture.At("Docs", "notes.aleph"), fixture.At("Source", "main.aleph")};
+        var picked = new[]
+        {
+            fixture.At("Docs", "notes.aleph"),
+            fixture.At("Source", "main.aleph")
+        };
         for (var index = 0; index < view.Entries.Count; index++)
         {
             if (picked.Contains(view.Entries[index].FullPath))
@@ -1257,8 +1286,10 @@ public class FolderViewTests
         using var view = await Open(fixture.Root);
         view.Filter = "plan";
         await Pump.Loaded(view);
+
         List<string> Rows() =>
             view.Entries.Select(_ => Row(_, view.CurrentPath)).ToList();
+
         var searched = Rows();
 
         var index = Names(view).IndexOf("Plans");
@@ -1282,14 +1313,14 @@ public class FolderViewTests
         var movedIntoTheFolder = Rows();
 
         await Verify(
-            new
-            {
-                searched,
-                renamed,
-                movedToAnotherSubfolder,
-                movedOut,
-                movedIntoTheFolder
-            })
+                new
+                {
+                    searched,
+                    renamed,
+                    movedToAnotherSubfolder,
+                    movedOut,
+                    movedIntoTheFolder
+                })
             .Snapshot(
                 """
                 {
@@ -1334,12 +1365,12 @@ public class FolderViewTests
 
         // How many drives there are depends on the machine.
         await Verify(
-            new
-            {
-                narrowed = view.StatusText.StartsWith("0 items (filtered from "),
-                emptyText = view.EmptyText,
-                columns = view.ColumnTitles
-            })
+                new
+                {
+                    narrowed = view.StatusText.StartsWith("0 items (filtered from "),
+                    emptyText = view.EmptyText,
+                    columns = view.ColumnTitles
+                })
             .Snapshot(
                 """
                 {
@@ -1385,7 +1416,10 @@ public class FolderViewTests
     public async Task HiddenItemsWhenShown()
     {
         using var fixture = Fixture.Create();
-        using var view = await Open(fixture.Root, new() {ShowHidden = true});
+        using var view = await Open(fixture.Root, new()
+        {
+            ShowHidden = true
+        });
 
         await Verify(Describe(view, fixture))
             .Snapshot(
@@ -1830,6 +1864,7 @@ public class FolderViewTests
         var list = view.List;
         var middle = new Point(100, list.ClientSize.Height / 2);
         var bottom = new Point(100, list.ClientSize.Height - 2);
+
         int Top() =>
             list.TopItem!.Index;
 
@@ -2522,7 +2557,10 @@ public class FolderViewTests
     public async Task ATabStartedAtAFileOnTheNetworkIsInItsFolderBeforeItShows()
     {
         using var fixture = Fixture.Create();
-        using var view = new FolderView(new() {ShowHidden = false}, noPlaces)
+        using var view = new FolderView(new()
+        {
+            ShowHidden = false
+        }, noPlaces)
         {
             Showing = false,
             IsRemote = _ => true
@@ -2545,7 +2583,10 @@ public class FolderViewTests
     public async Task ATabOnTheNetworkThatIsNotThereSaysSo()
     {
         using var fixture = Fixture.Create();
-        using var view = new FolderView(new() {ShowHidden = false}, noPlaces)
+        using var view = new FolderView(new()
+        {
+            ShowHidden = false
+        }, noPlaces)
         {
             Showing = false,
             IsRemote = _ => true
@@ -2679,6 +2720,7 @@ public class FolderViewTests
 
             return watch;
         };
+
         RecordedWatch Made(int index)
         {
             lock (made)
@@ -2863,7 +2905,10 @@ public class FolderViewTests
     public async Task FolderOpenedWhileNotShowingIsReadWhenShown()
     {
         using var fixture = Fixture.Create();
-        using var view = new FolderView(new() {ShowHidden = false}, noPlaces)
+        using var view = new FolderView(new()
+        {
+            ShowHidden = false
+        }, noPlaces)
         {
             Showing = false
         };
@@ -2970,7 +3015,10 @@ public class FolderViewTests
     public async Task ColumnWidthsAreKeptForEveryView()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false};
+        var settings = new Settings
+        {
+            ShowHidden = false
+        };
         using var form = Host();
         var view = await OpenIn(form, fixture.Root, settings);
         var list = view.Controls.OfType<ListView>().Single();
@@ -2985,7 +3033,7 @@ public class FolderViewTests
             menu.Items[0].PerformClick();
         }
 
-        var nameWidth = (int)Math.Round(view.ColumnWidth(0) * 96.0 / view.DeviceDpi);
+        var nameWidth = (int) Math.Round(view.ColumnWidth(0) * 96.0 / view.DeviceDpi);
         using var other = await Open(fixture.Root, settings);
         var opened = (other.ColumnWidth(0), other.ColumnWidth(1));
         other.SetColumnShown(dateColumn, false);
@@ -3005,7 +3053,10 @@ public class FolderViewTests
     public async Task EachFolderKeepsItsSort()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false};
+        var settings = new Settings
+        {
+            ShowHidden = false
+        };
         using var view = await Open(fixture.Root, settings);
         view.SortBy(sizeColumn);
         view.SortBy(sizeColumn);
@@ -3035,7 +3086,10 @@ public class FolderViewTests
     public async Task EndingASearchSortedByFolderGoesBackToTheFoldersSort()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false};
+        var settings = new Settings
+        {
+            ShowHidden = false
+        };
         using var view = await Open(fixture.Root, settings);
         view.SortBy(dateColumn);
 
@@ -3056,7 +3110,10 @@ public class FolderViewTests
     public async Task ARenamedFolderKeepsItsSort()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false};
+        var settings = new Settings
+        {
+            ShowHidden = false
+        };
         using var view = await Open(fixture.At("Docs"), settings);
         view.SortBy(typeColumn);
 
@@ -3186,7 +3243,7 @@ public class FolderViewTests
 
     // Sort by's ticked entries: the column, then which way.
     static string Ticked(FolderView view) =>
-        string.Join(", ", view.SortCommands().Where(_ => _ is { Checked: true }).Select(_ => _!.Text));
+        string.Join(", ", view.SortCommands().Where(_ => _ is {Checked: true}).Select(_ => _!.Text));
 
     // Typing the start of a name moves to the next item that has it, going round to the top.
     [Test]
@@ -3249,6 +3306,7 @@ public class FolderViewTests
         using var form = Host();
         var view = await OpenIn(form, fixture.Root);
         var list = view.List;
+
         IntPtr Edit() =>
             NativeMethods.SendMessage(list.Handle, NativeMethods.ListViewGetEditControl, IntPtr.Zero, IntPtr.Zero);
 
@@ -3256,7 +3314,7 @@ public class FolderViewTests
         async Task<string> Selects(string name)
         {
             var index = Names(view).IndexOf(name);
-            for (var attempt = 0; ; attempt++)
+            for (var attempt = 0;; attempt++)
             {
                 list.SelectedIndices.Clear();
                 list.SelectedIndices.Add(index);
@@ -3386,7 +3444,10 @@ public class FolderViewTests
     public async Task KeepsTheSelectionWhenTheFolderChanges()
     {
         using var fixture = Fixture.Create();
-        using var view = new FolderView(new() {ShowHidden = false}, noPlaces);
+        using var view = new FolderView(new()
+        {
+            ShowHidden = false
+        }, noPlaces);
         view.Reveal(fixture.At("report2.beta"));
         await Pump.Loaded(view);
 
@@ -3436,13 +3497,18 @@ public class FolderViewTests
         using var form = Host();
         var view = await OpenIn(form, fixture.Root);
         var list = view.List;
+
         int Index(string name) =>
             view.Entries.ToList().FindIndex(_ => _.Name == name);
+
         DragEventArgs Over(string name)
         {
             var bounds = list.GetItemRect(Index(name));
             var screen = list.PointToScreen(new(bounds.Left + 20, bounds.Top + bounds.Height / 2));
-            return new(new DataObject(DataFormats.FileDrop, new[] { fixture.At("Archive", "dragged.txt") }), 0, screen.X, screen.Y, DragDropEffects.Copy | DragDropEffects.Move, DragDropEffects.None);
+            return new(new DataObject(DataFormats.FileDrop, new[]
+            {
+                fixture.At("Archive", "dragged.txt")
+            }), 0, screen.X, screen.Y, DragDropEffects.Copy | DragDropEffects.Move, DragDropEffects.None);
         }
 
         view.OnDragOver(null, Over("Docs"));
@@ -3464,11 +3530,15 @@ public class FolderViewTests
         using var form = Host();
         var view = await OpenIn(form, fixture.Root);
         var list = view.List;
+
         string Said(string name)
         {
             var bounds = list.GetItemRect(view.Entries.ToList().FindIndex(_ => _.Name == name));
             var screen = list.PointToScreen(new(bounds.Left + 20, bounds.Top + bounds.Height / 2));
-            var args = new DragEventArgs(new DataObject(DataFormats.FileDrop, new[] { fixture.At("Archive", "dragged.txt") }), 0, screen.X, screen.Y, DragDropEffects.Copy | DragDropEffects.Move, DragDropEffects.None);
+            var args = new DragEventArgs(new DataObject(DataFormats.FileDrop, new[]
+            {
+                fixture.At("Archive", "dragged.txt")
+            }), 0, screen.X, screen.Y, DragDropEffects.Copy | DragDropEffects.Move, DragDropEffects.None);
             view.OnDragOver(null, args);
             return $"{args.DropImageType}: {args.Message?.Replace("%1", args.MessageReplacementToken)}";
         }
@@ -3487,8 +3557,10 @@ public class FolderViewTests
         using var form = Host();
         var view = await OpenIn(form, fixture.Root);
         var list = view.List;
+
         int Index(string name) =>
             view.Entries.ToList().FindIndex(_ => _.Name == name);
+
         byte[] Draw()
         {
             using var bitmap = new Bitmap(list.Width, list.Height);
@@ -3584,7 +3656,10 @@ public class FolderViewTests
 
     static async Task<FolderView> OpenIn(Form form, string path, Settings? settings = null)
     {
-        var view = new FolderView(settings ?? new() {ShowHidden = false}, noPlaces)
+        var view = new FolderView(settings ?? new()
+        {
+            ShowHidden = false
+        }, noPlaces)
         {
             Dock = DockStyle.Fill
         };
@@ -3650,6 +3725,7 @@ public class FolderViewTests
         // edit box afterwards, which anything taking the focus meanwhile ends.
         var editBegun = new List<string>();
         list.BeforeLabelEdit += (_, args) => editBegun.Add(view.Entries[args.Item].Name);
+
         (string Filter, string Selected) Shown() =>
             (view.Filter, string.Join(", ", Selected(view)));
 
@@ -3893,8 +3969,10 @@ public class FolderViewTests
             startedIn.Add(start);
             return picked;
         };
+
         void ExtractTo() =>
             view.ItemCommands(view.SelectedEntries()).First(_ => _?.Id == "extractTo")!.Action();
+
         var skip = new ZipTests.ShellMove(replace: false);
         var real = Zip.MoveIntoPlace;
         Zip.MoveIntoPlace = skip.Move;
@@ -3957,6 +4035,7 @@ public class FolderViewTests
             asked.Add(question);
             return answer;
         };
+
         // The first so many folders, selected and opened from the folder they are in: where the
         // view went, how many tabs were asked for, and what was asked first.
         async Task<(string Path, int Tabs, List<string> Asked)> OpenFirst(int count)
@@ -4393,12 +4472,12 @@ public class FolderViewTests
         marquee.End();
 
         await Verify(
-            new
-            {
-                dragged,
-                toggled,
-                clicked = Selected(view)
-            })
+                new
+                {
+                    dragged,
+                    toggled,
+                    clicked = Selected(view)
+                })
             .Snapshot(
                 """
                 {
@@ -4523,7 +4602,10 @@ public class FolderViewTests
 
         using var form = Host();
         form.ClientSize = new(900, 300);
-        var view = await OpenIn(form, fixture.Root, new() {ShowHidden = false});
+        var view = await OpenIn(form, fixture.Root, new()
+        {
+            ShowHidden = false
+        });
         view.ShowLargeIcons(large);
         var list = view.Controls.OfType<ShellListView>().Single();
         var bar = view.RowScrollBar;
@@ -4598,7 +4680,10 @@ public class FolderViewTests
     public async Task HideAndShowColumns()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false};
+        var settings = new Settings
+        {
+            ShowHidden = false
+        };
         using var view = await Open(fixture.Root, settings);
         view.SortBy(typeColumn);
 
@@ -4614,16 +4699,16 @@ public class FolderViewTests
         view.SetColumnShown(typeColumn, true);
 
         await Verify(
-            new
-            {
-                hidden,
-                shownAgain = new
+                new
                 {
-                    columns = view.ColumnTitles.ToList(),
-                    firstRow = view.FirstRowCells.ToList(),
-                    setting = settings.HiddenColumns.ToList()
-                }
-            })
+                    hidden,
+                    shownAgain = new
+                    {
+                        columns = view.ColumnTitles.ToList(),
+                        firstRow = view.FirstRowCells.ToList(),
+                        setting = settings.HiddenColumns.ToList()
+                    }
+                })
             .Snapshot(
                 """
                 {
@@ -4675,16 +4760,20 @@ public class FolderViewTests
     public async Task HeaderMenu()
     {
         using var fixture = Fixture.Create();
-        var settings = new Settings {ShowHidden = false, HiddenColumns = ["Size"]};
+        var settings = new Settings
+        {
+            ShowHidden = false,
+            HiddenColumns = ["Size"]
+        };
         using var view = await Open(fixture.Root, settings);
         using var menu = view.HeaderMenu(clickedColumn: 1);
 
         await Verify(
-            new
-            {
-                columns = view.ColumnTitles.ToList(),
-                menu = menu.Items.Cast<ToolStripItem>().Select(DescribeMenuItem).ToList()
-            })
+                new
+                {
+                    columns = view.ColumnTitles.ToList(),
+                    menu = menu.Items.Cast<ToolStripItem>().Select(DescribeMenuItem).ToList()
+                })
             .Snapshot(
                 """
                 {
@@ -4721,6 +4810,39 @@ public class FolderViewTests
         await Assert.That(GitCells(view))
             .IsEquivalentTo(["Changed: main · 1 change", "Clean: main", "origins: ", "Plain: "], CollectionOrdering.Matching);
         await Assert.That(view.GitText).IsEqualTo("");
+    }
+
+    // A repository the Actions panel is cloning into says so in the Git column till the clone is
+    // done, then what was read of it, as the panel starting and ending the clone has the column
+    // made again.
+    [Test]
+    public async Task GitColumnSaysARepositoryIsBeingCloned()
+    {
+        using var code = Repositories();
+        using var view = await Open(code.Root, InCode(code));
+        await GitRead(view);
+        var release = new TaskCompletionSource<ActionLog.Outcome>();
+        List<string> cloning;
+        try
+        {
+            var clone = ActionLog.Run(RepositoryClone.ActionTitle, code.At("Clean"), () => release.Task);
+            view.ReadGitState();
+            await Pump.Until(() => GitCells(view).Contains("Clean: Cloning…"));
+            cloning = GitCells(view);
+            release.SetResult(new(true, "Done", ""));
+            await clone;
+            view.ReadGitState();
+            await Pump.Until(() => GitCells(view).Contains("Clean: main"));
+        }
+        finally
+        {
+            ActionLog.Reset();
+        }
+
+        await Assert.That(cloning)
+            .IsEquivalentTo(["Changed: main · 1 change", "Clean: Cloning…", "origins: ", "Plain: "], CollectionOrdering.Matching);
+        await Assert.That(GitCells(view))
+            .IsEquivalentTo(["Changed: main · 1 change", "Clean: main", "origins: ", "Plain: "], CollectionOrdering.Matching);
     }
 
     // A search of the code folder keeps the Git column while it matches a repository listed,
@@ -4870,6 +4992,7 @@ public class FolderViewTests
         {
             using var view = await Open(code.Root, InCode(code));
             await GitRead(view);
+
             List<string> Reads()
             {
                 lock (reads)
@@ -5079,7 +5202,12 @@ public class FolderViewTests
         CodeCommandsTests.Scratch.Identify(bare);
         CodeCommandsTests.Scratch.Git(bare, "worktree", "add", work, "-b", "work");
         Directory.CreateDirectory(code.At("Plain"));
-        foreach (var repo in new[] { tree, separate, work })
+        foreach (var repo in new[]
+                 {
+                     tree,
+                     separate,
+                     work
+                 })
         {
             await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "changed");
         }
@@ -5091,7 +5219,12 @@ public class FolderViewTests
         await Pump.For(TimeSpan.FromSeconds(1));
         await GitRead(view);
         var before = GitCells(view);
-        foreach (var repo in new[] { tree, separate, work })
+        foreach (var repo in new[]
+                 {
+                     tree,
+                     separate,
+                     work
+                 })
         {
             CodeCommandsTests.Scratch.Git(repo, "commit", "-am", "Change");
         }
@@ -5513,6 +5646,7 @@ public class FolderViewTests
 
             return askIgnored(at, folders);
         };
+
         async Task<bool> ChangeIn(string path) =>
             (await ChangeAt(path, repo, repo)).Item1;
 
@@ -5750,6 +5884,7 @@ public class FolderViewTests
         var repo = code.At("Plain");
         GitCache.Watch(code.Root);
         var told = new List<string>();
+
         void OnStale(IReadOnlyCollection<string> stale)
         {
             lock (told)
@@ -5871,6 +6006,7 @@ public class FolderViewTests
         var output = Path.Combine(repo, "bin", "output.dll");
         GitCache.Watch(code.Root);
         var told = new List<string>();
+
         void OnStale(IReadOnlyCollection<string> stale)
         {
             lock (told)
@@ -5890,14 +6026,13 @@ public class FolderViewTests
             GitCache.TryGet(repo, out _, out _, out var freshWhileHeld);
             GitCache.ChangedAt(Path.Combine(repo, ".git", "index"));
             GitCache.TryGet(repo, out _, out _, out var freshOnceGitChanged);
-            await Pump.Until(
-                () =>
+            await Pump.Until(() =>
+            {
+                lock (told)
                 {
-                    lock (told)
-                    {
-                        return told.Contains(repo);
-                    }
-                });
+                    return told.Contains(repo);
+                }
+            });
 
             await Assert.That(freshOnceChanged).IsFalse();
             await Assert.That(freshWhileHeld).IsTrue();
@@ -6424,7 +6559,10 @@ public class FolderViewTests
         using var fixture = Fixture.Create();
         var protectedFolder = Directory.CreateDirectory(fixture.At("Protected"));
         protectedFolder.Attributes |= FileAttributes.Hidden | FileAttributes.System;
-        var settings = new Settings {ShowHidden = true};
+        var settings = new Settings
+        {
+            ShowHidden = true
+        };
         using var view = await Open(fixture.Root, settings);
         var withoutSystem = view.Entries.Select(_ => _.Name).ToList();
 
@@ -6433,11 +6571,11 @@ public class FolderViewTests
         await Pump.Loaded(view);
 
         await Verify(
-            new
-            {
-                withoutSystem,
-                withSystem = view.Entries.Select(_ => _.Name).ToList()
-            })
+                new
+                {
+                    withoutSystem,
+                    withSystem = view.Entries.Select(_ => _.Name).ToList()
+                })
             .Snapshot(
                 """
                 {
@@ -6476,7 +6614,10 @@ public class FolderViewTests
     static async Task<FolderView> Open(string path, Settings? settings = null)
     {
         // Hidden items off unless a test asks: most tests are about everything else.
-        var view = new FolderView(settings ?? new() {ShowHidden = false}, noPlaces);
+        var view = new FolderView(settings ?? new()
+        {
+            ShowHidden = false
+        }, noPlaces);
         view.Navigate(path);
         await Pump.Loaded(view);
         return view;

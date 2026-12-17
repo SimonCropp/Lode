@@ -411,6 +411,21 @@ static class RepositoryClone
     }
 
     /// <summary>
+    /// What the Actions panel calls a clone run there, from the Clone dialog.
+    /// </summary>
+    internal const string ActionTitle = "Git clone";
+
+    /// <summary>
+    /// The folders the Actions panel is cloning into, till each clone, its submodules too, is
+    /// done.
+    /// </summary>
+    internal static HashSet<string> Cloning() =>
+        ActionLog.Entries
+            .Where(_ => _ is {State: ActionLog.State.Running, Title: ActionTitle})
+            .SelectMany(_ => _.Folders)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
     /// Clones <paramref name="remote"/> into <paramref name="destination"/>, a folder not there
     /// yet, giving <paramref name="progress"/> each line of git's progress. Then switches to
     /// <paramref name="branch"/> where origin has it: a pull request's from a fork it doesn't,
