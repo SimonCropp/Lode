@@ -275,6 +275,15 @@ class OptionsForm : Form
         Width = 100
     };
 
+    // The first found, the clipboard, then each AI app found. See Assistants.Labels.
+    ComboBox aiAssistant = new()
+    {
+        Name = "aiAssistant",
+        AccessibleName = "AI app",
+        DropDownStyle = ComboBoxStyle.DropDownList,
+        Width = 250
+    };
+
     CheckBox npmIntegration = new()
     {
         Name = "npmIntegration",
@@ -653,6 +662,10 @@ class OptionsForm : Form
         nuGetMinPublishAge.SelectedIndex = nuGetMinPublishAges.IndexOf(minPublishAgeHours);
         nuGetMinPublishAge.Enabled = settings.NuGetIntegration;
         nuGetMinPublishAge.SelectedIndexChanged += (_, _) => settings.NuGetMinPublishAgeHours = nuGetMinPublishAges[nuGetMinPublishAge.SelectedIndex];
+        var aiLabel = Assistants.Label(settings.AiAssistant);
+        aiAssistant.Items.AddRange([.. Assistants.Labels(Assistants.Installed(), aiLabel)]);
+        aiAssistant.SelectedItem = aiLabel;
+        aiAssistant.SelectedIndexChanged += (_, _) => settings.AiAssistant = Assistants.SettingOf((string) aiAssistant.SelectedItem!);
         npmIntegration.Checked = settings.NpmIntegration;
         npmIntegration.CheckedChanged += (_, _) =>
         {
@@ -1027,6 +1040,12 @@ class OptionsForm : Form
             "Changes asks before it pushes them, as the Git menu's Push does with nothing to " +
             "commit. A branch that has diverged always asks, as it has to pull first.",
             Row(pushWithoutAsking)),
+        .. Section(
+            "AI app",
+            "Where a pull or merge would conflict, its details offer to open this app with a " +
+            "prompt to settle the conflicts, typed for you to read and send. Clipboard only " +
+            "copies the prompt to paste where you like.",
+            Row(aiAssistant)),
         .. Section(
             "Packages",
             "Unticked, Lode leaves that package manager out: its Update and Update and build on " +

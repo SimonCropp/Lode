@@ -451,6 +451,10 @@ sealed class Settings
     // The executable Edit opens text files in. Null for the first editor installed, or Notepad.
     public string? TextEditor { get; set; }
 
+    // The AI app a prompt opens in, such as one to settle a pull's conflicts, by Assistant.Id.
+    // Assistants.Clipboard only copies it. Empty, the default, takes the first found.
+    public string AiAssistant { get; set; } = "";
+
     // The folder holding the user's git repositories. Folders in it get git and NuGet commands
     // on their right-click menu. Null for none.
     public string? CodeDirectory { get; set; }

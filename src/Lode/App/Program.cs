@@ -169,6 +169,10 @@ static class Program
         // Before the first window, which takes its colours from it.
         ExplorerStyle.Use(settings.Theme);
 
+        // The AI app Options picks, read each time a prompt is offered, so a change there holds
+        // from then on.
+        Assistants.Setting = () => settings.AiAssistant;
+
         // A new install is asked for the code folder and the like before its first window,
         // which opens in the default folder, shows the code folder's git, and takes on the theme
         // chosen.

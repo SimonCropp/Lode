@@ -20,7 +20,21 @@ static class CodeCommands
         /// <see cref="GitPull"/>. Null for anything else.
         /// </summary>
         public GoneBranch? Gone { get; init; }
+
+        /// <summary>
+        /// Where a pull or merge would conflict, and was undone: what to run to do it again,
+        /// and the files that would conflict, which a coding agent can be asked to settle. Null
+        /// for anything else.
+        /// </summary>
+        public Conflict? Conflict { get; init; }
     }
+
+    /// <summary>
+    /// A pull or merge that would conflict, undone. <paramref name="Redo"/> is the git command
+    /// that does it again, <paramref name="Unfinished"/> what it leaves part way, a merge or a
+    /// rebase, and <paramref name="Files"/> those that would conflict.
+    /// </summary>
+    public sealed record Conflict(string Redo, string Unfinished, IReadOnlyList<string> Files);
 
     /// <summary>
     /// A branch a pull found the one it tracks gone from <paramref name="Remote"/>.
@@ -255,10 +269,11 @@ static class CodeCommands
         if (!pull.Succeeded &&
             Unfinished(repo) is { } unfinished)
         {
-            var undone = Undo(repo, unfinished, Pulling, notDone, "pull it yourself");
+            var (undone, conflict) = Undo(repo, unfinished, Pulling, notDone, "pull it yourself", "git pull");
             pull = pull with
             {
-                Output = $"{pull.Output}\n{undone}".Trim()
+                Output = $"{pull.Output}\n{undone}".Trim(),
+                Conflict = conflict
             };
         }
 
@@ -648,10 +663,12 @@ static class CodeCommands
             notPushed = "nothing was pushed";
         }
 
+        var (undone, conflict) = Undo(repo, "merge", () => $"Merging {from}", notPushed, "merge it yourself", $"git merge {from}");
         return merge with
         {
             Succeeded = false,
-            Output = Undo(repo, "merge", () => $"Merging {from}", notPushed, "merge it yourself")
+            Output = undone,
+            Conflict = conflict
         };
     }
 
@@ -659,8 +676,9 @@ static class CodeCommands
     // files as they were before it. What it says starts with what was being done, asked once it
     // is undone, as part way through a rebase no branch is checked out to say what it tracks,
     // and what that leaves not done, where it leaves anything, and ends with the files that would
-    // conflict.
-    static string Undo(string repo, string unfinished, Func<string> doing, string? notDone, string yourself)
+    // conflict. Undone, with files that would conflict, it is a Conflict too, which
+    // <paramref name="redo"/> does again.
+    static (string Said, Conflict? Conflict) Undo(string repo, string unfinished, Func<string> doing, string? notDone, string yourself, string redo)
     {
         var conflicted = ConflictedFiles(repo);
         var abort = Git(repo, unfinished, "--abort");
@@ -681,10 +699,16 @@ static class CodeCommands
         // to name.
         if (conflicted.Length == 0)
         {
-            return $"{action} stopped part way{so}. {undone}";
+            return ($"{action} stopped part way{so}. {undone}", null);
         }
 
-        return $"{action} would conflict{so}. {undone}\nIn conflict:\n{conflicted}";
+        Conflict? conflict = null;
+        if (abort.Succeeded)
+        {
+            conflict = new(redo, unfinished, conflicted.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+
+        return ($"{action} would conflict{so}. {undone}\nIn conflict:\n{conflicted}", conflict);
     }
 
     /// <summary>
@@ -2389,7 +2413,8 @@ static class CodeCommands
     /// those, then push them. Where a pull found the branch tracked gone from the remote, there
     /// was nothing to pull, which isn't counted as failed, but is said, after the failures, the
     /// entry staying till cleared; and of those merged in worktrees, it offers to delete the
-    /// worktrees.
+    /// worktrees. Where a pull or merge would conflict, it offers to have the AI app Options picks
+    /// do it again and settle the conflicts, or to copy the prompt for one.
     /// </summary>
     public static ActionLog.Outcome GitOutcome(IReadOnlyList<RepoResult> results, string none = "No git repositories")
     {
@@ -2429,10 +2454,17 @@ static class CodeCommands
                 Worktree: true
             })
             .ToList();
+        var conflicts = results
+            .Where(_ => _.Conflict != null)
+            .ToList();
         if (refused.Count > 0)
         {
             summary = RefusedSummary(results.Count, failed, refused.Count);
             next = new("Pull, then push", () => PullThenPushRefused(refused));
+        }
+        else if (conflicts.Count > 0)
+        {
+            next = ResolveWithAi(conflicts);
         }
         else if (mergedWorktrees.Count > 0)
         {
@@ -2524,6 +2556,35 @@ static class CodeCommands
         }
 
         return $"{failed} of {repos} failed, {refused} to pull first";
+    }
+
+    // Hands each conflicted repository's prompt to the AI app Options picks, a session each,
+    // or copies them where it picks none, or none is found.
+    static ActionLog.Next ResolveWithAi(IReadOnlyList<RepoResult> conflicts)
+    {
+        var assistant = Assistants.Chosen();
+        var text = assistant == null ? "Copy prompt to resolve with AI" : $"Resolve with {assistant.Name}";
+        return new(
+            text,
+            () => Assistants.Hand(
+                assistant,
+                conflicts
+                    .Select(_ => (_.Repo, ResolvePrompt(_.Repo, _.Conflict!)))
+                    .ToList()));
+    }
+
+    /// <summary>
+    /// What an AI app is asked of a pull or merge that would conflict: to do it again, which was
+    /// undone, settle each file, and finish the merge or rebase, pushing nothing. The repository
+    /// is named, as Cursor's link can't say which folder to start in.
+    /// </summary>
+    internal static string ResolvePrompt(string repo, Conflict conflict)
+    {
+        var finish = conflict.Unfinished == "rebase" ? "continue the rebase till it is done" : "commit the merge";
+        return $"In the git repository {repo}, running `{conflict.Redo}` conflicts, so it was undone. " +
+               $"Run `{conflict.Redo}` again, then resolve the conflicts in {string.Join(", ", conflict.Files)}, " +
+               $"keeping the intent of both sides, and {finish}. " +
+               "Where a resolution is not clear, ask me rather than guessing. Do not push.";
     }
 
     static void PullThenPushRefused(IReadOnlyList<RepoResult> refused)

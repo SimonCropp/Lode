@@ -564,7 +564,7 @@ Discard puts back every uncommitted change, staged ones too, and deletes new fil
 
 #### Pull
 
-A pull that would conflict, merging or rebasing as your git config says, is undone, saying which files would, so no repository is left part way through one. Nor does Pull go into one part way through a merge or rebase already.
+A pull that would conflict, merging or rebasing as your git config says, is undone, saying which files would, so no repository is left part way through one. Its details offer **Resolve with** the AI app picked on the Code page of Options (the first found of the Claude app, Claude Code in a terminal and Cursor, by default): it opens in each such repository with a prompt typed, for you to read and send, to pull again, settle the conflicts and finish the merge or rebase, pushing nothing. With no app, or Clipboard only picked, the prompt is copied instead. Sync fork's merges that would conflict offer the same. Nor does Pull go into one part way through a merge or rebase already.
 
 Cancelling a pull stops its fetch, but a merge or rebase it has begun is left to finish, so none is left part way, the repository locked.
 

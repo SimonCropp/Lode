@@ -254,7 +254,7 @@ public class CodeCommandsTests
                     tracked.txt: original
                   },
                   addedKept: false,
-                  status: 
+                  status:
                 }
                 """);
     }
@@ -404,7 +404,7 @@ public class CodeCommandsTests
                     One: One/src, One/tests
                   ],
                   inARepositoryPicked: [
-                    One: 
+                    One:
                   ],
                   inAFolderPicked: [
                     Group/Three: ,
@@ -414,7 +414,7 @@ public class CodeCommandsTests
                   codeFolder: [
                     Group/Three: ,
                     Group/Two: ,
-                    One: 
+                    One:
                   ],
                   codeFolderQuestion:
                 Discard every uncommitted change, and delete untracked files, in 3 repositories (Three, Two, One)?
@@ -509,7 +509,7 @@ public class CodeCommandsTests
                   result: {
                     Repo: {Code}\Repo,
                     Succeeded: true,
-                    Output: 
+                    Output:
                   },
                   next: {
                     Repo: {Code}\Repo,
@@ -981,7 +981,7 @@ public class CodeCommandsTests
                    {Sha}..{Sha}  main       -> origin/main
                 error: there was a problem with the editor 'false'
                   },
-                  status: 
+                  status:
                 }
                 """);
     }
@@ -1520,7 +1520,7 @@ public class CodeCommandsTests
                  1 file changed, 1 insertion(+), 1 deletion(-)
                 Fast-forwarded too, being only behind what they track: behind.
                   },
-                  status: 
+                  status:
                 }
                 """);
     }
@@ -1616,6 +1616,93 @@ public class CodeCommandsTests
         await Assert.That(Scratch.Git(repo, "branch", "--show-current")).IsEqualTo("main");
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(ours);
         await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("");
+        var conflict = result.Conflict!;
+        await Assert.That(conflict.Redo).IsEqualTo("git pull");
+        await Assert.That(conflict.Unfinished).IsEqualTo(unfinished);
+        await Assert.That(conflict.Files).IsEquivalentTo(["tracked.txt"]);
+    }
+
+    // A pull that would conflict offers to open the AI app Options picks, the first found by
+    // default, in the repository, with a prompt to do it again and settle the conflicts, pushing
+    // nothing, typed for the user to send.
+    [Test]
+    [NotInParallel(nameof(Assistants))]
+    public async Task PullThatWouldConflictOffersAnAiAppToResolveIt()
+    {
+        using var code = new Scratch();
+        var repo = Conflicting(code, "true");
+        var results = await CodeCommands.Pull([repo]);
+
+        var outcome = CodeCommands.GitOutcome(results);
+
+        await Assert.That(outcome.Next?.Text).IsEqualTo("Resolve with Claude");
+        var startLink = Assistants.StartLink;
+        var opened = new List<string>();
+        Assistants.StartLink = opened.Add;
+        try
+        {
+            outcome.Next!.Start();
+        }
+        finally
+        {
+            Assistants.StartLink = startLink;
+        }
+
+        var prompt = CodeCommands.ResolvePrompt(repo, results[0].Conflict!);
+        await Assert.That(prompt).IsEqualTo($"In the git repository {repo}, running `git pull` conflicts, so it was undone. Run `git pull` again, then resolve the conflicts in tracked.txt, keeping the intent of both sides, and continue the rebase till it is done. Where a resolution is not clear, ask me rather than guessing. Do not push.");
+        await Assert.That(opened).IsEquivalentTo([$"claude://code/new?folder={Uri.EscapeDataString(repo)}&q={Uri.EscapeDataString(prompt)}"]);
+    }
+
+    // Clipboard only, in Options, copies the prompt rather than opening any app.
+    [Test]
+    [NotInParallel(nameof(Assistants))]
+    public async Task PullThatWouldConflictCopiesThePromptWithClipboardOnly()
+    {
+        using var code = new Scratch();
+        var repo = Conflicting(code, "false");
+        var results = await CodeCommands.Pull([repo]);
+        var setting = Assistants.Setting;
+        var startLink = Assistants.StartLink;
+        var setClipboard = Assistants.SetClipboardText;
+        var opened = new List<string>();
+        var copied = new List<string>();
+        Assistants.Setting = () => Assistants.Clipboard;
+        Assistants.StartLink = opened.Add;
+        Assistants.SetClipboardText = copied.Add;
+        try
+        {
+            var outcome = CodeCommands.GitOutcome(results);
+            await Assert.That(outcome.Next?.Text).IsEqualTo("Copy prompt to resolve with AI");
+            outcome.Next!.Start();
+        }
+        finally
+        {
+            Assistants.Setting = setting;
+            Assistants.StartLink = startLink;
+            Assistants.SetClipboardText = setClipboard;
+        }
+
+        await Assert.That(opened).IsEmpty();
+        await Assert.That(copied).IsEquivalentTo([CodeCommands.ResolvePrompt(repo, results[0].Conflict!)]);
+        await Assert.That(copied[0]).Contains("and commit the merge.");
+    }
+
+    // As BuildMonitor picks one: the first found by default, one named while it is found, and
+    // the clipboard where the one named is gone rather than another nobody chose.
+    [Test]
+    public async Task AssistantsResolveAsBuildMonitorDoes()
+    {
+        var cursor = Assistants.ById("cursor")!;
+        var claude = Assistants.ById("claude")!;
+
+        await Assert.That(Assistants.Resolve("", Assistants.Known)).IsEqualTo(claude);
+        await Assert.That(Assistants.Resolve("cursor", Assistants.Known)).IsEqualTo(cursor);
+        await Assert.That(Assistants.Resolve("cursor", [claude])).IsNull();
+        await Assert.That(Assistants.Resolve(Assistants.Clipboard, Assistants.Known)).IsNull();
+        await Assert.That(Assistants.Resolve("", [])).IsNull();
+        await Assert.That(Assistants.Labels([claude], "Cursor")).IsEquivalentTo(["First AI app found", "Clipboard only", "Claude", "Cursor"]);
+        await Assert.That(Assistants.SettingOf(Assistants.Label("claude-code"))).IsEqualTo("claude-code");
+        await Assert.That(claude.Link(new('x', 14_337), @"D:\Code")).IsNull();
     }
 
     // Nothing goes to origin once the pull is undone.
@@ -1650,7 +1737,14 @@ public class CodeCommandsTests
                 Automatic merge failed; fix conflicts and then commit the result.
                 Pulling origin/main would conflict, so nothing was pulled or pushed. The merge was undone: pull it yourself, settling the conflicts.
                 In conflict:
-                tracked.txt
+                tracked.txt,
+                    Conflict: {
+                      Redo: git pull,
+                      Unfinished: merge,
+                      Files: [
+                        tracked.txt
+                      ]
+                    }
                   }
                 }
                 """);
@@ -2318,10 +2412,17 @@ public class CodeCommandsTests
                 Automatic merge failed; fix conflicts and then commit the result.
                 Merging upstream/main would conflict, so nothing was pushed. The merge was undone: merge it yourself, settling the conflicts.
                 In conflict:
-                tracked.txt
+                tracked.txt,
+                    Conflict: {
+                      Redo: git merge upstream/main,
+                      Unfinished: merge,
+                      Files: [
+                        tracked.txt
+                      ]
+                    }
                   },
                   merging: false,
-                  status: 
+                  status:
                 }
                 """);
     }
@@ -2707,7 +2808,7 @@ public class CodeCommandsTests
                     other.txt: other,
                     tracked.txt: original
                   },
-                  status: 
+                  status:
                 }
                 """);
     }
@@ -2838,7 +2939,7 @@ public class CodeCommandsTests
                   undone: {
                     Repo: {Code}\Repo,
                     Succeeded: true,
-                    Output: 
+                    Output:
                   },
                   unstaged: tracked.txt,
                   staged: ,
@@ -2886,7 +2987,7 @@ public class CodeCommandsTests
                   undone: {
                     Repo: {Code}\Fresh,
                     Succeeded: true,
-                    Output: 
+                    Output:
                   },
                   hasACommit: false,
                   branch: main,
@@ -2937,7 +3038,7 @@ public class CodeCommandsTests
                     Succeeded: false,
                     Output: Nothing was undone: {second} isn't the last commit on the branch any more.
                   },
-                  status: 
+                  status:
                 }
                 """);
     }
@@ -2979,7 +3080,7 @@ public class CodeCommandsTests
                   undone: {
                     Repo: {Code}\Repo,
                     Succeeded: true,
-                    Output: 
+                    Output:
                   },
                   unstaged: tracked.txt
                 }
@@ -3317,7 +3418,7 @@ public class CodeCommandsTests
                     fetched: ,
                     unfetched: ,
                     fetchedOrigin: ,
-                    unfetchedOrigin: 
+                    unfetchedOrigin:
                   }
                 }
                 """);
@@ -3412,7 +3513,7 @@ public class CodeCommandsTests
                   },
                   same: 2.0.1,
                   differing: ,
-                  none: 
+                  none:
                 }
                 """);
     }
@@ -3604,7 +3705,7 @@ public class CodeCommandsTests
                  - [deleted]         missing
                   },
                   tags: ,
-                  originTags: 
+                  originTags:
                 }
                 """);
     }
@@ -4020,7 +4121,7 @@ public class CodeCommandsTests
                     {
                       Repo: {Code}\Elsewhere,
                       Succeeded: true,
-                      Output: 
+                      Output:
                     },
                     {
                       Repo: {Code}\Repo,
@@ -4033,7 +4134,7 @@ public class CodeCommandsTests
                     {
                       Repo: {Code}\Repo-feature,
                       Succeeded: true,
-                      Output: 
+                      Output:
                     }
                   ],
                   pulled: [
@@ -4399,7 +4500,7 @@ public class CodeCommandsTests
                 {
                   Succeeded: true,
                   Summary: No git repositories,
-                  Details: 
+                  Details:
                 }
                 """);
 
@@ -4519,7 +4620,7 @@ public class CodeCommandsTests
                 {
                   Succeeded: true,
                   Summary: Nothing to update,
-                  Details: 
+                  Details:
                 }
                 """);
 
@@ -4580,7 +4681,7 @@ public class CodeCommandsTests
                   fine: {
                     Succeeded: true,
                     Summary: Nothing to update,
-                    Details: 
+                    Details:
                   },
                   oneMissing: {
                     Succeeded: false,
@@ -4642,7 +4743,7 @@ public class CodeCommandsTests
 
         static readonly Regex tagWas = new(@"(\(was )[0-9a-f]{7,40}\)");
 
-        static readonly Regex commitDate = new(@"^( Date: ).+");
+        static readonly Regex commitDate = new("^( Date: ).+");
 
         // A repository and a fork, as CreateRepo and CreateFork make them, made with git once a
         // run and copied from then on. A copy is the same, without the processes, nine for a

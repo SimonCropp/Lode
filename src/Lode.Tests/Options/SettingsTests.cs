@@ -288,6 +288,7 @@ public class SettingsTests
                   GitHubEnterpriseHosts: [
                     github.contoso.com
                   ],
+                  AiAssistant: ,
                   NuGetIntegration: true,
                   NpmIntegration: true,
                   NuGetMinPublishAgeHours: 24,
@@ -618,6 +619,7 @@ public class SettingsTests
                   DiffSplit: false,
                   DiffHideWhitespace: false,
                   DiffWrap: false,
+                  AiAssistant: ,
                   NuGetIntegration: true,
                   NpmIntegration: true,
                   NuGetMinPublishAgeHours: 24,

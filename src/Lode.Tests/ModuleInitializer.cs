@@ -85,6 +85,9 @@ public static class ModuleInitializer
             new("Codex CLI", @"C:\Agents\codex.cmd")
         ];
 
+        // Likewise the AI apps a prompt opens in: every one Lode knows, the Claude app first.
+        Assistants.Installed = () => Assistants.Known;
+
         // What tests do to files would otherwise show as Undo in each other's menus.
         UndoHistory.Instance = new(new UndoHistory.ShellFileActions())
         {
