@@ -144,4 +144,122 @@ public class GitSubmodulesTests
         await Assert.That(Head(library)).IsEqualTo(onFeature);
         await Assert.That(Scratch.Git(clone, "status", "--porcelain")).IsEmpty();
     }
+
+    // Switches with git alone, then checks the submodule out at the commit the branch has for
+    // it, as git leaves it at the one it had.
+    static void SwitchByHand(string repo, string branch)
+    {
+        Scratch.Git(repo, "switch", "-q", branch);
+        Scratch.Git(repo, "submodule", "update", "-q");
+    }
+
+    // The submodule comes along to the commit the branch merged in has for it.
+    [Test]
+    public async Task MergeChecksTheSubmoduleOutAtTheCommitMerged()
+    {
+        using var code = new Scratch();
+        var clone = CloneWithLibrary(code);
+        Scratch.Git(clone, "switch", "-q", "-c", "feature");
+        var onFeature = MoveLibraryOn(code, clone);
+        SwitchByHand(clone, "main");
+
+        var result = GitMerging.Merge(clone, "feature", squash: false, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Head(Path.Combine(clone, "library"))).IsEqualTo(onFeature);
+        await Assert.That(Scratch.Git(clone, "status", "--porcelain")).IsEmpty();
+    }
+
+    // A merge stopped by a conflict in a file has the submodule at the commit it is to commit,
+    // and aborted, at the one the branch had again.
+    [Test]
+    public async Task AMergeLeftPartWayThenAbortedTakesTheSubmoduleThereAndBack()
+    {
+        using var code = new Scratch();
+        var clone = CloneWithLibrary(code);
+        var library = Path.Combine(clone, "library");
+        var onMain = Head(library);
+        Scratch.Git(clone, "switch", "-q", "-c", "feature");
+        await File.WriteAllTextAsync(Path.Combine(clone, "tracked.txt"), "feature");
+        Scratch.Git(clone, "commit", "-qam", "Feature");
+        var onFeature = MoveLibraryOn(code, clone);
+        SwitchByHand(clone, "main");
+        await File.WriteAllTextAsync(Path.Combine(clone, "tracked.txt"), "main");
+        Scratch.Git(clone, "commit", "-qam", "Main");
+
+        var merge = GitMerging.Merge(clone, "feature", squash: false, Cancel.None);
+        var partWay = Head(library);
+        var abort = GitChanges.Abort(clone, Cancel.None);
+
+        await Assert.That(merge.Succeeded).IsFalse();
+        await Assert.That(merge.Output).Contains("tracked.txt");
+        await Assert.That(partWay).IsEqualTo(onFeature);
+        await Assert.That(abort.Succeeded).IsTrue();
+        await Assert.That(Head(library)).IsEqualTo(onMain);
+        await Assert.That(Scratch.Git(clone, "status", "--porcelain")).IsEmpty();
+    }
+
+    // The branch rebased onto one that moved the submodule on has it at that commit, as its
+    // own commits left it alone.
+    [Test]
+    public async Task RebaseChecksTheSubmoduleOutAtTheCommitRebasedOnto()
+    {
+        using var code = new Scratch();
+        var clone = CloneWithLibrary(code);
+        Scratch.Git(clone, "switch", "-q", "-c", "feature");
+        await File.WriteAllTextAsync(Path.Combine(clone, "feature.txt"), "feature");
+        Scratch.Git(clone, "add", "feature.txt");
+        Scratch.Git(clone, "commit", "-qm", "Feature");
+        SwitchByHand(clone, "main");
+        var onMain = MoveLibraryOn(code, clone);
+        SwitchByHand(clone, "feature");
+
+        var result = GitMerging.Rebase(clone, "main", forcePush: false, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Head(Path.Combine(clone, "library"))).IsEqualTo(onMain);
+        await Assert.That(Scratch.Git(clone, "status", "--porcelain")).IsEmpty();
+    }
+
+    // The commit checked out in repo, as History gives it.
+    static GitCommit Newest(string repo)
+    {
+        var shas = Scratch.Git(repo, "rev-list", "--parents", "-n", "1", "HEAD").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return new(shas[0], [.. shas.Skip(1)], "", DateTimeOffset.Now, [], "");
+    }
+
+    // A commit moving the submodule on, picked onto another branch, has it at that commit.
+    [Test]
+    public async Task CherryPickChecksTheSubmoduleOutAtTheCommitPicked()
+    {
+        using var code = new Scratch();
+        var clone = CloneWithLibrary(code);
+        Scratch.Git(clone, "switch", "-q", "-c", "feature");
+        var onFeature = MoveLibraryOn(code, clone);
+        var picked = Newest(clone);
+        SwitchByHand(clone, "main");
+
+        var result = GitMerging.CherryPick(clone, picked, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Head(Path.Combine(clone, "library"))).IsEqualTo(onFeature);
+        await Assert.That(Scratch.Git(clone, "status", "--porcelain")).IsEmpty();
+    }
+
+    // A commit moving the submodule on, reverted, has it back at the commit it had before.
+    [Test]
+    public async Task RevertChecksTheSubmoduleOutAtTheCommitItHadBefore()
+    {
+        using var code = new Scratch();
+        var clone = CloneWithLibrary(code);
+        var library = Path.Combine(clone, "library");
+        var before = Head(library);
+        MoveLibraryOn(code, clone);
+
+        var result = (await CodeCommands.Revert(clone, Newest(clone))).Single();
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Head(library)).IsEqualTo(before);
+        await Assert.That(Scratch.Git(clone, "status", "--porcelain")).IsEmpty();
+    }
 }

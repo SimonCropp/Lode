@@ -42,7 +42,11 @@ static class GitMerging
             return branch;
         }
 
-        foreach (var full in new[] {$"refs/heads/{branch}", $"refs/remotes/{branch}"})
+        foreach (var full in new[]
+                 {
+                     $"refs/heads/{branch}",
+                     $"refs/remotes/{branch}"
+                 })
         {
             if (TipOf(repo, full, cancel) != null)
             {
@@ -463,7 +467,10 @@ static class GitMerging
             };
         }
 
-        var said = new List<string> { done };
+        var said = new List<string>
+        {
+            done
+        };
         if (target.Remote != null)
         {
             var tracked = CodeCommands.Git(repo, cancel, network: false, "branch", $"--set-upstream-to={target.Remote}", target.Name);
@@ -496,8 +503,8 @@ static class GitMerging
     {
         var remote = CodeCommands.Git(repo, cancel, network: false, "config", "--get", $"branch.{branch}.remote");
         var merge = CodeCommands.Git(repo, cancel, network: false, "config", "--get", $"branch.{branch}.merge");
-        if (remote is { Succeeded: true, Output.Length: > 0 } &&
-            merge is { Succeeded: true, Output.Length: > 0 })
+        if (remote is {Succeeded: true, Output.Length: > 0} &&
+            merge is {Succeeded: true, Output.Length: > 0})
         {
             return CodeCommands.Git(repo, cancel, network: true, "push", remote.Output.Trim(), $"refs/heads/{branch}:{merge.Output.Trim()}");
         }
@@ -508,9 +515,14 @@ static class GitMerging
     /// <summary>
     /// Merges <paramref name="branch"/> into the branch checked out, or with
     /// <paramref name="squash"/>, its commits as one commit, with git's message for it, listing
-    /// them, as GitHub Desktop commits it.
+    /// them, as GitHub Desktop commits it. Submodules come along to the commits the merge has
+    /// for them, one left part way by conflicts too, as it is to be committed: see
+    /// <see cref="GitSubmodules.KeepingInStep"/>.
     /// </summary>
-    public static CodeCommands.RepoResult Merge(string repo, string branch, bool squash, Cancel cancel)
+    public static CodeCommands.RepoResult Merge(string repo, string branch, bool squash, Cancel cancel) =>
+        GitSubmodules.KeepingInStep(repo, cancel, () => MergeBranch(repo, branch, squash, cancel));
+
+    static CodeCommands.RepoResult MergeBranch(string repo, string branch, bool squash, Cancel cancel)
     {
         if (WhyNot(repo, "nothing was merged") is { } why)
         {
@@ -565,9 +577,14 @@ static class GitMerging
     /// merge's against its first parent, as Revert has it. Stopped by conflicts, it is left part
     /// way, for them to be settled in Changes, and continued or aborted there. Stopped otherwise,
     /// as by a commit with nothing in it, the branch having its changes already, it is given up,
-    /// as nothing then would show it part way.
+    /// as nothing then would show it part way. Submodules the commit moved come along, one left
+    /// part way by conflicts too, as it is to be committed: see
+    /// <see cref="GitSubmodules.KeepingInStep"/>.
     /// </summary>
-    public static CodeCommands.RepoResult CherryPick(string repo, GitCommit commit, Cancel cancel)
+    public static CodeCommands.RepoResult CherryPick(string repo, GitCommit commit, Cancel cancel) =>
+        GitSubmodules.KeepingInStep(repo, cancel, () => PickCommit(repo, commit, cancel));
+
+    static CodeCommands.RepoResult PickCommit(string repo, GitCommit commit, Cancel cancel)
     {
         if (WhyNot(repo, "nothing was cherry-picked") is { } why)
         {
@@ -645,8 +662,13 @@ static class GitMerging
     /// branch had every commit origin has, so nothing pushed by anyone else is lost: not where
     /// origin has moved on since it was last fetched, nor where it was fetched but not pulled,
     /// which is refused before rebasing, nor fetched while rebasing, which the push refuses.
+    /// Submodules come along to the commits the branch rebased has for them: see
+    /// <see cref="GitSubmodules.KeepingInStep"/>.
     /// </summary>
-    public static CodeCommands.RepoResult Rebase(string repo, string onto, bool forcePush, Cancel cancel)
+    public static CodeCommands.RepoResult Rebase(string repo, string onto, bool forcePush, Cancel cancel) =>
+        GitSubmodules.KeepingInStep(repo, cancel, () => RebaseBranch(repo, onto, forcePush, cancel));
+
+    static CodeCommands.RepoResult RebaseBranch(string repo, string onto, bool forcePush, Cancel cancel)
     {
         if (WhyNot(repo, "nothing was rebased") is { } why)
         {
@@ -735,9 +757,11 @@ static class GitMerging
     /// Brings the default branch into each repository's branch checked out, as GitHub Desktop's
     /// Update from default branch does: origin's, as fetched now, or for a fork, upstream's, the
     /// repository it was made from. The default branch itself is left to Pull. Nothing is pushed.
+    /// Submodules the default branch moved on come along: see
+    /// <see cref="GitSubmodules.KeepingInStep"/>.
     /// </summary>
     public static Task<List<CodeCommands.RepoResult>> UpdateFromDefault(IReadOnlyList<string> repos, IProgress<string>? progress = null, Cancel cancel = default) =>
-        CodeCommands.ForEach(repos, progress, cancel, repo => UpdateFromDefault(repo, cancel));
+        CodeCommands.ForEach(repos, progress, cancel, repo => GitSubmodules.KeepingInStep(repo, cancel, () => UpdateFromDefault(repo, cancel)));
 
     static CodeCommands.RepoResult UpdateFromDefault(string repo, Cancel cancel)
     {

@@ -11,7 +11,7 @@ sealed record Change(string Path, string? OldPath, GitChange Kind, Conflict? Con
     /// </summary>
     public bool Settled =>
         Kind == GitChange.Conflicted &&
-        Conflict is { Manual: false, Markers: 0 };
+        Conflict is {Manual: false, Markers: 0};
 
     /// <summary>
     /// The paths a commit of it takes in: a rename both where it is and where it was, so the old
@@ -209,7 +209,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
         try
         {
             if (CodeCommands.GitDirectory(repo) is not { } git ||
-                FirstLine(Path.Combine(git, "CHERRY_PICK_HEAD")) is not { Length: > 0 } commit)
+                FirstLine(Path.Combine(git, "CHERRY_PICK_HEAD")) is not {Length: > 0} commit)
             {
                 return null;
             }
@@ -285,7 +285,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
     // the commit's short sha. Null where the commit isn't known.
     static string? OntoName(string repo, string? onto, Cancel cancel)
     {
-        if (onto is not { Length: > 0 })
+        if (onto is not {Length: > 0})
         {
             return null;
         }
@@ -338,7 +338,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
     // it, markers can't settle: a side is to be picked.
     static Change WithMarkers(string repo, Change change)
     {
-        if (change.Conflict is not { Manual: false } conflict)
+        if (change.Conflict is not {Manual: false} conflict)
         {
             return change;
         }
@@ -522,7 +522,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
         {
         }
 
-        if (prefix is not { Length: > 0 } or "auto")
+        if (prefix is not {Length: > 0} or "auto")
         {
             return "#";
         }
@@ -782,7 +782,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
             // a file there all the same, would go back in, tracked again: those are committed
             // from an index of their own, as some lines are.
             var removed = RemovedButOnDisk(repo, ticked);
-            if (partial is { Count: > 0 } ||
+            if (partial is {Count: > 0} ||
                 removed.Count > 0)
             {
                 return CommitSomeLines(repo, folder, messageFile, ticked, partial ?? [], removed, amend, cancel);
@@ -1085,9 +1085,13 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
 
     /// <summary>
     /// Gives up the merge, cherry pick, revert or rebase part way, the branch and its files as
-    /// they were before it, as GitHub Desktop's Abort merge and Abort rebase do.
+    /// they were before it, as GitHub Desktop's Abort merge and Abort rebase do. Submodules
+    /// brought along part way go back with it: see <see cref="GitSubmodules.KeepingInStep"/>.
     /// </summary>
-    public static CodeCommands.RepoResult Abort(string repo, Cancel cancel)
+    public static CodeCommands.RepoResult Abort(string repo, Cancel cancel) =>
+        GitSubmodules.KeepingInStep(repo, cancel, () => AbortUnfinished(repo, cancel));
+
+    static CodeCommands.RepoResult AbortUnfinished(string repo, Cancel cancel)
     {
         var command = "merge";
         if (RebaseFolder(repo) != null)
@@ -1114,8 +1118,13 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
     /// tracks staged as they are, settled, for the commit being replayed, which keeps its own
     /// message, then the rest of the branch replayed. Files git doesn't track stay out of it, as
     /// they are no part of what is rebased. Stopped by conflicts again, it is left part way.
+    /// Submodules come along to the commits the branch replayed has for them: see
+    /// <see cref="GitSubmodules.KeepingInStep"/>.
     /// </summary>
-    public static CodeCommands.RepoResult ContinueRebase(string repo, Cancel cancel)
+    public static CodeCommands.RepoResult ContinueRebase(string repo, Cancel cancel) =>
+        GitSubmodules.KeepingInStep(repo, cancel, () => ContinueRebasing(repo, cancel));
+
+    static CodeCommands.RepoResult ContinueRebasing(string repo, Cancel cancel)
     {
         var added = CodeCommands.GitToItsEnd(repo, cancel, "add", "--update");
         if (!added.Succeeded)
