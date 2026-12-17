@@ -317,7 +317,7 @@ public class GitPurgeTests
                   outcome: {
                     Succeeded: false,
                     Summary: Cancelled,
-                    Details: 
+                    Details:
                   }
                 }
                 """);

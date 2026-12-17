@@ -132,7 +132,7 @@ public class OptionsFormTests
                         }
                       },
                       TakenBy: Lode,
-                      URL Protocol: 
+                      URL Protocol:
                     },
                     Lode.RepositoryLink\: {
                       (default): Lode repository link,
@@ -157,7 +157,7 @@ public class OptionsFormTests
                         }
                       },
                       TakenBy: Lode,
-                      URL Protocol: 
+                      URL Protocol:
                     }
                   },
                   reverted: [

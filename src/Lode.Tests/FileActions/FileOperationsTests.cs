@@ -564,11 +564,11 @@ public class FileOperationsTests
             [
               {
                 path: Projects/New Text Document.txt,
-                content: 
+                content:
               },
               {
                 path: Projects/New Text Document (2).txt,
-                content: 
+                content:
               },
               {
                 path: Projects/New Rich Text Document.rtf,

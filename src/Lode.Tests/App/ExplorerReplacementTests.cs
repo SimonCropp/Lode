@@ -19,7 +19,7 @@ public class ExplorerReplacementTests
                         opennewwindow\: {
                           command\: {
                             (default): "C:\Tools\lode.exe",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode
                         }
@@ -32,10 +32,10 @@ public class ExplorerReplacementTests
                       explore\: {
                         command\: {
                           (default): "C:\Tools\lode.exe" "%1",
-                          DelegateExecute: 
+                          DelegateExecute:
                         },
                         CreatedBy: Lode,
-                        ProgrammaticAccessOnly: 
+                        ProgrammaticAccessOnly:
                       },
                       Lode\: {
                         (default): Open in Lode,
@@ -51,10 +51,10 @@ public class ExplorerReplacementTests
                       explore\: {
                         command\: {
                           (default): "C:\Tools\lode.exe" "%1",
-                          DelegateExecute: 
+                          DelegateExecute:
                         },
                         CreatedBy: Lode,
-                        ProgrammaticAccessOnly: 
+                        ProgrammaticAccessOnly:
                       },
                       Lode\: {
                         (default): Open in Lode,
@@ -69,10 +69,10 @@ public class ExplorerReplacementTests
                       explore\: {
                         command\: {
                           (default): "C:\Tools\lode.exe" "%1",
-                          DelegateExecute: 
+                          DelegateExecute:
                         },
                         CreatedBy: Lode,
-                        ProgrammaticAccessOnly: 
+                        ProgrammaticAccessOnly:
                       }
                     }
                   }
@@ -121,7 +121,7 @@ public class ExplorerReplacementTests
                           opennewwindow\: {
                             command\: {
                               (default): "C:\Tools\lode.exe",
-                              DelegateExecute: 
+                              DelegateExecute:
                             },
                             CreatedBy: Lode
                           }
@@ -134,10 +134,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "C:\Tools\lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         },
                         Lode\: {
                           (default): Open in Lode,
@@ -159,10 +159,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "C:\Tools\lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         },
                         Lode\: {
                           (default): Open in Lode,
@@ -177,10 +177,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "C:\Tools\lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         }
                       }
                     }
@@ -234,7 +234,7 @@ public class ExplorerReplacementTests
                           opennewwindow\: {
                             command\: {
                               (default): "D:\Other\Lode.exe",
-                              DelegateExecute: 
+                              DelegateExecute:
                             },
                             CreatedBy: Lode
                           }
@@ -247,10 +247,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "D:\Other\Lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         },
                         Lode\: {
                           (default): Open in Lode,
@@ -272,10 +272,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "D:\Other\Lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         },
                         Lode\: {
                           (default): Open in Lode,
@@ -290,10 +290,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "D:\Other\Lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         }
                       }
                     }
@@ -381,7 +381,7 @@ public class ExplorerReplacementTests
                           opennewwindow\: {
                             command\: {
                               (default): "C:\Other\other.exe",
-                              DelegateExecute: 
+                              DelegateExecute:
                             }
                           }
                         }
@@ -397,7 +397,7 @@ public class ExplorerReplacementTests
                               (default): "C:\Tools\lode.exe",
                               DelegateExecute: ,
                               LodePreviousCommand: "C:\Other\other.exe",
-                              LodePreviousDelegateExecute: 
+                              LodePreviousDelegateExecute:
                             },
                             CreatedBy: Lode
                           }
@@ -410,10 +410,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "C:\Tools\lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         },
                         Lode\: {
                           (default): Open in Lode,
@@ -429,10 +429,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "C:\Tools\lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         },
                         Lode\: {
                           (default): Open in Lode,
@@ -447,10 +447,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "C:\Tools\lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         }
                       }
                     }
@@ -462,7 +462,7 @@ public class ExplorerReplacementTests
                           opennewwindow\: {
                             command\: {
                               (default): "C:\Other\other.exe",
-                              DelegateExecute: 
+                              DelegateExecute:
                             }
                           }
                         }
@@ -509,7 +509,7 @@ public class ExplorerReplacementTests
                           opennewwindow\: {
                             command\: {
                               (default): "C:\Tools\lode.exe",
-                              DelegateExecute: 
+                              DelegateExecute:
                             },
                             CreatedBy: Lode
                           }
@@ -538,10 +538,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "C:\Tools\lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         },
                         Lode\: {
                           (default): Open in Lode,
@@ -556,10 +556,10 @@ public class ExplorerReplacementTests
                         explore\: {
                           command\: {
                             (default): "C:\Tools\lode.exe" "%1",
-                            DelegateExecute: 
+                            DelegateExecute:
                           },
                           CreatedBy: Lode,
-                          ProgrammaticAccessOnly: 
+                          ProgrammaticAccessOnly:
                         }
                       }
                     }
@@ -663,10 +663,10 @@ public class ExplorerReplacementTests
                       explore\: {
                         command\: {
                           (default): "C:\Tools\lode.exe" "%1",
-                          DelegateExecute: 
+                          DelegateExecute:
                         },
                         CreatedBy: Lode,
-                        ProgrammaticAccessOnly: 
+                        ProgrammaticAccessOnly:
                       }
                     }
                   }
@@ -740,7 +740,7 @@ public class ExplorerReplacementTests
                         CreatedBy: Lode,
                         LaunchExplorerFlags: 24,
                         MultiSelectModel: Document,
-                        ProgrammaticAccessOnly: 
+                        ProgrammaticAccessOnly:
                       }
                     }
                   },
@@ -752,7 +752,7 @@ public class ExplorerReplacementTests
                         },
                         LaunchExplorerFlags: 24,
                         MultiSelectModel: Document,
-                        ProgrammaticAccessOnly: 
+                        ProgrammaticAccessOnly:
                       }
                     }
                   },

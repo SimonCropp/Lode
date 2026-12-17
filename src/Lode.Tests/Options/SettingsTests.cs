@@ -166,6 +166,7 @@ public class SettingsTests
                   "JumpListRemoved": [],
                   "DefaultDirectory": null,
                   "TextEditor": null,
+                  "AiAssistant": "",
                   "CodeDirectory": null,
                   "NuGetIntegration": true,
                   "NpmIntegration": true,

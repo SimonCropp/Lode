@@ -404,7 +404,7 @@ public class CodeCommandsTests
                     One: One/src, One/tests
                   ],
                   inARepositoryPicked: [
-                    One:
+                    One: 
                   ],
                   inAFolderPicked: [
                     Group/Three: ,
@@ -414,7 +414,7 @@ public class CodeCommandsTests
                   codeFolder: [
                     Group/Three: ,
                     Group/Two: ,
-                    One:
+                    One: 
                   ],
                   codeFolderQuestion:
                 Discard every uncommitted change, and delete untracked files, in 3 repositories (Three, Two, One)?

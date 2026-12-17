@@ -70,7 +70,7 @@ public class RepositoryLinksTests
                           }
                         },
                         TakenBy: Lode,
-                        URL Protocol: 
+                        URL Protocol:
                       }
                     },
                     Lode\: {
@@ -135,7 +135,7 @@ public class RepositoryLinksTests
                         }
                       },
                       TakenBy: Lode,
-                      URL Protocol: 
+                      URL Protocol:
                     },
                     Lode.RepositoryLink\: {
                       (default): Lode repository link,
@@ -279,7 +279,7 @@ public class RepositoryLinksTests
                         }
                       }
                     },
-                    URL Protocol: 
+                    URL Protocol:
                   }
                 }
                 """);
