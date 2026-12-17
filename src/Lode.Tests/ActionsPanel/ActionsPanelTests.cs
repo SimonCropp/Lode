@@ -249,7 +249,7 @@ public class ActionsPanelTests
                     {
                       line: Git pull – Lode: Running…,
                       state: Running,
-                      Details: 
+                      Details:
                     }
                   ],
                   finished: [
@@ -301,14 +301,14 @@ public class ActionsPanelTests
                     {
                       line: Git pull – Code: 2 of 12: Lode,
                       state: Running,
-                      Details: 
+                      Details:
                     }
                   ],
                   finished: [
                     {
                       line: Git pull – Code: 12 repositories done,
                       state: Succeeded,
-                      Details: 
+                      Details:
                     }
                   ]
                 }
@@ -350,7 +350,7 @@ public class ActionsPanelTests
                   {
                     line: Update NuGets – Busy: Running…,
                     state: Running,
-                    Details: 
+                    Details:
                   }
                 ]
                 """);
