@@ -2449,10 +2449,12 @@ static class CodeCommands
         }
         else
         {
-            summary = $"{failed} of {results.Count} failed";
+            summary = ConflictSummary(results.Count, failed, results.Count(_ => _.Conflict != null));
         }
 
-        ActionLog.Next? next = null;
+        // Each offered beside the others, the most pressing first: a run on a folder can have a
+        // push refused in one repository and a pull that would conflict in another.
+        var nexts = new List<ActionLog.Next>();
         var refused = results
             .Where(_ => _.Refused != null)
             .ToList();
@@ -2469,15 +2471,17 @@ static class CodeCommands
         if (refused.Count > 0)
         {
             summary = RefusedSummary(results.Count, failed, refused.Count);
-            next = new("Pull, then push", () => PullThenPushRefused(refused));
+            nexts.Add(new("Pull, then push", () => PullThenPushRefused(refused)));
         }
-        else if (conflicts.Count > 0)
+
+        if (conflicts.Count > 0)
         {
-            next = ResolveWithAi(conflicts);
+            nexts.Add(ResolveWithAi(conflicts));
         }
-        else if (mergedWorktrees.Count > 0)
+
+        if (mergedWorktrees.Count > 0)
         {
-            next = new(mergedWorktrees.Count == 1 ? "Delete merged worktree" : "Delete merged worktrees", () => DeleteMergedWorktrees(mergedWorktrees));
+            nexts.Add(new(mergedWorktrees.Count == 1 ? "Delete merged worktree" : "Delete merged worktrees", () => DeleteMergedWorktrees(mergedWorktrees)));
         }
 
         var details = new StringBuilder();
@@ -2497,7 +2501,7 @@ static class CodeCommands
 
         return new(failed == 0, summary, details.ToString().TrimEnd())
         {
-            Next = next,
+            Nexts = nexts,
             Stays = gone > 0
         };
 
@@ -2550,6 +2554,28 @@ static class CodeCommands
         return $"{failed} of {repos} failed, {gone} with nothing to pull: branch gone";
     }
 
+    // That a pull or merge would conflict, rather than only that it failed, which of several is
+    // some of them, or all that failed.
+    static string ConflictSummary(int repos, int failed, int conflicted)
+    {
+        if (conflicted == 0)
+        {
+            return $"{failed} of {repos} failed";
+        }
+
+        if (repos == 1)
+        {
+            return "Would conflict";
+        }
+
+        if (failed == conflicted)
+        {
+            return $"{conflicted} of {repos} would conflict";
+        }
+
+        return $"{failed} of {repos} failed, {conflicted} would conflict";
+    }
+
     // That there are commits to pull first, rather than only that it failed, which of several is
     // some of them, or all that failed.
     static string RefusedSummary(int repos, int failed, int refused)
@@ -2568,14 +2594,13 @@ static class CodeCommands
     }
 
     // Hands each conflicted repository's prompt to the AI app Options picks, a session each,
-    // or copies them where it picks none, or none is found.
+    // or copies them where it picks none, or none is found. The button says how many of several.
     static ActionLog.Next ResolveWithAi(IReadOnlyList<RepoResult> conflicts)
     {
         var assistant = Assistants.Chosen();
-        var text = assistant == null ? "Copy prompt to resolve with AI" : $"Resolve with {assistant.Name}";
         return new(
-            text,
-            () => Assistants.Hand(
+            Assistants.ButtonText(assistant, conflicts.Count, "resolve"),
+            () => _ = Assistants.Hand(
                 assistant,
                 conflicts
                     .Select(_ => (_.Repo, ResolvePrompt(_.Repo, _.Conflict!)))

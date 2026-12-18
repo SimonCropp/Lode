@@ -430,7 +430,7 @@ public class ActionsPanelTests
                       ! [rejected]          main -> main (fetch first)
                     """)
                 {
-                    Next = new("Pull, then push", start)
+                    Nexts = [new("Pull, then push", start)]
                 }));
 
     static ActionsPanel.ActionDetailsForm ShowDetails(ActionLog.Entry entry)
@@ -473,11 +473,49 @@ public class ActionsPanelTests
         var entry = await RunRefused(() => started++);
         ActionLog.ClearFinished();
 
-        entry.StartNext();
-        entry.StartNext();
+        var next = entry.Nexts.Single();
+        entry.StartNext(next);
+        entry.StartNext(next);
 
         await Assert.That(started).IsEqualTo(1);
-        await Assert.That(entry.Next).IsNull();
+        await Assert.That(entry.Nexts).IsEmpty();
+    }
+
+    // Of several that can be done, each has its button, the most pressing rightmost. One started,
+    // the entry stays, offering the rest, and goes once the last is started.
+    [Test]
+    public async Task SeveralCanBeDone()
+    {
+        var started = new List<string>();
+        var entry = await ActionLog.Run(
+            "Git pull",
+            @"C:\Code",
+            () => Task.FromResult(
+                new ActionLog.Outcome(false, "2 of 3 failed, 1 to pull first", "")
+                {
+                    Nexts =
+                    [
+                        new("Pull, then push", () => started.Add("pull")),
+                        new("Resolve with Claude", () => started.Add("resolve"))
+                    ]
+                }));
+        using (var form = ShowDetails(entry))
+        {
+            var buttons = form.Controls.Find("next", true);
+            await Assert.That(buttons.Select(_ => _.Text)).IsEquivalentTo(["Pull, then push", "Resolve with Claude"]);
+            await Assert.That(buttons[0].Left).IsGreaterThan(buttons[1].Left);
+        }
+
+        entry.StartNext(entry.Nexts[0]);
+
+        await Assert.That(started).IsEquivalentTo(["pull"]);
+        await Assert.That(ActionLog.Entries).Contains(entry);
+        await Assert.That(entry.Nexts.Select(_ => _.Text)).IsEquivalentTo(["Resolve with Claude"]);
+
+        entry.StartNext(entry.Nexts[0]);
+
+        await Assert.That(started).IsEquivalentTo(["pull", "resolve"]);
+        await Assert.That(ActionLog.Entries).IsEmpty();
     }
 
     // With nothing to be done about it, only what it reported.

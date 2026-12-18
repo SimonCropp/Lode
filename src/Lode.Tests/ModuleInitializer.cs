@@ -89,6 +89,9 @@ public static class ModuleInitializer
         // Likewise the AI apps a prompt opens in: every one Lode knows, the Claude app first.
         Assistants.Installed = () => Assistants.Known;
 
+        // Nor do tests wait between one link opened and the next.
+        Assistants.Pause = () => Task.CompletedTask;
+
         // What tests do to files would otherwise show as Undo in each other's menus.
         UndoHistory.Instance = new(new UndoHistory.ShellFileActions())
         {

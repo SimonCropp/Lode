@@ -1635,13 +1635,13 @@ public class CodeCommandsTests
 
         var outcome = CodeCommands.GitOutcome(results);
 
-        await Assert.That(outcome.Next?.Text).IsEqualTo("Resolve with Claude");
+        await Assert.That(outcome.Nexts.SingleOrDefault()?.Text).IsEqualTo("Resolve with Claude");
         var startLink = Assistants.StartLink;
         var opened = new List<string>();
         Assistants.StartLink = opened.Add;
         try
         {
-            outcome.Next!.Start();
+            outcome.Nexts.Single().Start();
         }
         finally
         {
@@ -1672,8 +1672,8 @@ public class CodeCommandsTests
         try
         {
             var outcome = CodeCommands.GitOutcome(results);
-            await Assert.That(outcome.Next?.Text).IsEqualTo("Copy prompt to resolve with AI");
-            outcome.Next!.Start();
+            await Assert.That(outcome.Nexts.SingleOrDefault()?.Text).IsEqualTo("Copy prompt to resolve with AI");
+            outcome.Nexts.Single().Start();
         }
         finally
         {
@@ -1685,6 +1685,131 @@ public class CodeCommandsTests
         await Assert.That(opened).IsEmpty();
         await Assert.That(copied).IsEquivalentTo([CodeCommands.ResolvePrompt(repo, results[0].Conflict!)]);
         await Assert.That(copied[0]).Contains("and commit the merge.");
+    }
+
+    static CodeCommands.RepoResult WouldConflict(string name) =>
+        new($@"C:\Code\{name}", false, "Would conflict")
+        {
+            Conflict = new("git pull", "merge", ["tracked.txt"])
+        };
+
+    // Why, rather than only that it failed: how many of several would conflict, beside those that
+    // failed otherwise.
+    [Test]
+    public async Task OutcomeSaysWhichWouldConflict()
+    {
+        var conflicted = WouldConflict("One");
+        var failed = new CodeCommands.RepoResult(@"C:\Code\Bad", false, "Failed");
+        var done = new CodeCommands.RepoResult(@"C:\Code\Good", true, "Done");
+
+        await Assert.That(CodeCommands.GitOutcome([conflicted]).Summary).IsEqualTo("Would conflict");
+        await Assert.That(CodeCommands.GitOutcome([conflicted, WouldConflict("Two"), done]).Summary).IsEqualTo("2 of 3 would conflict");
+        await Assert.That(CodeCommands.GitOutcome([conflicted, failed, done]).Summary).IsEqualTo("2 of 3 failed, 1 would conflict");
+        await Assert.That(CodeCommands.GitOutcome([failed, done]).Summary).IsEqualTo("1 of 2 failed");
+    }
+
+    // A push refused in one repository doesn't hide resolving those that would conflict in
+    // others: both are offered, pulling first the more pressing.
+    [Test]
+    [NotInParallel(nameof(Assistants))]
+    public async Task OutcomeOffersBothPullFirstAndResolve()
+    {
+        var refused = new CodeCommands.RepoResult(@"C:\Code\Refused", false, "Refused")
+        {
+            Refused = "main"
+        };
+
+        var outcome = CodeCommands.GitOutcome([refused, WouldConflict("One")]);
+
+        await Assert.That(outcome.Nexts.Select(_ => _.Text)).IsEquivalentTo(["Pull, then push", "Resolve with Claude"]);
+        await Assert.That(outcome.Nexts[0].Text).IsEqualTo("Pull, then push");
+    }
+
+    // Of several, the button says how many, and up to OpenWithoutAsking open without a word, a
+    // session each, waiting between one and the next.
+    [Test]
+    [NotInParallel(nameof(Assistants))]
+    public async Task SeveralThatWouldConflictOpenASessionEach()
+    {
+        var conflicts = new[] { WouldConflict("One"), WouldConflict("Two"), WouldConflict("Three") };
+        var startLink = Assistants.StartLink;
+        var pause = Assistants.Pause;
+        var confirm = Assistants.Confirm;
+        var events = new List<string>();
+        Assistants.StartLink = _ => events.Add("open");
+        Assistants.Pause = () =>
+        {
+            events.Add("pause");
+            return Task.CompletedTask;
+        };
+        Assistants.Confirm = _ => throw new("Not asked of three");
+        try
+        {
+            var outcome = CodeCommands.GitOutcome(conflicts);
+            await Assert.That(outcome.Nexts.Single().Text).IsEqualTo("Resolve 3 with Claude");
+            outcome.Nexts.Single().Start();
+        }
+        finally
+        {
+            Assistants.StartLink = startLink;
+            Assistants.Pause = pause;
+            Assistants.Confirm = confirm;
+        }
+
+        await Assert.That(events).IsEquivalentTo(["open", "pause", "open", "pause", "open"]);
+    }
+
+    // More than OpenWithoutAsking, the user is asked first, naming each, and declined, nothing
+    // opens, nor is anything copied.
+    [Test]
+    [NotInParallel(nameof(Assistants))]
+    public async Task ManyThatWouldConflictAskFirst()
+    {
+        var conflicts = new[] { WouldConflict("One"), WouldConflict("Two"), WouldConflict("Three"), WouldConflict("Four") };
+        var startLink = Assistants.StartLink;
+        var confirm = Assistants.Confirm;
+        var setClipboard = Assistants.SetClipboardText;
+        var opened = new List<string>();
+        var asked = new List<string>();
+        var answer = false;
+        Assistants.StartLink = opened.Add;
+        Assistants.SetClipboardText = _ => throw new("Nothing copied");
+        Assistants.Confirm = _ =>
+        {
+            asked.Add(_);
+            return answer;
+        };
+        try
+        {
+            var next = CodeCommands.GitOutcome(conflicts).Nexts.Single();
+            await Assert.That(next.Text).IsEqualTo("Resolve 4 with Claude");
+            next.Start();
+            await Assert.That(opened).IsEmpty();
+
+            answer = true;
+            next.Start();
+        }
+        finally
+        {
+            Assistants.StartLink = startLink;
+            Assistants.Confirm = confirm;
+            Assistants.SetClipboardText = setClipboard;
+        }
+
+        await Assert.That(opened.Count).IsEqualTo(4);
+        await Assert.That(asked[0]).IsEqualTo("Open 4 sessions in Claude, one for each of:\n\nOne\nTwo\nThree\nFour\n\nEach has its prompt typed, for you to read and send.");
+    }
+
+    // With no app, the button says how many prompts it copies, and copying asks nothing.
+    [Test]
+    public async Task ButtonTextSaysHowMany()
+    {
+        var claude = Assistants.ById("claude")!;
+
+        await Assert.That(Assistants.ButtonText(null, 1, "resolve")).IsEqualTo("Copy prompt to resolve with AI");
+        await Assert.That(Assistants.ButtonText(null, 5, "resolve")).IsEqualTo("Copy 5 prompts to resolve with AI");
+        await Assert.That(Assistants.ButtonText(claude, 1, "resolve")).IsEqualTo("Resolve with Claude");
+        await Assert.That(Assistants.CopiedInstead(claude, 2)).IsEqualTo("2 prompts couldn't be opened in Claude, so they were copied to the clipboard, together, to paste into one.");
     }
 
     // As BuildMonitor picks one: the first found by default, one named while it is found, and
@@ -4224,7 +4349,7 @@ public class CodeCommandsTests
                     }),
                     outcome,
                     outcome.Stays,
-                    Next = outcome.Next?.Text,
+                    Next = outcome.Nexts.SingleOrDefault()?.Text,
                     mergedKept = Directory.Exists(merged),
                     unmergedKept = Directory.Exists(unmerged)
                 })
@@ -4458,7 +4583,7 @@ public class CodeCommandsTests
                 new
                 {
                     several,
-                    severalNext = several.Next?.Text,
+                    severalNext = several.Nexts.SingleOrDefault()?.Text,
                     goneAndDone = CodeCommands.GitOutcome([gone, done]).Summary,
                     goneAlone = CodeCommands.GitOutcome([gone]),
                     doneStays = CodeCommands.GitOutcome([done]).Stays

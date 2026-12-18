@@ -209,7 +209,7 @@ public class GitPushTests
         static (string Summary, string? Next) Outcome(params CodeCommands.RepoResult[] results)
         {
             var outcome = CodeCommands.GitOutcome(results);
-            return (outcome.Summary, outcome.Next?.Text);
+            return (outcome.Summary, outcome.Nexts.SingleOrDefault()?.Text);
         }
 
         await Assert.That(Outcome(refused)).IsEqualTo(("Refused: pull first", "Pull, then push"));
@@ -278,15 +278,16 @@ public class GitPushTests
                 async (progress, cancel) => CodeCommands.GitOutcome(await CodeCommands.Push([refused, gone, fine], null, progress, cancel)));
             await Assert.That(push.Summary).IsEqualTo("2 of 3 failed, 1 to pull first");
 
-            push.StartNext();
-            push.StartNext();
+            var next = push.Nexts.Single();
+            push.StartNext(next);
+            push.StartNext(next);
             var pull = ActionLog.Entries.Single();
             await Pump.Until(() => pull.State != ActionLog.State.Running);
 
             await Assert.That(pull.Title).IsEqualTo("Git pull and push");
             await Assert.That(pull.Folders).IsEquivalentTo([refused]);
             await Assert.That(pull.State).IsEqualTo(ActionLog.State.Succeeded);
-            await Assert.That(pull.Next).IsNull();
+            await Assert.That(pull.Nexts).IsEmpty();
             await Assert.That(Apart(refused)).IsEqualTo((0, 0));
             await Assert.That(Scratch.Git(code.Origin("Refused"), "log", "--format=%s", "--no-merges", "main").Split('\n'))
                 .IsEquivalentTo(["Ours", "Theirs", "Initial"]);

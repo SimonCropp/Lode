@@ -346,9 +346,9 @@ sealed class ActionsPanel : Panel
         list.SelectedIndex = index;
         var menu = new ExplorerMenu();
         menu.Items.Add("Show details", null, (_, _) => ShowDetails(entry));
-        if (entry.Next is { } next)
+        foreach (var next in entry.Nexts)
         {
-            menu.Items.Add(next.Text, null, (_, _) => StartNext(entry));
+            menu.Items.Add(next.Text, null, (_, _) => StartNext(entry, next));
         }
 
         if (entry.Cancellation != null)
@@ -386,10 +386,10 @@ sealed class ActionsPanel : Panel
             .FirstOrDefault(_ => _.Entry == entry);
 
     // Its details go with it, as they do when it is started from them.
-    static void StartNext(ActionLog.Entry entry)
+    static void StartNext(ActionLog.Entry entry, ActionLog.Next next)
     {
         OpenDetails(entry)?.Close();
-        entry.StartNext();
+        entry.StartNext(next);
     }
 
     protected override void Dispose(bool disposing)
@@ -442,9 +442,9 @@ sealed class ActionsPanel : Panel
             };
             Controls.Add(text);
             ScrollCovers.Over(text);
-            if (entry.Next is { } next)
+            if (entry.Nexts.Count > 0)
             {
-                Controls.Add(NextRow(next));
+                Controls.Add(NextRow(entry.Nexts));
             }
 
             KeyPreview = true;
@@ -457,23 +457,11 @@ sealed class ActionsPanel : Panel
             };
         }
 
-        // What can be done about it, under what it reported. Not the default button: Enter, which
-        // shows the details, pressed twice would start it unread.
-        FlowLayoutPanel NextRow(ActionLog.Next next)
+        // What can be done about it, under what it reported, the most pressing rightmost. None
+        // the default button: Enter, which shows the details, pressed twice would start one
+        // unread.
+        FlowLayoutPanel NextRow(IReadOnlyList<ActionLog.Next> nexts)
         {
-            var button = new AccentButton
-            {
-                Name = "next",
-                Text = next.Text,
-                AutoSize = true,
-                Padding = new(8, 2, 8, 2),
-                Margin = Padding.Empty
-            };
-            button.Click += (_, _) =>
-            {
-                Close();
-                Entry.StartNext();
-            };
             var row = new FlowLayoutPanel
             {
                 Dock = DockStyle.Bottom,
@@ -481,7 +469,24 @@ sealed class ActionsPanel : Panel
                 FlowDirection = FlowDirection.RightToLeft,
                 Padding = new(8)
             };
-            row.Controls.Add(button);
+            foreach (var next in nexts)
+            {
+                var button = new AccentButton
+                {
+                    Name = "next",
+                    Text = next.Text,
+                    AutoSize = true,
+                    Padding = new(8, 2, 8, 2),
+                    Margin = row.Controls.Count == 0 ? Padding.Empty : new(0, 0, 8, 0)
+                };
+                button.Click += (_, _) =>
+                {
+                    Close();
+                    Entry.StartNext(next);
+                };
+                row.Controls.Add(button);
+            }
+
             return row;
         }
     }

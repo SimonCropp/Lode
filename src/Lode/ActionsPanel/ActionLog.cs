@@ -30,9 +30,11 @@ static class ActionLog
         internal bool Stays { get; init; }
 
         /// <summary>
-        /// What can be done about how it ended. Null for nothing, as of one that went well.
+        /// What can be done about how it ended, most pressing first: to pull, then push the
+        /// pushes refused, and to resolve with AI the pulls that would conflict, say. Empty for
+        /// nothing, as of one that went well.
         /// </summary>
-        internal Next? Next { get; init; }
+        internal IReadOnlyList<Next> Nexts { get; init; } = [];
     }
 
     /// <param name="folders">What it acts on: one folder, or several selected together.</param>
@@ -57,25 +59,34 @@ static class ActionLog
         public bool AgesOut { get; internal set; }
 
         /// <summary>
-        /// What can be done about how it ended, till it is started. Null for nothing, and while
-        /// it is running.
+        /// What can be done about how it ended, each till it is started. Empty for nothing, and
+        /// while it is running.
         /// </summary>
-        public Next? Next { get; internal set; }
+        public IReadOnlyList<Next> Nexts { get; internal set; } = [];
 
         /// <summary>
-        /// Starts what can be done about how it ended, whose own entry takes this one's place:
-        /// what went wrong is being put right, or what is wrong then is that entry's to say.
-        /// Nothing the second time, from a window of its details still open say.
+        /// Starts one of what can be done about how it ended. The last of them started, its own
+        /// entry, if it has one, takes this one's place: what went wrong is being put right, or
+        /// what is wrong then is that entry's to say. With others still to start, this one stays
+        /// to offer them. Nothing the second time, from a window of its details still open say.
         /// </summary>
-        public void StartNext()
+        public void StartNext(Next next)
         {
-            if (Next is not { } next)
+            if (!Nexts.Contains(next))
             {
                 return;
             }
 
-            Next = null;
-            Remove(this);
+            Nexts = [.. Nexts.Where(_ => _ != next)];
+            if (Nexts.Count == 0)
+            {
+                Remove(this);
+            }
+            else
+            {
+                Changed?.Invoke();
+            }
+
             next.Start();
         }
 
@@ -265,7 +276,7 @@ static class ActionLog
         entry.State = outcome.Succeeded ? State.Succeeded : State.Failed;
         entry.Summary = outcome.Summary;
         entry.Details = outcome.Details;
-        entry.Next = outcome.Next;
+        entry.Nexts = outcome.Nexts;
         entry.Finished = Time.GetUtcNow();
         entry.AgesOut = (outcome.Succeeded || cancelled) &&
                         !outcome.Stays;
