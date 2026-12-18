@@ -195,21 +195,15 @@ static class Assistants
     ];
 
     /// <summary>
-    /// The most sessions opened at once without asking first. More, from a pull of a folder of
-    /// repositories say, the user is asked, so a click doesn't fill the screen unawares.
-    /// </summary>
-    public const int OpenWithoutAsking = 3;
-
-    /// <summary>
-    /// What a button handing <paramref name="count"/> prompts to <paramref name="assistant"/>
-    /// says, <paramref name="what"/> being what they are asked: how many where there are several,
-    /// so it is plain that a click opens a session for each.
+    /// What a button handing <paramref name="assistant"/> a prompt about <paramref name="count"/>
+    /// repositories says, <paramref name="what"/> being what it is asked: how many where there
+    /// are several, all of them in the one prompt.
     /// </summary>
     public static string ButtonText(Assistant? assistant, int count, string what)
     {
         if (assistant == null)
         {
-            return count == 1 ? $"Copy prompt to {what} with AI" : $"Copy {count} prompts to {what} with AI";
+            return count == 1 ? $"Copy prompt to {what} with AI" : $"Copy prompt to {what} {count} with AI";
         }
 
         var verb = char.ToUpperInvariant(what[0]) + what[1..];
@@ -217,50 +211,23 @@ static class Assistants
     }
 
     /// <summary>
-    /// Hands each prompt, for the folder beside it, to <paramref name="assistant"/>, a session
-    /// each, asking first where that is more than <see cref="OpenWithoutAsking"/>. Each after the
-    /// first waits <see cref="Pause"/>, as an app handed its links in a burst may not open them
-    /// all. Any that can't go, too long for its link, the app gone, or with no app, go on the
-    /// clipboard instead, all together, and the user is told.
+    /// Hands <paramref name="prompt"/> to <paramref name="assistant"/>, in a session started in
+    /// <paramref name="directory"/>. One prompt, however many repositories it is about: an app
+    /// handed several links one after another fills one prompt box with each in turn, so only
+    /// the last is left to send. One that can't go, too long for its link, the app gone, or with
+    /// no app, goes on the clipboard instead, and the user is told.
     /// </summary>
-    public static async Task Hand(Assistant? assistant, IReadOnlyList<(string Directory, string Prompt)> prompts)
+    public static void Hand(Assistant? assistant, string directory, string prompt)
     {
-        if (assistant != null &&
-            prompts.Count > OpenWithoutAsking &&
-            !Confirm(OpenManyQuestion(assistant, prompts.Select(_ => _.Directory).ToList())))
-        {
-            return;
-        }
-
-        var left = new List<string>();
-        var opened = 0;
-        foreach (var (directory, prompt) in prompts)
-        {
-            if (assistant?.Link(prompt, directory) is { } link)
-            {
-                if (opened > 0)
-                {
-                    await Pause();
-                }
-
-                if (TryStart(link))
-                {
-                    opened++;
-                    continue;
-                }
-            }
-
-            left.Add(prompt);
-        }
-
-        if (left.Count == 0)
+        if (assistant?.Link(prompt, directory) is { } link &&
+            TryStart(link))
         {
             return;
         }
 
         try
         {
-            SetClipboardText(string.Join($"{Environment.NewLine}{Environment.NewLine}", left));
+            SetClipboardText(prompt);
         }
         catch (ExternalException)
         {
@@ -270,30 +237,9 @@ static class Assistants
 
         if (assistant != null)
         {
-            Told(CopiedInstead(assistant, left.Count));
+            Told($"The prompt couldn't be opened in {assistant.Name}, so it was copied to the clipboard to paste into one.");
         }
     }
-
-    internal static string OpenManyQuestion(Assistant assistant, IReadOnlyList<string> directories) =>
-        $"Open {directories.Count} sessions in {assistant.Name}, one for each of:\n\n" +
-        string.Join("\n", directories.Select(_ => Path.GetFileName(_.TrimEnd(Path.DirectorySeparatorChar)))) +
-        "\n\nEach has its prompt typed, for you to read and send.";
-
-    internal static string CopiedInstead(Assistant assistant, int count) =>
-        count == 1
-            ? $"The prompt couldn't be opened in {assistant.Name}, so it was copied to the clipboard to paste into one."
-            : $"{count} prompts couldn't be opened in {assistant.Name}, so they were copied to the clipboard, together, to paste into one.";
-
-    /// <summary>
-    /// The wait between one link opened and the next. Tests swap it for none.
-    /// </summary>
-    internal static Func<Task> Pause { get; set; } = static () => Task.Delay(TimeSpan.FromSeconds(1.5));
-
-    /// <summary>
-    /// Asks the user, yes or no. Tests swap it.
-    /// </summary>
-    internal static Func<string, bool> Confirm { get; set; } = static text =>
-        MessageBoxes.Show(text, "Lode", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) == DialogResult.OK;
 
     /// <summary>
     /// Tells the user something. Tests swap it.

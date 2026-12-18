@@ -2593,33 +2593,84 @@ static class CodeCommands
         return $"{failed} of {repos} failed, {refused} to pull first";
     }
 
-    // Hands each conflicted repository's prompt to the AI app Options picks, a session each,
-    // or copies them where it picks none, or none is found. The button says how many of several.
+    // Hands one prompt, naming every conflicted repository, to the AI app Options picks, or
+    // copies it where it picks none, or none is found. The button says how many of several.
     static ActionLog.Next ResolveWithAi(IReadOnlyList<RepoResult> conflicts)
     {
         var assistant = Assistants.Chosen();
+        var conflicted = conflicts
+            .Select(_ => (_.Repo, _.Conflict!))
+            .ToList();
         return new(
             Assistants.ButtonText(assistant, conflicts.Count, "resolve"),
-            () => _ = Assistants.Hand(
-                assistant,
-                conflicts
-                    .Select(_ => (_.Repo, ResolvePrompt(_.Repo, _.Conflict!)))
-                    .ToList()));
+            () => Assistants.Hand(assistant, ResolveFolder(conflicted.Select(_ => _.Repo).ToList()), ResolvePrompt(conflicted)));
     }
+
+    /// <summary>
+    /// The folder a session resolving <paramref name="repos"/> starts in: the one repository, or
+    /// the deepest folder holding all of several, the one pulled say. On different drives, with
+    /// nothing in common, the first: the prompt names each wherever it starts.
+    /// </summary>
+    internal static string ResolveFolder(IReadOnlyList<string> repos)
+    {
+        var common = repos[0].TrimEnd(Path.DirectorySeparatorChar);
+        foreach (var repo in repos.Skip(1))
+        {
+            while (!IsWithin(repo, common))
+            {
+                var parent = Path.GetDirectoryName(common);
+                if (parent == null)
+                {
+                    return repos[0];
+                }
+
+                common = parent.TrimEnd(Path.DirectorySeparatorChar);
+            }
+        }
+
+        // A drive's root, trimmed, is "C:", which is the drive's current folder, not its root.
+        return common.EndsWith(Path.VolumeSeparatorChar) ? common + Path.DirectorySeparatorChar : common;
+
+        static bool IsWithin(string path, string folder) =>
+            path.Equals(folder, StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith(folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// What an AI app is asked of several pulls or merges that would conflict, in one prompt: in
+    /// each repository in turn, to do it again, settle each file, and finish the merge or rebase,
+    /// pushing nothing. One alone is asked as <see cref="ResolvePrompt(string, Conflict)"/>.
+    /// </summary>
+    internal static string ResolvePrompt(IReadOnlyList<(string Repo, Conflict Conflict)> conflicts)
+    {
+        if (conflicts.Count == 1)
+        {
+            return ResolvePrompt(conflicts[0].Repo, conflicts[0].Conflict);
+        }
+
+        var builder = new StringBuilder("In each of these git repositories, a pull or merge conflicts, so it was undone:\n");
+        foreach (var (repo, conflict) in conflicts)
+        {
+            builder.Append($"- {repo}: run `{conflict.Redo}` again, then resolve the conflicts in {string.Join(", ", conflict.Files)}, and {Finish(conflict)}.\n");
+        }
+
+        builder.Append("Work through them one repository at a time, keeping the intent of both sides. Where a resolution is not clear, ask me rather than guessing. Do not push.");
+        return builder.ToString();
+    }
+
+    static string Finish(Conflict conflict) =>
+        conflict.Unfinished == "rebase" ? "continue the rebase till it is done" : "commit the merge";
 
     /// <summary>
     /// What an AI app is asked of a pull or merge that would conflict: to do it again, which was
     /// undone, settle each file, and finish the merge or rebase, pushing nothing. The repository
     /// is named, as Cursor's link can't say which folder to start in.
     /// </summary>
-    internal static string ResolvePrompt(string repo, Conflict conflict)
-    {
-        var finish = conflict.Unfinished == "rebase" ? "continue the rebase till it is done" : "commit the merge";
-        return $"In the git repository {repo}, running `{conflict.Redo}` conflicts, so it was undone. " +
-               $"Run `{conflict.Redo}` again, then resolve the conflicts in {string.Join(", ", conflict.Files)}, " +
-               $"keeping the intent of both sides, and {finish}. " +
-               "Where a resolution is not clear, ask me rather than guessing. Do not push.";
-    }
+    internal static string ResolvePrompt(string repo, Conflict conflict) =>
+        $"In the git repository {repo}, running `{conflict.Redo}` conflicts, so it was undone. " +
+        $"Run `{conflict.Redo}` again, then resolve the conflicts in {string.Join(", ", conflict.Files)}, " +
+        $"keeping the intent of both sides, and {Finish(conflict)}. " +
+        "Where a resolution is not clear, ask me rather than guessing. Do not push.";
 
     static void PullThenPushRefused(IReadOnlyList<RepoResult> refused)
     {
