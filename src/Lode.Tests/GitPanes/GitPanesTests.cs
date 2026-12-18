@@ -1497,7 +1497,11 @@ public partial class GitPanesTests
         await PaneStubs.Settled(form);
         var pane = form.GitPanes.HistoryPane;
 
+        // Read again only while it shows: hidden, Reload just marks it stale, and the next page
+        // would be read with nothing being read again.
+        await Pump.Until(() => pane.Showing);
         pane.Reload();
+        await Assert.That(pane.Reading.IsCompleted).IsFalse();
         var more = pane.ReadMore();
         await Pump.Until(() => more.IsCompleted);
         await PaneStubs.Settled(form);
