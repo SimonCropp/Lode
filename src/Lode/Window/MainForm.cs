@@ -1126,8 +1126,18 @@ class MainForm : Form
             view = active;
         }
 
-        // Before the tab shows, so a tab in the background reads its folder once.
-        view.Reveal(paths);
+        // Before the tab shows, so a tab in the background reads its folder once. A folder on its
+        // own, as Claude's Show in Explorer asks for a session's folder, is opened rather than
+        // shown selected in its parent: the app means the folder.
+        if (paths is [var only] &&
+            Directory.Exists(only))
+        {
+            view.Navigate(only);
+        }
+        else
+        {
+            view.Reveal(paths);
+        }
         window.Tabs.SelectedTab = (TabPage) view.Parent!;
         view.FocusList();
         window.ShowInFront();

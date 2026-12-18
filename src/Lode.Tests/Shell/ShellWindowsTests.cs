@@ -181,6 +181,23 @@ public partial class ShellWindowsTests
                 """);
     }
 
+    // As Claude's Show in Explorer, on a session's folder: the folder opens, rather than its
+    // parent with it selected.
+    [Test]
+    public async Task SelectingAFolderOnItsOwnOpensIt()
+    {
+        using var fixture = Fixture.Create();
+        var list = new FakeList(fixture);
+        using var replaced = Replace(list);
+        using var form = await Show(fixture, fixture.Root);
+        var view = form.ActiveView!;
+
+        Select(list, fixture.At("Source"), selectFirst);
+        await Pump.Until(() => Locations.Same(view.CurrentPath, fixture.At("Source")));
+
+        await Assert.That(form.ActiveView).IsEqualTo(view);
+    }
+
     [Test]
     public async Task SelectingSeveralItems()
     {
