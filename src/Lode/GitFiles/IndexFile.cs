@@ -113,24 +113,25 @@ sealed class IndexFile
 
     /// <summary>
     /// The index of the git folder, or an empty one where there is none yet. Read whole, shared
-    /// for writing and deleting, as git replaces the index by renaming another over it.
+    /// for writing and deleting, as git replaces the index by renaming another over it, which it
+    /// couldn't while the file was mapped.
     /// </summary>
     public static IndexFile Read(string gitDir)
     {
         var path = Path.Combine(gitDir, "index");
-        byte[] bytes;
-        DateTime written;
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.None);
-            written = File.GetLastWriteTimeUtc(stream.SafeFileHandle);
-            if (Unchanged(gitDir, stream, UnixTime(written)) is { } kept)
+            using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            var timestamp = UnixTime(File.GetLastWriteTimeUtc(handle));
+            var length = RandomAccess.GetLength(handle);
+            if (Unchanged(gitDir, handle, length, timestamp) is { } kept)
             {
                 return kept;
             }
 
-            bytes = new byte[stream.Length];
-            stream.ReadExactly(bytes);
+            var index = Read(handle, length, timestamp);
+            lastRead.GetOrAdd(gitDir, static (_, read) => new(read), index).SetTarget(index);
+            return index;
         }
         catch (Exception exception)
             when (
@@ -140,33 +141,73 @@ sealed class IndexFile
         {
             return new([], [], null, (0, 0), 0);
         }
+    }
 
-        var index = Parse(bytes, UnixTime(written));
-        lastRead.GetOrAdd(gitDir, static (_, read) => new(read), index).SetTarget(index);
-        return index;
+    /// <summary>
+    /// The file read into memory of its own, let go of as soon as it is parsed, with only the
+    /// paths kept from it: read as an array, it was OfficeIMO's 10.7 MB, of which its paths are
+    /// 6, on the large object heap, which only a full collection gives back.
+    /// </summary>
+    static unsafe IndexFile Read(SafeFileHandle handle, long length, (long, long) timestamp)
+    {
+        if (length > Array.MaxLength)
+        {
+            throw new GitFilesException("The index is corrupt");
+        }
+
+        var buffer = (byte*)NativeMemory.Alloc((nuint)length);
+        try
+        {
+            var bytes = new Span<byte>(buffer, (int)length);
+            if (ReadAt(handle, bytes, 0) < bytes.Length)
+            {
+                throw new EndOfStreamException("The index was cut short as it was read");
+            }
+
+            return Parse(bytes, timestamp);
+        }
+        finally
+        {
+            NativeMemory.Free(buffer);
+        }
+    }
+
+    // As much of the file as fills the buffer, from where it is told, or as there is.
+    static int ReadAt(SafeFileHandle handle, Span<byte> buffer, long offset)
+    {
+        var read = 0;
+        while (read < buffer.Length)
+        {
+            var got = RandomAccess.Read(handle, buffer[read..], offset + read);
+            if (got == 0)
+            {
+                break;
+            }
+
+            read += got;
+        }
+
+        return read;
     }
 
     // The index last read of the git folder, where it is still held and git hasn't written
     // another since: one as long, written at the same time, and with the same checksum. Not one
     // git wrote no checksum for: two written in one tick of the clock file times come from, as
-    // long as each other, as staging a file again leaves it, would be taken for the same. The
-    // stream is left where it began.
-    static IndexFile? Unchanged(string gitDir, FileStream stream, (long, long) timestamp)
+    // long as each other, as staging a file again leaves it, would be taken for the same.
+    static IndexFile? Unchanged(string gitDir, SafeFileHandle handle, long length, (long, long) timestamp)
     {
         if (!lastRead.TryGetValue(gitDir, out var weak) ||
             !weak.TryGetTarget(out var kept) ||
-            kept.Length != stream.Length ||
+            kept.Length != length ||
             kept.Timestamp != timestamp ||
-            stream.Length < ObjectId.Length)
+            length < ObjectId.Length)
         {
             return null;
         }
 
         Span<byte> checksum = stackalloc byte[ObjectId.Length];
-        stream.Position = stream.Length - ObjectId.Length;
-        stream.ReadExactly(checksum);
-        stream.Position = 0;
-        if (!checksum.ContainsAnyExcept((byte) 0) ||
+        if (ReadAt(handle, checksum, length - ObjectId.Length) < checksum.Length ||
+            !checksum.ContainsAnyExcept((byte) 0) ||
             new ObjectId(checksum) != kept.Checksum)
         {
             return null;
@@ -184,9 +225,8 @@ sealed class IndexFile
         return (Math.DivRem(ticks, TimeSpan.TicksPerSecond, out var remainder), remainder * 100);
     }
 
-    static IndexFile Parse(byte[] bytes, (long, long) timestamp)
+    static IndexFile Parse(ByteSpan span, (long, long) timestamp)
     {
-        var span = bytes.AsSpan();
         if (span.Length < 12 + ObjectId.Length ||
             !span[..4].SequenceEqual("DIRC"u8))
         {
@@ -213,7 +253,7 @@ sealed class IndexFile
         var entries = new Entry[count];
         var end = span.Length - ObjectId.Length;
         var position = 12;
-        var paths = bytes;
+        var pathBytes = 0;
         byte[]? previous = null;
         var compressed = version == 4;
         List<byte>? built = null;
@@ -260,8 +300,10 @@ sealed class IndexFile
                     throw new GitFilesException("The index is corrupt");
                 }
 
+                // Where it is in the file, until the paths are copied out of it.
                 e.PathStart = nameStart;
                 e.PathLength = nul;
+                pathBytes += nul;
 
                 // Padded with one to eight NULs, to a multiple of eight.
                 var length = header + nul;
@@ -297,9 +339,23 @@ sealed class IndexFile
             position = at + suffixEnd + 1;
         }
 
+        byte[] paths;
         if (compressed)
         {
             paths = built!.ToArray();
+        }
+        else
+        {
+            // Each path end to end, as the index is read into memory let go of once it is parsed.
+            paths = new byte[pathBytes];
+            var at = 0;
+            for (var index = 0; index < count; index++)
+            {
+                ref var e = ref entries[index];
+                span.Slice(e.PathStart, e.PathLength).CopyTo(paths.AsSpan(at));
+                e.PathStart = at;
+                at += e.PathLength;
+            }
         }
 
         CacheTree? tree = null;
@@ -323,7 +379,7 @@ sealed class IndexFile
             position += 8 + size;
         }
 
-        return new(paths, entries, tree, timestamp, bytes.Length, new(span[end..]));
+        return new(paths, entries, tree, timestamp, span.Length, new(span[end..]));
     }
 
     static long DecodeVarint(ByteSpan span, ref int position)

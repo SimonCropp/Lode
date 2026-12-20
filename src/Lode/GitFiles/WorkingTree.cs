@@ -51,7 +51,8 @@ sealed class WorkingTree
         public bool Conflicted;
     }
 
-    readonly record struct DiskEntry(string Name, bool IsFolder, bool IsLink, long Length, long CreationTicks, long WriteTicks);
+    // Its name is where it is in its listing's names. The longs first, so it packs to 32 bytes.
+    readonly record struct DiskEntry(long Length, long CreationTicks, long WriteTicks, int NameStart, ushort NameLength, bool IsFolder, bool IsLink);
 
     WorkingTree(GitRepository repository, string workTree, Cancel cancel)
     {
@@ -466,35 +467,193 @@ sealed class WorkingTree
         BufferSize = 16 * 1024
     };
 
+    /// <summary>
+    /// A folder's entries, as one listing of it gave them, their names in one buffer, and found
+    /// by name, case aside, from a table of where each is. A repository's tracked folders are
+    /// listed ahead and held until its read is done: with a string and a dictionary entry for
+    /// each name, and each folder's entries in a list grown a doubling at a time, OfficeIMO's
+    /// 73,250 files made 19 MB of them on every read.
+    /// </summary>
+    sealed class Listing
+    {
+        public static readonly Listing Empty = new([], []);
+
+        readonly char[] names;
+        readonly DiskEntry[] entries;
+
+        // Each entry's place plus one, 0 for none, from its name's hash, case aside, and on to
+        // the next slot along where that one is taken. Twice as many as the entries at least.
+        readonly int[] slots;
+
+        public Listing(char[] names, DiskEntry[] entries)
+        {
+            this.names = names;
+            this.entries = entries;
+            slots = new int[BitOperations.RoundUpToPowerOf2((uint)Math.Max(entries.Length * 2, 2))];
+            for (var at = 0; at < entries.Length; at++)
+            {
+                // The first of two names that differ only in case, which a folder set to keep
+                // case can hold, as a dictionary's TryAdd keeps it.
+                var slot = SlotOf(NameOf(at));
+                if (slots[slot] == 0)
+                {
+                    slots[slot] = at + 1;
+                }
+            }
+        }
+
+        public int Count => entries.Length;
+
+        public ref readonly DiskEntry this[int at] => ref entries[at];
+
+        public CharSpan NameOf(int at) =>
+            names.AsSpan(entries[at].NameStart, entries[at].NameLength);
+
+        public string Name(int at) =>
+            new(NameOf(at));
+
+        /// <summary>
+        /// Where the entry named so is, case aside, or -1.
+        /// </summary>
+        public int Find(CharSpan name) =>
+            slots[SlotOf(name)] - 1;
+
+        // The slot holding the entry named so, case aside, or the empty one it would go in.
+        int SlotOf(CharSpan name)
+        {
+            var mask = slots.Length - 1;
+            var slot = string.GetHashCode(name, StringComparison.OrdinalIgnoreCase) & mask;
+            while (slots[slot] != 0 &&
+                   !NameOf(slots[slot] - 1).Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                slot = (slot + 1) & mask;
+            }
+
+            return slot;
+        }
+    }
+
+    // Lists a folder into a Listing: its names and entries into chunks borrowed from the pool,
+    // then copied together into the listing, the size they came to, and the chunks given back.
+    // Grown a chunk at a time rather than as one buffer doubled, a folder of thousands of files
+    // leaves nothing behind to collect: doubled, Replicant's 8,560 test results, with their long
+    // names, took 9 MB, four times what they held, on every read, and held by the pool were
+    // kept for the next such folder, which may never come.
+    sealed class Lister(string folder) : FileSystemEnumerator<bool>(folder, listing)
+    {
+        const int chunkChars = 4096;
+        const int chunkEntries = 256;
+
+        // Pools of their own, keeping 32 chunks of each at most, 512 KB: the shared pools keep
+        // some for each processor and thread, 2.5 MB once a code folder had been read, which
+        // only a full collection lets go of, and an MCP server waiting on the next call has none.
+        static readonly ArrayPool<char> nameChunkPool = ArrayPool<char>.Create(chunkChars, 32);
+        static readonly ArrayPool<DiskEntry> entryChunkPool = ArrayPool<DiskEntry>.Create(chunkEntries, 32);
+
+        readonly List<char[]> nameChunks = [];
+        readonly List<DiskEntry[]> entryChunks = [];
+        int nameLength;
+        int count;
+
+        protected override bool TransformEntry(ref FileSystemEntry entry)
+        {
+            var link = (entry.Attributes & FileAttributes.ReparsePoint) != 0 &&
+                       IsSymbolicLink(entry.ToFullPath());
+            var name = entry.FileName;
+            var nameStart = nameLength;
+
+            // A name can run on from one chunk into the next, as the listing has them end to end.
+            var rest = name;
+            while (rest.Length > 0)
+            {
+                var at = nameLength % chunkChars;
+                if (at == 0)
+                {
+                    nameChunks.Add(nameChunkPool.Rent(chunkChars));
+                }
+
+                var fits = Math.Min(rest.Length, chunkChars - at);
+                rest[..fits].CopyTo(nameChunks[^1].AsSpan(at));
+                rest = rest[fits..];
+                nameLength += fits;
+            }
+
+            if (count % chunkEntries == 0)
+            {
+                entryChunks.Add(entryChunkPool.Rent(chunkEntries));
+            }
+
+            entryChunks[^1][count % chunkEntries] = new(
+                entry.Length,
+                entry.CreationTimeUtc.UtcTicks,
+                entry.LastWriteTimeUtc.UtcTicks,
+                nameStart,
+                checked((ushort)name.Length),
+                entry.IsDirectory && !link,
+                link);
+            count++;
+            return true;
+        }
+
+        public Listing Read()
+        {
+            while (MoveNext())
+            {
+            }
+
+            if (count == 0)
+            {
+                return Listing.Empty;
+            }
+
+            return new(Joined(nameChunks, chunkChars, nameLength), Joined(entryChunks, chunkEntries, count));
+        }
+
+        static T[] Joined<T>(List<T[]> chunks, int chunkLength, int length)
+        {
+            var joined = new T[length];
+            for (var chunk = 0; chunk < chunks.Count; chunk++)
+            {
+                var start = chunk * chunkLength;
+                chunks[chunk].AsSpan(0, Math.Min(chunkLength, length - start)).CopyTo(joined.AsSpan(start));
+            }
+
+            return joined;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            foreach (var chunk in nameChunks)
+            {
+                nameChunkPool.Return(chunk);
+            }
+
+            foreach (var chunk in entryChunks)
+            {
+                entryChunkPool.Return(chunk);
+            }
+
+            nameChunks.Clear();
+            entryChunks.Clear();
+            base.Dispose(disposing);
+        }
+    }
+
     // A folder's entries, with what NTFS keeps of each in the folder itself: no file opened. A
     // link is a file, as git for Windows has one, not a folder to go into; a junction, or any
     // other reparse point, is what its attributes say, as git for Windows takes those. None
     // for a folder since gone, listed ahead and deleted before it is looked at; one that can't be
     // listed, in use or denied, is left to git.
-    static List<DiskEntry> List(string folder)
+    static Listing List(string folder)
     {
         try
         {
-            var enumerable = new FileSystemEnumerable<DiskEntry>(
-                folder,
-                static (ref entry) =>
-                {
-                    var link = (entry.Attributes & FileAttributes.ReparsePoint) != 0 &&
-                               IsSymbolicLink(entry.ToFullPath());
-                    return new(
-                        entry.FileName.ToString(),
-                        entry.IsDirectory && !link,
-                        link,
-                        entry.Length,
-                        entry.CreationTimeUtc.UtcTicks,
-                        entry.LastWriteTimeUtc.UtcTicks);
-                },
-                listing);
-            return enumerable.ToList();
+            using var lister = new Lister(folder);
+            return lister.Read();
         }
         catch (DirectoryNotFoundException)
         {
-            return [];
+            return Listing.Empty;
         }
     }
 
@@ -523,7 +682,7 @@ sealed class WorkingTree
     // file now where it was isn't looked at as a folder, so what was in it is gone, and one that
     // can't be listed then either leaves the repository to git. Failing on the threads, it came
     // out wrapped, which nothing took as a read that couldn't be made here, and the read failed.
-    Dictionary<string, List<DiskEntry>>? listed;
+    Dictionary<string, Listing>? listed;
 
     void ListTracked()
     {
@@ -569,7 +728,7 @@ sealed class WorkingTree
         }
 
         folders.Add("");
-        var results = new List<DiskEntry>?[folders.Count];
+        var results = new Listing?[folders.Count];
         Parallel.For(
             0,
             folders.Count,
@@ -589,7 +748,7 @@ sealed class WorkingTree
         }
     }
 
-    static List<DiskEntry>? ListAhead(string folder)
+    static Listing? ListAhead(string folder)
     {
         try
         {
@@ -607,7 +766,7 @@ sealed class WorkingTree
     void Scan(string folder, LazyFolder ignoreFolder, int start, int end, int prefixLength)
     {
         cancel.ThrowIfCancellationRequested();
-        List<DiskEntry>? disk = null;
+        Listing? disk = null;
         if (listed != null)
         {
             var relative = "";
@@ -620,14 +779,7 @@ sealed class WorkingTree
         }
 
         disk ??= List(folder);
-        var byName = new Dictionary<string, int>(disk.Count, StringComparer.OrdinalIgnoreCase);
-        for (var at = 0; at < disk.Count; at++)
-        {
-            byName.TryAdd(disk[at].Name, at);
-        }
-
-        ignoreFolder.HasIgnoreFile = byName.ContainsKey(".gitignore");
-        var lookup = byName.GetAlternateLookup<CharSpan>();
+        ignoreFolder.HasIgnoreFile = disk.Find(".gitignore") >= 0;
         var matched = new bool[disk.Count];
 
         // Folders where the index has a file: what is in one isn't tracked, but git lists it only
@@ -646,11 +798,7 @@ sealed class WorkingTree
             }
 
             var length = Encoding.UTF8.GetChars(nameBytes, chars);
-            var found = -1;
-            if (lookup.TryGetValue(chars[..length], out var at))
-            {
-                found = at;
-            }
+            var found = disk.Find(chars[..length]);
 
             // Two of the index's names for the one here, differing only in case, as commits
             // made where names keep their case leave it: each would find the other's files not
@@ -658,7 +806,7 @@ sealed class WorkingTree
             if (found >= 0 &&
                 matched[found])
             {
-                throw new GitFilesException($"The index has '{disk[found].Name}' under two names that differ only in case.");
+                throw new GitFilesException($"The index has '{disk.Name(found)}' under two names that differ only in case.");
             }
 
             // A name the folder has in another case than the index, a file or folder renamed
@@ -667,9 +815,9 @@ sealed class WorkingTree
             // where here they are one, and nothing showed as changed. Left to git.
             if (found >= 0 &&
                 !ignoreCase &&
-                !disk[found].Name.AsSpan().SequenceEqual(chars[..length]))
+                !disk.NameOf(found).SequenceEqual(chars[..length]))
             {
-                throw new GitFilesException($"'{disk[found].Name}' is in another case in the index, and core.ignoreCase is off.");
+                throw new GitFilesException($"'{disk.Name(found)}' is in another case in the index, and core.ignoreCase is off.");
             }
 
             if (child.IsFolder)
@@ -680,7 +828,7 @@ sealed class WorkingTree
                     matched[found] = true;
 
                     // On disk by the name it has there, in the rules by the index's, as git has it.
-                    Scan(Path.Combine(folder, disk[found].Name), new(ignoreFolder, chars[..length].ToString(), this), k, child.End, prefixLength + child.NameLength + 1);
+                    Scan(Path.Join(folder, disk.NameOf(found)), new(ignoreFolder, chars[..length].ToString(), this), k, child.End, prefixLength + child.NameLength + 1);
                 }
                 else
                 {
@@ -726,26 +874,28 @@ sealed class WorkingTree
                 continue;
             }
 
-            var entry = disk[at];
-            if (entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase))
+            ref readonly var entry = ref disk[at];
+            if (disk.NameOf(at).Equals(".git", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
+            // A string made only for a name the index hasn't, as few are.
+            var entryName = disk.Name(at);
             var rules = ignoreFolder.Get();
-            if (ignore.IsIgnored(rules, entry.Name, entry.IsFolder))
+            if (ignore.IsIgnored(rules, entryName, entry.IsFolder))
             {
                 continue;
             }
 
-            var path = rules.PathOf(entry.Name);
+            var path = rules.PathOf(entryName);
             if (!entry.IsFolder)
             {
                 untrackedPaths.Add(path);
                 continue;
             }
 
-            var full = Path.Combine(folder, entry.Name);
+            var full = Path.Combine(folder, entryName);
             var fileWasHere = wasFile != null && wasFile[at];
             if (IsRepository(full))
             {
@@ -759,12 +909,12 @@ sealed class WorkingTree
 
             if (untracked == Untracked.All)
             {
-                AllUntracked(full, ignore.Enter(rules, entry.Name));
+                AllUntracked(full, ignore.Enter(rules, entryName));
                 continue;
             }
 
             if (!fileWasHere &&
-                HasUntracked(full, ignore.Enter(rules, entry.Name)))
+                HasUntracked(full, ignore.Enter(rules, entryName)))
             {
                 untrackedPaths.Add(path);
             }
@@ -794,7 +944,7 @@ sealed class WorkingTree
     // As git's ie_match_stat and ie_modified: unchanged where the listing has the file as it was
     // staged, and the index was written after it was; changed where its size isn't; otherwise
     // hashed to see.
-    void CompareFile(int start, int end, int found, List<DiskEntry> disk, string folder)
+    void CompareFile(int start, int end, int found, Listing disk, string folder)
     {
         for (var entry = start; entry < end; entry++)
         {
@@ -833,7 +983,7 @@ sealed class WorkingTree
                 return;
             }
 
-            if (GitRepository.HeadOf(Path.Combine(folder, file.Name)) is { } submodule &&
+            if (GitRepository.HeadOf(Path.Join(folder, disk.NameOf(found))) is { } submodule &&
                 submodule != e.Id)
             {
                 StatusOf(index.PathText(start)).Unstaged = 'M';
@@ -846,7 +996,7 @@ sealed class WorkingTree
         // repository with a commit checked out, which is a change of type.
         if (file.IsFolder)
         {
-            if (GitRepository.HeadOf(Path.Combine(folder, file.Name)) != null)
+            if (GitRepository.HeadOf(Path.Join(folder, disk.NameOf(found))) != null)
             {
                 StatusOf(index.PathText(start)).Unstaged = 'T';
                 return;
@@ -922,7 +1072,7 @@ sealed class WorkingTree
             return;
         }
 
-        toHash.Add((start, Path.Combine(folder, file.Name), file));
+        toHash.Add((start, Path.Join(folder, disk.NameOf(found)), file));
     }
 
     /// <summary>
@@ -1102,22 +1252,29 @@ sealed class WorkingTree
     bool HasUntracked(string folder, IgnoreRules.Folder rules)
     {
         cancel.ThrowIfCancellationRequested();
-        foreach (var entry in List(folder))
+        var disk = List(folder);
+        for (var at = 0; at < disk.Count; at++)
         {
-            if (entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
-                ignore.IsIgnored(rules, entry.Name, entry.IsFolder))
+            var isFolder = disk[at].IsFolder;
+            if (disk.NameOf(at).Equals(".git", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            if (!entry.IsFolder)
+            var entryName = disk.Name(at);
+            if (ignore.IsIgnored(rules, entryName, isFolder))
+            {
+                continue;
+            }
+
+            if (!isFolder)
             {
                 return true;
             }
 
-            var full = Path.Combine(folder, entry.Name);
+            var full = Path.Combine(folder, entryName);
             if (IsRepository(full) ||
-                HasUntracked(full, ignore.Enter(rules, entry.Name)))
+                HasUntracked(full, ignore.Enter(rules, entryName)))
             {
                 return true;
             }
@@ -1130,24 +1287,31 @@ sealed class WorkingTree
     void AllUntracked(string folder, IgnoreRules.Folder rules)
     {
         cancel.ThrowIfCancellationRequested();
-        foreach (var entry in List(folder))
+        var disk = List(folder);
+        for (var at = 0; at < disk.Count; at++)
         {
-            if (entry.Name.Equals(".git", StringComparison.OrdinalIgnoreCase) ||
-                ignore.IsIgnored(rules, entry.Name, entry.IsFolder))
+            var isFolder = disk[at].IsFolder;
+            if (disk.NameOf(at).Equals(".git", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
 
-            var path = rules.PathOf(entry.Name);
-            var full = Path.Combine(folder, entry.Name);
-            if (!entry.IsFolder ||
+            var entryName = disk.Name(at);
+            if (ignore.IsIgnored(rules, entryName, isFolder))
+            {
+                continue;
+            }
+
+            var path = rules.PathOf(entryName);
+            var full = Path.Combine(folder, entryName);
+            if (!isFolder ||
                 IsRepository(full))
             {
                 untrackedPaths.Add(path);
                 continue;
             }
 
-            AllUntracked(full, ignore.Enter(rules, entry.Name));
+            AllUntracked(full, ignore.Enter(rules, entryName));
         }
     }
 }
