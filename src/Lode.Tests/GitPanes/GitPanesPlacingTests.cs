@@ -161,6 +161,28 @@ public class GitPanesPlacingTests
         await Assert.That((changes.Bounds, right)).IsEqualTo((column.ClientRectangle, window.Host.Width));
     }
 
+    // Left alone beside the list after both were, the pane still fills the column as the line
+    // beside the list is dragged narrower: the least sizes of the two side by side kept the part
+    // it is in at its width, the pane running past the window's edge, its commit button cut off.
+    [Test]
+    public async Task FromBothBesideToOneDraggedNarrowerFillsTheColumn()
+    {
+        using var stubs = new PaneStubs();
+        using var window = new Window(wide);
+        await window.ShowRepo("Docs");
+        var panes = window.Panes;
+        var changes = panes.ChangesPane;
+
+        window.Resize(medium);
+        Drag(panes.PaneSplit, 100);
+
+        var column = panes.ColumnSplit.Panel1;
+        var right = window.Host.RectangleToClient(changes.RectangleToScreen(changes.ClientRectangle)).Right;
+        await Assert.That(panes.Describe()).IsEqualTo("Docs: medium, Changes showing, History hidden, strip hidden");
+        await Assert.That(column.Width).IsEqualTo(panes.ColumnSplit.Width);
+        await Assert.That((changes.Bounds, right)).IsEqualTo((column.ClientRectangle, window.Host.Width));
+    }
+
     // The line beside the list dragged keeps the width it leaves a pane, half of it with the two
     // side by side; the line between them dragged keeps the share of the room it leaves Changes.
     // Both kept at 100% scale.

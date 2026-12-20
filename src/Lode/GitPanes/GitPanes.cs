@@ -13,6 +13,9 @@ sealed class GitPanes : IDisposable
     const int leastWidth = 240;
     const int leastList = 200;
 
+    // SplitContainer's own least size for each part, in pixels whatever the scale.
+    const int splitContainerLeast = 25;
+
     // How wide the list stays with the panes beside it, for there to be room for them there.
     const int roomyList = 500;
 
@@ -731,9 +734,13 @@ sealed class GitPanes : IDisposable
 
             paneSplit.Panel2Collapsed = false;
             var both = changesBeside && historyBeside;
+            if (!both)
+            {
+                ClearColumnLeastSizes();
+            }
+
             SetLeastSizes(both);
             paneSplit.SetPanel2Size(ColumnWidth(both));
-            FillColumn();
             if (both)
             {
                 SetColumnLeastSizes();
@@ -749,24 +756,6 @@ sealed class GitPanes : IDisposable
         Strip.Visible = stripShown;
         changes.Showing = changesBeside || (inRepo && floating == GitPane.Changes);
         history.Showing = historyBeside || (inRepo && floating == GitPane.History);
-    }
-
-    // With one part of the column collapsed, the other is to fill it, which SplitContainer sees to
-    // only as the part is collapsed: made narrower after, from both beside the list to one as the
-    // window is snapped to half the screen say, the part left kept its width, the pane in it cut
-    // off at the window's edge. Collapsed again, now the column is as wide as it is to be.
-    void FillColumn()
-    {
-        if (columnSplit.Panel1Collapsed)
-        {
-            columnSplit.Panel1Collapsed = false;
-            columnSplit.Panel1Collapsed = true;
-        }
-        else if (columnSplit.Panel2Collapsed)
-        {
-            columnSplit.Panel2Collapsed = false;
-            columnSplit.Panel2Collapsed = true;
-        }
     }
 
     // In the column, filling its part, or over the list, hidden until slid out.
@@ -834,6 +823,18 @@ sealed class GitPanes : IDisposable
 
         columnSplit.Panel1MinSize = least;
         columnSplit.Panel2MinSize = least;
+    }
+
+    // With one part of the column collapsed, the other fills it, which SplitContainer keeps to on
+    // a resize only while the least sizes of both parts fit: the two side by side's left, the part
+    // left kept its width once the column was made narrower than both, from both beside the list
+    // to one as the window is snapped to half the screen, or the line beside the list dragged
+    // after, the pane in it running past the window's edge, its commit button cut off. Back to
+    // SplitContainer's own, before the column is made narrower.
+    void ClearColumnLeastSizes()
+    {
+        columnSplit.Panel1MinSize = splitContainerLeast;
+        columnSplit.Panel2MinSize = splitContainerLeast;
     }
 
     // How wide a pane is, from the width kept, at the window's scale: never less than the least,
