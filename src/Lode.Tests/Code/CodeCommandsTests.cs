@@ -5031,7 +5031,30 @@ public class CodeCommandsTests
             Git(repo, "config", "commit.gpgsign", "false");
         }
 
+        // On a Windows runner a virus scanner or indexer can hold a file git has just written for a
+        // moment, and git then fails to write its next object with "Permission denied", having
+        // written nothing it needs. Such a failure is run again, a few times, after a short wait.
         public static string Git(string directory, params string[] arguments)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                var (exitCode, output, error) = RunGit(directory, arguments);
+                if (exitCode == 0)
+                {
+                    return output.Trim();
+                }
+
+                if (attempt < 4 && error.Contains("Permission denied", StringComparison.Ordinal))
+                {
+                    Thread.Sleep(200 * attempt);
+                    continue;
+                }
+
+                throw new($"git {string.Join(' ', arguments)} failed: {error}");
+            }
+        }
+
+        static (int ExitCode, string Output, string Error) RunGit(string directory, string[] arguments)
         {
             var startInfo = new ProcessStartInfo("git")
             {
@@ -5051,12 +5074,7 @@ public class CodeCommandsTests
             using var outputReader = process.StandardOutput;
             var output = outputReader.ReadToEnd();
             process.WaitForExit();
-            if (process.ExitCode != 0)
-            {
-                throw new($"git {string.Join(' ', arguments)} failed: {error.Result}");
-            }
-
-            return output.Trim();
+            return (process.ExitCode, output, error.Result);
         }
 
         public void Dispose()
