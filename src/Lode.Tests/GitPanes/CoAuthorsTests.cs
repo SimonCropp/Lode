@@ -15,21 +15,57 @@ public class CoAuthorsTests
     // Each Name <email>, whatever is between them, the same email once; anything else, a name
     // with no email yet say, none at all, so Commit waits for it.
     [Test]
-    public async Task Parse()
+    public Task Parse()
     {
-        await Assert.That(CoAuthors.Parse("")).IsEquivalentTo(Array.Empty<CoAuthors.Author>());
-        await Assert.That(CoAuthors.Parse(" , ")).IsEquivalentTo(Array.Empty<CoAuthors.Author>());
-        await Assert.That(CoAuthors.Parse("Grace Hopper <grace@example.com>, Alan Turing <alan@example.com>; ")).IsEquivalentTo([grace, alan]);
-        await Assert.That(CoAuthors.Parse("Grace Hopper<grace@example.com>Alan Turing <alan@example.com>")).IsEquivalentTo([grace, alan]);
-        await Assert.That(CoAuthors.Parse("Grace Hopper <grace@example.com>, G. Hopper <GRACE@example.com>")).IsEquivalentTo([grace]);
-        await Assert.That(CoAuthors.Parse("Hopper, Grace <grace@example.com>")).IsEquivalentTo([new CoAuthors.Author("Hopper, Grace", "grace@example.com")]);
+        string[] typed =
+        [
+            "",
+            " , ",
+            "Grace Hopper <grace@example.com>, Alan Turing <alan@example.com>; ",
+            "Grace Hopper<grace@example.com>Alan Turing <alan@example.com>",
+            "Grace Hopper <grace@example.com>, G. Hopper <GRACE@example.com>",
+            "Hopper, Grace <grace@example.com>",
+            "Grace Hopper",
+            "Grace Hopper <grace@example.com>, Alan",
+            "Grace Hopper <grace@example.com",
+            "<grace@example.com>",
+            "Grace Hopper <>",
+            "Grace Hopper <grace @example.com>"
+        ];
 
-        await Assert.That(CoAuthors.Parse("Grace Hopper")).IsNull();
-        await Assert.That(CoAuthors.Parse("Grace Hopper <grace@example.com>, Alan")).IsNull();
-        await Assert.That(CoAuthors.Parse("Grace Hopper <grace@example.com")).IsNull();
-        await Assert.That(CoAuthors.Parse("<grace@example.com>")).IsNull();
-        await Assert.That(CoAuthors.Parse("Grace Hopper <>")).IsNull();
-        await Assert.That(CoAuthors.Parse("Grace Hopper <grace @example.com>")).IsNull();
+        return Verify(typed.ToDictionary(_ => $"[{_}]", Parsed))
+            .Snapshot(
+                """
+                {
+                  [ , ]: (none),
+                  [<grace@example.com>]: (incomplete),
+                  [Grace Hopper <>]: (incomplete),
+                  [Grace Hopper <grace @example.com>]: (incomplete),
+                  [Grace Hopper <grace@example.com>, Alan Turing <alan@example.com>; ]: [Grace Hopper <grace@example.com>] [Alan Turing <alan@example.com>],
+                  [Grace Hopper <grace@example.com>, Alan]: (incomplete),
+                  [Grace Hopper <grace@example.com>, G. Hopper <GRACE@example.com>]: [Grace Hopper <grace@example.com>],
+                  [Grace Hopper <grace@example.com]: (incomplete),
+                  [Grace Hopper<grace@example.com>Alan Turing <alan@example.com>]: [Grace Hopper <grace@example.com>] [Alan Turing <alan@example.com>],
+                  [Grace Hopper]: (incomplete),
+                  [Hopper, Grace <grace@example.com>]: [Hopper, Grace <grace@example.com>],
+                  []: (none)
+                }
+                """);
+
+        static string Parsed(string text)
+        {
+            if (CoAuthors.Parse(text) is not { } authors)
+            {
+                return "(incomplete)";
+            }
+
+            if (authors.Count == 0)
+            {
+                return "(none)";
+            }
+
+            return string.Join(' ', authors.Select(_ => $"[{_.Name} <{_.Email}>]"));
+        }
     }
 
     // The trailers after a blank line, a paragraph of their own after the summary or the
@@ -74,15 +110,32 @@ public class CoAuthorsTests
     // Whether a paragraph is trailers, as git takes the last to be: every line Token: value, or
     // one carried on, indented.
     [Test]
-    public async Task IsTrailerBlock()
+    public Task IsTrailerBlock()
     {
-        await Assert.That(CoAuthors.IsTrailerBlock("Signed-off-by: Test <test@example.com>")).IsTrue();
-        await Assert.That(CoAuthors.IsTrailerBlock("Fixes: #12\nCo-authored-by: Grace Hopper <grace@example.com>")).IsTrue();
-        await Assert.That(CoAuthors.IsTrailerBlock("Long-key: a value\n  carried on")).IsTrue();
-        await Assert.That(CoAuthors.IsTrailerBlock("Why it was done.")).IsFalse();
-        await Assert.That(CoAuthors.IsTrailerBlock("Why: it was done.\nAnd then more")).IsFalse();
-        await Assert.That(CoAuthors.IsTrailerBlock("Not a key here: value")).IsFalse();
-        await Assert.That(CoAuthors.IsTrailerBlock("")).IsFalse();
+        string[] paragraphs =
+        [
+            "Signed-off-by: Test <test@example.com>",
+            "Fixes: #12\nCo-authored-by: Grace Hopper <grace@example.com>",
+            "Long-key: a value\n  carried on",
+            "Why it was done.",
+            "Why: it was done.\nAnd then more",
+            "Not a key here: value",
+            ""
+        ];
+
+        return Verify(paragraphs.ToDictionary(_ => $"[{_.Replace("\n", "\\n")}]", CoAuthors.IsTrailerBlock))
+            .Snapshot(
+                """
+                {
+                  [Fixes: #12\nCo-authored-by: Grace Hopper <grace@example.com>]: true,
+                  [Long-key: a value\n  carried on]: true,
+                  [Not a key here: value]: false,
+                  [Signed-off-by: Test <test@example.com>]: true,
+                  [Why it was done.]: false,
+                  [Why: it was done.\nAnd then more]: false,
+                  []: false
+                }
+                """);
     }
 
     // A commit's message put back to commit again: the co-authors its trailers name come out of

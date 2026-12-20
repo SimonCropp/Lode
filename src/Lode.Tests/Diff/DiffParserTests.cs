@@ -22,33 +22,53 @@ public class DiffParserTests
     // Each line numbered on the side it is on, counted on from where its hunk starts; a count git
     // leaves out is 1; the index runs on across hunks.
     [Test]
-    public async Task Hunks()
+    public Task Hunks()
     {
         var diff = (TextDiff) DiffParser.Parse(twoHunks);
 
-        await Assert.That(diff.Hunks.Count).IsEqualTo(2);
-        await Assert.That(diff.Hunks[0].Header).IsEqualTo(new(2, 4, 2, 5));
-        await Assert.That(diff.Hunks[0].Heading).IsEqualTo("@@ -2,4 +2,5 @@ class Thing");
-        await Assert.That(diff.Hunks[1].Header).IsEqualTo(new(40, 1, 41, 1));
-        await Assert.That(Describe(diff.Hunks[0].Lines))
-            .IsEquivalentTo(
-            [
-                "0 Context 2 2 two",
-                "1 Delete 3 _ three",
-                "2 Add _ 3 three!",
-                "3 Add _ 4 three and a half",
-                "4 Context 4 5 four",
-                "5 Context 5 6 five"
-            ]);
-        await Assert.That(Describe(diff.Hunks[1].Lines))
-            .IsEquivalentTo(
-            [
-                "6 Delete 40 _ forty",
-                "7 Add _ 41 forty!"
-            ]);
-        await Assert.That(diff.Added).IsEqualTo(3);
-        await Assert.That(diff.Deleted).IsEqualTo(2);
-        await Assert.That(diff.MaxLineNumber).IsEqualTo(42);
+        return Verify(
+                new
+                {
+                    Hunks = diff.Hunks.Select(_ => new
+                    {
+                        Header = _.Header.ToString(),
+                        _.Heading,
+                        Lines = Describe(_.Lines)
+                    }),
+                    diff.Added,
+                    diff.Deleted,
+                    diff.MaxLineNumber
+                })
+            .Snapshot(
+                """
+                {
+                  Hunks: [
+                    {
+                      Header: @@ -2,4 +2,5 @@,
+                      Heading: @@ -2,4 +2,5 @@ class Thing,
+                      Lines: [
+                        0 Context 2 2 two,
+                        1 Delete 3 _ three,
+                        2 Add _ 3 three!,
+                        3 Add _ 4 three and a half,
+                        4 Context 4 5 four,
+                        5 Context 5 6 five
+                      ]
+                    },
+                    {
+                      Header: @@ -40,1 +41,1 @@,
+                      Heading: @@ -40 +41 @@,
+                      Lines: [
+                        6 Delete 40 _ forty,
+                        7 Add _ 41 forty!
+                      ]
+                    }
+                  ],
+                  Added: 3,
+                  Deleted: 2,
+                  MaxLineNumber: 42
+                }
+                """);
     }
 
     // What can be expanded: above the first hunk, which doesn't start the file; the second far

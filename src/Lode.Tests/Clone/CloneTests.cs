@@ -136,14 +136,40 @@ public class CloneTests
 
     // A url however written, or a GitHub repository's owner/name, with the repository's name.
     [Test]
-    public async Task FromUrl()
+    public Task FromUrl()
     {
-        await Assert.That(CloneDialog.FromUrl("octo/lode")).IsEqualTo(("https://github.com/octo/lode.git", "octo/lode"));
-        await Assert.That(CloneDialog.FromUrl(" https://github.com/octo/lode.git ")).IsEqualTo(("https://github.com/octo/lode.git", "octo/lode"));
-        await Assert.That(CloneDialog.FromUrl("git@github.com:octo/lode.git")).IsEqualTo(("git@github.com:octo/lode.git", "octo/lode"));
-        await Assert.That(CloneDialog.FromUrl("https://dev.azure.com/contoso/Shop/_git/Api")).IsEqualTo(("https://dev.azure.com/contoso/Shop/_git/Api", "Shop/Api"));
-        await Assert.That(CloneDialog.FromUrl("https://git.example.com/team/tool.git")).IsEqualTo(("https://git.example.com/team/tool.git", "tool"));
-        await Assert.That(CloneDialog.FromUrl("  ")).IsNull();
+        string[] typed =
+        [
+            "octo/lode",
+            " https://github.com/octo/lode.git ",
+            "git@github.com:octo/lode.git",
+            "https://dev.azure.com/contoso/Shop/_git/Api",
+            "https://git.example.com/team/tool.git",
+            "  "
+        ];
+
+        return Verify(typed.ToDictionary(_ => $"[{_}]", Cloned))
+            .Snapshot(
+                """
+                {
+                  [  ]: (none),
+                  [ https://github.com/octo/lode.git ]: https://github.com/octo/lode.git as octo/lode,
+                  [git@github.com:octo/lode.git]: git@github.com:octo/lode.git as octo/lode,
+                  [https://dev.azure.com/contoso/Shop/_git/Api]: https://dev.azure.com/contoso/Shop/_git/Api as Shop/Api,
+                  [https://git.example.com/team/tool.git]: https://git.example.com/team/tool.git as tool,
+                  [octo/lode]: https://github.com/octo/lode.git as octo/lode
+                }
+                """);
+
+        static string Cloned(string text)
+        {
+            if (CloneDialog.FromUrl(text) is not (var remote, var name))
+            {
+                return "(none)";
+            }
+
+            return $"{remote} as {name}";
+        }
     }
 
     // A page of a repository, pasted from the browser's address bar, clones the repository, as git

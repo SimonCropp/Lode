@@ -629,21 +629,60 @@ public class BranchCleanupTests
     // branch or one of the usual long-lived names, whatever tracks it. One only on the remote
     // is its own.
     [Test]
-    public async Task WhichRemoteBranchWouldBeDeleted()
+    public Task WhichRemoteBranchWouldBeDeleted()
     {
-        var onlyRemote = Weighed("origin/feature", 1, upstream: "origin/feature") with
+        BranchCleanup.Branch[] branches =
+        [
+            Weighed("origin/feature", 1, upstream: "origin/feature") with
+            {
+                OnlyRemote = true
+            },
+            Weighed("fix", 1, upstream: "origin/release/2.0"),
+            Weighed("Feature", 1, upstream: "origin/feature"),
+            Weighed("feature", 1, upstream: "origin/feature"),
+            Weighed("feature", 1, upstream: "origin/feature", gone: true),
+            Weighed("feature", 1),
+            Weighed("feature", 1, upstream: "origin/main"),
+            Weighed("feature", 1, upstream: "upstream/Develop"),
+            Weighed("feature", 1, upstream: "origin/release", defaultBranch: "release")
+        ];
+
+        return Verify(branches.ToDictionary(Tracking, _ => BranchCleanup.RemoteToDelete(_) ?? "(none)"))
+            .Snapshot(
+                """
+                {
+                  feature tracking nothing: (none),
+                  Feature tracking origin/feature: (none),
+                  feature tracking origin/feature: origin/feature,
+                  feature tracking origin/feature, gone: (none),
+                  feature tracking origin/main: (none),
+                  feature tracking origin/release, release the default: (none),
+                  feature tracking upstream/Develop: (none),
+                  fix tracking origin/release/2.0: (none),
+                  origin/feature tracking origin/feature, only on the remote: origin/feature
+                }
+                """);
+
+        static string Tracking(BranchCleanup.Branch branch)
         {
-            OnlyRemote = true
-        };
-        await Assert.That(BranchCleanup.RemoteToDelete(onlyRemote)).IsEqualTo("origin/feature");
-        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("fix", 1, upstream: "origin/release/2.0"))).IsNull();
-        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("Feature", 1, upstream: "origin/feature"))).IsNull();
-        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/feature"))).IsEqualTo("origin/feature");
-        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/feature", gone: true))).IsNull();
-        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1))).IsNull();
-        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/main"))).IsNull();
-        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "upstream/Develop"))).IsNull();
-        await Assert.That(BranchCleanup.RemoteToDelete(Weighed("feature", 1, upstream: "origin/release", defaultBranch: "release"))).IsNull();
+            var text = $"{branch.Name} tracking {branch.Upstream ?? "nothing"}";
+            if (branch.Gone)
+            {
+                text += ", gone";
+            }
+
+            if (branch.OnlyRemote)
+            {
+                text += ", only on the remote";
+            }
+
+            if (branch.Default != "main")
+            {
+                text += $", {branch.Default} the default";
+            }
+
+            return text;
+        }
     }
 
     // A branch's own Delete… offers to delete the branch it tracks from its remote too only

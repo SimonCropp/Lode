@@ -401,14 +401,30 @@ public class RepositoryCloneTests
     // As git takes a submodule's url: whole as it is, or, starting ./ or ../, from origin's, each
     // ../ a folder up from it, an ssh one's host too.
     [Test]
-    public async Task SubmoduleUrlFromOrigin()
+    public Task SubmoduleUrlFromOrigin()
     {
-        await Assert.That(RepositoryClone.SubmoduleUrl("https://github.com/other/library.git", "https://github.com/octo/repo.git")).IsEqualTo("https://github.com/other/library.git");
-        await Assert.That(RepositoryClone.SubmoduleUrl("../library.git", "https://github.com/octo/repo.git")).IsEqualTo("https://github.com/octo/library.git");
-        await Assert.That(RepositoryClone.SubmoduleUrl("../../other/library", "https://github.com/octo/repo/")).IsEqualTo("https://github.com/other/library");
-        await Assert.That(RepositoryClone.SubmoduleUrl("./library", "https://github.com/octo/repo")).IsEqualTo("https://github.com/octo/repo/library");
-        await Assert.That(RepositoryClone.SubmoduleUrl("../library.git", "git@github.com:octo/repo.git")).IsEqualTo("git@github.com:octo/library.git");
-        await Assert.That(RepositoryClone.SubmoduleUrl("../library.git", "git@host:repo.git")).IsEqualTo("git@host:library.git");
+        (string Url, string Origin)[] submodules =
+        [
+            ("https://github.com/other/library.git", "https://github.com/octo/repo.git"),
+            ("../library.git", "https://github.com/octo/repo.git"),
+            ("../../other/library", "https://github.com/octo/repo/"),
+            ("./library", "https://github.com/octo/repo"),
+            ("../library.git", "git@github.com:octo/repo.git"),
+            ("../library.git", "git@host:repo.git")
+        ];
+
+        return Verify(submodules.ToDictionary(_ => $"{_.Url} from {_.Origin}", _ => RepositoryClone.SubmoduleUrl(_.Url, _.Origin)))
+            .Snapshot(
+                """
+                {
+                  ../../other/library from https://github.com/octo/repo/: https://github.com/other/library,
+                  ../library.git from git@github.com:octo/repo.git: git@github.com:octo/library.git,
+                  ../library.git from git@host:repo.git: git@host:library.git,
+                  ../library.git from https://github.com/octo/repo.git: https://github.com/octo/library.git,
+                  ./library from https://github.com/octo/repo: https://github.com/octo/repo/library,
+                  https://github.com/other/library.git from https://github.com/octo/repo.git: https://github.com/other/library.git
+                }
+                """);
     }
 
     // Through the dialog: asked, cloned into the code folder, and the file the link names is the

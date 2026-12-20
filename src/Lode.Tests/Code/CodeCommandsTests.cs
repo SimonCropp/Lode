@@ -459,7 +459,7 @@ public class CodeCommandsTests
     }
 
     // Each file in a repository but git's own, by where it is in it, with what it holds.
-    static Dictionary<string, string> Files(string repo) =>
+    internal static Dictionary<string, string> Files(string repo) =>
         Directory.EnumerateFiles(repo, "*", SearchOption.AllDirectories)
             .Select(_ => Path.GetRelativePath(repo, _).Replace('\\', '/'))
             .Where(_ => _ != ".git" && !_.StartsWith(".git/", StringComparison.Ordinal))

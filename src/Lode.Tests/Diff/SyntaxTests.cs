@@ -7,21 +7,44 @@ public class SyntaxTests
 {
     // Picked by the file's extension, whatever its case; none for a file Lode has no colours for.
     [Test]
-    public async Task ByExtension()
+    public Task ByExtension()
     {
-        await Assert.That(SyntaxLanguage.For("src/Lode/Program.cs")!.Name).IsEqualTo("C#");
-        await Assert.That(SyntaxLanguage.For("app.JS")!.Name).IsEqualTo("JavaScript");
-        await Assert.That(SyntaxLanguage.For("app.tsx")!.Name).IsEqualTo("TypeScript");
-        await Assert.That(SyntaxLanguage.For("package.json")!.Name).IsEqualTo("JSON");
-        await Assert.That(SyntaxLanguage.For("MainWindow.xaml")!.Name).IsEqualTo("XML");
-        await Assert.That(SyntaxLanguage.For("Lode.csproj")!.Name).IsEqualTo("XML");
-        await Assert.That(SyntaxLanguage.For("index.html")!.Name).IsEqualTo("HTML");
-        await Assert.That(SyntaxLanguage.For("site.css")!.Name).IsEqualTo("CSS");
-        await Assert.That(SyntaxLanguage.For("build.py")!.Name).IsEqualTo("Python");
-        await Assert.That(SyntaxLanguage.For("build.ps1")!.Name).IsEqualTo("PowerShell");
-        await Assert.That(SyntaxLanguage.For(".github/workflows/build.yml")!.Name).IsEqualTo("YAML");
-        await Assert.That(SyntaxLanguage.For("readme.md")).IsNull();
-        await Assert.That(SyntaxLanguage.For("Makefile")).IsNull();
+        string[] files =
+        [
+            "src/Lode/Program.cs",
+            "app.JS",
+            "app.tsx",
+            "package.json",
+            "MainWindow.xaml",
+            "Lode.csproj",
+            "index.html",
+            "site.css",
+            "build.py",
+            "build.ps1",
+            ".github/workflows/build.yml",
+            "readme.md",
+            "Makefile"
+        ];
+
+        return Verify(files.ToDictionary(_ => _, _ => SyntaxLanguage.For(_)?.Name ?? "(none)"))
+            .Snapshot(
+                """
+                {
+                  .github/workflows/build.yml: YAML,
+                  app.JS: JavaScript,
+                  app.tsx: TypeScript,
+                  build.ps1: PowerShell,
+                  build.py: Python,
+                  index.html: HTML,
+                  Lode.csproj: XML,
+                  MainWindow.xaml: XML,
+                  Makefile: (none),
+                  package.json: JSON,
+                  readme.md: (none),
+                  site.css: CSS,
+                  src/Lode/Program.cs: C#
+                }
+                """);
     }
 
     [Test]

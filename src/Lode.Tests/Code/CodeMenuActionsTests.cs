@@ -33,12 +33,36 @@ public class CodeMenuActionsTests
         CodeMenu.RevertCommit(owner, repo, commit);
         var entry = await Ended();
 
-        var question = $"Git revert: Revert {commit.ShortSha} \"Second\" in Repo?\n\nA new commit undoes its changes. It isn't pushed.";
-        await Assert.That(answers.Asked).IsEquivalentTo([question, question]);
-        await Assert.That(Said(entry)).IsEqualTo("Git revert: Succeeded");
-        await Assert.That(Subject(repo)).IsEqualTo("Revert \"Second\"");
-        await Assert.That(File.Exists(Path.Combine(repo, "second.txt"))).IsFalse();
-        await Assert.That(Unpushed(repo)).IsEqualTo(2);
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    subject = Subject(repo),
+                    files = Files(repo),
+                    unpushed = Unpushed(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .ScrubLinesWithReplace(_ => _.Replace(commit.ShortSha, "{Commit}"))
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Git revert: Revert {Commit} "Second" in Repo?
+
+                A new commit undoes its changes. It isn't pushed.,
+                    Git revert: Revert {Commit} "Second" in Repo?
+
+                A new commit undoes its changes. It isn't pushed.
+                  ],
+                  said: Git revert: Succeeded,
+                  subject: Revert "Second",
+                  files: {
+                    tracked.txt: original
+                  },
+                  unpushed: 2
+                }
+                """);
     }
 
     // Checkout commit asks, then checks the commit out on no branch.
@@ -65,11 +89,31 @@ public class CodeMenuActionsTests
         CodeMenu.CheckoutCommit(owner, repo, initial);
         var entry = await Ended();
 
-        await Assert.That(answers.Asked.Select(_ => _.Split('\n')[0]))
-            .IsEquivalentTo(Enumerable.Repeat($"Git checkout commit: Check out {initial.ShortSha} \"Initial\" in Repo, on no branch?", 2));
-        await Assert.That(Said(entry)).IsEqualTo($"Git checkout {initial.ShortSha}: Succeeded");
-        await Assert.That(Current(repo)).IsEqualTo("");
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(initial.Sha);
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    current = Current(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .ScrubLinesWithReplace(_ => _.Replace(initial.ShortSha, "{Commit}"))
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Git checkout commit: Check out {Commit} "Initial" in Repo, on no branch?
+
+                Uncommitted changes come along, unless git would have to overwrite them, when nothing is checked out. A commit made there is on no branch until one is made at it, with Create branch from commit.,
+                    Git checkout commit: Check out {Commit} "Initial" in Repo, on no branch?
+
+                Uncommitted changes come along, unless git would have to overwrite them, when nothing is checked out. A commit made there is on no branch until one is made at it, with Create branch from commit.
+                  ],
+                  said: Git checkout {Commit}: Succeeded,
+                  current:
+                }
+                """);
     }
 
     // Cherry-pick asks, then makes another branch's commit again on the branch checked out.
@@ -97,12 +141,37 @@ public class CodeMenuActionsTests
         CodeMenu.CherryPick(owner, repo, commit, "main");
         var entry = await Ended();
 
-        await Assert.That(answers.Asked.Select(_ => _.Split('\n')[0]))
-            .IsEquivalentTo(Enumerable.Repeat($"Git cherry-pick: Cherry-pick {commit.ShortSha} \"Feature\" onto main in Repo?", 2));
-        await Assert.That(Said(entry)).IsEqualTo("Git cherry-pick: Succeeded");
-        await Assert.That(Current(repo)).IsEqualTo("main");
-        await Assert.That(Subject(repo)).IsEqualTo("Feature");
-        await Assert.That(File.Exists(Path.Combine(repo, "feature.txt"))).IsTrue();
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    current = Current(repo),
+                    subject = Subject(repo),
+                    files = Files(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .ScrubLinesWithReplace(_ => _.Replace(commit.ShortSha, "{Commit}"))
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Git cherry-pick: Cherry-pick {Commit} "Feature" onto main in Repo?
+
+                A new commit on main makes its changes, with its message and author. It isn't pushed. Should it conflict, it is left part way, for the conflicts to be settled in Changes, where it can be continued or aborted.,
+                    Git cherry-pick: Cherry-pick {Commit} "Feature" onto main in Repo?
+
+                A new commit on main makes its changes, with its message and author. It isn't pushed. Should it conflict, it is left part way, for the conflicts to be settled in Changes, where it can be continued or aborted.
+                  ],
+                  said: Git cherry-pick: Succeeded,
+                  current: main,
+                  subject: Feature,
+                  files: {
+                    feature.txt: Feature,
+                    tracked.txt: original
+                  }
+                }
+                """);
     }
 
     // Undo commit asks, then takes the commit off the branch, its changes left uncommitted, and
@@ -129,12 +198,34 @@ public class CodeMenuActionsTests
         answers.Box = DialogResult.OK;
         var undone = await CodeMenu.UndoCommit(owner, repo, commit, uncommitted: false);
 
-        await Assert.That(undone).IsTrue();
-        await Assert.That(answers.Asked.Select(_ => _.Split('\n')[0]))
-            .IsEquivalentTo(Enumerable.Repeat($"Git undo commit: Undo {commit.ShortSha} \"Second\" in Repo?", 2));
-        await Assert.That(Said(ActionLog.Entries.Single())).IsEqualTo("Git undo commit: Succeeded");
-        await Assert.That(Subject(repo)).IsEqualTo("Initial");
-        await Assert.That(Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("?? second.txt");
+        await Verify(
+                new
+                {
+                    undone,
+                    asked = answers.Asked,
+                    said = Said(ActionLog.Entries.Single()),
+                    subject = Subject(repo),
+                    status = Scratch.Git(repo, "status", "--porcelain")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .ScrubLinesWithReplace(_ => _.Replace(commit.ShortSha, "{Commit}"))
+            .Snapshot(
+                """
+                {
+                  undone: true,
+                  asked: [
+                    Git undo commit: Undo {Commit} "Second" in Repo?
+
+                It comes off the branch, its changes left uncommitted, and its summary and description go in Changes, to commit again.,
+                    Git undo commit: Undo {Commit} "Second" in Repo?
+
+                It comes off the branch, its changes left uncommitted, and its summary and description go in Changes, to commit again.
+                  ],
+                  said: Git undo commit: Succeeded,
+                  subject: Initial,
+                  status: ?? second.txt
+                }
+                """);
     }
 
     // A branch's Delete… asks, the branch checked out switched off first, to the default branch,
@@ -167,11 +258,29 @@ public class CodeMenuActionsTests
         delete.Action();
         var entry = await Ended();
 
-        await Assert.That(answers.Asked).IsEquivalentTo(Enumerable.Repeat("Delete branch: Delete branch feature?", 2));
-        await Assert.That(Said(entry)).IsEqualTo("Git delete branch feature: Succeeded");
-        await Assert.That(Current(clone)).IsEqualTo("main");
-        await Assert.That(Scratch.Git(clone, "branch", "--list", "feature")).IsEmpty();
-        await Assert.That(Scratch.Git(clone, "ls-remote", "--heads", "origin", "feature")).IsEmpty();
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    current = Current(clone),
+                    branches = Branches(clone),
+                    onOrigin = Scratch.Git(clone, "ls-remote", "--heads", "origin", "feature")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Delete branch: Delete branch feature?,
+                    Delete branch: Delete branch feature?
+                  ],
+                  said: Git delete branch feature: Succeeded,
+                  current: main,
+                  branches: main,
+                  onOrigin:
+                }
+                """);
     }
 
     // A branch picked in the status bar's branches, with changes, asks whether to leave them on
@@ -227,10 +336,24 @@ public class CodeMenuActionsTests
         fetching.SetResult(new("origin", new(repo, true, "")));
         var entry = await Ended();
 
-        await Assert.That(whileFetching).IsEqualTo("work");
-        await Assert.That(Said(entry)).IsEqualTo("Git switch to main: Succeeded");
-        await Assert.That(Current(repo)).IsEqualTo("main");
-        await Assert.That(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD"))).IsFalse();
+        await Verify(
+                new
+                {
+                    whileFetching,
+                    said = Said(entry),
+                    current = Current(repo),
+                    fetched = File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD"))
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  whileFetching: work,
+                  said: Git switch to main: Succeeded,
+                  current: main,
+                  fetched: false
+                }
+                """);
     }
 
     // Git switch branch…, for two repositories, offers the branch both have, by the name each
@@ -266,12 +389,35 @@ public class CodeMenuActionsTests
         Command(owner, code.Root, [one, two], "gitSwitchBranch")();
         var entry = await Ended();
 
-        await Assert.That(offered!).IsEquivalentTo(["feature"]);
-        await Assert.That(answers.Asked).IsEquivalentTo(["Switch branch", "Switch branch: 1 repository has uncommitted changes"], CollectionOrdering.Matching);
-        await Assert.That(Said(entry)).IsEqualTo("Git switch to feature: Succeeded");
-        await Assert.That(Current(one)).IsEqualTo("feature");
-        await Assert.That(Current(two)).IsEqualTo("feature");
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(two, "tracked.txt"))).IsEqualTo("changed");
+        await Verify(
+                new
+                {
+                    offered,
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    oneCurrent = Current(one),
+                    twoCurrent = Current(two),
+                    twoFiles = Files(two)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  offered: [
+                    feature
+                  ],
+                  asked: [
+                    Switch branch,
+                    Switch branch: 1 repository has uncommitted changes
+                  ],
+                  said: Git switch to feature: Succeeded,
+                  oneCurrent: feature,
+                  twoCurrent: feature,
+                  twoFiles: {
+                    tracked.txt: changed
+                  }
+                }
+                """);
     }
 
     // Merge, Squash and merge, and Rebase ask which branch, then do it to the branch checked
@@ -341,10 +487,26 @@ public class CodeMenuActionsTests
         Command(owner, code.Root, [repo], "gitMergeInto")();
         var entry = await Ended();
 
-        await Assert.That(answers.Asked).IsEquivalentTo(["Merge main into another branch"]);
-        await Assert.That(Said(entry)).IsEqualTo("Git merge main into feature: Succeeded");
-        await Assert.That(Current(repo)).IsEqualTo("main");
-        await Assert.That(Scratch.Git(repo, "rev-list", "--count", "feature..main")).IsEqualTo("0");
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    current = Current(repo),
+                    mainOnly = Scratch.Git(repo, "rev-list", "--count", "feature..main")
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Merge main into another branch
+                  ],
+                  said: Git merge main into feature: Succeeded,
+                  current: main,
+                  mainOnly: 0
+                }
+                """);
     }
 
     // And for two repositories, a branch both have, merging each one's branch checked out into
@@ -377,17 +539,43 @@ public class CodeMenuActionsTests
         Command(owner, code.Root, [one, two], "gitMergeInto")();
         var entry = await Ended();
 
-        await Assert.That(answers.Asked).IsEquivalentTo(["Merge current branch into, in 2 repositories"]);
-        await Assert.That(Said(entry)).IsEqualTo("Git merge into feature: Succeeded");
-        foreach (var repo in new[]
-                 {
-                     one,
-                     two
-                 })
-        {
-            await Assert.That(Current(repo)).IsEqualTo("main");
-            await Assert.That(Scratch.Git(repo, "rev-list", "--count", "feature..main")).IsEqualTo("0");
-        }
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    repositories = new[]
+                    {
+                        one,
+                        two
+                    }.ToDictionary(
+                        code.Relative,
+                        _ => new
+                        {
+                            current = Current(_),
+                            mainOnly = Scratch.Git(_, "rev-list", "--count", "feature..main")
+                        })
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Merge current branch into, in 2 repositories
+                  ],
+                  said: Git merge into feature: Succeeded,
+                  repositories: {
+                    One: {
+                      current: main,
+                      mainOnly: 0
+                    },
+                    Two: {
+                      current: main,
+                      mainOnly: 0
+                    }
+                  }
+                }
+                """);
     }
 
     // Where there is nothing to pick, it says so rather than asking: Switch branch with no other
@@ -411,14 +599,24 @@ public class CodeMenuActionsTests
         Command(owner, code.Root, [repo], "gitMerge")();
         await Pump.Until(() => answers.Asked.Count == 3);
 
-        await Assert.That(answers.Asked).IsEquivalentTo(
-            [
-                "Switch branch in Repo: There is no other branch to switch to.",
-                "Merge current branch into: No other branch is in every one of the 2 repositories.",
-                "Merge into the branch: No branch is checked out. Check one out first."
-            ],
-            CollectionOrdering.Matching);
-        await Assert.That(ActionLog.Entries).IsEmpty();
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    entries = ActionLog.Entries.Select(Said)
+                })
+            .DontIgnoreEmptyCollections()
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Switch branch in Repo: There is no other branch to switch to.,
+                    Merge current branch into: No other branch is in every one of the 2 repositories.,
+                    Merge into the branch: No branch is checked out. Check one out first.
+                  ],
+                  entries: []
+                }
+                """);
     }
 
     // New branch asks for its name, made one git takes, then makes it and switches to it: at the
@@ -440,18 +638,47 @@ public class CodeMenuActionsTests
         };
 
         CodeMenu.NewBranch(owner, repo, "");
-        var atHead = await Ended();
-        await Assert.That(Said(atHead)).IsEqualTo("Git new branch my-feature: Succeeded");
-        await Assert.That(Current(repo)).IsEqualTo("my-feature");
+        var atHead = new
+        {
+            said = Said(await Ended()),
+            current = Current(repo)
+        };
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(head);
 
         answers.Form = Type("from initial");
         CodeMenu.NewBranch(owner, repo, "", initial);
-        var atCommit = await Ended();
-        await Assert.That(Said(atCommit)).IsEqualTo("Git new branch from-initial: Succeeded");
-        await Assert.That(Current(repo)).IsEqualTo("from-initial");
+        var atCommit = new
+        {
+            said = Said(await Ended()),
+            current = Current(repo)
+        };
         await Assert.That(Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(initial.Sha);
-        await Assert.That(answers.Asked).IsEquivalentTo(["New branch", "New branch"]);
+
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    atHead,
+                    atCommit
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    New branch,
+                    New branch
+                  ],
+                  atHead: {
+                    said: Git new branch my-feature: Succeeded,
+                    current: my-feature
+                  },
+                  atCommit: {
+                    said: Git new branch from-initial: Succeeded,
+                    current: from-initial
+                  }
+                }
+                """);
     }
 
     // A branch's Rename… asks for the new name; left as it was, nothing is done.
@@ -481,10 +708,27 @@ public class CodeMenuActionsTests
         rename.Action();
         var entry = await Ended();
 
-        await Assert.That(answers.Asked).IsEquivalentTo(["Rename branch", "Rename branch"]);
-        await Assert.That(Said(entry)).IsEqualTo("Git rename feature to renamed: Succeeded");
-        await Assert.That(Scratch.Git(repo, "branch", "--list", "feature")).IsEmpty();
-        await Assert.That(Scratch.Git(repo, "branch", "--list", "renamed")).IsNotEmpty();
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    branches = Branches(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Rename branch,
+                    Rename branch
+                  ],
+                  said: Git rename feature to renamed: Succeeded,
+                  branches:
+                main
+                renamed
+                }
+                """);
     }
 
     // A branch's Checkout in new worktree… asks where, beside the repository unless told
@@ -516,12 +760,30 @@ public class CodeMenuActionsTests
         var entry = await Ended();
         await Pump.Until(() => opened.Count > 0);
 
-        var folder = code.At("Repo-feature");
-        await Assert.That(answers.Asked).IsEquivalentTo(["Checkout in new worktree"]);
-        await Assert.That(offered).IsEqualTo(folder);
-        await Assert.That(Said(entry)).IsEqualTo("Git worktree for feature: Succeeded");
-        await Assert.That(opened).IsEquivalentTo([folder]);
-        await Assert.That(Current(folder)).IsEqualTo("feature");
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    offered,
+                    said = Said(entry),
+                    opened,
+                    current = Current(opened.Single())
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Checkout in new worktree
+                  ],
+                  offered: {Code}\Repo-feature,
+                  said: Git worktree for feature: Succeeded,
+                  opened: [
+                    {Code}\Repo-feature
+                  ],
+                  current: feature
+                }
+                """);
     }
 
     // New worktree… asks for the branch and the folder, which follows the branch, beside the
@@ -554,13 +816,32 @@ public class CodeMenuActionsTests
         var entry = await Ended();
         await Pump.Until(() => went.Count > 0);
 
-        var folder = code.At("Repo-fix-the-login");
-        await Assert.That(answers.Asked).IsEquivalentTo(["New worktree"]);
-        await Assert.That(offered).IsEqualTo(folder);
-        await Assert.That(said).IsEqualTo("Will make fix-the-login at the commit checked out, as a branch's name can't be fix the login.");
-        await Assert.That(Said(entry)).IsEqualTo("Git worktree for fix-the-login: Succeeded");
-        await Assert.That(went).IsEquivalentTo([folder]);
-        await Assert.That(Current(folder)).IsEqualTo("fix-the-login");
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    offered,
+                    note = said,
+                    said = Said(entry),
+                    went,
+                    current = Current(went.Single())
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    New worktree
+                  ],
+                  offered: {Code}\Repo-fix-the-login,
+                  note: Will make fix-the-login at the commit checked out, as a branch's name can't be fix the login.,
+                  said: Git worktree for fix-the-login: Succeeded,
+                  went: [
+                    {Code}\Repo-fix-the-login
+                  ],
+                  current: fix-the-login
+                }
+                """);
     }
 
     // One there is is checked out, in the folder typed, which no longer follows the branch.
@@ -590,9 +871,24 @@ public class CodeMenuActionsTests
         var entry = await Ended();
         await Pump.Until(() => went.Count > 0);
 
-        await Assert.That(Said(entry)).IsEqualTo("Git worktree for feature: Succeeded");
-        await Assert.That(went).IsEquivalentTo([folder]);
-        await Assert.That(Current(folder)).IsEqualTo("feature");
+        await Verify(
+                new
+                {
+                    said = Said(entry),
+                    went,
+                    current = Current(went.Single())
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  said: Git worktree for feature: Succeeded,
+                  went: [
+                    {Code}\Elsewhere
+                  ],
+                  current: feature
+                }
+                """);
     }
 
     // Delete… says what it has not committed is lost, and, answered, deletes it all the same,
@@ -627,12 +923,34 @@ public class CodeMenuActionsTests
             .Action();
         var entry = await Ended();
 
-        await Assert.That(answers.Asked).IsEquivalentTo(["Delete worktree: Delete the worktree Tree?"]);
-        await Assert.That(text).IsEqualTo($"Its folder, {tree}, is deleted. It has 1 change not committed, which are lost. This can't be undone. Its branch, feature, is kept, with what is committed on it.");
-        await Assert.That(went).IsEquivalentTo([repo]);
-        await Assert.That(Said(entry)).IsEqualTo("Git delete worktree Tree: Succeeded");
-        await Assert.That(Directory.Exists(tree)).IsFalse();
-        await Assert.That(Scratch.Git(repo, "branch", "--list", "feature")).IsNotEmpty();
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    text,
+                    went,
+                    said = Said(entry),
+                    treeKept = Directory.Exists(tree),
+                    branches = Branches(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Delete worktree: Delete the worktree Tree?
+                  ],
+                  text: Its folder, {Code}\Tree, is deleted. It has 1 change not committed, which are lost. This can't be undone. Its branch, feature, is kept, with what is committed on it.,
+                  went: [
+                    {Code}\Repo
+                  ],
+                  said: Git delete worktree Tree: Succeeded,
+                  treeKept: false,
+                  branches:
+                feature
+                main
+                }
+                """);
     }
 
     // Rename… moves its folder, beside where it was. The tab showing it goes to the main
@@ -660,11 +978,27 @@ public class CodeMenuActionsTests
         var entry = await Ended();
         await Pump.Until(() => went.Count > 1);
 
-        var renamed = code.At("Renamed");
-        await Assert.That(Said(entry)).IsEqualTo("Git rename worktree Tree to Renamed: Succeeded");
-        await Assert.That(went).IsEquivalentTo([repo, renamed], CollectionOrdering.Matching);
-        await Assert.That(Current(renamed)).IsEqualTo("feature");
-        await Assert.That(Directory.Exists(tree)).IsFalse();
+        await Verify(
+                new
+                {
+                    said = Said(entry),
+                    went,
+                    current = Current(went[^1]),
+                    treeKept = Directory.Exists(tree)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  said: Git rename worktree Tree to Renamed: Succeeded,
+                  went: [
+                    {Code}\Repo,
+                    {Code}\Renamed
+                  ],
+                  current: feature,
+                  treeKept: false
+                }
+                """);
     }
 
     // A branch another worktree has checked out is gone to, there, as GitHub Desktop does, git
@@ -685,10 +1019,27 @@ public class CodeMenuActionsTests
 
         WorktreeMenu.SwitchBranch(owner, repo, GitState.FromGit(repo, Cancel.None), Branch(listing, "feature"), went.Add);
 
-        await Assert.That(went.Select(code.Relative)).IsEquivalentTo(["Tree"]);
-        await Assert.That(answers.Asked).IsEmpty();
-        await Assert.That(ActionLog.Entries).IsEmpty();
-        await Assert.That(Current(repo)).IsEqualTo("main");
+        await Verify(
+                new
+                {
+                    went,
+                    asked = answers.Asked,
+                    entries = ActionLog.Entries.Select(Said),
+                    current = Current(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .DontIgnoreEmptyCollections()
+            .Snapshot(
+                """
+                {
+                  went: [
+                    {Code}\Tree
+                  ],
+                  asked: [],
+                  entries: [],
+                  current: main
+                }
+                """);
     }
 
     // One whose folder has gone still holds the branch, so it asks to remove that worktree,
@@ -715,10 +1066,29 @@ public class CodeMenuActionsTests
         await Pump.Until(() => ActionLog.Entries.Count == 2 &&
                                ActionLog.Entries.All(_ => _.State != ActionLog.State.Running));
 
-        await Assert.That(answers.Asked).IsEquivalentTo(["Remove missing worktree: Remove the missing worktree Tree?"]);
-        await Assert.That(ActionLog.Entries.Select(Said)).IsEquivalentTo(["Git remove worktree Tree: Succeeded", "Git switch to feature: Succeeded"], CollectionOrdering.Matching);
-        await Assert.That(went).IsEmpty();
-        await Assert.That(Current(repo)).IsEqualTo("feature");
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    entries = ActionLog.Entries.Select(Said),
+                    went,
+                    current = Current(repo)
+                })
+            .DontIgnoreEmptyCollections()
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Remove missing worktree: Remove the missing worktree Tree?
+                  ],
+                  entries: [
+                    Git remove worktree Tree: Succeeded,
+                    Git switch to feature: Succeeded
+                  ],
+                  went: [],
+                  current: feature
+                }
+                """);
     }
 
     // Git tag… asks for the tag, then tags the commit checked out and pushes the tag.
@@ -738,10 +1108,28 @@ public class CodeMenuActionsTests
         Command(owner, code.Root, [repo], "gitTag")();
         var entry = await Ended();
 
-        await Assert.That(answers.Asked).IsEquivalentTo(["Git tag"]);
-        await Assert.That(Said(entry)).IsEqualTo("Git tag: Succeeded");
-        await Assert.That(Scratch.Git(repo, "tag", "--points-at", "HEAD")).IsEqualTo("1.0.0");
-        await Assert.That(Scratch.Git(repo, "ls-remote", "--tags", "origin")).Contains("refs/tags/1.0.0");
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    atHead = Scratch.Git(repo, "tag", "--points-at", "HEAD"),
+                    onOrigin = TagsOnOrigin(repo)
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Git tag
+                  ],
+                  said: Git tag: Succeeded,
+                  atHead: 1.0.0,
+                  onOrigin: [
+                    refs/tags/1.0.0
+                  ]
+                }
+                """);
     }
 
     // History's Tag tags the commit picked, and pushes the tag; its Delete tag offers the
@@ -762,10 +1150,12 @@ public class CodeMenuActionsTests
         };
 
         CodeMenu.TagCommit(owner, repo, initial);
-        var tagged = await Ended();
-        await Assert.That(Said(tagged)).IsEqualTo("Git tag: Succeeded");
+        var tagged = new
+        {
+            said = Said(await Ended()),
+            onOrigin = TagsOnOrigin(repo)
+        };
         await Assert.That(Scratch.Git(repo, "rev-list", "-n", "1", "v0.1")).IsEqualTo(initial.Sha);
-        await Assert.That(Scratch.Git(repo, "ls-remote", "--tags", "origin")).Contains("refs/tags/v0.1");
 
         ActionLog.Reset();
         string? offered = null;
@@ -775,13 +1165,43 @@ public class CodeMenuActionsTests
             return Task.FromResult(DialogResult.OK);
         };
         CodeMenu.DeleteCommitTag(owner, repo, Last(repo, "HEAD~1"));
-        var deleted = await Ended();
+        var deleted = new
+        {
+            offered,
+            said = Said(await Ended()),
+            tags = Scratch.Git(repo, "tag"),
+            onOrigin = TagsOnOrigin(repo)
+        };
 
-        await Assert.That(answers.Asked).IsEquivalentTo(["Git tag", "Git delete tag"], CollectionOrdering.Matching);
-        await Assert.That(offered).IsEqualTo("v0.1");
-        await Assert.That(Said(deleted)).IsEqualTo("Git delete tag: Succeeded");
-        await Assert.That(Scratch.Git(repo, "tag")).IsEmpty();
-        await Assert.That(Scratch.Git(repo, "ls-remote", "--tags", "origin")).IsEmpty();
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    tagged,
+                    deleted
+                })
+            .DontIgnoreEmptyCollections()
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Git tag,
+                    Git delete tag
+                  ],
+                  tagged: {
+                    said: Git tag: Succeeded,
+                    onOrigin: [
+                      refs/tags/v0.1
+                    ]
+                  },
+                  deleted: {
+                    offered: v0.1,
+                    said: Git delete tag: Succeeded,
+                    tags: ,
+                    onOrigin: []
+                  }
+                }
+                """);
     }
 
     // Git discard… asks first, saying where, and cancelled, the changes stay. Answered, the files
@@ -804,9 +1224,28 @@ public class CodeMenuActionsTests
         Command(owner, code.Root, [repo], "gitDiscard")();
         await Pump.Until(() => answers.Asked.Count > 0);
 
-        await Assert.That(answers.Asked).IsEquivalentTo(["Git discard: Discard every uncommitted change, and delete untracked files, in Repo?\n\nThe files as they are now go to the Recycle Bin."]);
-        await Assert.That(ActionLog.Entries).IsEmpty();
-        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("changed");
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    entries = ActionLog.Entries.Select(Said),
+                    files = Files(repo)
+                })
+            .DontIgnoreEmptyCollections()
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Git discard: Discard every uncommitted change, and delete untracked files, in Repo?
+
+                The files as they are now go to the Recycle Bin.
+                  ],
+                  entries: [],
+                  files: {
+                    tracked.txt: changed
+                  }
+                }
+                """);
     }
 
     // Git purge… finds what git doesn't track, then asks where it goes: cancelled, it stays;
@@ -836,12 +1275,39 @@ public class CodeMenuActionsTests
         purge();
         var entry = await Ended();
 
-        await Assert.That(answers.Asked.Count).IsEqualTo(2);
-        await Assert.That(answers.Asked.All(_ => _.StartsWith("Git purge: "))).IsTrue();
-        await Assert.That(Said(entry)).IsEqualTo("Git purge: Succeeded");
-        await Assert.That(File.Exists(scratch)).IsFalse();
-        await Assert.That(Directory.Exists(Path.Combine(repo, "bin"))).IsFalse();
-        await Assert.That(File.Exists(Path.Combine(repo, "tracked.txt"))).IsTrue();
+        await Verify(
+                new
+                {
+                    asked = answers.Asked,
+                    said = Said(entry),
+                    files = Files(repo),
+                    binKept = Directory.Exists(Path.Combine(repo, "bin"))
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  asked: [
+                    Git purge: Delete 2 items, 14 bytes, that git doesn't track, ignored ones included, in Repo?
+
+                    scratch.txt
+                    bin/
+
+                Kept, as set in Options: .env .env.* .vs/ .idea/ *.user,
+                    Git purge: Delete 2 items, 14 bytes, that git doesn't track, ignored ones included, in Repo?
+
+                    scratch.txt
+                    bin/
+
+                Kept, as set in Options: .env .env.* .vs/ .idea/ *.user
+                  ],
+                  said: Git purge: Succeeded,
+                  files: {
+                    tracked.txt: original
+                  },
+                  binKept: false
+                }
+                """);
     }
 
     // An entry clicked again before what the first click started has ended, the actions bar's
@@ -1010,6 +1476,15 @@ public class CodeMenuActionsTests
 
     static string Subject(string repo) =>
         Scratch.Git(repo, "log", "-1", "--format=%s");
+
+    static string Branches(string repo) =>
+        Scratch.Git(repo, "branch", "--format=%(refname:short)");
+
+    // The tags origin has, without the commits git names by SHA.
+    static IEnumerable<string> TagsOnOrigin(string repo) =>
+        Scratch.Git(repo, "ls-remote", "--tags", "--refs", "origin")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(_ => _.Split('\t')[1]);
 
     static int Unpushed(string repo) =>
         int.Parse(Scratch.Git(repo, "rev-list", "--count", "origin/main..HEAD"));

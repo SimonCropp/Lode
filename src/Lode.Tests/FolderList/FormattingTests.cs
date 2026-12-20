@@ -88,20 +88,35 @@ public class FormattingTests
     // the day and month in two digits, so the dates line up, and the year in full, where the
     // region has them shorter.
     [Test]
-    public async Task ModifiedFollowsTheRegion()
+    public Task ModifiedFollowsTheRegion()
     {
         var shortYear = (CultureInfo) CultureInfo.GetCultureInfo("en-US").Clone();
         shortYear.DateTimeFormat.ShortDatePattern = "M/d/yy";
         var quoted = (CultureInfo) CultureInfo.GetCultureInfo("en-GB").Clone();
         quoted.DateTimeFormat.ShortDatePattern = "dd MMM 'yy' yy";
         var when = new DateTime(2026, 4, 3, 14, 5, 0);
+        (string Region, CultureInfo Culture)[] regions =
+        [
+            ("en-US", CultureInfo.GetCultureInfo("en-US")),
+            ("en-AU", CultureInfo.GetCultureInfo("en-AU")),
+            ("en-GB", CultureInfo.GetCultureInfo("en-GB")),
+            ("de-DE", CultureInfo.GetCultureInfo("de-DE")),
+            ("en-US, as M/d/yy", shortYear),
+            ("en-GB, as dd MMM 'yy' yy", quoted)
+        ];
 
-        await Assert.That(Formatting.Modified(when, CultureInfo.GetCultureInfo("en-US"))).IsEqualTo("04/03/2026 02:05pm");
-        await Assert.That(Formatting.Modified(when, CultureInfo.GetCultureInfo("en-AU"))).IsEqualTo("03/04/2026 02:05pm");
-        await Assert.That(Formatting.Modified(when, CultureInfo.GetCultureInfo("en-GB"))).IsEqualTo("03/04/2026 02:05pm");
-        await Assert.That(Formatting.Modified(when, CultureInfo.GetCultureInfo("de-DE"))).IsEqualTo("03.04.2026 02:05pm");
-        await Assert.That(Formatting.Modified(when, shortYear)).IsEqualTo("04/03/2026 02:05pm");
-        await Assert.That(Formatting.Modified(when, quoted)).IsEqualTo("03 Apr yy 2026 02:05pm");
+        return Verify(regions.ToDictionary(_ => _.Region, _ => Formatting.Modified(when, _.Culture)))
+            .Snapshot(
+                """
+                {
+                  de-DE: 03.04.2026 02:05pm,
+                  en-AU: 03/04/2026 02:05pm,
+                  en-GB: 03/04/2026 02:05pm,
+                  en-GB, as dd MMM 'yy' yy: 03 Apr yy 2026 02:05pm,
+                  en-US: 04/03/2026 02:05pm,
+                  en-US, as M/d/yy: 04/03/2026 02:05pm
+                }
+                """);
     }
 
     // A commit's date and time, or a stash's, or a branch's last commit's, where the user is, as
@@ -122,22 +137,47 @@ public class FormattingTests
     // The largest whole unit, in words, one without an s. Under a minute, or later than now, is
     // just now. A month is a calendar month, the day of the month reached.
     [Test]
-    public async Task Age()
+    public Task Age()
     {
         var now = new DateTime(2026, 12, 3, 15, 30, 0);
-        await Assert.That(Formatting.Age(now.AddSeconds(-30), now)).IsEqualTo("just now");
-        await Assert.That(Formatting.Age(now.AddMinutes(5), now)).IsEqualTo("just now");
-        await Assert.That(Formatting.Age(now.AddMinutes(-1), now)).IsEqualTo("1 min");
-        await Assert.That(Formatting.Age(now.AddMinutes(-59), now)).IsEqualTo("59 min");
-        await Assert.That(Formatting.Age(now.AddHours(-1), now)).IsEqualTo("1 hour");
-        await Assert.That(Formatting.Age(now.AddHours(-23), now)).IsEqualTo("23 hours");
-        await Assert.That(Formatting.Age(now.AddDays(-1), now)).IsEqualTo("1 day");
-        await Assert.That(Formatting.Age(now.AddDays(-29), now)).IsEqualTo("29 days");
-        await Assert.That(Formatting.Age(now.AddDays(-30), now)).IsEqualTo("1 month");
-        await Assert.That(Formatting.Age(now.AddMonths(-1), now)).IsEqualTo("1 month");
-        await Assert.That(Formatting.Age(now.AddMonths(-11), now)).IsEqualTo("11 months");
-        await Assert.That(Formatting.Age(now.AddMonths(-12).AddDays(1), now)).IsEqualTo("11 months");
-        await Assert.That(Formatting.Age(now.AddYears(-1), now)).IsEqualTo("1 year");
-        await Assert.That(Formatting.Age(now.AddYears(-3).AddMonths(-5), now)).IsEqualTo("3 years");
+        (string Ago, DateTime When)[] ages =
+        [
+            ("30 seconds ago", now.AddSeconds(-30)),
+            ("5 minutes from now", now.AddMinutes(5)),
+            ("a minute ago", now.AddMinutes(-1)),
+            ("59 minutes ago", now.AddMinutes(-59)),
+            ("an hour ago", now.AddHours(-1)),
+            ("23 hours ago", now.AddHours(-23)),
+            ("a day ago", now.AddDays(-1)),
+            ("29 days ago", now.AddDays(-29)),
+            ("30 days ago", now.AddDays(-30)),
+            ("a month ago", now.AddMonths(-1)),
+            ("11 months ago", now.AddMonths(-11)),
+            ("a day short of 12 months ago", now.AddMonths(-12).AddDays(1)),
+            ("a year ago", now.AddYears(-1)),
+            ("3 years and 5 months ago", now.AddYears(-3).AddMonths(-5))
+        ];
+
+        return Verify(ages.ToDictionary(_ => _.Ago, _ => Formatting.Age(_.When, now)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  30 seconds ago: just now,
+                  5 minutes from now: just now,
+                  a minute ago: 1 min,
+                  59 minutes ago: 59 min,
+                  an hour ago: 1 hour,
+                  23 hours ago: 23 hours,
+                  a day ago: 1 day,
+                  29 days ago: 29 days,
+                  30 days ago: 1 month,
+                  a month ago: 1 month,
+                  11 months ago: 11 months,
+                  a day short of 12 months ago: 11 months,
+                  a year ago: 1 year,
+                  3 years and 5 months ago: 3 years
+                }
+                """);
     }
 }

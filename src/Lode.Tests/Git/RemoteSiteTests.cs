@@ -164,35 +164,62 @@ public class RemoteSiteTests
     // has it: a commit's, a branch's, a tag's, and the compare that creates a pull request. Not
     // chosen, the server is no site Lode knows.
     [Test]
-    public async Task GitHubEnterprise()
+    public Task GitHubEnterprise()
     {
         IReadOnlySet<string> enterprise = new HashSet<string>(["github.contoso.com"]);
+        string[] remotes =
+        [
+            "https://github.contoso.com/octo/repo.git",
+            "https://GitHub.Contoso.com/octo/repo/",
+            "git@github.contoso.com:octo/repo.git",
+            "ssh://git@github.contoso.com:2222/octo/repo.git",
+            "https://github.contoso.com/octo/repo/tree/main/src",
+            "https://github.com/octo/repo.git",
+            "https://github.contoso.com/octo"
+        ];
+        var site = RemoteSite.For("git@github.contoso.com:octo/repo.git", enterprise)!;
 
-        string? Site(string remote)
+        return Verify(
+                new
+                {
+                    chosen = remotes.ToDictionary(_ => _, _ => Site(_, enterprise)),
+                    notChosen = Site("https://github.contoso.com/octo/repo.git", new HashSet<string>()),
+                    commit = site.CommitUrl("abc"),
+                    branch = site.BranchUrl("feature/a#1"),
+                    tag = site.TagUrl("0.37.0"),
+                    pullRequest = site.PullRequestUrl("feature/a"),
+                    site.PullRequestName
+                })
+            .Snapshot(
+                """
+                {
+                  chosen: {
+                    git@github.contoso.com:octo/repo.git: GitHub https://github.contoso.com/octo/repo,
+                    https://github.com/octo/repo.git: GitHub https://github.com/octo/repo,
+                    https://github.contoso.com/octo: (none),
+                    https://github.contoso.com/octo/repo.git: GitHub https://github.contoso.com/octo/repo,
+                    https://GitHub.Contoso.com/octo/repo/: GitHub https://github.contoso.com/octo/repo,
+                    https://github.contoso.com/octo/repo/tree/main/src: GitHub https://github.contoso.com/octo/repo,
+                    ssh://git@github.contoso.com:2222/octo/repo.git: GitHub https://github.contoso.com/octo/repo
+                  },
+                  notChosen: (none),
+                  commit: https://github.contoso.com/octo/repo/commit/abc,
+                  branch: https://github.contoso.com/octo/repo/tree/feature/a%231,
+                  tag: https://github.contoso.com/octo/repo/releases/tag/0.37.0,
+                  pullRequest: https://github.contoso.com/octo/repo/compare/feature/a?expand=1,
+                  PullRequestName: pull request
+                }
+                """);
+
+        static string Site(string remote, IReadOnlySet<string> enterprise)
         {
             if (RemoteSite.For(remote, enterprise) is not { } site)
             {
-                return null;
+                return "(none)";
             }
 
             return $"{site.Name} {site.Url}";
         }
-
-        await Assert.That(Site("https://github.contoso.com/octo/repo.git")).IsEqualTo("GitHub https://github.contoso.com/octo/repo");
-        await Assert.That(Site("https://GitHub.Contoso.com/octo/repo/")).IsEqualTo("GitHub https://github.contoso.com/octo/repo");
-        await Assert.That(Site("git@github.contoso.com:octo/repo.git")).IsEqualTo("GitHub https://github.contoso.com/octo/repo");
-        await Assert.That(Site("ssh://git@github.contoso.com:2222/octo/repo.git")).IsEqualTo("GitHub https://github.contoso.com/octo/repo");
-        await Assert.That(Site("https://github.contoso.com/octo/repo/tree/main/src")).IsEqualTo("GitHub https://github.contoso.com/octo/repo");
-        await Assert.That(Site("https://github.com/octo/repo.git")).IsEqualTo("GitHub https://github.com/octo/repo");
-        await Assert.That(Site("https://github.contoso.com/octo")).IsNull();
-        await Assert.That(RemoteSite.For("https://github.contoso.com/octo/repo.git", new HashSet<string>())).IsNull();
-
-        var site = RemoteSite.For("git@github.contoso.com:octo/repo.git", enterprise)!;
-        await Assert.That(site.CommitUrl("abc")).IsEqualTo("https://github.contoso.com/octo/repo/commit/abc");
-        await Assert.That(site.BranchUrl("feature/a#1")).IsEqualTo("https://github.contoso.com/octo/repo/tree/feature/a%231");
-        await Assert.That(site.TagUrl("0.37.0")).IsEqualTo("https://github.contoso.com/octo/repo/releases/tag/0.37.0");
-        await Assert.That(site.PullRequestUrl("feature/a")).IsEqualTo("https://github.contoso.com/octo/repo/compare/feature/a?expand=1");
-        await Assert.That(site.PullRequestName).IsEqualTo("pull request");
     }
 
     // A server as typed in Options: its host, or a url of it, a repository's page say, in any

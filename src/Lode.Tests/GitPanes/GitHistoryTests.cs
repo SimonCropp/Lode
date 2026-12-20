@@ -6,7 +6,7 @@ public class GitHistoryTests
     // Each commit's fields, its tags from what points at it, a merge's two parents, the first
     // commit's none.
     [Test]
-    public async Task Parse()
+    public Task Parse()
     {
         var output = string.Join(
             '\0',
@@ -14,17 +14,51 @@ public class GitHistoryTests
             "\nbbb\u001fddd\u001fGrace Hopper\u001f1743422400\u001f\u001fFix it",
             "\nddd\u001f\u001fAlan Turing\u001f1743336000\u001ftag: v1.0\u001fInitial");
 
-        var commits = GitHistory.Parse(output);
-
-        await Assert.That(commits.Count).IsEqualTo(3);
-        await Assert.That(commits[0].Parents).IsEquivalentTo(["bbb", "ccc"]);
-        await Assert.That(commits[0].Tags).IsEquivalentTo(["v2.0", "stable"]);
-        await Assert.That(commits[0].Subject).IsEqualTo("Merge branch 'side'");
-        await Assert.That(commits[0].When).IsEqualTo(new(2025, 4, 1, 12, 0, 0, TimeSpan.Zero));
-        await Assert.That(commits[1].Tags).IsEmpty();
-        await Assert.That(commits[1].Author).IsEqualTo("Grace Hopper");
-        await Assert.That(commits[2].Parents).IsEmpty();
-        await Assert.That(commits[2].Tags).IsEquivalentTo(["v1.0"]);
+        return Verify(GitHistory.Parse(output))
+            .DontScrubDateTimes()
+            .DontIgnoreEmptyCollections()
+            .Snapshot(
+                """
+                [
+                  {
+                    Sha: aaa,
+                    Parents: [
+                      bbb,
+                      ccc
+                    ],
+                    Author: Ada Lovelace,
+                    When: 2025-04-01 12:00 +0,
+                    Tags: [
+                      v2.0,
+                      stable
+                    ],
+                    Subject: Merge branch 'side',
+                    ShortSha: aaa
+                  },
+                  {
+                    Sha: bbb,
+                    Parents: [
+                      ddd
+                    ],
+                    Author: Grace Hopper,
+                    When: 2025-03-31 12:00 +0,
+                    Tags: [],
+                    Subject: Fix it,
+                    ShortSha: bbb
+                  },
+                  {
+                    Sha: ddd,
+                    Parents: [],
+                    Author: Alan Turing,
+                    When: 2025-03-30 12:00 +0,
+                    Tags: [
+                      v1.0
+                    ],
+                    Subject: Initial,
+                    ShortSha: ddd
+                  }
+                ]
+                """);
     }
 
     [Test]

@@ -674,26 +674,64 @@ public class ZipTests
     }
 
     [Test]
-    public async Task Segments()
+    public Task Segments()
     {
-        await Assert.That(Zip.Segments("a/b\\c.txt")).IsEquivalentTo(["a", "b", "c.txt"], CollectionOrdering.Matching);
-        await Assert.That(Zip.Segments("folder/")).IsEquivalentTo(["folder"]);
-        await Assert.That(Zip.Segments("a/../b")).IsNull();
-        await Assert.That(Zip.Segments("a/./b")).IsNull();
-        await Assert.That(Zip.Segments("\\a")).IsNull();
-        await Assert.That(Zip.Segments("a/b?")).IsNull();
-        await Assert.That(Zip.Segments("a /b")).IsNull();
-        await Assert.That(Zip.Segments("src/aux.c")).IsNull();
-        await Assert.That(Zip.Segments("Con/inner.txt")).IsNull();
-        await Assert.That(Zip.Segments("nul.tar.gz")).IsNull();
-        await Assert.That(Zip.Segments("prn .txt")).IsNull();
-        await Assert.That(Zip.Segments("COM0")).IsNull();
-        await Assert.That(Zip.Segments("lpt9.log")).IsNull();
-        await Assert.That(Zip.Segments("COM¹")).IsNull();
-        await Assert.That(Zip.Segments("LPT³.txt")).IsNull();
-        await Assert.That(Zip.Segments("console.h")).IsEquivalentTo(["console.h"]);
-        await Assert.That(Zip.Segments("auxiliary/com10.c")).IsEquivalentTo(["auxiliary", "com10.c"], CollectionOrdering.Matching);
-        await Assert.That(Zip.Segments("COM⁴")).IsEquivalentTo(["COM⁴"]);
+        string[] names =
+        [
+            "a/b\\c.txt",
+            "folder/",
+            "a/../b",
+            "a/./b",
+            "\\a",
+            "a/b?",
+            "a /b",
+            "src/aux.c",
+            "Con/inner.txt",
+            "nul.tar.gz",
+            "prn .txt",
+            "COM0",
+            "lpt9.log",
+            "COM¹",
+            "LPT³.txt",
+            "console.h",
+            "auxiliary/com10.c",
+            "COM⁴"
+        ];
+
+        return Verify(names.ToDictionary(_ => $"[{_}]", Segments))
+            .Snapshot(
+                """
+                {
+                  [a /b]: (refused),
+                  [a/../b]: (refused),
+                  [a/./b]: (refused),
+                  [a/b?]: (refused),
+                  [a/b\c.txt]: [a] [b] [c.txt],
+                  [auxiliary/com10.c]: [auxiliary] [com10.c],
+                  [COM0]: (refused),
+                  [COM¹]: (refused),
+                  [COM⁴]: [COM⁴],
+                  [Con/inner.txt]: (refused),
+                  [console.h]: [console.h],
+                  [folder/]: [folder],
+                  [lpt9.log]: (refused),
+                  [LPT³.txt]: (refused),
+                  [nul.tar.gz]: (refused),
+                  [prn .txt]: (refused),
+                  [src/aux.c]: (refused),
+                  [\a]: (refused)
+                }
+                """);
+
+        static string Segments(string name)
+        {
+            if (Zip.Segments(name) is not { } segments)
+            {
+                return "(refused)";
+            }
+
+            return string.Join(' ', segments.Select(_ => $"[{_}]"));
+        }
     }
 
     // Past the old 260 character limit, both ways.
@@ -727,12 +765,38 @@ public class ZipTests
         var zip = MakeZip(fixture, "Bundle.zip", ("Inner/deep.txt", "deep"));
         Directory.CreateDirectory(fixture.At("Folder.zip"));
 
-        await Assert.That(Zip.Split(zip)).IsEqualTo(new Zip.Location(zip, ""));
-        await Assert.That(Zip.Split(Path.Combine(zip, "Inner", "deep.txt"))).IsEqualTo(new Zip.Location(zip, @"Inner\deep.txt"));
-        await Assert.That(Zip.Split(Path.Combine(zip, "Nested.zip", "a"))).IsEqualTo(new Zip.Location(zip, @"Nested.zip\a"));
-        await Assert.That(Zip.Split(fixture.At("Folder.zip"))).IsNull();
-        await Assert.That(Zip.Split(fixture.At("Bundle.zipper"))).IsNull();
-        await Assert.That(Zip.Split(fixture.Root)).IsNull();
+        string[] paths =
+        [
+            zip,
+            Path.Combine(zip, "Inner", "deep.txt"),
+            Path.Combine(zip, "Nested.zip", "a"),
+            fixture.At("Folder.zip"),
+            fixture.At("Bundle.zipper"),
+            fixture.Root
+        ];
+
+        await Verify(paths.ToDictionary(fixture.Relative, Where))
+            .Snapshot(
+                """
+                {
+                  Projects: (none),
+                  Projects/Bundle.zip: Projects/Bundle.zip at [],
+                  Projects/Bundle.zip/Inner/deep.txt: Projects/Bundle.zip at [Inner\deep.txt],
+                  Projects/Bundle.zip/Nested.zip/a: Projects/Bundle.zip at [Nested.zip\a],
+                  Projects/Bundle.zipper: (none),
+                  Projects/Folder.zip: (none)
+                }
+                """);
+
+        string Where(string path)
+        {
+            if (Zip.Split(path) is not { } location)
+            {
+                return "(none)";
+            }
+
+            return $"{fixture.Relative(location.Archive)} at [{location.Inner}]";
+        }
     }
 
     // What each folder holds: those with no entries of their own made from the names of what is

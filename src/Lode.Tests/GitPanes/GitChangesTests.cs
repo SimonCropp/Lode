@@ -172,18 +172,52 @@ public class GitChangesTests
     // The extension, from the last dot of the name, as GitHub Desktop takes it, none for a name
     // whose only dot starts or ends it; and the folders a file is in, the nearest first.
     [Test]
-    public async Task ExtensionAndFoldersOf()
+    public Task ExtensionAndFoldersOf()
     {
-        await Assert.That(GitChanges.ExtensionOf("out.log")).IsEqualTo(".log");
-        await Assert.That(GitChanges.ExtensionOf("Source/archive.tar.gz")).IsEqualTo(".gz");
-        await Assert.That(GitChanges.ExtensionOf("LICENSE")).IsNull();
-        await Assert.That(GitChanges.ExtensionOf(".env")).IsNull();
-        await Assert.That(GitChanges.ExtensionOf("Source/.env")).IsNull();
-        await Assert.That(GitChanges.ExtensionOf("trailing.")).IsNull();
-        await Assert.That(GitChanges.ExtensionOf("folder.d/README")).IsNull();
+        string[] extensions =
+        [
+            "out.log",
+            "Source/archive.tar.gz",
+            "LICENSE",
+            ".env",
+            "Source/.env",
+            "trailing.",
+            "folder.d/README"
+        ];
+        string[] folders =
+        [
+            "Source/Deep/new.aleph",
+            "top.aleph"
+        ];
 
-        await Assert.That(GitChanges.FoldersOf("Source/Deep/new.aleph")).IsEquivalentTo(["Source/Deep", "Source"], CollectionOrdering.Matching);
-        await Assert.That(GitChanges.FoldersOf("top.aleph")).IsEmpty();
+        return Verify(
+                new
+                {
+                    extensions = extensions.ToDictionary(_ => _, _ => GitChanges.ExtensionOf(_) ?? "(none)"),
+                    folders = folders.ToDictionary(_ => _, GitChanges.FoldersOf)
+                })
+            .DontIgnoreEmptyCollections()
+            .Snapshot(
+                """
+                {
+                  extensions: {
+                    .env: (none),
+                    folder.d/README: (none),
+                    LICENSE: (none),
+                    out.log: .log,
+                    Source/.env: (none),
+                    Source/archive.tar.gz: .gz,
+                    trailing.: (none)
+                  },
+                  folders: {
+                    Source/Deep/new.aleph: [
+                      Source/Deep,
+                      Source
+                    ],
+                    top.aleph: []
+                  }
+                }
+                """);
     }
 
     // Each line as git reads it, at the end of the .gitignore: every .log, wherever it is, but
