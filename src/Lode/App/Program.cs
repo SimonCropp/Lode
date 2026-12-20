@@ -63,6 +63,15 @@ static class Program
         // Windows Forms is set up, which it has no use for. With Lode in Explorer's place, that
         // is every folder another app opens, each a wait on fonts and styles nothing shows.
         var commandLine = CommandLine.Parse(arguments);
+
+        // An AI assistant's server, on stdin and stdout, needs nothing of Windows Forms, nor of a
+        // Lode running, whose single instance it never takes: it runs git itself. Nor is it put
+        // off by an update, which stops it with anything else run from the store.
+        if (commandLine.Kind == CommandKind.Mcp)
+        {
+            return McpHost.Run(Cancel.None).GetAwaiter().GetResult();
+        }
+
         if (PutOffForUpdate(commandLine, arguments, Updates.Find(AppContext.BaseDirectory), SingleInstance.Name()) ||
             HandedOff(commandLine))
         {

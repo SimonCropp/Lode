@@ -380,6 +380,7 @@ static partial class NativeMethods
     public static partial void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
 
     public const int AttachParentProcess = -1;
+    public const int StandardInputHandle = -10;
     public const int StandardOutputHandle = -11;
 
     [LibraryImport("kernel32.dll")]
@@ -388,6 +389,16 @@ static partial class NativeMethods
 
     [LibraryImport("kernel32.dll")]
     public static partial IntPtr GetStdHandle(int handle);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetStdHandle(int which, IntPtr handle);
+
+    public const uint HandleFlagInherit = 0x0001;
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static partial bool SetHandleInformation(IntPtr handle, uint mask, uint flags);
 
     // A file opened as itself, not what a link of it points at, to ask only its attributes.
     public const uint FileReadAttributes = 0x0080;

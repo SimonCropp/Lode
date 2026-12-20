@@ -12,6 +12,8 @@ public class CommandLineTests
         ["::{20D04FE0-3AEA-1069-A2D8-08002B30309D}"],
         ["--replace-explorer"],
         ["--RESTORE-EXPLORER"],
+        ["--mcp"],
+        ["--mcp", @"D:\Code"],
         ["--help"],
         ["-h"],
         ["/?"],
@@ -44,6 +46,13 @@ public class CommandLineTests
                       },
                       [--help]: {
                         Kind: Help
+                      },
+                      [--mcp]: {
+                        Kind: Mcp
+                      },
+                      [--mcp] [D:\Code]: {
+                        Kind: Help,
+                        Error: Pass one switch on its own, without folders or files.
                       },
                       [--replace-explorer]: {
                         Kind: ReplaceExplorer

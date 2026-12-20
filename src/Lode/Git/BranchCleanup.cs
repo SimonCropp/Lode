@@ -40,9 +40,10 @@ static class BranchCleanup
     /// <summary>
     /// A repository's branches to weigh, the longest since a commit first, or, where git failed,
     /// why there are none. <paramref name="Omitted"/> names the local branches left out: those
-    /// kept for good, and those checked out.
+    /// kept for good, and those checked out. <paramref name="RemoteLeftOut"/> counts the remote
+    /// branches no local branch tracks, where they weren't asked to be weighed.
     /// </summary>
-    public sealed record Listing(string Repo, IReadOnlyList<Branch> Branches, string? Error = null, IReadOnlyList<string>? Omitted = null);
+    public sealed record Listing(string Repo, IReadOnlyList<Branch> Branches, string? Error = null, IReadOnlyList<string>? Omitted = null, int RemoteLeftOut = 0);
 
     /// <summary>
     /// Whether a branch looks done with, so the dialog's Tick suggested ticks it to be deleted,
@@ -63,7 +64,11 @@ static class BranchCleanup
     /// worktree left out. Then the remote branches no local branch tracks, as git last fetched
     /// them, those kept for good left out, each <see cref="Branch.OnlyRemote"/>.
     /// </summary>
-    public static Listing Read(string repo, Cancel cancel)
+    /// <param name="weighRemote">Whether to weigh those remote branches. Not, they are only
+    /// counted, in <see cref="Listing.RemoteLeftOut"/>: a remote can have hundreds no local branch
+    /// tracks, others' say, each weighed by git run twice over, which, over a code folder, was
+    /// most of the wait for an assistant that hadn't asked for them.</param>
+    public static Listing Read(string repo, Cancel cancel, bool weighRemote = true)
     {
         var listing = GitBranches.Read(repo, cancel);
         if (listing.Error != null)
@@ -95,6 +100,29 @@ static class BranchCleanup
         }
 
         var defaultRefs = DefaultOf(repo, listing.Default, cancel);
+
+        // Only those of origin, not upstream's of a fork, which are others', even where the
+        // fork's main tracks upstream's. With no origin, those of the remote the default branch
+        // is of.
+        var ownRemote = "origin";
+        if (remotes.Count > 0 &&
+            !CodeCommands.GitOutput(repo, cancel, ["config", "--get", "remote.origin.url"]).Succeeded &&
+            defaultRefs?.Against is { } against &&
+            against.StartsWith("refs/remotes/", StringComparison.Ordinal))
+        {
+            ownRemote = RemoteOf(against["refs/remotes/".Length..]);
+        }
+
+        remotes = remotes
+            .Where(_ => string.Equals(_.Name[.._.Name.IndexOf('/')], ownRemote, StringComparison.Ordinal))
+            .ToList();
+        var remoteLeftOut = 0;
+        if (!weighRemote)
+        {
+            remoteLeftOut = remotes.Count;
+            remotes = [];
+        }
+
         List<string> patterns = ["refs/heads"];
         if (remotes.Count > 0)
         {
@@ -116,26 +144,8 @@ static class BranchCleanup
             branches.Add(Weigh(repo, local, count, defaultRefs, cancel));
         }
 
-        // Only those of origin, not upstream's of a fork, which are others', even where the
-        // fork's main tracks upstream's. With no origin, those of the remote the default branch
-        // is of.
-        var ownRemote = "origin";
-        if (remotes.Count > 0 &&
-            !CodeCommands.GitOutput(repo, cancel, ["config", "--get", "remote.origin.url"]).Succeeded &&
-            defaultRefs?.Against is { } against &&
-            against.StartsWith("refs/remotes/", StringComparison.Ordinal))
-        {
-            ownRemote = RemoteOf(against["refs/remotes/".Length..]);
-        }
-
         foreach (var remote in remotes)
         {
-            var slash = remote.Name.IndexOf('/');
-            if (!string.Equals(remote.Name[..slash], ownRemote, StringComparison.Ordinal))
-            {
-                continue;
-            }
-
             remoteCounts.TryGetValue(remote.Name, out var count);
             branches.Add(WeighRemote(repo, remote, count, defaultRefs, cancel));
         }
@@ -157,7 +167,8 @@ static class BranchCleanup
                 .OrderBy(_ => _.Committed ?? DateTimeOffset.MinValue)
                 .ThenBy(_ => _.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList(),
-            Omitted: omitted);
+            Omitted: omitted,
+            RemoteLeftOut: remoteLeftOut);
     }
 
     /// <summary>

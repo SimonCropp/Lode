@@ -37,12 +37,15 @@ sealed record CommandLine(CommandKind Kind, IReadOnlyList<string> Paths, string?
         Usage: lode [folder or file ...]
                lode --replace-explorer
                lode --restore-explorer
+               lode --mcp
 
           folder or file      Open each in a tab. A file opens its folder with the file selected.
                               With none, the tabs from last time are reopened.
           --replace-explorer  Open folders, drives and Win+E in Lode instead of File Explorer,
                               for the current Windows account.
           --restore-explorer  Undo --replace-explorer, so File Explorer opens them again.
+          --mcp               Run an MCP server over stdin and stdout, for an AI assistant to
+                              list the branches that look done with, and delete them.
           --help              Show this help.
         """;
 
@@ -71,6 +74,7 @@ sealed record CommandLine(CommandKind Kind, IReadOnlyList<string> Paths, string?
         {
             "--replace-explorer" => new(CommandKind.ReplaceExplorer, []),
             "--restore-explorer" => new(CommandKind.RestoreExplorer, []),
+            "--mcp" => new(CommandKind.Mcp, []),
             "--help" or "-h" or "-?" or "/?" => new(CommandKind.Help, []),
             var unknown => new(CommandKind.Help, [], $"Unknown option: {unknown}")
         };

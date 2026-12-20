@@ -3,5 +3,6 @@
     Open,
     ReplaceExplorer,
     RestoreExplorer,
+    Mcp,
     Help
 }

@@ -27,6 +27,9 @@
     <InternalsVisibleTo Include="Lode.Benchmarks" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
     <PackageReference Include="PackageUpdateLib" />
+    <!-- The MCP server for AI assistants. See McpHost. -->
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="PlatformHeads.WindowsForms" />
   </ItemGroup>
 </Project>
