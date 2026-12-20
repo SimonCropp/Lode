@@ -1239,6 +1239,31 @@ public class WindowsTests
         await Assert.That(other.SelectedEntries().Select(_ => _.Name)).IsEquivalentTo(["main.aleph"]);
     }
 
+    // Windows tells each window of Lode going behind another app's and coming back, which the
+    // running app passes on to its collection in the background.
+    [Test]
+    public async Task TellsOfLodeGoingBehindAndComingBack()
+    {
+        using var fixture = Fixture.Create();
+        using var form = await Show(fixture, fixture.Root);
+        var told = new List<bool>();
+        Action<bool> tell = told.Add;
+        const int activateApp = 0x001C;
+
+        MainForm.AppActivated += tell;
+        try
+        {
+            NativeMethods.SendMessage(form.Handle, activateApp, 0, 0);
+            NativeMethods.SendMessage(form.Handle, activateApp, 1, 0);
+        }
+        finally
+        {
+            MainForm.AppActivated -= tell;
+        }
+
+        await Assert.That(told).IsEquivalentTo([false, true], CollectionOrdering.Matching);
+    }
+
     // Hidden, as closing the last window to the tray hides it, a window leaves changes on disk
     // unread until it is shown again.
     [Test]

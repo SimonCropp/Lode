@@ -77,6 +77,12 @@ class MainForm : Form
     public static event Action? UpdateRequested;
 
     /// <summary>
+    /// Lode has come to the front, true, or gone behind another app's window, false, as Windows
+    /// tells each of Lode's windows: once for each.
+    /// </summary>
+    public static event Action<bool>? AppActivated;
+
+    /// <summary>
     /// Exit Lode, chosen from a window's menu or the command palette.
     /// </summary>
     internal static void RequestExit() =>
@@ -1495,7 +1501,7 @@ class MainForm : Form
             }
         }
 
-        GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+        BackgroundCollection.Collect();
     }
 
     // Hours are what Options counts in, so every five minutes is close enough.
@@ -1930,6 +1936,10 @@ class MainForm : Form
     // WM_CLIPBOARDUPDATE.
     const int clipboardUpdate = 0x031D;
 
+    // WM_ACTIVATEAPP, to every window of an app coming to the front or going behind another's,
+    // its wParam whether it is coming.
+    const int activateApp = 0x001C;
+
     // WM_DEVICECHANGE, a device's arrival and removal, and the broadcast's type for a volume.
     // Windows tells every top-level window of a drive plugged in, mapped, taken out or
     // disconnected.
@@ -1986,6 +1996,11 @@ class MainForm : Form
         if (message.Msg == clipboardUpdate)
         {
             CutItems.Refresh();
+        }
+
+        if (message.Msg == activateApp)
+        {
+            AppActivated?.Invoke(message.WParam != IntPtr.Zero);
         }
 
         if (message.Msg == deviceChange &&

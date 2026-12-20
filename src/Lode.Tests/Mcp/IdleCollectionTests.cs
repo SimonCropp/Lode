@@ -6,26 +6,31 @@ using ModelContextProtocol.Protocol;
 /// </summary>
 public class IdleCollectionTests
 {
-    sealed class ManualTimers : TimeProvider
+    internal sealed class ManualTimers : TimeProvider
     {
         public List<ManualTimer> Made { get; } = [];
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            var timer = new ManualTimer(callback, state, dueTime);
+            var timer = new ManualTimer(callback, state, dueTime, period);
             Made.Add(timer);
             return timer;
         }
     }
 
-    // Says what it was last set to, and goes off when told, as if that time were up.
-    sealed class ManualTimer(TimerCallback callback, object? state, TimeSpan due) : ITimer
+    // Says what it was last set to, and how many times it was, and goes off when told, as if
+    // that time were up.
+    internal sealed class ManualTimer(TimerCallback callback, object? state, TimeSpan due, TimeSpan period) : ITimer
     {
         public TimeSpan Due { get; private set; } = due;
+        public TimeSpan Period { get; private set; } = period;
+        public int Changes { get; private set; }
 
         public bool Change(TimeSpan dueTime, TimeSpan period)
         {
             Due = dueTime;
+            Period = period;
+            Changes++;
             return true;
         }
 

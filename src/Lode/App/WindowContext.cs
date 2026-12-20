@@ -15,6 +15,9 @@ sealed class WindowContext : ApplicationContext
     // One for every window, so no repository is fetched twice at once from two.
     BackgroundFetch backgroundFetch;
 
+    // One for every window, as each is told when Lode goes behind another app's.
+    BackgroundCollection backgroundCollection = new(TimeProvider.System);
+
     // After the tray icon's tooltip and its menu's header: " (Debug)" in a Debug build, so its
     // icon is easy to tell from the installed Lode's beside it, as its window titles are.
     const string buildSuffix =
@@ -78,6 +81,7 @@ sealed class WindowContext : ApplicationContext
         global::MainForm.WindowOpened += Track;
         global::MainForm.ExitRequested += Exit;
         global::MainForm.UpdateRequested += ApplyUpdate;
+        global::MainForm.AppActivated += backgroundCollection.Activated;
 
         // Each shown in turn, so the last ends up in front.
         foreach (var window in starting)
@@ -423,7 +427,9 @@ sealed class WindowContext : ApplicationContext
             global::MainForm.WindowOpened -= Track;
             global::MainForm.ExitRequested -= Exit;
             global::MainForm.UpdateRequested -= ApplyUpdate;
+            global::MainForm.AppActivated -= backgroundCollection.Activated;
             backgroundFetch.Dispose();
+            backgroundCollection.Dispose();
             tray.Dispose();
             trayIcon.Dispose();
         }
