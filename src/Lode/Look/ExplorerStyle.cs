@@ -275,23 +275,48 @@ static class ExplorerStyle
 
     /// <summary>
     /// The font code is shown in, in Find Results and in a diff: Cascadia Mono, as Windows
-    /// Terminal has it, or Consolas where it isn't installed, at <paramref name="font"/>'s size.
+    /// Terminal has it, or Consolas where it isn't installed or can't be had, at
+    /// <paramref name="font"/>'s size.
     /// </summary>
     public static Font CodeFont(Font font)
     {
+        var size = font.SizeInPoints;
         if (CodeFamily is { } family)
         {
-            return new(family, font.SizeInPoints);
+            return new(family, size);
         }
 
-        var cascadia = new Font("Cascadia Mono", font.SizeInPoints);
-        if (cascadia.Name == "Cascadia Mono")
+        return Installed("Cascadia Mono", size) ??
+               Installed("Consolas", size) ??
+               new(FontFamily.GenericMonospace, size);
+    }
+
+    /// <summary>
+    /// The family <paramref name="name"/> in its regular face; null where it isn't installed, or
+    /// that face can't be made. Windows Terminal shares its Cascadia Mono with every app, from its
+    /// own folder, which an update of it takes away: GDI+, in a Lode running from before, still has
+    /// the family, from that folder, and throws for its regular face.
+    /// </summary>
+    static Font? Installed(string name, float size)
+    {
+        Font font;
+        try
         {
-            return cascadia;
+            font = new(name, size);
+        }
+        catch (ArgumentException)
+        {
+            return null;
         }
 
-        cascadia.Dispose();
-        return new("Consolas", font.SizeInPoints);
+        if (font.Name == name)
+        {
+            return font;
+        }
+
+        // GDI+ makes a family it has none of Microsoft Sans Serif.
+        font.Dispose();
+        return null;
     }
 
     /// <summary>
