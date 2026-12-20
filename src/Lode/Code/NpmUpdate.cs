@@ -84,7 +84,8 @@ static partial class NpmUpdate
     /// Updates every one of <paramref name="folders"/> in turn, as one update, as Update NuGets
     /// does: one inside another is left out, as updating that one updates it too, and a fork or a
     /// worktree added to a repository among them is skipped, as being one of several is not
-    /// targeting it. One selected alone is updated, by the single folder overload.
+    /// targeting it, as is one found in them (see <see cref="PackageFiles"/>). One selected alone
+    /// is updated, by the single folder overload.
     /// </summary>
     public static async Task<ActionLog.Outcome> Update(IReadOnlyList<string> folders, IProgress<string>? progress = null, bool build = false)
     {
@@ -103,8 +104,7 @@ static partial class NpmUpdate
             for (var index = 0; index < folders.Count; index++)
             {
                 var folder = folders[index];
-                if (CodeCommands.IsFork(folder) ||
-                    GitWorktrees.IsAdded(folder))
+                if (IsForkOrWorktree(folder))
                 {
                     continue;
                 }
@@ -386,7 +386,11 @@ static partial class NpmUpdate
     /// <summary>
     /// Every package.json in the folder, but in node_modules, build output, or a dot folder, in
     /// order. A folder that is a link, a junction say, isn't followed, as its packages are
-    /// somewhere else.
+    /// somewhere else. Nor is a fork or a worktree added to a repository found in it, as Update
+    /// NuGets skips them: a fork's packages are for its upstream to update, and a worktree is a
+    /// second checkout of a repository, on a branch part way through, so updating it repeats the
+    /// update of the repository and leaves the changes on that branch. The folder itself is looked
+    /// in whatever it is, as it was picked.
     /// </summary>
     internal static List<string> PackageFiles(string folder)
     {
@@ -407,7 +411,8 @@ static partial class NpmUpdate
                 {
                     if (child.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
                         child.Name.StartsWith('.') ||
-                        skipped.Contains(child.Name, StringComparer.OrdinalIgnoreCase))
+                        skipped.Contains(child.Name, StringComparer.OrdinalIgnoreCase) ||
+                        IsForkOrWorktree(child.FullName))
                     {
                         continue;
                     }
@@ -424,6 +429,14 @@ static partial class NpmUpdate
         files.Sort(StringComparer.OrdinalIgnoreCase);
         return files;
     }
+
+    // A repository with an upstream, or a worktree added to one, which an update skips unless it
+    // is the folder picked alone. A submodule, whose .git points into .git/modules, is no
+    // worktree, so is updated, unless it is a fork itself.
+    static bool IsForkOrWorktree(string folder) =>
+        CodeCommands.IsRepo(folder) &&
+        (CodeCommands.IsFork(folder) ||
+         GitWorktrees.IsAdded(folder));
 
     /// <summary>
     /// The folder with the lockfile a package installs by: its own, or for one in a workspace, the

@@ -364,6 +364,59 @@ public class NpmUpdateTests
         ], CollectionOrdering.Matching);
     }
 
+    // A fork or a worktree added to a repository, found in the folder, is skipped, as Update
+    // NuGets skips them. A submodule is no worktree, so is updated.
+    [Test]
+    public async Task AForkOrAWorktreeFoundInTheFolderIsSkipped()
+    {
+        using var folder = new Folder();
+        folder.Repository("site");
+        folder.Write(@"site\package.json", "{}");
+        folder.Write(@"site\package-lock.json", "{}");
+        folder.Submodule("site", "lib");
+        folder.Write(@"site\lib\package.json", "{}");
+        folder.Write(@"site\lib\pnpm-lock.yaml", "");
+        folder.Fork("fork");
+        folder.Write(@"fork\package.json", "{}");
+        folder.Write(@"fork\package-lock.json", "{}");
+        folder.Repository("tool");
+        folder.Write(@"tool\package.json", "{}");
+        folder.Write(@"tool\yarn.lock", "");
+        folder.Worktree("tool", "tool-feature");
+        folder.Write(@"tool-feature\package.json", "{}");
+        folder.Write(@"tool-feature\yarn.lock", "");
+
+        var (_, problems, started) = await Update(folder.Root, [], [], build: true);
+
+        await Assert.That(problems).IsEmpty();
+        await Assert.That(started).IsEquivalentTo(
+        [
+            $@"{folder.Root}\site> npm.cmd install --no-audit --no-fund",
+            $@"{folder.Root}\site\lib> pnpm.cmd install",
+            $@"{folder.Root}\tool> yarn.cmd install"
+        ]);
+    }
+
+    // A fork or a worktree picked alone is updated, as it was picked.
+    [Test]
+    public async Task AForkOrAWorktreePickedAloneIsUpdated()
+    {
+        using var folder = new Folder();
+        folder.Fork("fork");
+        folder.Write(@"fork\package.json", "{}");
+        folder.Write(@"fork\package-lock.json", "{}");
+        folder.Repository("tool");
+        folder.Worktree("tool", "tool-feature");
+        folder.Write(@"tool-feature\package.json", "{}");
+        folder.Write(@"tool-feature\yarn.lock", "");
+
+        var (_, _, fork) = await Update(folder.At("fork"), [], [], build: true);
+        var (_, _, worktree) = await Update(folder.At("tool-feature"), [], [], build: true);
+
+        await Assert.That(fork).IsEquivalentTo([$@"{folder.Root}\fork> npm.cmd install --no-audit --no-fund"]);
+        await Assert.That(worktree).IsEquivalentTo([$@"{folder.Root}\tool-feature> yarn.cmd install"]);
+    }
+
     // A folder whose update fails outright is a problem in that folder, and the others are still
     // updated.
     [Test]
@@ -551,6 +604,13 @@ public class NpmUpdateTests
             var git = Path.Combine(Root, main, ".git", "worktrees", folder);
             Write(Path.Combine(git, "commondir"), @"..\..");
             Write(Path.Combine(folder, ".git"), $"gitdir: {git}");
+        }
+
+        // A submodule of the repository in main, laid out as git submodule update lays one out.
+        public void Submodule(string main, string folder)
+        {
+            Write(Path.Combine(main, ".git", "modules", folder, "config"), "");
+            Write(Path.Combine(main, folder, ".git"), $"gitdir: ../.git/modules/{folder}");
         }
 
         public string At(string folder) =>

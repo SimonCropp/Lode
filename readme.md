@@ -1023,6 +1023,7 @@ A fork on GitHub gets the repository it was made from as its `upstream` remote, 
  * So is a package the registry hasn't got, one from a registry of your company's say, which it names.
  * As Update NuGets takes only solutions using central package management, it takes only packages with a lockfile, their own or their workspace's, so a test's fixture is left alone.
  * A workspace's packages depending on each other are never asked of the registry.
+ * As Update NuGets does, it skips a fork, or a worktree added to a repository, found in the folder or one of several picked, as its packages are for its upstream or the repository to update. Pick one alone to update it.
 
 Then it installs where anything changed, so the lockfile follows, with the package manager the lockfile is for: npm for `package-lock.json`, or pnpm, yarn or bun. With a build, every package installs and runs its `build` script, where it has one. npm is found on the PATH as Windows has it now, so one installed since Lode started is found.
 
