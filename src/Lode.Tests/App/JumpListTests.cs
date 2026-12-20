@@ -236,13 +236,38 @@ public partial class JumpListTests
     }
 
     [Test]
-    public async Task ParseIconLocation()
+    public Task ParseIconLocation()
     {
         var imageres = Path.Combine(Environment.SystemDirectory, "imageres.dll");
-        await Assert.That(JumpList.ParseIconLocation(@"%SystemRoot%\system32\imageres.dll,-183")).IsEqualTo((imageres, -183));
-        await Assert.That(JumpList.ParseIconLocation($"{imageres},3")).IsEqualTo((imageres, 3));
-        await Assert.That(JumpList.ParseIconLocation(imageres)).IsEqualTo((imageres, 0));
-        await Assert.That(JumpList.ParseIconLocation(@"C:\Nowhere\icons.dll,-3")).IsNull();
+        string[] locations =
+        [
+            @"%SystemRoot%\system32\imageres.dll,-183",
+            $"{imageres},3",
+            imageres,
+            @"C:\Nowhere\icons.dll,-3"
+        ];
+
+        return Verify(locations.ToDictionary(_ => _, Parsed))
+            .ScrubLinesWithReplace(_ => _.Replace(Environment.SystemDirectory, "{SystemDirectory}"))
+            .Snapshot(
+                """
+                {
+                  %SystemRoot%\system32\imageres.dll,-183: {SystemDirectory}\imageres.dll at -183,
+                  C:\Nowhere\icons.dll,-3: (none),
+                  {SystemDirectory}\imageres.dll: {SystemDirectory}\imageres.dll at 0,
+                  {SystemDirectory}\imageres.dll,3: {SystemDirectory}\imageres.dll at 3
+                }
+                """);
+
+        static string Parsed(string location)
+        {
+            if (JumpList.ParseIconLocation(location) is not (var file, var index))
+            {
+                return "(none)";
+            }
+
+            return $"{file} at {index}";
+        }
     }
 
     // Desktop has an icon of its own, which a plain folder doesn't, and each is in a file on

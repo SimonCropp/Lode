@@ -127,11 +127,25 @@ public partial class VirtualFilesTests
         using var fixture = Fixture.Create();
         var source = new VirtualSource(new VirtualSource.Entry("notes.txt", "hello"u8.ToArray()));
         const int shift = 4;
+        (string Dragged, DragEventArgs Drag, string? Over)[] dragged =
+        [
+            ("over a folder", Drag(source), fixture.Root),
+            ("over a folder, shift held", Drag(source, keyState: shift), fixture.Root),
+            ("over a folder, the source allowing only a move", Drag(source, DragDropEffects.Move), fixture.Root),
+            ("over nowhere to drop", Drag(source), null)
+        ];
 
-        await Assert.That(FileOperations.GetDropEffect(Drag(source), fixture.Root)).IsEqualTo(DragDropEffects.Copy);
-        await Assert.That(FileOperations.GetDropEffect(Drag(source, keyState: shift), fixture.Root)).IsEqualTo(DragDropEffects.Copy);
-        await Assert.That(FileOperations.GetDropEffect(Drag(source, DragDropEffects.Move), fixture.Root)).IsEqualTo(DragDropEffects.None);
-        await Assert.That(FileOperations.GetDropEffect(Drag(source), null)).IsEqualTo(DragDropEffects.None);
+        await Verify(dragged.ToDictionary(_ => _.Dragged, _ => FileOperations.GetDropEffect(_.Drag, _.Over)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  over a folder: Copy,
+                  over a folder, shift held: Copy,
+                  over a folder, the source allowing only a move: None,
+                  over nowhere to drop: None
+                }
+                """);
     }
 
     // A source that says it can be read once the drop has returned, as Explorer's own data

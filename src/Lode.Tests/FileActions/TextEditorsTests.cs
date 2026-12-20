@@ -158,11 +158,35 @@ public class TextEditorsTests
 
     // VS Code and those made from it show two files' changes side by side; the rest can't.
     [Test]
-    public async Task Diff()
+    public Task Diff()
     {
-        await Assert.That(TextEditors.Diff(@"C:\Programs\VS Code\Code.exe", "a.txt", "b.txt")).IsEquivalentTo(["--diff", "a.txt", "b.txt"]);
-        await Assert.That(TextEditors.Diff(@"C:\Programs\Cursor\Cursor.exe", "a.txt", "b.txt")).IsNotNull();
-        await Assert.That(TextEditors.Diff(@"C:\Windows\notepad.exe", "a.txt", "b.txt")).IsNull();
-        await Assert.That(TextEditors.Diff(@"C:\Program Files\Sublime Text\subl.exe", "a.txt", "b.txt")).IsNull();
+        string[] editors =
+        [
+            @"C:\Programs\VS Code\Code.exe",
+            @"C:\Programs\Cursor\Cursor.exe",
+            @"C:\Windows\notepad.exe",
+            @"C:\Program Files\Sublime Text\subl.exe"
+        ];
+
+        return Verify(editors.ToDictionary(_ => _, Arguments))
+            .Snapshot(
+                """
+                {
+                  C:\Program Files\Sublime Text\subl.exe: (none),
+                  C:\Programs\Cursor\Cursor.exe: --diff a.txt b.txt,
+                  C:\Programs\VS Code\Code.exe: --diff a.txt b.txt,
+                  C:\Windows\notepad.exe: (none)
+                }
+                """);
+
+        static string Arguments(string editor)
+        {
+            if (TextEditors.Diff(editor, "a.txt", "b.txt") is not { } arguments)
+            {
+                return "(none)";
+            }
+
+            return string.Join(' ', arguments);
+        }
     }
 }

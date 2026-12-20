@@ -200,23 +200,55 @@ public class GitPushTests
     // Why, rather than only that it failed, with how many of several it goes for, and what to do
     // about it. One that failed otherwise offers nothing.
     [Test]
-    public async Task OutcomeSaysToPullFirst()
+    public Task OutcomeSaysToPullFirst()
     {
         var refused = Result("One", "main");
         var failed = Result("Two");
         var done = Result("Three", succeeded: true);
+        (string Results, CodeCommands.RepoResult[] Of)[] outcomes =
+        [
+            ("one refused", [refused]),
+            ("one refused, one done", [refused, done]),
+            ("one refused, one failed, one done", [refused, failed, done]),
+            ("one failed", [failed]),
+            ("one done", [done])
+        ];
 
-        static (string Summary, string? Next) Outcome(params CodeCommands.RepoResult[] results)
+        return Verify(outcomes.ToDictionary(_ => _.Results, _ => Outcome(_.Of)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  one refused: {
+                    Summary: Refused: pull first,
+                    Next: Pull, then push
+                  },
+                  one refused, one done: {
+                    Summary: 1 of 2 refused: pull first,
+                    Next: Pull, then push
+                  },
+                  one refused, one failed, one done: {
+                    Summary: 2 of 3 failed, 1 to pull first,
+                    Next: Pull, then push
+                  },
+                  one failed: {
+                    Summary: 1 of 1 failed
+                  },
+                  one done: {
+                    Summary: Done
+                  }
+                }
+                """);
+
+        static object Outcome(CodeCommands.RepoResult[] results)
         {
             var outcome = CodeCommands.GitOutcome(results);
-            return (outcome.Summary, outcome.Nexts.SingleOrDefault()?.Text);
+            return new
+            {
+                outcome.Summary,
+                Next = outcome.Nexts.SingleOrDefault()?.Text
+            };
         }
-
-        await Assert.That(Outcome(refused)).IsEqualTo(("Refused: pull first", "Pull, then push"));
-        await Assert.That(Outcome(refused, done)).IsEqualTo(("1 of 2 refused: pull first", "Pull, then push"));
-        await Assert.That(Outcome(refused, failed, done)).IsEqualTo(("2 of 3 failed, 1 to pull first", "Pull, then push"));
-        await Assert.That(Outcome(failed)).IsEqualTo(("1 of 1 failed", null));
-        await Assert.That(Outcome(done)).IsEqualTo(("Done", null));
     }
 
     // A while after it was refused, another branch can be checked out, which is not what was to

@@ -51,12 +51,30 @@ public class CodeMenuTests
         {
             CodeDirectory = code.Root
         };
-        await Assert.That(Commands.CloneParent(settings, group)).IsEqualTo(group);
-        await Assert.That(Commands.CloneParent(settings, code.Root)).IsEqualTo(code.Root);
-        await Assert.That(Commands.CloneParent(settings, repo)).IsEqualTo(code.Root);
-        await Assert.That(Commands.CloneParent(settings, inRepo)).IsEqualTo(code.Root);
-        await Assert.That(Commands.CloneParent(settings, Path.GetTempPath())).IsEqualTo(code.Root);
-        await Assert.That(Commands.CloneParent(settings, null)).IsEqualTo(code.Root);
+        (string Open, string? Folder)[] open =
+        [
+            ("a folder grouping repositories", group),
+            ("the code folder", code.Root),
+            ("a repository", repo),
+            ("a folder in a repository", inRepo),
+            ("a folder outside the code folder", Path.GetTempPath()),
+            ("nothing", null)
+        ];
+
+        await Verify(open.ToDictionary(_ => _.Open, _ => Commands.CloneParent(settings, _.Folder)))
+            .DontSortDictionaries()
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  a folder grouping repositories: {Code}\Group,
+                  the code folder: {Code},
+                  a repository: {Code},
+                  a folder in a repository: {Code},
+                  a folder outside the code folder: {Code},
+                  nothing: {Code}
+                }
+                """);
     }
 
     // Switch to default branch is left off when every repository is on it, and Push when every
@@ -79,12 +97,35 @@ public class CodeMenuTests
         {
             UpstreamName = "origin/main"
         };
+        var ahead = clean with
+        {
+            Ahead = 1
+        };
+        var modified = clean with
+        {
+            Files = [new("tracked.txt", GitChange.Modified)]
+        };
+        var untracked = clean with
+        {
+            Files = [new("new.txt", GitChange.Untracked)]
+        };
+        var noUpstream = clean with
+        {
+            UpstreamName = null
+        };
+
         string Offered(IReadOnlyList<string> folders, GitState? state)
         {
             var ids = CodeMenu.Commands(owner, settings, folders, _ => state)
                 .Select(_ => _?.Id)
                 .Where(_ => _ is "gitSwitchToDefault" or "gitPush")
-                .Select(Name);
+                .Select(Name)
+                .ToList();
+            if (ids.Count == 0)
+            {
+                return "(none)";
+            }
+
             return string.Join(", ", ids);
         }
 
@@ -98,16 +139,37 @@ public class CodeMenuTests
             return "switch";
         }
 
-        await Assert.That(Offered([clone], clean)).IsEqualTo("");
-        await Assert.That(Offered([Path.Combine(clone, "sub")], clean)).IsEqualTo("");
-        await Assert.That(Offered([feature], clean)).IsEqualTo("switch");
-        await Assert.That(Offered([clone, feature], clean)).IsEqualTo("switch");
-        await Assert.That(Offered([clone], clean with { Ahead = 1 })).IsEqualTo("push");
-        await Assert.That(Offered([clone], clean with { Files = [new("tracked.txt", GitChange.Modified)] })).IsEqualTo("push");
-        await Assert.That(Offered([clone], clean with { Files = [new("new.txt", GitChange.Untracked)] })).IsEqualTo("push");
-        await Assert.That(Offered([clone], clean with { UpstreamName = null })).IsEqualTo("push");
-        await Assert.That(Offered([clone], null)).IsEqualTo("push");
-        await Assert.That(Offered([code.Root], clean)).IsEqualTo("switch, push");
+        (string Picked, string[] Folders, GitState? State)[] picked =
+        [
+            ("a clean repository on main", [clone], clean),
+            ("a folder in it", [Path.Combine(clone, "sub")], clean),
+            ("a clean repository on feature", [feature], clean),
+            ("both", [clone, feature], clean),
+            ("a commit not pushed", [clone], ahead),
+            ("a file changed", [clone], modified),
+            ("a new file", [clone], untracked),
+            ("no upstream", [clone], noUpstream),
+            ("its state unread", [clone], null),
+            ("the code folder", [code.Root], clean)
+        ];
+
+        await Verify(picked.ToDictionary(_ => _.Picked, _ => Offered(_.Folders, _.State)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  a clean repository on main: (none),
+                  a folder in it: (none),
+                  a clean repository on feature: switch,
+                  both: switch,
+                  a commit not pushed: push,
+                  a file changed: push,
+                  a new file: push,
+                  no upstream: push,
+                  its state unread: push,
+                  the code folder: switch, push
+                }
+                """);
     }
 
     // Discard is left off when every repository is known to have nothing uncommitted, a new file
@@ -133,6 +195,19 @@ public class CodeMenuTests
         {
             Files = [new("tracked.txt", GitChange.Modified)]
         };
+        var ahead = clean with
+        {
+            Ahead = 1
+        };
+        var noUpstream = clean with
+        {
+            UpstreamName = null
+        };
+        var untracked = clean with
+        {
+            Files = [new("new.txt", GitChange.Untracked)]
+        };
+
         bool Offered(IReadOnlyList<string> folders, Func<string, GitState?>? stateOf) =>
             CodeMenu.Commands(owner, settings, folders, stateOf).Any(_ => _?.Id == "gitDiscard");
 
@@ -146,17 +221,39 @@ public class CodeMenuTests
             return clean;
         }
 
-        await Assert.That(Offered([clone], _ => clean)).IsFalse();
-        await Assert.That(Offered([Path.Combine(clone, "sub")], _ => clean)).IsFalse();
-        await Assert.That(Offered([clone], _ => clean with { Ahead = 1 })).IsFalse();
-        await Assert.That(Offered([clone], _ => clean with { UpstreamName = null })).IsFalse();
-        await Assert.That(Offered([clone], _ => changed)).IsTrue();
-        await Assert.That(Offered([clone], _ => clean with { Files = [new("new.txt", GitChange.Untracked)] })).IsTrue();
-        await Assert.That(Offered([clone, other], OtherChanged)).IsTrue();
-        await Assert.That(Offered([clone, other], _ => clean)).IsFalse();
-        await Assert.That(Offered([clone], _ => null)).IsTrue();
-        await Assert.That(Offered([clone], null)).IsTrue();
-        await Assert.That(Offered([code.Root], _ => clean)).IsTrue();
+        (string Picked, string[] Folders, Func<string, GitState?>? StateOf)[] picked =
+        [
+            ("a clean repository", [clone], _ => clean),
+            ("a folder in it", [Path.Combine(clone, "sub")], _ => clean),
+            ("a commit not pushed", [clone], _ => ahead),
+            ("no upstream", [clone], _ => noUpstream),
+            ("a file changed", [clone], _ => changed),
+            ("a new file", [clone], _ => untracked),
+            ("two repositories, the other changed", [clone, other], OtherChanged),
+            ("two clean repositories", [clone, other], _ => clean),
+            ("its state unread", [clone], _ => null),
+            ("no states to read", [clone], null),
+            ("the code folder", [code.Root], _ => clean)
+        ];
+
+        await Verify(picked.ToDictionary(_ => _.Picked, _ => Offered(_.Folders, _.StateOf)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  a clean repository: false,
+                  a folder in it: false,
+                  a commit not pushed: false,
+                  no upstream: false,
+                  a file changed: true,
+                  a new file: true,
+                  two repositories, the other changed: true,
+                  two clean repositories: false,
+                  its state unread: true,
+                  no states to read: true,
+                  the code folder: true
+                }
+                """);
     }
 
     // Sync fork for a fork, a folder in one, or several picked of which one is, and for a folder
@@ -175,11 +272,27 @@ public class CodeMenuTests
         bool Offered(IReadOnlyList<string> folders) =>
             CodeMenu.Commands(owner, settings, folders).Any(_ => _?.Id == "gitSyncFork");
 
-        await Assert.That(Offered([fork])).IsTrue();
-        await Assert.That(Offered([Path.Combine(fork, "sub")])).IsTrue();
-        await Assert.That(Offered([fork, repo])).IsTrue();
-        await Assert.That(Offered([code.Root])).IsTrue();
-        await Assert.That(Offered([repo])).IsFalse();
+        (string Picked, string[] Folders)[] picked =
+        [
+            ("a fork", [fork]),
+            ("a folder in it", [Path.Combine(fork, "sub")]),
+            ("the fork and a repository", [fork, repo]),
+            ("the code folder", [code.Root]),
+            ("a repository", [repo])
+        ];
+
+        await Verify(picked.ToDictionary(_ => _.Picked, _ => Offered(_.Folders)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  a fork: true,
+                  a folder in it: true,
+                  the fork and a repository: true,
+                  the code folder: true,
+                  a repository: false
+                }
+                """);
     }
 
     static GitBranches.Branch Branch(string name, bool remote = false) =>
@@ -301,13 +414,31 @@ public class CodeMenuTests
                 .Single(_ => _?.Text == "Delete…")!
                 .Enabled;
 
-        await Assert.That(Deletable(listing.Default!)).IsFalse();
-        await Assert.That(Deletable(develop)).IsFalse();
-        await Assert.That(Deletable(originMaster)).IsFalse();
-        await Assert.That(Deletable(goneMaster)).IsTrue();
-        await Assert.That(Deletable(listing.Recent[0])).IsTrue();
-        await Assert.That(Deletable(listing.Recent[1])).IsTrue();
-        await Assert.That(Deletable(listing.Other[0])).IsTrue();
+        (string Branch, GitBranches.Branch Of)[] branches =
+        [
+            ("main, the default", listing.Default!),
+            ("develop, long-lived", develop),
+            ("origin/master, long-lived", originMaster),
+            ("master, gone from origin", goneMaster),
+            ("feature", listing.Recent[0]),
+            ("fix", listing.Recent[1]),
+            ("origin/elsewhere", listing.Other[0])
+        ];
+
+        await Verify(branches.ToDictionary(_ => _.Branch, _ => Deletable(_.Of)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  main, the default: false,
+                  develop, long-lived: false,
+                  origin/master, long-lived: false,
+                  master, gone from origin: true,
+                  feature: true,
+                  fix: true,
+                  origin/elsewhere: true
+                }
+                """);
     }
 
     // FolderViewTests swap the clipboard too.
@@ -335,17 +466,35 @@ public class CodeMenuTests
     // does, or, deleting that, a long-lived one, develop say, else the one switched to most
     // recently; with no other, it can't be.
     [Test]
-    public async Task DeletingTheBranchCheckedOutSwitchesToTheDefault()
+    public Task DeletingTheBranchCheckedOutSwitchesToTheDefault()
     {
-        await Assert.That(CodeMenu.SwitchOffTo(listing, listing.Recent[0])?.Name).IsEqualTo("main");
-        await Assert.That(CodeMenu.SwitchOffTo(listing with { Current = "main" }, listing.Default!)?.Name).IsEqualTo("feature");
-        var withDevelop = listing with
+        var onMain = listing with
         {
-            Current = "main",
+            Current = "main"
+        };
+        var withDevelop = onMain with
+        {
             LongLived = [Branch("develop")]
         };
-        await Assert.That(CodeMenu.SwitchOffTo(withDevelop, listing.Default!)?.Name).IsEqualTo("develop");
-        await Assert.That(CodeMenu.SwitchOffTo(new("main", Branch("main"), [], [], []), Branch("main"))).IsNull();
+        (string Deleting, GitBranches.Listing Of, GitBranches.Branch Branch)[] deleting =
+        [
+            ("feature, checked out", listing, listing.Recent[0]),
+            ("main, checked out", onMain, listing.Default!),
+            ("main, checked out, develop long-lived", withDevelop, listing.Default!),
+            ("main, the only branch", new("main", Branch("main"), [], [], []), Branch("main"))
+        ];
+
+        return Verify(deleting.ToDictionary(_ => _.Deleting, _ => CodeMenu.SwitchOffTo(_.Of, _.Branch)?.Name ?? "(none)"))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  feature, checked out: main,
+                  main, checked out: feature,
+                  main, checked out, develop long-lived: develop,
+                  main, the only branch: (none)
+                }
+                """);
     }
 
     // In a worktree, the default branch is as a rule checked out in the main one, and git won't
@@ -398,11 +547,27 @@ public class CodeMenuTests
         bool Offered(IReadOnlyList<string> folders) =>
             CodeMenu.Commands(owner, settings, folders).Any(_ => _?.Id == "gitTag");
 
-        await Assert.That(Offered([clone])).IsTrue();
-        await Assert.That(Offered([Path.Combine(clone, "sub")])).IsTrue();
-        await Assert.That(Offered([clone, other])).IsTrue();
-        await Assert.That(Offered([code.Root])).IsFalse();
-        await Assert.That(Offered([clone, code.Root])).IsFalse();
+        (string Picked, string[] Folders)[] picked =
+        [
+            ("a repository", [clone]),
+            ("a folder in it", [Path.Combine(clone, "sub")]),
+            ("two repositories", [clone, other]),
+            ("the code folder", [code.Root]),
+            ("a repository and the code folder", [clone, code.Root])
+        ];
+
+        await Verify(picked.ToDictionary(_ => _.Picked, _ => Offered(_.Folders)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  a repository: true,
+                  a folder in it: true,
+                  two repositories: true,
+                  the code folder: false,
+                  a repository and the code folder: false
+                }
+                """);
     }
 
     // Merge, Squash and merge and Rebase pick another branch of one repository's, so are for one
@@ -427,10 +592,25 @@ public class CodeMenuTests
                     .Select(_ => _?.Id)
                     .Where(_ => _ is "gitUpdateFromDefault" or "gitMerge" or "gitSquashMerge" or "gitRebase"));
 
-        await Assert.That(Offered([clone])).IsEqualTo("gitMerge, gitSquashMerge, gitRebase");
-        await Assert.That(Offered([other])).IsEqualTo("gitUpdateFromDefault, gitMerge, gitSquashMerge, gitRebase");
-        await Assert.That(Offered([clone, other])).IsEqualTo("gitUpdateFromDefault");
-        await Assert.That(Offered([code.Root])).IsEqualTo("gitUpdateFromDefault");
+        (string Picked, string[] Folders)[] picked =
+        [
+            ("a repository on main", [clone]),
+            ("a repository on feature", [other]),
+            ("both", [clone, other]),
+            ("the code folder", [code.Root])
+        ];
+
+        await Verify(picked.ToDictionary(_ => _.Picked, _ => Offered(_.Folders)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  a repository on main: gitMerge, gitSquashMerge, gitRebase,
+                  a repository on feature: gitUpdateFromDefault, gitMerge, gitSquashMerge, gitRebase,
+                  both: gitUpdateFromDefault,
+                  the code folder: gitUpdateFromDefault
+                }
+                """);
     }
 
     // The branch dialog lists every branch but the one checked out, says what it would do with
@@ -634,16 +814,27 @@ public class CodeMenuTests
     public async Task HistorysTagQuestionSaysOnlyWhatGoesWithTheTag()
     {
         var repo = @"C:\Code\Lode";
+        (string Tagging, CodeCommands.WithTag Goes)[] tagging =
+        [
+            ("a commit pushed", new(null, false, null, "main")),
+            ("a commit not pushed", new("eaae4361234:refs/heads/main", false, null, "main", 1)),
+            ("a commit and 2 before it not pushed", new("eaae4361234:refs/heads/main", false, null, "main", 3)),
+            ("a commit of a branch origin hasn't got", new("eaae4361234:refs/heads/feature", true, null, "feature")),
+            ("a commit of a branch diverged from origin's", new(null, false, new(repo, false, "Pull first."), "main", 1))
+        ];
 
-        await Assert.That(CodeMenu.TagCommitQuestion(new(null, false, null, "main"))).IsEqualTo("");
-        await Assert.That(CodeMenu.TagCommitQuestion(new("eaae4361234:refs/heads/main", false, null, "main", 1)))
-            .IsEqualTo("This commit isn't pushed yet, so it goes with the tag, and origin's main has the commit tagged.");
-        await Assert.That(CodeMenu.TagCommitQuestion(new("eaae4361234:refs/heads/main", false, null, "main", 3)))
-            .IsEqualTo("This commit and the 2 commits before it not yet pushed go with the tag, so origin's main has the commit tagged.");
-        await Assert.That(CodeMenu.TagCommitQuestion(new("eaae4361234:refs/heads/feature", true, null, "feature")))
-            .IsEqualTo("feature goes to origin with the tag, up to this commit, as origin hasn't got it yet.");
-        await Assert.That(CodeMenu.TagCommitQuestion(new(null, false, new(repo, false, "Pull first."), "main", 1)))
-            .IsEqualTo("main and origin's have each got commits the other hasn't, so this commit can't be tagged till pulled.");
+        await Verify(tagging.ToDictionary(_ => _.Tagging, _ => CodeMenu.TagCommitQuestion(_.Goes)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  a commit pushed: ,
+                  a commit not pushed: This commit isn't pushed yet, so it goes with the tag, and origin's main has the commit tagged.,
+                  a commit and 2 before it not pushed: This commit and the 2 commits before it not yet pushed go with the tag, so origin's main has the commit tagged.,
+                  a commit of a branch origin hasn't got: feature goes to origin with the tag, up to this commit, as origin hasn't got it yet.,
+                  a commit of a branch diverged from origin's: main and origin's have each got commits the other hasn't, so this commit can't be tagged till pulled.
+                }
+                """);
 
         using var form = new CodeMenu.GitTextForm("Git tag", "", "Tag:", "", "Tag", [], namedAs: "Will be created as");
         using var said = new CodeMenu.GitTextForm("Git tag", "This commit isn't pushed yet.", "Tag:", "", "Tag", [], namedAs: "Will be created as");

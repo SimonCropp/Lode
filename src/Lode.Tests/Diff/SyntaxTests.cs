@@ -48,35 +48,75 @@ public class SyntaxTests
     }
 
     [Test]
-    public async Task CSharp()
+    public Task CSharp()
     {
-        // A string with escaped quotes in it, and a comment after it.
-        await Assert.That(Colours("x.cs", """var name = "a \"quoted\" word"; // done"""))
-            .IsEquivalentTo(["Keyword var", """String "a \"quoted\" word" """.TrimEnd(), "Comment // done"], CollectionOrdering.Matching);
+        string[] lines =
+        [
+            // A string with escaped quotes in it, and a comment after it.
+            """var name = "a \"quoted\" word"; // done""",
+            // Keywords inside names, a verbatim name and members aren't keywords.
+            "classify(interfaces, @class, publicKey, this.@int, other.Equals(int.MaxValue));",
+            // Numbers in their forms, and the constants.
+            "const long total = 0x1F + 1_000 + 2.5e-3f + 10m; bool done = true ?? null;",
+            // Characters, the quote escaped in one.
+            @"if (c == '\'' || c == 'x') return;",
+            // An interpolated string whose code holds a string of its own; a verbatim one, whose
+            // backslash escapes nothing.
+            """var said = $"{name}: \"{(loud ? "HI" : "hi")}\"" + @"C:\temp\" + x;""",
+            // A directive, the rest of a region's line text, not code with a character in it.
+            "#region Don't stop",
+            "#if DEBUG",
+            // A block comment in the middle of a line, code after it.
+            "Call(/* first */ 1);"
+        ];
 
-        // Keywords inside names, a verbatim name and members aren't keywords.
-        await Assert.That(Colours("x.cs", "classify(interfaces, @class, publicKey, this.@int, other.Equals(int.MaxValue));"))
-            .IsEquivalentTo(["Keyword this", "Keyword int"], CollectionOrdering.Matching);
-
-        // Numbers in their forms, and the constants.
-        await Assert.That(Colours("x.cs", "const long total = 0x1F + 1_000 + 2.5e-3f + 10m; bool done = true ?? null;"))
-            .IsEquivalentTo(["Keyword const long", "Constant 0x1F", "Constant 1_000", "Constant 2.5e-3f", "Constant 10m", "Keyword bool", "Constant true", "Constant null"], CollectionOrdering.Matching);
-
-        // Characters, the quote escaped in one.
-        await Assert.That(Colours("x.cs", @"if (c == '\'' || c == 'x') return;"))
-            .IsEquivalentTo(["Keyword if", @"String '\''", "String 'x'", "Keyword return"], CollectionOrdering.Matching);
-
-        // An interpolated string whose code holds a string of its own; a verbatim one, whose
-        // backslash escapes nothing.
-        await Assert.That(Colours("x.cs", """var said = $"{name}: \"{(loud ? "HI" : "hi")}\"" + @"C:\temp\" + x;"""))
-            .IsEquivalentTo(["Keyword var", """String $"{name}: \"{(loud ? "HI" : "hi")}\"" """.TrimEnd(), """String @"C:\temp\" """.TrimEnd()], CollectionOrdering.Matching);
-
-        // A directive, the rest of a region's line text, not code with a character in it.
-        await Assert.That(Colours("x.cs", "#region Don't stop")).IsEquivalentTo(["Keyword #region"], CollectionOrdering.Matching);
-        await Assert.That(Colours("x.cs", "#if DEBUG")).IsEquivalentTo(["Keyword #if"], CollectionOrdering.Matching);
-
-        // A block comment in the middle of a line, code after it.
-        await Assert.That(Colours("x.cs", "Call(/* first */ 1);")).IsEquivalentTo(["Comment /* first */", "Constant 1"], CollectionOrdering.Matching);
+        return Verify(lines.ToDictionary(_ => _, _ => Colours("x.cs", _)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  var name = "a \"quoted\" word"; // done: [
+                    Keyword var,
+                    String "a \"quoted\" word",
+                    Comment // done
+                  ],
+                  classify(interfaces, @class, publicKey, this.@int, other.Equals(int.MaxValue));: [
+                    Keyword this,
+                    Keyword int
+                  ],
+                  const long total = 0x1F + 1_000 + 2.5e-3f + 10m; bool done = true ?? null;: [
+                    Keyword const long,
+                    Constant 0x1F,
+                    Constant 1_000,
+                    Constant 2.5e-3f,
+                    Constant 10m,
+                    Keyword bool,
+                    Constant true,
+                    Constant null
+                  ],
+                  if (c == '\'' || c == 'x') return;: [
+                    Keyword if,
+                    String '\'',
+                    String 'x',
+                    Keyword return
+                  ],
+                  var said = $"{name}: \"{(loud ? "HI" : "hi")}\"" + @"C:\temp\" + x;: [
+                    Keyword var,
+                    String $"{name}: \"{(loud ? "HI" : "hi")}\"",
+                    String @"C:\temp\"
+                  ],
+                  #region Don't stop: [
+                    Keyword #region
+                  ],
+                  #if DEBUG: [
+                    Keyword #if
+                  ],
+                  Call(/* first */ 1);: [
+                    Comment /* first */,
+                    Constant 1
+                  ]
+                }
+                """);
     }
 
     // A block comment, a verbatim string and a raw string, each going on over lines.
@@ -108,34 +148,65 @@ public class SyntaxTests
             CollectionOrdering.Matching);
 
     [Test]
-    public async Task JavaScript()
+    public Task JavaScript()
     {
-        // A regular expression, a slash in a class and an escaped one in it, beside divisions.
-        await Assert.That(Colours("x.js", @"const re = /a\/b[/]c/gi; let half = total / 2 / count;"))
-            .IsEquivalentTo(["Keyword const", @"String /a\/b[/]c/gi", "Keyword let", "Constant 2"], CollectionOrdering.Matching);
+        string[] lines =
+        [
+            // A regular expression, a slash in a class and an escaped one in it, beside divisions.
+            @"const re = /a\/b[/]c/gi; let half = total / 2 / count;",
+            // After return, an expression; a keyword as a member isn't one.
+            "return /x/.test(s) ? undefined : module.default;",
+            "if (typeof value === 'it\\'s') { classes.push(`${value}px`); }",
+            // TypeScript's own keywords, and its primitive types, aren't JavaScript's.
+            "export interface Shape { kind: string }"
+        ];
 
-        // After return, an expression; a keyword as a member isn't one.
-        await Assert.That(Colours("x.js", "return /x/.test(s) ? undefined : module.default;"))
-            .IsEquivalentTo(["Keyword return", "String /x/", "Constant undefined"], CollectionOrdering.Matching);
-
-        await Assert.That(Colours("x.js", "if (typeof value === 'it\\'s') { classes.push(`${value}px`); }"))
-            .IsEquivalentTo(["Keyword if", "Keyword typeof", @"String 'it\'s'", "String `${value}px`"], CollectionOrdering.Matching);
-
-        // A template literal's lines, a string in its code holding a backtick.
-        await Assert.That(ColoursOfLines("x.js", "const html = `<p>${name + '`'}", "  </p>`; // end", "var done = true;"))
-            .IsEquivalentTo(
-            [
-                "Keyword const|String `<p>${name + '`'}",
-                "String   </p>`|Comment // end",
-                "Keyword var|Constant true"
-            ],
-            CollectionOrdering.Matching);
-
-        // TypeScript's own keywords, and its primitive types; neither is JavaScript's.
-        await Assert.That(Colours("x.ts", "export interface Shape { kind: string; size?: number }"))
-            .IsEquivalentTo(["Keyword export interface", "Constant string", "Constant number"], CollectionOrdering.Matching);
-        await Assert.That(Colours("x.js", "export interface Shape { kind: string }"))
-            .IsEquivalentTo(["Keyword export"], CollectionOrdering.Matching);
+        return Verify(
+                new
+                {
+                    javaScript = lines.ToDictionary(_ => _, _ => Colours("x.js", _)),
+                    // A template literal's lines, a string in its code holding a backtick.
+                    templateLiteral = ColoursOfLines("x.js", "const html = `<p>${name + '`'}", "  </p>`; // end", "var done = true;"),
+                    typeScript = Colours("x.ts", "export interface Shape { kind: string; size?: number }")
+                })
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  javaScript: {
+                    const re = /a\/b[/]c/gi; let half = total / 2 / count;: [
+                      Keyword const,
+                      String /a\/b[/]c/gi,
+                      Keyword let,
+                      Constant 2
+                    ],
+                    return /x/.test(s) ? undefined : module.default;: [
+                      Keyword return,
+                      String /x/,
+                      Constant undefined
+                    ],
+                    if (typeof value === 'it\'s') { classes.push(`${value}px`); }: [
+                      Keyword if,
+                      Keyword typeof,
+                      String 'it\'s',
+                      String `${value}px`
+                    ],
+                    export interface Shape { kind: string }: [
+                      Keyword export
+                    ]
+                  },
+                  templateLiteral: [
+                    Keyword const|String `<p>${name + '`'},
+                    String   </p>`|Comment // end,
+                    Keyword var|Constant true
+                  ],
+                  typeScript: [
+                    Keyword export interface,
+                    Constant string,
+                    Constant number
+                  ]
+                }
+                """);
     }
 
     [Test]
@@ -269,26 +340,65 @@ public class SyntaxTests
     }
 
     [Test]
-    public async Task Yaml()
+    public Task Yaml()
     {
-        await Assert.That(Colours("x.yml", "name: \"Build\" # the job")).IsEquivalentTo(["Tag name", "String \"Build\"", "Comment # the job"], CollectionOrdering.Matching);
-        await Assert.That(Colours("x.yml", "  - run: dotnet test")).IsEquivalentTo(["Tag run", "String dotnet test"], CollectionOrdering.Matching);
-        await Assert.That(Colours("x.yml", "url: https://example.com/a#b")).IsEquivalentTo(["Tag url", "String https://example.com/a#b"], CollectionOrdering.Matching);
-        await Assert.That(Colours("x.yml", "enabled: true")).IsEquivalentTo(["Tag enabled", "Constant true"], CollectionOrdering.Matching);
-        await Assert.That(Colours("x.yml", "retries: 3")).IsEquivalentTo(["Tag retries", "Constant 3"], CollectionOrdering.Matching);
-        await Assert.That(Colours("x.yml", "base: &defaults")).IsEquivalentTo(["Tag base", "Variable &defaults"], CollectionOrdering.Matching);
+        string[] lines =
+        [
+            "name: \"Build\" # the job",
+            "  - run: dotnet test",
+            "url: https://example.com/a#b",
+            "enabled: true",
+            "retries: 3",
+            "base: &defaults"
+        ];
 
-        // A block's lines, for as long as they are further in than its key.
-        await Assert.That(ColoursOfLines("x.yml", "    script: |", "      echo \"hi\" # not a comment", "", "      exit 1", "    next: no"))
-            .IsEquivalentTo(
-            [
-                "Tag script|Keyword |",
-                "String echo \"hi\" # not a comment",
-                "",
-                "String exit 1",
-                "Tag next|Constant no"
-            ],
-            CollectionOrdering.Matching);
+        return Verify(
+                new
+                {
+                    lines = lines.ToDictionary(_ => $"[{_}]", _ => Colours("x.yml", _)),
+                    // A block's lines, for as long as they are further in than its key.
+                    block = ColoursOfLines("x.yml", "    script: |", "      echo \"hi\" # not a comment", "", "      exit 1", "    next: no")
+                })
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  lines: {
+                    [name: "Build" # the job]: [
+                      Tag name,
+                      String "Build",
+                      Comment # the job
+                    ],
+                    [  - run: dotnet test]: [
+                      Tag run,
+                      String dotnet test
+                    ],
+                    [url: https://example.com/a#b]: [
+                      Tag url,
+                      String https://example.com/a#b
+                    ],
+                    [enabled: true]: [
+                      Tag enabled,
+                      Constant true
+                    ],
+                    [retries: 3]: [
+                      Tag retries,
+                      Constant 3
+                    ],
+                    [base: &defaults]: [
+                      Tag base,
+                      Variable &defaults
+                    ]
+                  },
+                  block: [
+                    Tag script|Keyword |,
+                    String echo "hi" # not a comment,
+                    ,
+                    String exit 1,
+                    Tag next|Constant no
+                  ]
+                }
+                """);
     }
 
     // Within a hunk, what goes on over lines goes on: a comment a line both sides have opens
@@ -296,7 +406,7 @@ public class SyntaxTests
     // on the new; a comment a deleted line opens takes in the line after it as the old file has
     // it, but not as the new file does. The file's lines unread, the hunk starts in code.
     [Test]
-    public async Task OverLinesOfAHunk()
+    public Task OverLinesOfAHunk()
     {
         var diff = Parse(
             """
@@ -312,21 +422,60 @@ public class SyntaxTests
             """);
         var syntax = DiffSyntax.Of("x.cs", diff.Hunks, null)!;
         var hunk = diff.Hunks[0];
+        string[] newLines = ["still in the comment", "ends */ var b = 2;", "goes on\"; var d = 3;", "var e = 4; */"];
+        string[] oldLines = ["ends */ var b = 2;", "\";", "var e = 4; */"];
 
-        await Assert.That(Runs(syntax, hunk, "still in the comment", old: false)).IsEquivalentTo(["Comment still in the comment"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, hunk, "ends */ var b = 2;", old: false)).IsEquivalentTo(["Comment ends */", "Keyword var", "Constant 2"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, hunk, "ends */ var b = 2;", old: true)).IsEquivalentTo(["Comment ends */", "Keyword var", "Constant 2"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, hunk, "\";", old: true)).IsEquivalentTo(["String \""], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, hunk, "goes on\"; var d = 3;", old: false)).IsEquivalentTo(["String goes on\"", "Keyword var", "Constant 3"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, hunk, "var e = 4; */", old: true)).IsEquivalentTo(["Comment var e = 4; */"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, hunk, "var e = 4; */", old: false)).IsEquivalentTo(["Keyword var", "Constant 4"], CollectionOrdering.Matching);
+        return Verify(
+                new
+                {
+                    asTheNewFileHasThem = newLines.ToDictionary(_ => _, _ => Runs(syntax, hunk, _, old: false)),
+                    asTheOldFileHasThem = oldLines.ToDictionary(_ => _, _ => Runs(syntax, hunk, _, old: true))
+                })
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  asTheNewFileHasThem: {
+                    still in the comment: [
+                      Comment still in the comment
+                    ],
+                    ends */ var b = 2;: [
+                      Comment ends */,
+                      Keyword var,
+                      Constant 2
+                    ],
+                    goes on"; var d = 3;: [
+                      String goes on",
+                      Keyword var,
+                      Constant 3
+                    ],
+                    var e = 4; */: [
+                      Keyword var,
+                      Constant 4
+                    ]
+                  },
+                  asTheOldFileHasThem: {
+                    ends */ var b = 2;: [
+                      Comment ends */,
+                      Keyword var,
+                      Constant 2
+                    ],
+                    ";: [
+                      String "
+                    ],
+                    var e = 4; */: [
+                      Comment var e = 4; */
+                    ]
+                  }
+                }
+                """);
     }
 
     // A hunk whose start isn't known, the file's lines unread: in a block comment where the first
     // of opening one and closing one its lines do is closing it, the best guess there is;
     // otherwise in code.
     [Test]
-    public async Task AHunkStartingInACommentIsGuessed()
+    public Task AHunkStartingInACommentIsGuessed()
     {
         var diff = Parse(
             """
@@ -341,17 +490,42 @@ public class SyntaxTests
              return;
             """);
         var syntax = DiffSyntax.Of("x.cs", diff.Hunks, null)!;
+        (DiffHunk Hunk, string Line)[] lines =
+        [
+            (diff.Hunks[0], " * still the comment's"),
+            (diff.Hunks[0], "var added = true;"),
+            (diff.Hunks[1], "x = 1; /* opens"),
+            (diff.Hunks[1], "inside */ y = 2;")
+        ];
 
-        await Assert.That(Runs(syntax, diff.Hunks[0], " * still the comment's", old: false)).IsEquivalentTo(["Comment  * still the comment's"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, diff.Hunks[0], "var added = true;", old: false)).IsEquivalentTo(["Keyword var", "Constant true"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, diff.Hunks[1], "x = 1; /* opens", old: false)).IsEquivalentTo(["Constant 1", "Comment /* opens"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, diff.Hunks[1], "inside */ y = 2;", old: false)).IsEquivalentTo(["Comment inside */", "Constant 2"], CollectionOrdering.Matching);
+        return Verify(lines.ToDictionary(_ => $"[{_.Line}]", _ => Runs(syntax, _.Hunk, _.Line, old: false)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  [ * still the comment's]: [
+                    Comment  * still the comment's
+                  ],
+                  [var added = true;]: [
+                    Keyword var,
+                    Constant true
+                  ],
+                  [x = 1; /* opens]: [
+                    Constant 1,
+                    Comment /* opens
+                  ],
+                  [inside */ y = 2;]: [
+                    Comment inside */,
+                    Constant 2
+                  ]
+                }
+                """);
     }
 
     // Given the file's lines, a hunk starts as the file has it there, inside a verbatim string
     // opened above it, which no guess could tell; the old file too, where the hunk starts.
     [Test]
-    public async Task AHunkStartsAsTheFileHasIt()
+    public Task AHunkStartsAsTheFileHasIt()
     {
         var diff = Parse(
             """
@@ -365,11 +539,39 @@ public class SyntaxTests
         var layout = DiffLayout.Of(diff, lines, split: false);
         var syntax = DiffSyntax.Of("x.cs", layout.Hunks, lines)!;
         var hunk = layout.Hunks[0];
+        string[] newLines = ["second", "third\"; var b = 1;"];
+        string[] oldLines = ["third\";", "return;"];
 
-        await Assert.That(Runs(syntax, hunk, "second", old: false)).IsEquivalentTo(["String second"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, hunk, "third\"; var b = 1;", old: false)).IsEquivalentTo(["String third\"", "Keyword var", "Constant 1"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, hunk, "third\";", old: true)).IsEquivalentTo(["String third\""], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, hunk, "return;", old: true)).IsEquivalentTo(["Keyword return"], CollectionOrdering.Matching);
+        return Verify(
+                new
+                {
+                    asTheNewFileHasThem = newLines.ToDictionary(_ => _, _ => Runs(syntax, hunk, _, old: false)),
+                    asTheOldFileHasThem = oldLines.ToDictionary(_ => _, _ => Runs(syntax, hunk, _, old: true))
+                })
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  asTheNewFileHasThem: {
+                    second: [
+                      String second
+                    ],
+                    third"; var b = 1;: [
+                      String third",
+                      Keyword var,
+                      Constant 1
+                    ]
+                  },
+                  asTheOldFileHasThem: {
+                    third";: [
+                      String third"
+                    ],
+                    return;: [
+                      Keyword return
+                    ]
+                  }
+                }
+                """);
     }
 
     // Shown more of the file, what goes on over lines goes on across the gap that was between
@@ -378,7 +580,7 @@ public class SyntaxTests
     // deleted line, as the old file has it, starts in it, as it couldn't before, starting where
     // the new file, which has no comment, has it.
     [Test]
-    public async Task OverTheGapOnceExpanded()
+    public Task OverTheGapOnceExpanded()
     {
         var diff = Parse(
             """
@@ -394,15 +596,38 @@ public class SyntaxTests
         string[] lines = ["a();", .. Enumerable.Range(3, 8).Select(_ => $"step({_});"), "e();"];
         var layout = DiffLayout.Of(diff, lines, split: false);
         var syntax = DiffSyntax.Of("x.cs", layout.Hunks, lines)!;
-
-        await Assert.That(Runs(syntax, layout.Hunks[1], "c(); */ d();", old: true)).IsEmpty();
+        var beforeExpanding = Runs(syntax, layout.Hunks[1], "c(); */ d();", old: true);
 
         var expanded = DiffExpansion.ExpandWhole(layout.Hunks, lines)!;
         var whole = expanded.Single();
+        string[] oldLines = ["c(); */ d();", "step(6);"];
 
-        await Assert.That(Runs(syntax, whole, "c(); */ d();", old: true)).IsEquivalentTo(["Comment c(); */"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, whole, "step(6);", old: true)).IsEquivalentTo(["Comment step(6);"], CollectionOrdering.Matching);
-        await Assert.That(Runs(syntax, whole, "step(6);", old: false)).IsEquivalentTo(["Constant 6"], CollectionOrdering.Matching);
+        return Verify(
+                new
+                {
+                    beforeExpanding,
+                    expandedAsTheOldFileHasThem = oldLines.ToDictionary(_ => _, _ => Runs(syntax, whole, _, old: true)),
+                    expandedAsTheNewFileHasIt = Runs(syntax, whole, "step(6);", old: false)
+                })
+            .DontIgnoreEmptyCollections()
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  beforeExpanding: [],
+                  expandedAsTheOldFileHasThem: {
+                    c(); */ d();: [
+                      Comment c(); */
+                    ],
+                    step(6);: [
+                      Comment step(6);
+                    ]
+                  },
+                  expandedAsTheNewFileHasIt: [
+                    Constant 6
+                  ]
+                }
+                """);
     }
 
     static TextDiff Parse(string hunks) =>

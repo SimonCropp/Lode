@@ -5,7 +5,7 @@ public class GitCellsTests
     // Each folder above a file changed counts it, at every depth, as one folder however its name
     // is cased, and one whose name only starts with another's apart from it.
     [Test]
-    public async Task CountsTheChangesInEachFolder()
+    public Task CountsTheChangesInEachFolder()
     {
         var state = new GitState(
             "main",
@@ -20,18 +20,36 @@ public class GitCellsTests
                 new("src/Apple/four.cs", GitChange.Deleted)
             ]);
         var cells = new GitCells(new Dictionary<string, GitState>(), root, state);
-
-        await Assert.That(cells.Text(Folder("src"))).IsEqualTo("4 changes");
-        await Assert.That(cells.Text(Folder(@"src\App"))).IsEqualTo("3 changes");
-        await Assert.That(cells.Text(Folder(@"src\App\Deep"))).IsEqualTo("2 changes");
-        await Assert.That(cells.Text(Folder(@"src\Apple"))).IsEqualTo("1 change");
-        await Assert.That(cells.Text(Folder("other"))).IsEmpty();
-        await Assert.That(cells.Mark(Folder("Src"))).IsEqualTo("4");
-        await Assert.That(cells.Change(Folder(@"src\app"))).IsEqualTo(GitChange.Modified);
-        await Assert.That(cells.Text(Folder(@"src\App\Deep\one.cs") with
+        string[] folders = ["src", @"src\App", @"src\App\Deep", @"src\Apple", "other"];
+        var file = Folder(@"src\App\Deep\one.cs") with
         {
             IsDirectory = false
-        })).IsEqualTo("Modified");
+        };
+
+        return Verify(
+                new
+                {
+                    text = folders.ToDictionary(_ => _, _ => cells.Text(Folder(_))),
+                    markOfSrc = cells.Mark(Folder("Src")),
+                    changeOfSrcApp = cells.Change(Folder(@"src\app")),
+                    textOfAFile = cells.Text(file)
+                })
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  text: {
+                    src: 4 changes,
+                    src\App: 3 changes,
+                    src\App\Deep: 2 changes,
+                    src\Apple: 1 change,
+                    other:
+                  },
+                  markOfSrc: 4,
+                  changeOfSrcApp: Modified,
+                  textOfAFile: Modified
+                }
+                """);
     }
 
     // A folder being cloned into says so, however its name is cased, whatever has been read of

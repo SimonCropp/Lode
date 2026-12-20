@@ -94,18 +94,39 @@ public class CloneTests
 
     // Matched as the links match clones: by the repository's page, however its url is written.
     [Test]
-    public async Task Cloned()
+    public Task Cloned()
     {
         HashSet<string> cloned =
         [
             RepositoryLink.Canonical("git@github.com:octo/Lode.git")!,
             RepositoryLink.Canonical("https://contoso.visualstudio.com/DefaultCollection/Shop/_git/Api")!
         ];
+        string[] listed =
+        [
+            "https://github.com/octo/lode.git",
+            "https://contoso@dev.azure.com/contoso/Shop/_git/Api",
+            "https://github.com/octo/other.git"
+        ];
 
-        await Assert.That(HostedRepos.IsCloned(Repo("https://github.com/octo/lode.git"), cloned)).IsTrue();
-        await Assert.That(HostedRepos.IsCloned(Repo("https://contoso@dev.azure.com/contoso/Shop/_git/Api"), cloned)).IsTrue();
-        await Assert.That(HostedRepos.IsCloned(Repo("https://github.com/octo/other.git"), cloned)).IsFalse();
-        await Assert.That(HostedRepos.OrganizationsCloned(cloned)).IsEquivalentTo(["contoso"]);
+        return Verify(
+                new
+                {
+                    isCloned = listed.ToDictionary(_ => _, _ => HostedRepos.IsCloned(Repo(_), cloned)),
+                    organizations = HostedRepos.OrganizationsCloned(cloned)
+                })
+            .Snapshot(
+                """
+                {
+                  isCloned: {
+                    https://contoso@dev.azure.com/contoso/Shop/_git/Api: true,
+                    https://github.com/octo/lode.git: true,
+                    https://github.com/octo/other.git: false
+                  },
+                  organizations: [
+                    contoso
+                  ]
+                }
+                """);
     }
 
     // The repositories under their headings, Your repositories first, then each by name.

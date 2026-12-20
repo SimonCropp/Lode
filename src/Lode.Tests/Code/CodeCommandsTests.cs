@@ -1696,16 +1696,30 @@ public class CodeCommandsTests
     // Why, rather than only that it failed: how many of several would conflict, beside those that
     // failed otherwise.
     [Test]
-    public async Task OutcomeSaysWhichWouldConflict()
+    public Task OutcomeSaysWhichWouldConflict()
     {
         var conflicted = WouldConflict("One");
         var failed = new CodeCommands.RepoResult(@"C:\Code\Bad", false, "Failed");
         var done = new CodeCommands.RepoResult(@"C:\Code\Good", true, "Done");
+        (string Results, CodeCommands.RepoResult[] Of)[] outcomes =
+        [
+            ("one would conflict", [conflicted]),
+            ("two would conflict, one done", [conflicted, WouldConflict("Two"), done]),
+            ("one would conflict, one failed, one done", [conflicted, failed, done]),
+            ("one failed, one done", [failed, done])
+        ];
 
-        await Assert.That(CodeCommands.GitOutcome([conflicted]).Summary).IsEqualTo("Would conflict");
-        await Assert.That(CodeCommands.GitOutcome([conflicted, WouldConflict("Two"), done]).Summary).IsEqualTo("2 of 3 would conflict");
-        await Assert.That(CodeCommands.GitOutcome([conflicted, failed, done]).Summary).IsEqualTo("2 of 3 failed, 1 would conflict");
-        await Assert.That(CodeCommands.GitOutcome([failed, done]).Summary).IsEqualTo("1 of 2 failed");
+        return Verify(outcomes.ToDictionary(_ => _.Results, _ => CodeCommands.GitOutcome(_.Of).Summary))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  one would conflict: Would conflict,
+                  two would conflict, one done: 2 of 3 would conflict,
+                  one would conflict, one failed, one done: 2 of 3 failed, 1 would conflict,
+                  one failed, one done: 1 of 2 failed
+                }
+                """);
     }
 
     // A push refused in one repository doesn't hide resolving those that would conflict in
@@ -1776,32 +1790,74 @@ public class CodeCommandsTests
         await Assert.That(CodeCommands.ResolveFolder(repos)).IsEqualTo(expected);
 
     [Test]
-    public async Task ButtonTextSaysHowMany()
+    public Task ButtonTextSaysHowMany()
     {
         var claude = Assistants.ById("claude")!;
+        (string For, Assistant? Assistant, int Count)[] buttons =
+        [
+            ("no app, 1", null, 1),
+            ("no app, 5", null, 5),
+            ("Claude, 1", claude, 1),
+            ("Claude, 5", claude, 5)
+        ];
 
-        await Assert.That(Assistants.ButtonText(null, 1, "resolve")).IsEqualTo("Copy prompt to resolve with AI");
-        await Assert.That(Assistants.ButtonText(null, 5, "resolve")).IsEqualTo("Copy prompt to resolve 5 with AI");
-        await Assert.That(Assistants.ButtonText(claude, 1, "resolve")).IsEqualTo("Resolve with Claude");
-        await Assert.That(Assistants.ButtonText(claude, 5, "resolve")).IsEqualTo("Resolve 5 with Claude");
+        return Verify(buttons.ToDictionary(_ => _.For, _ => Assistants.ButtonText(_.Assistant, _.Count, "resolve")))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  no app, 1: Copy prompt to resolve with AI,
+                  no app, 5: Copy prompt to resolve 5 with AI,
+                  Claude, 1: Resolve with Claude,
+                  Claude, 5: Resolve 5 with Claude
+                }
+                """);
     }
 
     // As BuildMonitor picks one: the first found by default, one named while it is found, and
     // the clipboard where the one named is gone rather than another nobody chose.
     [Test]
-    public async Task AssistantsResolveAsBuildMonitorDoes()
+    public Task AssistantsResolveAsBuildMonitorDoes()
     {
-        var cursor = Assistants.ById("cursor")!;
         var claude = Assistants.ById("claude")!;
+        (string Named, string Setting, IReadOnlyList<Assistant> Installed)[] settings =
+        [
+            ("none, all installed", "", Assistants.Known),
+            ("cursor, all installed", "cursor", Assistants.Known),
+            ("cursor, only Claude installed", "cursor", [claude]),
+            ("the clipboard, all installed", Assistants.Clipboard, Assistants.Known),
+            ("none, none installed", "", [])
+        ];
 
-        await Assert.That(Assistants.Resolve("", Assistants.Known)).IsEqualTo(claude);
-        await Assert.That(Assistants.Resolve("cursor", Assistants.Known)).IsEqualTo(cursor);
-        await Assert.That(Assistants.Resolve("cursor", [claude])).IsNull();
-        await Assert.That(Assistants.Resolve(Assistants.Clipboard, Assistants.Known)).IsNull();
-        await Assert.That(Assistants.Resolve("", [])).IsNull();
-        await Assert.That(Assistants.Labels([claude], "Cursor")).IsEquivalentTo(["First AI app found", "Clipboard only", "Claude", "Cursor"]);
-        await Assert.That(Assistants.SettingOf(Assistants.Label("claude-code"))).IsEqualTo("claude-code");
-        await Assert.That(claude.Link(new('x', 14_337), @"D:\Code")).IsNull();
+        return Verify(
+                new
+                {
+                    resolved = settings.ToDictionary(_ => _.Named, _ => Assistants.Resolve(_.Setting, _.Installed)?.Id ?? "(none)"),
+                    labels = Assistants.Labels([claude], "Cursor"),
+                    settingOfItsLabel = Assistants.SettingOf(Assistants.Label("claude-code")),
+                    linkTooLong = claude.Link(new('x', 14_337), @"D:\Code") ?? "(none)"
+                })
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  resolved: {
+                    none, all installed: claude,
+                    cursor, all installed: cursor,
+                    cursor, only Claude installed: (none),
+                    the clipboard, all installed: (none),
+                    none, none installed: (none)
+                  },
+                  labels: [
+                    First AI app found,
+                    Clipboard only,
+                    Claude,
+                    Cursor
+                  ],
+                  settingOfItsLabel: claude-code,
+                  linkTooLong: (none)
+                }
+                """);
     }
 
     // Nothing goes to origin once the pull is undone.

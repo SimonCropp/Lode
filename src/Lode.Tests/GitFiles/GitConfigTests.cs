@@ -567,14 +567,32 @@ public class GitConfigTests
 
         Directory.CreateDirectory(scratch.At("Empty"));
         var separator = Path.PathSeparator;
+        string[] paths =
+        [
+            $"{scratch.At("Empty")}{separator}\"{scratch.At("Cmd", "cmd")}\"",
+            $"{separator}{separator}  {separator}{scratch.At("Mingw", "mingw64", "bin")}\\",
+            $"bad|folder{separator}{scratch.At("Usr", "usr", "bin")}",
+            scratch.At("Ucrt", "ucrt64", "bin"),
+            scratch.At("Bin", "bin"),
+            scratch.At("Empty"),
+            ""
+        ];
 
-        await Assert.That(GitConfig.FindSystemDirectory($"{scratch.At("Empty")}{separator}\"{scratch.At("Cmd", "cmd")}\"")).IsEqualTo(scratch.At("Cmd", "etc"));
-        await Assert.That(GitConfig.FindSystemDirectory($"{separator}{separator}  {separator}{scratch.At("Mingw", "mingw64", "bin")}\\")).IsEqualTo(scratch.At("Mingw", "etc"));
-        await Assert.That(GitConfig.FindSystemDirectory($"bad|folder{separator}{scratch.At("Usr", "usr", "bin")}")).IsEqualTo(scratch.At("Usr", "etc"));
-        await Assert.That(GitConfig.FindSystemDirectory(scratch.At("Ucrt", "ucrt64", "bin"))).IsEqualTo(scratch.At("Ucrt", "etc"));
-        await Assert.That(GitConfig.FindSystemDirectory(scratch.At("Bin", "bin"))).IsEqualTo(scratch.At("Bin", "etc"));
-        await Assert.That(GitConfig.FindSystemDirectory(scratch.At("Empty"))).IsNull();
-        await Assert.That(GitConfig.FindSystemDirectory("")).IsNull();
+        await Verify(paths.ToDictionary(_ => $"[{_}]", _ => GitConfig.FindSystemDirectory(_) ?? "(none)"))
+            .DontSortDictionaries()
+            .ScrubLinesWithReplace(scratch.Scrub)
+            .Snapshot(
+                """
+                {
+                  [{Code}\Empty;"{Code}\Cmd\cmd"]: {Code}\Cmd\etc,
+                  [;;  ;{Code}\Mingw\mingw64\bin\]: {Code}\Mingw\etc,
+                  [bad|folder;{Code}\Usr\usr\bin]: {Code}\Usr\etc,
+                  [{Code}\Ucrt\ucrt64\bin]: {Code}\Ucrt\etc,
+                  [{Code}\Bin\bin]: {Code}\Bin\etc,
+                  [{Code}\Empty]: (none),
+                  []: (none)
+                }
+                """);
     }
 
     // The system's files where git var says the git on the path reads them, not the etc beside
@@ -601,13 +619,53 @@ public class GitConfigTests
             ["GIT_CONFIG_SYSTEM"] = Path.Combine(etc, "gitconfig").Replace('\\', '/') + "\n",
             ["GIT_ATTR_SYSTEM"] = Path.Combine(etc, "gitattributes").Replace('\\', '/') + "\n"
         };
-        var beside = (scratch.At("Git", "etc", "gitconfig"), scratch.At("Git", "etc", "gitattributes"));
+        (string Git, Func<string, string?> Answer, string Path)[] gits =
+        [
+            ("Scoop's, saying where", answers.GetValueOrDefault, shims),
+            ("not run", _ => null, cmd),
+            ("in its own MSYS2 root", _ => "/etc/gitconfig\n", cmd),
+            ("saying nothing", _ => "", cmd),
+            ("none on the path", _ => null, scratch.At("Empty"))
+        ];
 
-        await Assert.That(GitConfig.FindSystemFiles(answers.GetValueOrDefault, shims)).IsEqualTo((Path.Combine(etc, "gitconfig"), Path.Combine(etc, "gitattributes")));
-        await Assert.That(GitConfig.FindSystemFiles(_ => null, cmd)).IsEqualTo(beside);
-        await Assert.That(GitConfig.FindSystemFiles(_ => "/etc/gitconfig\n", cmd)).IsEqualTo(beside);
-        await Assert.That(GitConfig.FindSystemFiles(_ => "", cmd)).IsEqualTo(beside);
-        await Assert.That(GitConfig.FindSystemFiles(_ => null, scratch.At("Empty"))).IsEqualTo(((string?)null, (string?)null));
+        await Verify(gits.ToDictionary(_ => _.Git, _ => Found(_.Answer, _.Path)))
+            .DontSortDictionaries()
+            .ScrubLinesWithReplace(scratch.Scrub)
+            .Snapshot(
+                """
+                {
+                  Scoop's, saying where: {
+                    config: {Code}\scoop\apps\git\current\etc\gitconfig,
+                    attributes: {Code}\scoop\apps\git\current\etc\gitattributes
+                  },
+                  not run: {
+                    config: {Code}\Git\etc\gitconfig,
+                    attributes: {Code}\Git\etc\gitattributes
+                  },
+                  in its own MSYS2 root: {
+                    config: {Code}\Git\etc\gitconfig,
+                    attributes: {Code}\Git\etc\gitattributes
+                  },
+                  saying nothing: {
+                    config: {Code}\Git\etc\gitconfig,
+                    attributes: {Code}\Git\etc\gitattributes
+                  },
+                  none on the path: {
+                    config: (none),
+                    attributes: (none)
+                  }
+                }
+                """);
+
+        static object Found(Func<string, string?> answer, string path)
+        {
+            var (config, attributes) = GitConfig.FindSystemFiles(answer, path);
+            return new
+            {
+                config = config ?? "(none)",
+                attributes = attributes ?? "(none)"
+            };
+        }
     }
 
     // The system's config is the one the git on the path reads, as git config --system says,
@@ -773,14 +831,22 @@ public class GitConfigTests
 
     // ~ is the home folder, by itself or before a slash either way; nothing else is expanded.
     [Test]
-    public async Task ExpandsTheHomeFolder()
+    public Task ExpandsTheHomeFolder()
     {
-        var home = GitConfig.Home;
+        string[] paths = ["~", "~/a/b", @"~\a", "~user/a", "a/~"];
 
-        await Assert.That(GitConfig.ExpandPath("~")).IsEqualTo(home);
-        await Assert.That(GitConfig.ExpandPath("~/a/b")).IsEqualTo(Path.Combine(home, "a/b"));
-        await Assert.That(GitConfig.ExpandPath(@"~\a")).IsEqualTo(Path.Combine(home, "a"));
-        await Assert.That(GitConfig.ExpandPath("~user/a")).IsEqualTo("~user/a");
-        await Assert.That(GitConfig.ExpandPath("a/~")).IsEqualTo("a/~");
+        return Verify(paths.ToDictionary(_ => _, _ => GitConfig.ExpandPath(_)))
+            .ScrubLinesWithReplace(_ => _.Replace(GitConfig.Home, "{Home}"))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  ~: {Home},
+                  ~/a/b: {Home}\a/b,
+                  ~\a: {Home}\a,
+                  ~user/a: ~user/a,
+                  a/~: a/~
+                }
+                """);
     }
 }

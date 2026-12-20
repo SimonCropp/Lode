@@ -410,21 +410,36 @@ public class DiffViewTests
     // A double-click's word: letters, digits and underscores together, or spaces, or else the
     // one character.
     [Test]
-    public async Task Words()
+    public Task Words()
     {
         const string line = "    var my_name2 = a.b;";
+        int[] characters = [10, 1, 20, 99];
+        var (emptyStart, emptyEnd) = DiffCanvas.WordAt("", 0);
+
+        return Verify(
+                new
+                {
+                    words = characters.ToDictionary(_ => _, _ => $"[{WordAt(_)}]"),
+                    inAnEmptyLine = $"{emptyStart}..{emptyEnd}"
+                })
+            .Snapshot(
+                """
+                {
+                  words: {
+                    1: [    ],
+                    10: [my_name2],
+                    20: [.],
+                    99: [;]
+                  },
+                  inAnEmptyLine: 0..0
+                }
+                """);
 
         static string WordAt(int character)
         {
             var (start, end) = DiffCanvas.WordAt(line, character);
             return line[start..end];
         }
-
-        await Assert.That(WordAt(10)).IsEqualTo("my_name2");
-        await Assert.That(WordAt(1)).IsEqualTo("    ");
-        await Assert.That(WordAt(20)).IsEqualTo(".");
-        await Assert.That(WordAt(99)).IsEqualTo(";");
-        await Assert.That(DiffCanvas.WordAt("", 0)).IsEqualTo((0, 0));
     }
 
     // Read again as it was, as it is whenever anything in the repository changes: it stays as
@@ -939,22 +954,46 @@ public class DiffViewTests
     {
         using var canvas = new DiffCanvas();
         var room = canvas.CharWidth * 10;
+        string[] contents =
+        [
+            "short",
+            "ten chars!",
+            "aaaa bbbb cccc",
+            "abcdefghijklmnop",
+            "ab abcdefghijklmno",
+            "aaaaaaaaaa     bb",
+            "\taaaaaa bbb"
+        ];
 
-        List<(int, int, int)>? Pieces(string content) =>
-            canvas.Wrapping(content, room)?.Select(_ => (_.Start, _.End, _.Column)).ToList();
+        string Pieces(string content)
+        {
+            if (canvas.Wrapping(content, room) is not { } pieces)
+            {
+                return "(none)";
+            }
 
-        await Assert.That(Pieces("short")).IsNull();
-        await Assert.That(Pieces("ten chars!")).IsNull();
-        await Assert.That(Pieces("aaaa bbbb cccc")).IsEquivalentTo([(0, 10, 0), (10, 14, 10)], CollectionOrdering.Matching);
-        await Assert.That(Pieces("abcdefghijklmnop")).IsEquivalentTo([(0, 10, 0), (10, 16, 10)], CollectionOrdering.Matching);
-        await Assert.That(Pieces("ab abcdefghijklmno")).IsEquivalentTo([(0, 3, 0), (3, 13, 3), (13, 18, 13)], CollectionOrdering.Matching);
-        await Assert.That(Pieces("aaaaaaaaaa     bb")).IsEquivalentTo([(0, 15, 0), (15, 17, 15)], CollectionOrdering.Matching);
-        await Assert.That(Pieces("\taaaaaa bbb")).IsEquivalentTo([(0, 8, 0), (8, 11, 11)], CollectionOrdering.Matching);
+            return string.Join(", ", pieces.Select(_ => $"{_.Start}..{_.End} at {_.Column}"));
+        }
+
+        await Verify(contents.ToDictionary(_ => $"[{_.Replace("\t", "\\t")}]", Pieces))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  [short]: (none),
+                  [ten chars!]: (none),
+                  [aaaa bbbb cccc]: 0..10 at 0, 10..14 at 10,
+                  [abcdefghijklmnop]: 0..10 at 0, 10..16 at 10,
+                  [ab abcdefghijklmno]: 0..3 at 0, 3..13 at 3, 13..18 at 13,
+                  [aaaaaaaaaa     bb]: 0..15 at 0, 15..17 at 15,
+                  [\taaaaaa bbb]: 0..8 at 0, 8..11 at 11
+                }
+                """);
 
         var emoji = string.Concat(Enumerable.Repeat("😀", 30));
-        var pieces = canvas.Wrapping(emoji, room)!;
-        await Assert.That(pieces.Length).IsGreaterThan(1);
-        foreach (var piece in pieces)
+        var wrapped = canvas.Wrapping(emoji, room)!;
+        await Assert.That(wrapped.Length).IsGreaterThan(1);
+        foreach (var piece in wrapped)
         {
             await Assert.That(char.IsLowSurrogate(emoji[piece.Start])).IsFalse();
         }
@@ -1150,12 +1189,46 @@ public class DiffViewTests
 
     // As GitHub Desktop says it of a diff with nothing in it.
     [Test]
-    public async Task EmptyMessages()
+    public Task EmptyMessages()
     {
-        await Assert.That(DiffView.EmptyMessage(new("a", null, GitChange.Untracked), false).Text).IsEqualTo("The file is empty.");
-        await Assert.That(DiffView.EmptyMessage(new("a", "b", GitChange.Renamed), false).Text).IsEqualTo("The file was renamed but not changed.");
-        await Assert.That(DiffView.EmptyMessage(new("a", null, GitChange.Modified), true)).IsEqualTo(("Only whitespace changes found.", "Show whitespace changes"));
-        await Assert.That(DiffView.EmptyMessage(new("a", null, GitChange.Modified), false).Text).IsEqualTo("No content changes found.");
+        (string File, Change Change, bool HideWhitespace)[] files =
+        [
+            ("new, and empty", new("a", null, GitChange.Untracked), false),
+            ("renamed only", new("a", "b", GitChange.Renamed), false),
+            ("modified, whitespace hidden", new("a", null, GitChange.Modified), true),
+            ("modified, whitespace shown", new("a", null, GitChange.Modified), false)
+        ];
+
+        return Verify(files.ToDictionary(_ => _.File, _ => Message(_.Change, _.HideWhitespace)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  new, and empty: {
+                    text: The file is empty.
+                  },
+                  renamed only: {
+                    text: The file was renamed but not changed.
+                  },
+                  modified, whitespace hidden: {
+                    text: Only whitespace changes found.,
+                    button: Show whitespace changes
+                  },
+                  modified, whitespace shown: {
+                    text: No content changes found.
+                  }
+                }
+                """);
+
+        static object Message(Change file, bool hideWhitespace)
+        {
+            var (text, button) = DiffView.EmptyMessage(file, hideWhitespace);
+            return new
+            {
+                text,
+                button
+            };
+        }
     }
 
     // Too big to show straight away: said, and shown when asked.

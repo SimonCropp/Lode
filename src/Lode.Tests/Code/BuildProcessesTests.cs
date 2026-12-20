@@ -7,13 +7,29 @@ public class BuildProcessesTests
     // A dotnet running a node a build left, or the compiler server, is one; dotnet running
     // anything else, a build still going or an app, isn't.
     [Test]
-    public async Task WhichServerADotnetRuns()
+    public Task WhichServerADotnetRuns()
     {
-        await Assert.That(BuildProcesses.ServerIn("\"C:\\Program Files\\dotnet\\dotnet.exe\" \"C:\\Program Files\\dotnet\\sdk\\11.0.100\\MSBuild.dll\" -nologo -nodemode:1 -nodeReuse:true -low:false")).IsEqualTo("MSBuild");
-        await Assert.That(BuildProcesses.ServerIn("\"C:\\Program Files\\dotnet\\dotnet.exe\" exec \"C:\\Program Files\\dotnet\\sdk\\11.0.100\\Roslyn\\bincore\\VBCSCompiler.dll\" \"-pipename:abc\"")).IsEqualTo("VBCSCompiler");
-        await Assert.That(BuildProcesses.ServerIn("\"C:\\Program Files\\dotnet\\dotnet.exe\" build")).IsNull();
-        await Assert.That(BuildProcesses.ServerIn("dotnet App.dll")).IsNull();
-        await Assert.That(BuildProcesses.ServerIn(null)).IsNull();
+        string?[] commandLines =
+        [
+            "\"C:\\Program Files\\dotnet\\dotnet.exe\" \"C:\\Program Files\\dotnet\\sdk\\11.0.100\\MSBuild.dll\" -nologo -nodemode:1 -nodeReuse:true -low:false",
+            "\"C:\\Program Files\\dotnet\\dotnet.exe\" exec \"C:\\Program Files\\dotnet\\sdk\\11.0.100\\Roslyn\\bincore\\VBCSCompiler.dll\" \"-pipename:abc\"",
+            "\"C:\\Program Files\\dotnet\\dotnet.exe\" build",
+            "dotnet App.dll",
+            null
+        ];
+
+        return Verify(commandLines.ToDictionary(_ => _ ?? "(no command line)", _ => BuildProcesses.ServerIn(_) ?? "(none)"))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  "C:\Program Files\dotnet\dotnet.exe" "C:\Program Files\dotnet\sdk\11.0.100\MSBuild.dll" -nologo -nodemode:1 -nodeReuse:true -low:false: MSBuild,
+                  "C:\Program Files\dotnet\dotnet.exe" exec "C:\Program Files\dotnet\sdk\11.0.100\Roslyn\bincore\VBCSCompiler.dll" "-pipename:abc": VBCSCompiler,
+                  "C:\Program Files\dotnet\dotnet.exe" build: (none),
+                  dotnet App.dll: (none),
+                  (no command line): (none)
+                }
+                """);
     }
 
     // Read from the process itself, as Task Manager shows it.

@@ -23,10 +23,23 @@ public class RepositoryCloneTests
         Directory.CreateDirectory(code.At("Newtonsoft.Json-2"));
         var nextNumber = RepositoryClone.Destination(code.Root, link);
 
-        await Assert.That(code.Relative(top)).IsEqualTo("Newtonsoft.Json");
-        await Assert.That(code.Relative(underOwner)).IsEqualTo("JamesNK/Newtonsoft.Json");
-        await Assert.That(code.Relative(numbered)).IsEqualTo("Newtonsoft.Json-2");
-        await Assert.That(code.Relative(nextNumber)).IsEqualTo("Newtonsoft.Json-3");
+        await Verify(
+                new
+                {
+                    top = code.Relative(top),
+                    underOwner = code.Relative(underOwner),
+                    numbered = code.Relative(numbered),
+                    nextNumber = code.Relative(nextNumber)
+                })
+            .Snapshot(
+                """
+                {
+                  top: Newtonsoft.Json,
+                  underOwner: JamesNK/Newtonsoft.Json,
+                  numbered: Newtonsoft.Json-2,
+                  nextNumber: Newtonsoft.Json-3
+                }
+                """);
     }
 
     // A clone inside another repository is one the link would not find.

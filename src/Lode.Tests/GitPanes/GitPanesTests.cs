@@ -9,14 +9,31 @@ public partial class GitPanesTests
     // Slides back only once nothing keeps it out: the pointer, the focus, a menu of its own, a
     // button held down, or a window in front, the Discard question say.
     [Test]
-    public async Task ShouldRetract()
+    public Task ShouldRetract()
     {
-        await Assert.That(GitPanes.ShouldRetract(pointerOver: false, focusInside: false, windowActive: true, menuOpen: false, buttonDown: false)).IsTrue();
-        await Assert.That(GitPanes.ShouldRetract(pointerOver: true, focusInside: false, windowActive: true, menuOpen: false, buttonDown: false)).IsFalse();
-        await Assert.That(GitPanes.ShouldRetract(pointerOver: false, focusInside: true, windowActive: true, menuOpen: false, buttonDown: false)).IsFalse();
-        await Assert.That(GitPanes.ShouldRetract(pointerOver: false, focusInside: false, windowActive: false, menuOpen: false, buttonDown: false)).IsFalse();
-        await Assert.That(GitPanes.ShouldRetract(pointerOver: false, focusInside: false, windowActive: true, menuOpen: true, buttonDown: false)).IsFalse();
-        await Assert.That(GitPanes.ShouldRetract(pointerOver: false, focusInside: false, windowActive: true, menuOpen: false, buttonDown: true)).IsFalse();
+        (string Keeping, bool PointerOver, bool FocusInside, bool WindowActive, bool MenuOpen, bool ButtonDown)[] keeping =
+        [
+            ("nothing keeping it out", false, false, true, false, false),
+            ("the pointer over it", true, false, true, false, false),
+            ("the focus in it", false, true, true, false, false),
+            ("a window in front", false, false, false, false, false),
+            ("a menu of its own open", false, false, true, true, false),
+            ("a button held down", false, false, true, false, true)
+        ];
+
+        return Verify(keeping.ToDictionary(_ => _.Keeping, _ => GitPanes.ShouldRetract(_.PointerOver, _.FocusInside, _.WindowActive, _.MenuOpen, _.ButtonDown)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  nothing keeping it out: true,
+                  the pointer over it: false,
+                  the focus in it: false,
+                  a window in front: false,
+                  a menu of its own open: false,
+                  a button held down: false
+                }
+                """);
     }
 
     // Outside a repository, no strip and no panes.
@@ -39,12 +56,20 @@ public partial class GitPanesTests
     // The room beside the tree, the strip's included, decides where the panes go: beside the
     // list where it stays 500 wide with them there, both or one, otherwise over it.
     [Test]
-    public async Task LayoutForTheRoom()
+    public Task LayoutForTheRoom()
     {
-        await Assert.That(GitPanes.LayoutFor(883, 380, 500, 4)).IsEqualTo(PaneLayout.Narrow);
-        await Assert.That(GitPanes.LayoutFor(884, 380, 500, 4)).IsEqualTo(PaneLayout.Medium);
-        await Assert.That(GitPanes.LayoutFor(1267, 380, 500, 4)).IsEqualTo(PaneLayout.Medium);
-        await Assert.That(GitPanes.LayoutFor(1268, 380, 500, 4)).IsEqualTo(PaneLayout.Wide);
+        int[] widths = [883, 884, 1267, 1268];
+
+        return Verify(widths.ToDictionary(_ => _, _ => GitPanes.LayoutFor(_, 380, 500, 4)))
+            .Snapshot(
+                """
+                {
+                  883: Narrow,
+                  884: Medium,
+                  1267: Medium,
+                  1268: Wide
+                }
+                """);
     }
 
     // The panes follow how wide the window is: too narrow, a tab for each on the strip; room for
@@ -356,12 +381,20 @@ public partial class GitPanesTests
 
     // The badge on Changes' icon: none for no changes, up to 99, then 99+.
     [Test]
-    public async Task BadgeText()
+    public Task BadgeText()
     {
-        await Assert.That(EdgeStrip.BadgeText(0)).IsNull();
-        await Assert.That(EdgeStrip.BadgeText(7)).IsEqualTo("7");
-        await Assert.That(EdgeStrip.BadgeText(99)).IsEqualTo("99");
-        await Assert.That(EdgeStrip.BadgeText(1234)).IsEqualTo("99+");
+        int[] changes = [0, 7, 99, 1234];
+
+        return Verify(changes.ToDictionary(_ => _, _ => EdgeStrip.BadgeText(_) ?? "(none)"))
+            .Snapshot(
+                """
+                {
+                  0: (none),
+                  7: 7,
+                  99: 99,
+                  1234: 99+
+                }
+                """);
     }
 
     // Over a file's status icon, what it stands for; elsewhere on the row, the file and what happened
@@ -716,13 +749,13 @@ public partial class GitPanesTests
     // With nothing uncommitted, what to do next: pull, then push after where both have moved on,
     // pull, push, or sync a fork; nothing where there is nothing to do.
     [Test]
-    public async Task NoChangesSuggestions()
+    public Task NoChangesSuggestions()
     {
-        static string? Suggested(GitState? state)
+        static string Suggested(GitState? state)
         {
             if (NoChanges.SuggestionFor(state) is not { } suggestion)
             {
-                return null;
+                return "(none)";
             }
 
             return $"{suggestion.Button} {suggestion.Part}: {suggestion.Text}";
@@ -735,13 +768,37 @@ public partial class GitPanesTests
                 ForkBehind = forkBehind
             };
 
-        await Assert.That(Suggested(null)).IsNull();
-        await Assert.That(Suggested(State(0, 0))).IsNull();
-        await Assert.That(Suggested(State(2, 0))).IsEqualTo("Push… Ahead: 2 commits not pushed yet.");
-        await Assert.That(Suggested(State(0, 3))).IsEqualTo("Pull… Behind: 3 commits to pull, as of the last fetch.");
-        await Assert.That(Suggested(State(1, 3))).IsEqualTo("Pull… Behind: 3 commits to pull, and 1 commit here to push after them, as of the last fetch.");
-        await Assert.That(Suggested(State(0, 0) with { Branch = "feature", UpstreamName = null, Unpublished = true })).IsEqualTo("Publish… Unpublished: feature isn't on origin yet.");
-        await Assert.That(Suggested(State(0, 0, 4))).IsEqualTo("Sync fork… ForkBehind: 4 commits on the repository this was forked from to bring in, as of the last fetch.");
+        var unpublished = State(0, 0) with
+        {
+            Branch = "feature",
+            UpstreamName = null,
+            Unpublished = true
+        };
+        (string State, GitState? Of)[] states =
+        [
+            ("unread", null),
+            ("level with origin", State(0, 0)),
+            ("2 ahead", State(2, 0)),
+            ("3 behind", State(0, 3)),
+            ("1 ahead, 3 behind", State(1, 3)),
+            ("a branch not published", unpublished),
+            ("4 behind the repository forked from", State(0, 0, 4))
+        ];
+
+        return Verify(states.ToDictionary(_ => _.State, _ => Suggested(_.Of)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  unread: (none),
+                  level with origin: (none),
+                  2 ahead: Push… Ahead: 2 commits not pushed yet.,
+                  3 behind: Pull… Behind: 3 commits to pull, as of the last fetch.,
+                  1 ahead, 3 behind: Pull… Behind: 3 commits to pull, and 1 commit here to push after them, as of the last fetch.,
+                  a branch not published: Publish… Unpublished: feature isn't on origin yet.,
+                  4 behind the repository forked from: Sync fork… ForkBehind: 4 commits on the repository this was forked from to bring in, as of the last fetch.
+                }
+                """);
     }
 
     // Nothing uncommitted, once read, says so in place of the files, suggesting what to do next:

@@ -722,11 +722,34 @@ public class UndoHistoryTests
         var plain = ShellFileOperation.Run(IntPtr.Zero, ShellFileOperation.Kind.Rename, [fixture.At("notes.aleph")], "renamed.aleph", ShellFileOperation.NoConfirmation);
         var missing = ShellFileOperation.Run(IntPtr.Zero, ShellFileOperation.Kind.Rename, [fixture.At("missing.aleph")], "renamed.aleph", ShellFileOperation.NoConfirmation);
 
+        string RenamedTo(ShellFileOperation.Outcome outcome)
+        {
+            if (UndoHistory.ShellFileActions.RenamedTo(outcome) is not { } path)
+            {
+                return "(none)";
+            }
+
+            return fixture.Relative(path);
+        }
+
         await Assert.That(File.Exists(fixture.At("Archive", "guide.aleph"))).IsTrue();
-        await Assert.That(UndoHistory.ShellFileActions.RenamedTo(merged)).IsEqualTo(fixture.At("Archive"));
-        await Assert.That(UndoHistory.ShellFileActions.RenamedTo(empty)).IsEqualTo(fixture.At("Archive"));
-        await Assert.That(UndoHistory.ShellFileActions.RenamedTo(plain)).IsEqualTo(fixture.At("renamed.aleph"));
-        await Assert.That(UndoHistory.ShellFileActions.RenamedTo(missing)).IsNull();
+        await Verify(
+                new
+                {
+                    merged = RenamedTo(merged),
+                    empty = RenamedTo(empty),
+                    plain = RenamedTo(plain),
+                    missing = RenamedTo(missing)
+                })
+            .Snapshot(
+                """
+                {
+                  merged: Projects/Archive,
+                  empty: Projects/Archive,
+                  plain: Projects/renamed.aleph,
+                  missing: (none)
+                }
+                """);
     }
 
     // On disk: a new folder deleted since. Windows' copy engine refuses everything it is asked

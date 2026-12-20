@@ -177,17 +177,34 @@ public class NpmCacheTests
         var none = scratch.At("none");
         Directory.CreateDirectory(none);
         var local = scratch.At("local");
-        var fallback = Path.Combine(local, "npm-cache");
-
-        await Assert.That(NpmCache.Folder(@"E:\from-environment", withCache, local)).IsEqualTo(@"E:\from-environment");
-        await Assert.That(NpmCache.Folder("", withCache, local)).IsEqualTo(@"D:\npm-cache");
-        await Assert.That(NpmCache.Folder(null, withCache, local)).IsEqualTo(@"D:\npm-cache");
-        await Assert.That(NpmCache.Folder(null, withoutCache, local)).IsEqualTo(fallback);
-        await Assert.That(NpmCache.Folder(null, none, local)).IsEqualTo(fallback);
+        (string Where, string? Environment, string Profile)[] places =
+        [
+            ("npm_config_cache set", @"E:\from-environment", withCache),
+            ("npm_config_cache empty, an .npmrc with a cache line", "", withCache),
+            ("an .npmrc with a cache line", null, withCache),
+            ("an .npmrc with no cache line", null, withoutCache),
+            ("no .npmrc", null, none)
+        ];
+        var folders = places.ToDictionary(_ => _.Where, _ => NpmCache.Folder(_.Environment, _.Profile, local));
         using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.None))
         {
-            await Assert.That(NpmCache.Folder(null, unreadable, local)).IsEqualTo(fallback);
+            folders["an .npmrc that can't be read"] = NpmCache.Folder(null, unreadable, local);
         }
+
+        await Verify(folders)
+            .DontSortDictionaries()
+            .ScrubLinesWithReplace(scratch.Scrub)
+            .Snapshot(
+                """
+                {
+                  npm_config_cache set: E:\from-environment,
+                  npm_config_cache empty, an .npmrc with a cache line: D:\npm-cache,
+                  an .npmrc with a cache line: D:\npm-cache,
+                  an .npmrc with no cache line: {Code}\local\npm-cache,
+                  no .npmrc: {Code}\local\npm-cache,
+                  an .npmrc that can't be read: {Code}\local\npm-cache
+                }
+                """);
     }
 
     // A scoped package's slash is escaped, as npm asks for it, and the answer is its latest tag.
@@ -196,11 +213,26 @@ public class NpmCacheTests
     {
         using var document = JsonDocument.Parse("""{"name": "react", "dist-tags": {"latest": "19.1.0", "next": "19.2.0-canary.1"}}""");
         using var none = JsonDocument.Parse("""{"name": "react"}""");
+        string[] packages = ["@types/node", "react"];
 
-        await Assert.That(NpmRegistry.Url("@types/node")).IsEqualTo("https://registry.npmjs.org/@types%2fnode");
-        await Assert.That(NpmRegistry.Url("react")).IsEqualTo("https://registry.npmjs.org/react");
-        await Assert.That(NpmRegistry.Latest(document)).IsEqualTo("19.1.0");
-        await Assert.That(NpmRegistry.Latest(none)).IsNull();
+        await Verify(
+                new
+                {
+                    urls = packages.ToDictionary(_ => _, NpmRegistry.Url),
+                    latest = NpmRegistry.Latest(document),
+                    latestWithNoTags = NpmRegistry.Latest(none) ?? "(none)"
+                })
+            .Snapshot(
+                """
+                {
+                  urls: {
+                    @types/node: https://registry.npmjs.org/@types%2fnode,
+                    react: https://registry.npmjs.org/react
+                  },
+                  latest: 19.1.0,
+                  latestWithNoTags: (none)
+                }
+                """);
     }
 
     sealed class Reports(List<string> lines) : IProgress<string>

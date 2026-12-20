@@ -359,15 +359,33 @@ public class BranchCleanupTests
     // Commits would be lost where neither main nor origin has them: never pushed, gone from
     // origin, or with commits not pushed, and neither merged nor with its changes in main.
     [Test]
-    public async Task LosesCommitsNowhereElse()
+    public Task LosesCommitsNowhereElse()
     {
-        await Assert.That(BranchCleanup.LosesCommits(Weighed("local", 1))).IsTrue();
-        await Assert.That(BranchCleanup.LosesCommits(Weighed("gone", 1, "origin/gone", gone: true))).IsTrue();
-        await Assert.That(BranchCleanup.LosesCommits(Weighed("ahead", 1, "origin/ahead", unpushed: 1))).IsTrue();
-        await Assert.That(BranchCleanup.LosesCommits(Weighed("no-default", 1, ahead: null, files: null, defaultBranch: null))).IsTrue();
-        await Assert.That(BranchCleanup.LosesCommits(Weighed("pushed", 1, "origin/pushed"))).IsFalse();
-        await Assert.That(BranchCleanup.LosesCommits(Weighed("merged", 1, ahead: 0, files: null))).IsFalse();
-        await Assert.That(BranchCleanup.LosesCommits(Weighed("squashed", 1, "origin/squashed", gone: true, files: 0))).IsFalse();
+        BranchCleanup.Branch[] branches =
+        [
+            Weighed("local", 1),
+            Weighed("gone", 1, "origin/gone", gone: true),
+            Weighed("ahead", 1, "origin/ahead", unpushed: 1),
+            Weighed("no-default", 1, ahead: null, files: null, defaultBranch: null),
+            Weighed("pushed", 1, "origin/pushed"),
+            Weighed("merged", 1, ahead: 0, files: null),
+            Weighed("squashed", 1, "origin/squashed", gone: true, files: 0)
+        ];
+
+        return Verify(branches.ToDictionary(_ => _.Name, BranchCleanup.LosesCommits))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  local: true,
+                  gone: true,
+                  ahead: true,
+                  no-default: true,
+                  pushed: false,
+                  merged: false,
+                  squashed: false
+                }
+                """);
     }
 
     [Test]
@@ -690,19 +708,51 @@ public class BranchCleanupTests
     // never one of the default branch's name, release here, of any case, nor one of the usual
     // long-lived names. One only on the remote goes from there anyway, so is offered nothing.
     [Test]
-    public async Task WhichRemoteBranchDeleteOffers()
+    public Task WhichRemoteBranchDeleteOffers()
     {
         var listing = new GitBranches.Listing("feature", new("release", false, null, false, "origin/release"), [], [], []);
-        string? Offered(string name, string? upstream, bool gone = false, bool remote = false) =>
-            BranchCleanup.RemoteToDelete(listing, new(name, remote, null, false, upstream, Gone: gone));
+        GitBranches.Branch[] branches =
+        [
+            new("feature", false, null, false, "origin/feature"),
+            new("feature", false, null, false, "origin/feature", Gone: true),
+            new("feature", false, null, false),
+            new("fix", false, null, false, "origin/release/2.0"),
+            new("feature", false, null, false, "origin/main"),
+            new("Release", false, null, false, "origin/Release"),
+            new("develop", false, null, false, "origin/develop"),
+            new("origin/feature", true, null, false)
+        ];
 
-        await Assert.That(Offered("feature", "origin/feature")).IsEqualTo("origin/feature");
-        await Assert.That(Offered("feature", "origin/feature", gone: true)).IsNull();
-        await Assert.That(Offered("feature", null)).IsNull();
-        await Assert.That(Offered("fix", "origin/release/2.0")).IsNull();
-        await Assert.That(Offered("feature", "origin/main")).IsNull();
-        await Assert.That(Offered("Release", "origin/Release")).IsNull();
-        await Assert.That(Offered("develop", "origin/develop")).IsNull();
-        await Assert.That(Offered("origin/feature", null, remote: true)).IsNull();
+        return Verify(branches.ToDictionary(Tracking, _ => BranchCleanup.RemoteToDelete(listing, _) ?? "(none)"))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  feature tracking origin/feature: origin/feature,
+                  feature tracking origin/feature, gone: (none),
+                  feature tracking nothing: (none),
+                  fix tracking origin/release/2.0: (none),
+                  feature tracking origin/main: (none),
+                  Release tracking origin/Release: (none),
+                  develop tracking origin/develop: (none),
+                  origin/feature tracking nothing, only on the remote: (none)
+                }
+                """);
+
+        static string Tracking(GitBranches.Branch branch)
+        {
+            var text = $"{branch.Name} tracking {branch.Upstream ?? "nothing"}";
+            if (branch.Gone)
+            {
+                text += ", gone";
+            }
+
+            if (branch.Remote)
+            {
+                text += ", only on the remote";
+            }
+
+            return text;
+        }
     }
 }

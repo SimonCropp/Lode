@@ -465,11 +465,25 @@ public class RepositoryLinksTests
     }
 
     [Test]
-    public async Task HandlerOf()
+    public Task HandlerOf()
     {
-        await Assert.That(RepositoryLinks.HandlerOf("x-github-client://openRepo/https://github.com/owner/repo")).IsEqualTo(RepositoryLinks.GitHubDesktop);
-        await Assert.That(RepositoryLinks.HandlerOf("GIT-CLIENT://clone?repo=x")).IsEqualTo(RepositoryLinks.VisualStudio);
-        await Assert.That(RepositoryLinks.HandlerOf(@"D:\Code")).IsNull();
-        await Assert.That(RepositoryLinks.HandlerOf("x-github-desktop-auth://oauth")).IsNull();
+        string[] arguments =
+        [
+            "x-github-client://openRepo/https://github.com/owner/repo",
+            "GIT-CLIENT://clone?repo=x",
+            @"D:\Code",
+            "x-github-desktop-auth://oauth"
+        ];
+
+        return Verify(arguments.ToDictionary(_ => _, _ => RepositoryLinks.HandlerOf(_)?.Id ?? "(none)"))
+            .Snapshot(
+                """
+                {
+                  D:\Code: (none),
+                  GIT-CLIENT://clone?repo=x: visualStudio,
+                  x-github-client://openRepo/https://github.com/owner/repo: gitHubDesktop,
+                  x-github-desktop-auth://oauth: (none)
+                }
+                """);
     }
 }

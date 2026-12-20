@@ -419,7 +419,7 @@ public class NugetPreviewTests
     // has reached 72 hours, a day old or under hasn't, and neither has one whose source didn't say
     // when. One it exempts has, however young, and whether its source said when or not.
     [Test]
-    public async Task HasReachedTheMinimumPublishAgeToTheMinute()
+    public Task HasReachedTheMinimumPublishAgeToTheMinute()
     {
         var justShort = changes[0] with
         {
@@ -428,6 +428,10 @@ public class NugetPreviewTests
         var justReached = changes[0] with
         {
             Published = now.AddDays(-7)
+        };
+        var heldADay = changes[5] with
+        {
+            Published = now.AddDays(-1)
         };
         var heldBack = changes[5] with
         {
@@ -441,18 +445,39 @@ public class NugetPreviewTests
         {
             Published = null
         };
+        (string Published, PackageChange Change, int Hours)[] published =
+        [
+            ("7 days less a minute ago, 7 days picked", justShort, 168),
+            ("7 days ago, 7 days picked", justReached, 168),
+            ("7 days less a minute ago, none picked", justShort, 0),
+            ("not said, none picked", changes[4], 0),
+            ("not said, 7 days picked", changes[4], 168),
+            ("3 days ago, held to 72 hours, 30 days picked", changes[5], 720),
+            ("a day ago, held to 72 hours, none picked", heldADay, 0),
+            ("6 hours ago, held to 72 hours, none picked", heldBack, 0),
+            ("not said, held to 72 hours, none picked", heldUnknown, 0),
+            ("a day ago, exempt, 30 days picked", changes[6], 720),
+            ("not said, exempt, 7 days picked", exemptUnknown, 168)
+        ];
 
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(justShort, 168, now)).IsFalse();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(justReached, 168, now)).IsTrue();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(justShort, 0, now)).IsTrue();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[4], 0, now)).IsTrue();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[4], 168, now)).IsFalse();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[5], 720, now)).IsTrue();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[5] with { Published = now.AddDays(-1) }, 0, now)).IsFalse();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(heldBack, 0, now)).IsFalse();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(heldUnknown, 0, now)).IsFalse();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(changes[6], 720, now)).IsTrue();
-        await Assert.That(NugetPreviewForm.HasReachedMinPublishAge(exemptUnknown, 168, now)).IsTrue();
+        return Verify(published.ToDictionary(_ => _.Published, _ => NugetPreviewForm.HasReachedMinPublishAge(_.Change, _.Hours, now)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  7 days less a minute ago, 7 days picked: false,
+                  7 days ago, 7 days picked: true,
+                  7 days less a minute ago, none picked: true,
+                  not said, none picked: true,
+                  not said, 7 days picked: false,
+                  3 days ago, held to 72 hours, 30 days picked: true,
+                  a day ago, held to 72 hours, none picked: false,
+                  6 hours ago, held to 72 hours, none picked: false,
+                  not said, held to 72 hours, none picked: false,
+                  a day ago, exempt, 30 days picked: true,
+                  not said, exempt, 7 days picked: true
+                }
+                """);
     }
 
     // Alpha's update, 10 days old, is ticked, and Beta's, 6 hours old, isn't, under the 1 day minimum

@@ -187,11 +187,25 @@ public class GitWorktreesTests
         var submodule = Path.Combine(repo, "lib");
         Directory.CreateDirectory(submodule);
         await File.WriteAllTextAsync(Path.Combine(submodule, ".git"), "gitdir: ../.git/modules/lib\n");
+        (string Folder, string Path)[] folders =
+        [
+            ("a worktree added", feature),
+            ("the main one", repo),
+            ("a submodule", submodule),
+            ("no repository", code.Root)
+        ];
 
-        await Assert.That(GitWorktrees.IsAdded(feature)).IsTrue();
-        await Assert.That(GitWorktrees.IsAdded(repo)).IsFalse();
-        await Assert.That(GitWorktrees.IsAdded(submodule)).IsFalse();
-        await Assert.That(GitWorktrees.IsAdded(code.Root)).IsFalse();
+        await Verify(folders.ToDictionary(_ => _.Folder, _ => GitWorktrees.IsAdded(_.Path)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  a worktree added: true,
+                  the main one: false,
+                  a submodule: false,
+                  no repository: false
+                }
+                """);
     }
 
     // Read from the files, for the status bar's menu: the main one, one added, and one locked.

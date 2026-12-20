@@ -860,15 +860,29 @@ public class ContentSearchTests
         Write(scratch.Root, @"tests\App.cs", "alpha");
         Write(scratch.Root, @"tests\obj\Gen.cs", "alpha");
 
-        var inSource = await Find(new("alpha", @"src\*.cs"), scratch.Root);
-        var named = await Find(new("alpha", "SRC/App.?s"), scratch.Root);
-        var notSourceObj = await Find(new("alpha", @"-src\obj\"), scratch.Root);
-        var notAnyGen = await Find(new("alpha", @"-*\obj\Gen.cs"), scratch.Root);
-
-        await Assert.That(Paths(inSource, scratch.Root)).IsEquivalentTo([@"src\App.cs", @"src\obj\Gen.cs"]);
-        await Assert.That(Paths(named, scratch.Root)).IsEquivalentTo([@"src\App.cs"]);
-        await Assert.That(Paths(notSourceObj, scratch.Root)).IsEquivalentTo([@"src\App.cs", @"tests\App.cs", @"tests\obj\Gen.cs"]);
-        await Assert.That(Paths(notAnyGen, scratch.Root)).IsEquivalentTo([@"src\App.cs", @"tests\App.cs"]);
+        await Verify(await PathsFound(scratch.Root, @"src\*.cs", "SRC/App.?s", @"-src\obj\", @"-*\obj\Gen.cs"))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  src\*.cs: [
+                    src\App.cs,
+                    src\obj\Gen.cs
+                  ],
+                  SRC/App.?s: [
+                    src\App.cs
+                  ],
+                  -src\obj\: [
+                    src\App.cs,
+                    tests\App.cs,
+                    tests\obj\Gen.cs
+                  ],
+                  -*\obj\Gen.cs: [
+                    src\App.cs,
+                    tests\App.cs
+                  ]
+                }
+                """);
     }
 
     // ** as a part of its own, a slash after it, is any number of folders, none among them, as
@@ -885,15 +899,34 @@ public class ContentSearchTests
         Write(scratch.Root, @"node_modules\lib.js", "alpha");
         Write(scratch.Root, @"src\node_modules\lib.js", "alpha");
 
-        var inSource = await Find(new("alpha", "src/**/*.cs"), scratch.Root);
-        var anywhere = await Find(new("alpha", @"**\*.cs"), scratch.Root);
-        var inObj = await Find(new("alpha", "src/**/obj/*.cs"), scratch.Root);
-        var noModules = await Find(new("alpha", "-**/node_modules"), scratch.Root);
-
-        await Assert.That(Paths(inSource, scratch.Root)).IsEquivalentTo([@"src\App.cs", @"src\obj\Gen.cs", @"src\deep\obj\Deep.cs"]);
-        await Assert.That(Paths(anywhere, scratch.Root)).IsEquivalentTo(["Top.cs", @"src\App.cs", @"src\obj\Gen.cs", @"src\deep\obj\Deep.cs"]);
-        await Assert.That(Paths(inObj, scratch.Root)).IsEquivalentTo([@"src\obj\Gen.cs", @"src\deep\obj\Deep.cs"]);
-        await Assert.That(Paths(noModules, scratch.Root)).IsEquivalentTo(["Top.cs", @"src\App.cs", @"src\obj\Gen.cs", @"src\deep\obj\Deep.cs"]);
+        await Verify(await PathsFound(scratch.Root, "src/**/*.cs", @"**\*.cs", "src/**/obj/*.cs", "-**/node_modules"))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  src/**/*.cs: [
+                    src\App.cs,
+                    src\deep\obj\Deep.cs,
+                    src\obj\Gen.cs
+                  ],
+                  **\*.cs: [
+                    Top.cs,
+                    src\App.cs,
+                    src\deep\obj\Deep.cs,
+                    src\obj\Gen.cs
+                  ],
+                  src/**/obj/*.cs: [
+                    src\deep\obj\Deep.cs,
+                    src\obj\Gen.cs
+                  ],
+                  -**/node_modules: [
+                    Top.cs,
+                    src\App.cs,
+                    src\deep\obj\Deep.cs,
+                    src\obj\Gen.cs
+                  ]
+                }
+                """);
     }
 
     // Braces are alternatives, as in VS Code's files to include, the commas between them not
@@ -911,15 +944,36 @@ public class ContentSearchTests
         Write(scratch.Root, @"docs\App.ts", "alpha");
         Write(scratch.Root, @"bin\App.ts", "alpha");
 
-        var typeScript = await Find(new("alpha", "*.{ts,tsx}"), scratch.Root);
-        var nested = await Find(new("alpha", "*.{ts,js{,x}}"), scratch.Root);
-        var inFolders = await Find(new("alpha", "{src,tests}/*.ts"), scratch.Root);
-        var notInFolders = await Find(new("alpha", "-{bin,docs}/, *.ts"), scratch.Root);
-
-        await Assert.That(Paths(typeScript, scratch.Root)).IsEquivalentTo([@"bin\App.ts", @"docs\App.ts", @"src\App.ts", @"src\View.tsx", @"tests\App.ts"]);
-        await Assert.That(Paths(nested, scratch.Root)).IsEquivalentTo([@"bin\App.ts", @"docs\App.ts", @"src\App.ts", @"src\Old.js", @"src\Old.jsx", @"tests\App.ts"]);
-        await Assert.That(Paths(inFolders, scratch.Root)).IsEquivalentTo([@"src\App.ts", @"tests\App.ts"]);
-        await Assert.That(Paths(notInFolders, scratch.Root)).IsEquivalentTo([@"src\App.ts", @"tests\App.ts"]);
+        await Verify(await PathsFound(scratch.Root, "*.{ts,tsx}", "*.{ts,js{,x}}", "{src,tests}/*.ts", "-{bin,docs}/, *.ts"))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  *.{ts,tsx}: [
+                    bin\App.ts,
+                    docs\App.ts,
+                    src\App.ts,
+                    src\View.tsx,
+                    tests\App.ts
+                  ],
+                  *.{ts,js{,x}}: [
+                    bin\App.ts,
+                    docs\App.ts,
+                    src\App.ts,
+                    src\Old.js,
+                    src\Old.jsx,
+                    tests\App.ts
+                  ],
+                  {src,tests}/*.ts: [
+                    src\App.ts,
+                    tests\App.ts
+                  ],
+                  -{bin,docs}/, *.ts: [
+                    src\App.ts,
+                    tests\App.ts
+                  ]
+                }
+                """);
     }
 
     // A folder's name can have a comma in it, which otherwise ends an entry: in quotes it is the
@@ -1276,4 +1330,17 @@ public class ContentSearchTests
 
     static List<string> Paths(FindResults results, string root) =>
         results.Files.Select(_ => Path.GetRelativePath(root, _.Path)).ToList();
+
+    // The paths each pattern finds alpha in, in order.
+    static async Task<Dictionary<string, List<string>>> PathsFound(string root, params string[] patterns)
+    {
+        var found = new Dictionary<string, List<string>>();
+        foreach (var pattern in patterns)
+        {
+            var results = await Find(new("alpha", pattern), root);
+            found[pattern] = Paths(results, root).Order(StringComparer.Ordinal).ToList();
+        }
+
+        return found;
+    }
 }

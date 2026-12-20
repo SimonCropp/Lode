@@ -3253,23 +3253,37 @@ public class FolderViewTests
         using var view = await Open(fixture.Root);
         var names = Names(view);
 
-        string? Find(string text, int start)
+        string Find(string text, int start)
         {
             var index = view.FindRow(text, start);
             if (index < 0)
             {
-                return null;
+                return "(none)";
             }
 
             return names[index];
         }
 
         var first = view.FindRow("rep", 0);
+        (string Typed, string Text, int Start)[] typed =
+        [
+            ("rep, from the top", "rep", 0),
+            ("REP, from the one after the first found", "REP", first + 1),
+            ("a, from the last", "a", names.Count - 1),
+            ("zz, from the top", "zz", 0)
+        ];
 
-        await Assert.That(Find("rep", 0)).IsEqualTo("Report1.beta");
-        await Assert.That(Find("REP", first + 1)).IsEqualTo("report2.beta");
-        await Assert.That(Find("a", names.Count - 1)).IsEqualTo("Archive");
-        await Assert.That(Find("zz", 0)).IsNull();
+        await Verify(typed.ToDictionary(_ => _.Typed, _ => Find(_.Text, _.Start)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  rep, from the top: Report1.beta,
+                  REP, from the one after the first found: report2.beta,
+                  a, from the last: Archive,
+                  zz, from the top: (none)
+                }
+                """);
     }
 
     // Typed at the list itself, which holds no rows to look through and has the view do it.
@@ -5419,17 +5433,40 @@ public class FolderViewTests
         await File.WriteAllTextAsync(Path.Combine(tree, ".git"), $"gitdir: {own.Replace('\\', '/')}");
         GitCache.Watch(code.Root);
         ReadNow(main, tree, moved, nested);
-        var before = (GitCache.Keeps(main), GitCache.Keeps(tree), GitCache.Keeps(moved), GitCache.Keeps(nested));
+        string[] repos = [main, tree, moved, nested];
+
+        Dictionary<string, bool> Kept() =>
+            repos.ToDictionary(code.Relative, GitCache.Keeps);
+
+        var before = Kept();
 
         GitCache.ChangedAt(own, WatcherChangeTypes.Deleted);
         GitCache.ChangedAt(moved, WatcherChangeTypes.Renamed);
         GitCache.ChangedAt(code.At("Group"), WatcherChangeTypes.Deleted);
 
-        await Assert.That(before).IsEqualTo((true, true, true, true));
-        await Assert.That(GitCache.Keeps(tree)).IsFalse();
-        await Assert.That(GitCache.Keeps(moved)).IsFalse();
-        await Assert.That(GitCache.Keeps(nested)).IsFalse();
-        await Assert.That(GitCache.Keeps(main)).IsTrue();
+        await Verify(
+                new
+                {
+                    before,
+                    after = Kept()
+                })
+            .Snapshot(
+                """
+                {
+                  before: {
+                    Group/Nested: true,
+                    Main: true,
+                    Moved: true,
+                    Tree: true
+                  },
+                  after: {
+                    Group/Nested: false,
+                    Main: true,
+                    Moved: false,
+                    Tree: false
+                  }
+                }
+                """);
     }
 
     // What the in-process reader found of a repository's files, written again unchanged, is let

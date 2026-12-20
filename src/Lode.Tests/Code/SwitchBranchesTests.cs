@@ -180,12 +180,27 @@ public class SwitchBranchesTests
 
     // Repositories with different default branches name each, the most of them first.
     [Test]
-    public async Task DefaultBranchesNamedWhereTheyDiffer()
+    public Task DefaultBranchesNamedWhereTheyDiffer()
     {
-        await Assert.That(CodeMenu.DefaultNames(["main"])).IsEqualTo(" (main)");
-        await Assert.That(CodeMenu.DefaultNames(["master", "develop", "develop", null])).IsEqualTo(" (develop, master)");
-        await Assert.That(CodeMenu.DefaultNames(["a", "b", "c", "d", "d"])).IsEqualTo(" (d, a, b, …)");
-        await Assert.That(CodeMenu.DefaultNames([null])).IsEqualTo("");
+        string?[][] defaults =
+        [
+            ["main"],
+            ["master", "develop", "develop", null],
+            ["a", "b", "c", "d", "d"],
+            [null]
+        ];
+
+        return Verify(defaults.ToDictionary(_ => string.Join(", ", _.Select(name => name ?? "(none)")), _ => $"[{CodeMenu.DefaultNames(_)}]"))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  main: [ (main)],
+                  master, develop, develop, (none): [ (develop, master)],
+                  a, b, c, d, d: [ (d, a, b, …)],
+                  (none): []
+                }
+                """);
     }
 
     static string Branch(string repo) =>

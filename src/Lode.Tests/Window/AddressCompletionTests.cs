@@ -10,11 +10,30 @@ public partial class AddressCompletionTests
     public async Task TextIsTakenFromTheFolderOpen()
     {
         using var fixture = Scratch();
+        string[] typed = [@"src\Lo", @"src\", "src/L", "S"];
 
-        await Assert.That(Offered(@"src\Lo", fixture.Root)).IsEquivalentTo([@"src\Lode"], CollectionOrdering.Matching);
-        await Assert.That(Offered(@"src\", fixture.Root)).IsEquivalentTo([@"src\Lib", @"src\Lode"], CollectionOrdering.Matching);
-        await Assert.That(Offered("src/L", fixture.Root)).IsEquivalentTo(["src/Lib", "src/Lode"], CollectionOrdering.Matching);
-        await Assert.That(Offered("S", fixture.Root)).IsEquivalentTo(["Source", "src"], CollectionOrdering.Matching);
+        await Verify(typed.ToDictionary(_ => _, _ => Offered(_, fixture.Root)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  src\Lo: [
+                    src\Lode
+                  ],
+                  src\: [
+                    src\Lib,
+                    src\Lode
+                  ],
+                  src/L: [
+                    src/Lib,
+                    src/Lode
+                  ],
+                  S: [
+                    Source,
+                    src
+                  ]
+                }
+                """);
     }
 
     // ..\ offers the folders beside the folder open, and .. itself is offered as a dot is typed.

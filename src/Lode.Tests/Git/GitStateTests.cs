@@ -206,22 +206,43 @@ public class GitStateTests
     }
 
     [Test]
-    public async Task Describes()
+    public Task Describes()
     {
-        await Assert.That(State("main", 0, 0, 0).Describe()).IsEqualTo("main");
-        await Assert.That(State("main", 1, 0, 0).Describe()).IsEqualTo("main · 1 change");
-        await Assert.That(State("main", 1234, 2, 1).Describe()).IsEqualTo("main · 1,234 changes · 2 ahead · 1 behind");
-        await Assert.That(State("main", 0, 0, 5).Describe()).IsEqualTo("main · 5 behind");
-        await Assert.That((State("main", 0, 1, 0) with
+        var forkBehind = State("main", 0, 1, 0) with
         {
             ForkBehind = 12
-        }).Describe()).IsEqualTo("main · 1 ahead · 12 behind upstream");
-        await Assert.That(State(null, 2, 0, 0).Describe()).IsEqualTo("Detached at 0123456 · 2 changes");
-        await Assert.That(new GitState("main", null, 0, 0, []).Describe()).IsEqualTo("main · no commits yet");
-        await Assert.That((State("feature", 1, 0, 0) with
+        };
+        var unpublished = State("feature", 1, 0, 0) with
         {
             Unpublished = true
-        }).Describe()).IsEqualTo("feature · 1 change · not published");
+        };
+        (string State, GitState Of)[] states =
+        [
+            ("on main, nothing to say", State("main", 0, 0, 0)),
+            ("a change", State("main", 1, 0, 0)),
+            ("1234 changes, 2 ahead, 1 behind", State("main", 1234, 2, 1)),
+            ("5 behind", State("main", 0, 0, 5)),
+            ("1 ahead, 12 behind the repository forked from", forkBehind),
+            ("detached, 2 changes", State(null, 2, 0, 0)),
+            ("no commits yet", new("main", null, 0, 0, [])),
+            ("on a branch not published, a change", unpublished)
+        ];
+
+        return Verify(states.ToDictionary(_ => _.State, _ => _.Of.Describe()))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  on main, nothing to say: main,
+                  a change: main · 1 change,
+                  1234 changes, 2 ahead, 1 behind: main · 1,234 changes · 2 ahead · 1 behind,
+                  5 behind: main · 5 behind,
+                  1 ahead, 12 behind the repository forked from: main · 1 ahead · 12 behind upstream,
+                  detached, 2 changes: Detached at 0123456 · 2 changes,
+                  no commits yet: main · no commits yet,
+                  on a branch not published, a change: feature · 1 change · not published
+                }
+                """);
     }
 
     // The status bar shows each part on its own, to act on: the same text as Describe, part by

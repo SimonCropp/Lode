@@ -191,13 +191,29 @@ public partial class ShellIconsTests
     // the capitals Windows gives it. One that is registered, or a file with no extension, is as
     // Windows has it.
     [Test]
-    public async Task AnUnregisteredTypeKeepsItsExtensionInLowerCase()
+    public Task AnUnregisteredTypeKeepsItsExtensionInLowerCase()
     {
-        await Assert.That(ShellIcons.Unregistered("ALEPH File", ".aleph")).IsEqualTo("aleph File");
-        await Assert.That(ShellIcons.Unregistered("BETA File", ".Beta")).IsEqualTo("beta File");
-        await Assert.That(ShellIcons.Unregistered("Text Document", ".txt")).IsEqualTo("Text Document");
-        await Assert.That(ShellIcons.Unregistered("TXT File", ".csv")).IsEqualTo("TXT File");
-        await Assert.That(ShellIcons.Unregistered("File", "")).IsEqualTo("File");
+        (string TypeName, string Extension)[] types =
+        [
+            ("ALEPH File", ".aleph"),
+            ("BETA File", ".Beta"),
+            ("Text Document", ".txt"),
+            ("TXT File", ".csv"),
+            ("File", "")
+        ];
+
+        return Verify(types.ToDictionary(_ => $"{_.TypeName} for [{_.Extension}]", _ => ShellIcons.Unregistered(_.TypeName, _.Extension)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  ALEPH File for [.aleph]: aleph File,
+                  BETA File for [.Beta]: beta File,
+                  Text Document for [.txt]: Text Document,
+                  TXT File for [.csv]: TXT File,
+                  File for []: File
+                }
+                """);
     }
 
     [Test]

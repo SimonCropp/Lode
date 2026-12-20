@@ -149,24 +149,50 @@ public class GitChangesTests
 
     // A line matching the file alone, from the top, what a pattern takes as more escaped.
     [Test]
-    public async Task IgnoreLine()
+    public Task IgnoreLine()
     {
-        await Assert.That(GitChanges.IgnoreLine("bin/out.txt")).IsEqualTo("/bin/out.txt");
-        await Assert.That(GitChanges.IgnoreLine("[x]*?.txt")).IsEqualTo("/\\[x]\\*\\?.txt");
-        await Assert.That(GitChanges.IgnoreLine("trailing  ")).IsEqualTo("/trailing \\ ");
-        await Assert.That(GitChanges.IgnoreLine("#hash")).IsEqualTo("/#hash");
+        string[] paths = ["bin/out.txt", "[x]*?.txt", "trailing  ", "#hash"];
+
+        return Verify(paths.ToDictionary(_ => $"[{_}]", _ => $"[{GitChanges.IgnoreLine(_)}]"))
+            .Snapshot(
+                """
+                {
+                  [#hash]: [/#hash],
+                  [bin/out.txt]: [/bin/out.txt],
+                  [trailing  ]: [/trailing \ ],
+                  [[x]*?.txt]: [/\[x]\*\?.txt]
+                }
+                """);
     }
 
     // A line matching every file of a type, wherever it is, and one matching a folder alone,
     // from the top, and only as a folder, each escaped as a file's line is.
     [Test]
-    public async Task IgnoreExtensionAndFolderLines()
+    public Task IgnoreExtensionAndFolderLines()
     {
-        await Assert.That(GitChanges.IgnoreExtensionLine(".log")).IsEqualTo("*.log");
-        await Assert.That(GitChanges.IgnoreExtensionLine(".[x]*?")).IsEqualTo("*.\\[x]\\*\\?");
-        await Assert.That(GitChanges.IgnoreExtensionLine(".trailing ")).IsEqualTo("*.trailing\\ ");
-        await Assert.That(GitChanges.IgnoreFolderLine("Source/Deep")).IsEqualTo("/Source/Deep/");
-        await Assert.That(GitChanges.IgnoreFolderLine("[x]/sp ace ")).IsEqualTo("/\\[x]/sp ace /");
+        string[] extensions = [".log", ".[x]*?", ".trailing "];
+        string[] folders = ["Source/Deep", "[x]/sp ace "];
+
+        return Verify(
+                new
+                {
+                    extensions = extensions.ToDictionary(_ => $"[{_}]", _ => $"[{GitChanges.IgnoreExtensionLine(_)}]"),
+                    folders = folders.ToDictionary(_ => $"[{_}]", _ => $"[{GitChanges.IgnoreFolderLine(_)}]")
+                })
+            .Snapshot(
+                """
+                {
+                  extensions: {
+                    [.log]: [*.log],
+                    [.trailing ]: [*.trailing\ ],
+                    [.[x]*?]: [*.\[x]\*\?]
+                  },
+                  folders: {
+                    [Source/Deep]: [/Source/Deep/],
+                    [[x]/sp ace ]: [/\[x]/sp ace /]
+                  }
+                }
+                """);
     }
 
     // The extension, from the last dot of the name, as GitHub Desktop takes it, none for a name
@@ -706,13 +732,31 @@ public class GitChangesTests
     }
 
     [Test]
-    public async Task CountsMarkersAndNamesTheBranch()
+    public Task CountsMarkersAndNamesTheBranch()
     {
-        await Assert.That(GitChanges.CountMarkers("a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> x\n<<<<<<< HEAD\n")).IsEqualTo(2);
-        await Assert.That(GitChanges.CountMarkers("no <<<<<<< at the start\n")).IsEqualTo(0);
-        await Assert.That(GitChanges.MergedBranch("Merge remote-tracking branch 'origin/main'")).IsEqualTo("origin/main");
-        await Assert.That(GitChanges.MergedBranch("Merge branch 'feature' of https://example.com/repo")).IsEqualTo("feature");
-        await Assert.That(GitChanges.MergedBranch("Revert \"x\"")).IsNull();
+        string[] texts = ["a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> x\n<<<<<<< HEAD\n", "no <<<<<<< at the start\n"];
+        string[] messages = ["Merge remote-tracking branch 'origin/main'", "Merge branch 'feature' of https://example.com/repo", "Revert \"x\""];
+
+        return Verify(
+                new
+                {
+                    markers = texts.ToDictionary(_ => _.Replace("\n", "\\n"), _ => GitChanges.CountMarkers(_)),
+                    mergedBranch = messages.ToDictionary(_ => _, _ => GitChanges.MergedBranch(_) ?? "(none)")
+                })
+            .Snapshot(
+                """
+                {
+                  markers: {
+                    a\n<<<<<<< HEAD\nb\n=======\nc\n>>>>>>> x\n<<<<<<< HEAD\n: 2,
+                    no <<<<<<< at the start\n: 0
+                  },
+                  mergedBranch: {
+                    Merge branch 'feature' of https://example.com/repo: feature,
+                    Merge remote-tracking branch 'origin/main': origin/main,
+                    Revert "x": (none)
+                  }
+                }
+                """);
     }
 
     // Main and feature both changed tracked.txt, twice apart, and feature deleted gone.txt that

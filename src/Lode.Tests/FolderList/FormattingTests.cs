@@ -74,13 +74,28 @@ public class FormattingTests
     // Midnight and noon, a morning and an afternoon, each hour in two digits, am and pm in
     // lower case right after it, whatever the culture.
     [Test]
-    public async Task Modified()
+    public Task Modified()
     {
         var britain = CultureInfo.GetCultureInfo("en-GB");
-        await Assert.That(Formatting.Modified(new(2026, 11, 1, 13, 11, 0), britain)).IsEqualTo("01/11/2026 01:11pm");
-        await Assert.That(Formatting.Modified(new(2026, 3, 27, 7, 26, 0), britain)).IsEqualTo("27/03/2026 07:26am");
-        await Assert.That(Formatting.Modified(new(2026, 12, 31, 0, 5, 0), britain)).IsEqualTo("31/12/2026 12:05am");
-        await Assert.That(Formatting.Modified(new(2026, 6, 15, 12, 0, 0), britain)).IsEqualTo("15/06/2026 12:00pm");
+        DateTime[] times =
+        [
+            new(2026, 11, 1, 13, 11, 0),
+            new(2026, 3, 27, 7, 26, 0),
+            new(2026, 12, 31, 0, 5, 0),
+            new(2026, 6, 15, 12, 0, 0)
+        ];
+
+        return Verify(times.ToDictionary(_ => _.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), _ => Formatting.Modified(_, britain)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  2026-11-01 13:11: 01/11/2026 01:11pm,
+                  2026-03-27 07:26: 27/03/2026 07:26am,
+                  2026-12-31 00:05: 31/12/2026 12:05am,
+                  2026-06-15 12:00: 15/06/2026 12:00pm
+                }
+                """);
     }
 
     // The date in the order, and with the separators, the region writes it, as Explorer's
@@ -123,15 +138,36 @@ public class FormattingTests
     // the Date modified column says a file's, rather than how long ago, which a list couldn't be
     // scanned for a date by: already the 27th in Sydney, still the 26th in UTC.
     [Test]
-    public async Task DateAndTime()
+    public Task DateAndTime()
     {
         var when = new DateTimeOffset(2026, 10, 26, 16, 41, 0, TimeSpan.Zero);
-        var sydney = TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time");
+        TimeZoneInfo[] zones =
+        [
+            TimeZoneInfo.FindSystemTimeZoneById("AUS Eastern Standard Time"),
+            TimeZoneInfo.Utc
+        ];
 
-        await Assert.That(Formatting.DateAndTime(when, sydney)).IsEqualTo("27/10/2026 03:41am");
-        await Assert.That(Formatting.DateAndTime(when, TimeZoneInfo.Utc)).IsEqualTo("26/10/2026 04:41pm");
-        await Assert.That(Formatting.Date(when, sydney)).IsEqualTo("27/10/2026");
-        await Assert.That(Formatting.Date(when, TimeZoneInfo.Utc)).IsEqualTo("26/10/2026");
+        return Verify(
+                zones.ToDictionary(
+                    _ => _.Id,
+                    _ => new
+                    {
+                        dateAndTime = Formatting.DateAndTime(when, _),
+                        date = Formatting.Date(when, _)
+                    }))
+            .Snapshot(
+                """
+                {
+                  AUS Eastern Standard Time: {
+                    dateAndTime: 27/10/2026 03:41am,
+                    date: 27/10/2026
+                  },
+                  UTC: {
+                    dateAndTime: 26/10/2026 04:41pm,
+                    date: 26/10/2026
+                  }
+                }
+                """);
     }
 
     // The largest whole unit, in words, one without an s. Under a minute, or later than now, is

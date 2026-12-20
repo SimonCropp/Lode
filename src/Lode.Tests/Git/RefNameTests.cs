@@ -52,12 +52,20 @@ public class RefNameTests
     // The line under New branch's box: the name it will be, or that none can be made, and
     // nothing where what is typed will do as it is.
     [Test]
-    public async Task NameNote()
+    public Task NameNote()
     {
-        await Assert.That(CodeMenu.GitTextForm.NameNote("SponsorCheck 0.28.0", "Will be created as")).IsEqualTo("Will be created as SponsorCheck-0.28.0.");
-        await Assert.That(CodeMenu.GitTextForm.NameNote("...", "Will be created as")).IsEqualTo("... is not a valid name.");
-        await Assert.That(CodeMenu.GitTextForm.NameNote("feature/fine", "Will be created as")).IsEqualTo("");
-        await Assert.That(CodeMenu.GitTextForm.NameNote("", "Will be created as")).IsEqualTo("");
+        string[] typed = ["SponsorCheck 0.28.0", "...", "feature/fine", ""];
+
+        return Verify(typed.ToDictionary(_ => $"[{_}]", _ => $"[{CodeMenu.GitTextForm.NameNote(_, "Will be created as")}]"))
+            .Snapshot(
+                """
+                {
+                  [...]: [... is not a valid name.],
+                  [feature/fine]: [],
+                  [SponsorCheck 0.28.0]: [Will be created as SponsorCheck-0.28.0.],
+                  []: []
+                }
+                """);
     }
 
     // Typed with a space, New branch can still be accepted, for the name it says it will be

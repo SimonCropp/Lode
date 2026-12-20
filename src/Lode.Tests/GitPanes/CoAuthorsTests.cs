@@ -141,15 +141,58 @@ public class CoAuthorsTests
     // A commit's message put back to commit again: the co-authors its trailers name come out of
     // the description, into the co-authors, the rest of the description kept.
     [Test]
-    public async Task Take()
+    public Task Take()
     {
-        await Assert.That(CoAuthors.Take("Why.")).IsEqualTo(("Why.", ""));
-        await Assert.That(CoAuthors.Take("Co-authored-by: Grace Hopper <grace@example.com>")).IsEqualTo(("", "Grace Hopper <grace@example.com>"));
-        await Assert.That(CoAuthors.Take("Why.\n\nCo-authored-by: Grace Hopper <grace@example.com>\nco-authored-by: Alan Turing <alan@example.com>")).IsEqualTo(("Why.", "Grace Hopper <grace@example.com>, Alan Turing <alan@example.com>"));
-        await Assert.That(CoAuthors.Take("Why.\n\nCo-authored-by: Grace Hopper <grace@example.com>\nSigned-off-by: Test <test@example.com>")).IsEqualTo(("Why.\n\nSigned-off-by: Test <test@example.com>", "Grace Hopper <grace@example.com>"));
+        string[] messages =
+        [
+            "Why.",
+            "Co-authored-by: Grace Hopper <grace@example.com>",
+            "Why.\n\nCo-authored-by: Grace Hopper <grace@example.com>\nco-authored-by: Alan Turing <alan@example.com>",
+            "Why.\n\nCo-authored-by: Grace Hopper <grace@example.com>\nSigned-off-by: Test <test@example.com>",
+            // Only the trailers: a line of the description that says co-authored isn't one.
+            "Co-authored-by: Grace Hopper <grace@example.com>\n\nWhy."
+        ];
 
-        // Only the trailers: a line of the description that says co-authored isn't one.
-        await Assert.That(CoAuthors.Take("Co-authored-by: Grace Hopper <grace@example.com>\n\nWhy.")).IsEqualTo(("Co-authored-by: Grace Hopper <grace@example.com>\n\nWhy.", ""));
+        return Verify(messages.ToDictionary(_ => $"[{Escaped(_)}]", Taken))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  [Why.]: {
+                    description: [Why.],
+                    coAuthors: []
+                  },
+                  [Co-authored-by: Grace Hopper <grace@example.com>]: {
+                    description: [],
+                    coAuthors: [Grace Hopper <grace@example.com>]
+                  },
+                  [Why.\n\nCo-authored-by: Grace Hopper <grace@example.com>\nco-authored-by: Alan Turing <alan@example.com>]: {
+                    description: [Why.],
+                    coAuthors: [Grace Hopper <grace@example.com>, Alan Turing <alan@example.com>]
+                  },
+                  [Why.\n\nCo-authored-by: Grace Hopper <grace@example.com>\nSigned-off-by: Test <test@example.com>]: {
+                    description: [Why.\n\nSigned-off-by: Test <test@example.com>],
+                    coAuthors: [Grace Hopper <grace@example.com>]
+                  },
+                  [Co-authored-by: Grace Hopper <grace@example.com>\n\nWhy.]: {
+                    description: [Co-authored-by: Grace Hopper <grace@example.com>\n\nWhy.],
+                    coAuthors: []
+                  }
+                }
+                """);
+
+        static object Taken(string message)
+        {
+            var (description, coAuthors) = CoAuthors.Take(message);
+            return new
+            {
+                description = $"[{Escaped(description)}]",
+                coAuthors = $"[{coAuthors}]"
+            };
+        }
+
+        static string Escaped(string text) =>
+            text.Replace("\n", "\\n");
     }
 
     // What is being typed matches the history's authors by name or email, but for those typed

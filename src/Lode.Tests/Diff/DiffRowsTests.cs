@@ -82,19 +82,48 @@ public class DiffRowsTests
     // differ: an emoji, two characters, changed for one sharing the first of them, or the second;
     // a letter with a mark on it; and an emoji of several, joined.
     [Test]
-    public async Task ChangedWholeCharacters()
+    public Task ChangedWholeCharacters()
     {
-        // 😀 to 😃, and 😀 to 𐘀, which shares the second.
-        await Assert.That(DiffRows.Changed("'\U0001F600'", "'\U0001F603'")).IsEqualTo((new ChangedRange(1, 2), new ChangedRange(1, 2)));
-        await Assert.That(DiffRows.Changed("a\U0001F600", "a\U00010600")).IsEqualTo((new ChangedRange(1, 2), new ChangedRange(1, 2)));
+        (string Change, string Before, string After)[] changes =
+        [
+            // 😀 to 😃, and 😀 to 𐘀, which shares the second.
+            ("an emoji to one sharing its first half", "'\U0001F600'", "'\U0001F603'"),
+            ("an emoji to one sharing its second half", "a\U0001F600", "a\U00010600"),
+            // An e with an acute accent on it, to an e, and to an a with one.
+            ("an accented e to an e", "cafe\u0301", "cafe"),
+            ("an accented e to an accented a", "e\u0301x", "a\u0301x"),
+            // A family of a man, a woman and a girl, to one with a boy.
+            ("a family to another", "\U0001F468\u200D\U0001F469\u200D\U0001F467!", "\U0001F468\u200D\U0001F469\u200D\U0001F466!")
+        ];
 
-        // An e with an acute accent on it, to an e, and to an a with one.
-        await Assert.That(DiffRows.Changed("cafe\u0301", "cafe")).IsEqualTo((new ChangedRange(3, 2), new ChangedRange(3, 1)));
-        await Assert.That(DiffRows.Changed("e\u0301x", "a\u0301x")).IsEqualTo((new ChangedRange(0, 2), new ChangedRange(0, 2)));
+        return Verify(changes.ToDictionary(_ => _.Change, _ => Ranges(_.Before, _.After)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  an emoji to one sharing its first half: 1..3 to 1..3,
+                  an emoji to one sharing its second half: 1..3 to 1..3,
+                  an accented e to an e: 3..5 to 3..4,
+                  an accented e to an accented a: 0..2 to 0..2,
+                  a family to another: 0..8 to 0..8
+                }
+                """);
 
-        // A family of a man, a woman and a girl, to one with a boy.
-        await Assert.That(DiffRows.Changed("\U0001F468\u200D\U0001F469\u200D\U0001F467!", "\U0001F468\u200D\U0001F469\u200D\U0001F466!"))
-            .IsEqualTo((new ChangedRange(0, 8), new ChangedRange(0, 8)));
+        static string Ranges(string before, string after)
+        {
+            var (changedBefore, changedAfter) = DiffRows.Changed(before, after);
+            return $"{Range(changedBefore)} to {Range(changedAfter)}";
+        }
+
+        static string Range(ChangedRange? range)
+        {
+            if (range is not (var start, var length))
+            {
+                return "(none)";
+            }
+
+            return $"{start}..{start + length}";
+        }
     }
 
     // Lines too long have nothing shown changed.

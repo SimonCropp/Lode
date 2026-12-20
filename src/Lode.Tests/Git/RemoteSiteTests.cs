@@ -3,30 +3,53 @@ public class RemoteSiteTests
     // The repository's page, from origin's url however it is written: https, ssh, or git's
     // user@host:path, with or without .git. Azure DevOps under both its names.
     [Test]
-    public async Task For()
+    public Task For()
     {
-        static string? Site(string remote)
+        string[] remotes =
+        [
+            "https://github.com/octo/repo.git",
+            "https://github.com/octo/repo",
+            "git@github.com:octo/repo.git",
+            "ssh://git@github.com/octo/repo.git",
+            "https://GitHub.com/octo/repo/",
+            "https://gitlab.com/group/sub/repo.git",
+            "git@bitbucket.org:team/repo.git",
+            "https://dev.azure.com/org/Project/_git/repo",
+            "https://org@dev.azure.com/org/Project/_git/repo",
+            "git@ssh.dev.azure.com:v3/org/Project/repo",
+            "org@vs-ssh.visualstudio.com:v3/org/Project/repo",
+            "https://org.visualstudio.com/DefaultCollection/Project/_git/repo"
+        ];
+
+        return Verify(remotes.ToDictionary(_ => _, Site))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  https://github.com/octo/repo.git: GitHub https://github.com/octo/repo,
+                  https://github.com/octo/repo: GitHub https://github.com/octo/repo,
+                  git@github.com:octo/repo.git: GitHub https://github.com/octo/repo,
+                  ssh://git@github.com/octo/repo.git: GitHub https://github.com/octo/repo,
+                  https://GitHub.com/octo/repo/: GitHub https://github.com/octo/repo,
+                  https://gitlab.com/group/sub/repo.git: GitLab https://gitlab.com/group/sub/repo,
+                  git@bitbucket.org:team/repo.git: Bitbucket https://bitbucket.org/team/repo,
+                  https://dev.azure.com/org/Project/_git/repo: Azure DevOps https://dev.azure.com/org/Project/_git/repo,
+                  https://org@dev.azure.com/org/Project/_git/repo: Azure DevOps https://dev.azure.com/org/Project/_git/repo,
+                  git@ssh.dev.azure.com:v3/org/Project/repo: Azure DevOps https://dev.azure.com/org/Project/_git/repo,
+                  org@vs-ssh.visualstudio.com:v3/org/Project/repo: Azure DevOps https://dev.azure.com/org/Project/_git/repo,
+                  https://org.visualstudio.com/DefaultCollection/Project/_git/repo: Azure DevOps https://org.visualstudio.com/DefaultCollection/Project/_git/repo
+                }
+                """);
+
+        static string Site(string remote)
         {
             if (RemoteSite.For(remote) is not { } site)
             {
-                return null;
+                return "(none)";
             }
 
             return $"{site.Name} {site.Url}";
         }
-
-        await Assert.That(Site("https://github.com/octo/repo.git")).IsEqualTo("GitHub https://github.com/octo/repo");
-        await Assert.That(Site("https://github.com/octo/repo")).IsEqualTo("GitHub https://github.com/octo/repo");
-        await Assert.That(Site("git@github.com:octo/repo.git")).IsEqualTo("GitHub https://github.com/octo/repo");
-        await Assert.That(Site("ssh://git@github.com/octo/repo.git")).IsEqualTo("GitHub https://github.com/octo/repo");
-        await Assert.That(Site("https://GitHub.com/octo/repo/")).IsEqualTo("GitHub https://github.com/octo/repo");
-        await Assert.That(Site("https://gitlab.com/group/sub/repo.git")).IsEqualTo("GitLab https://gitlab.com/group/sub/repo");
-        await Assert.That(Site("git@bitbucket.org:team/repo.git")).IsEqualTo("Bitbucket https://bitbucket.org/team/repo");
-        await Assert.That(Site("https://dev.azure.com/org/Project/_git/repo")).IsEqualTo("Azure DevOps https://dev.azure.com/org/Project/_git/repo");
-        await Assert.That(Site("https://org@dev.azure.com/org/Project/_git/repo")).IsEqualTo("Azure DevOps https://dev.azure.com/org/Project/_git/repo");
-        await Assert.That(Site("git@ssh.dev.azure.com:v3/org/Project/repo")).IsEqualTo("Azure DevOps https://dev.azure.com/org/Project/_git/repo");
-        await Assert.That(Site("org@vs-ssh.visualstudio.com:v3/org/Project/repo")).IsEqualTo("Azure DevOps https://dev.azure.com/org/Project/_git/repo");
-        await Assert.That(Site("https://org.visualstudio.com/DefaultCollection/Project/_git/repo")).IsEqualTo("Azure DevOps https://org.visualstudio.com/DefaultCollection/Project/_git/repo");
     }
 
     // A remote ending in a slash after its .git is the repository still, without the .git: it
@@ -71,12 +94,27 @@ public class RemoteSiteTests
 
     // A commit's page, where each site has them.
     [Test]
-    public async Task CommitUrl()
+    public Task CommitUrl()
     {
-        await Assert.That(RemoteSite.For("https://github.com/octo/repo.git")!.CommitUrl("abc")).IsEqualTo("https://github.com/octo/repo/commit/abc");
-        await Assert.That(RemoteSite.For("https://gitlab.com/group/repo.git")!.CommitUrl("abc")).IsEqualTo("https://gitlab.com/group/repo/-/commit/abc");
-        await Assert.That(RemoteSite.For("git@bitbucket.org:team/repo.git")!.CommitUrl("abc")).IsEqualTo("https://bitbucket.org/team/repo/commits/abc");
-        await Assert.That(RemoteSite.For("https://dev.azure.com/org/Project/_git/repo")!.CommitUrl("abc")).IsEqualTo("https://dev.azure.com/org/Project/_git/repo/commit/abc");
+        string[] remotes =
+        [
+            "https://github.com/octo/repo.git",
+            "https://gitlab.com/group/repo.git",
+            "git@bitbucket.org:team/repo.git",
+            "https://dev.azure.com/org/Project/_git/repo"
+        ];
+
+        return Verify(remotes.ToDictionary(_ => _, _ => RemoteSite.For(_)!.CommitUrl("abc")))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  https://github.com/octo/repo.git: https://github.com/octo/repo/commit/abc,
+                  https://gitlab.com/group/repo.git: https://gitlab.com/group/repo/-/commit/abc,
+                  git@bitbucket.org:team/repo.git: https://bitbucket.org/team/repo/commits/abc,
+                  https://dev.azure.com/org/Project/_git/repo: https://dev.azure.com/org/Project/_git/repo/commit/abc
+                }
+                """);
     }
 
     // A branch's page and a tag's, where each site has them, a name's slashes kept and anything
@@ -105,20 +143,37 @@ public class RemoteSiteTests
     // new merge request, Bitbucket's and Azure DevOps' new pull request, each with the branch as
     // a value, so its slashes escaped too, as is anything else a url can't hold.
     [Test]
-    public async Task PullRequestUrl()
+    public Task PullRequestUrl()
     {
-        static string Url(string remote, string branch) =>
-            RemoteSite.For(remote)!.PullRequestUrl(branch);
+        (string Remote, string Branch)[] branches =
+        [
+            ("https://github.com/octo/repo.git", "feature/a"),
+            ("git@github.com:octo/repo.git", "fix #1&2"),
+            ("https://gitlab.com/group/sub/repo.git", "feature/a"),
+            ("ssh://git@gitlab.com/group/repo.git", "fix #1&2"),
+            ("https://bitbucket.org/team/repo.git", "feature/a"),
+            ("git@bitbucket.org:team/repo.git", "fix #1&2"),
+            ("https://dev.azure.com/org/Project/_git/repo", "feature/a"),
+            ("git@ssh.dev.azure.com:v3/org/Project/repo", "fix #1&2"),
+            ("https://org.visualstudio.com/DefaultCollection/Project/_git/repo", "main")
+        ];
 
-        await Assert.That(Url("https://github.com/octo/repo.git", "feature/a")).IsEqualTo("https://github.com/octo/repo/compare/feature/a?expand=1");
-        await Assert.That(Url("git@github.com:octo/repo.git", "fix #1&2")).IsEqualTo("https://github.com/octo/repo/compare/fix%20%231%262?expand=1");
-        await Assert.That(Url("https://gitlab.com/group/sub/repo.git", "feature/a")).IsEqualTo("https://gitlab.com/group/sub/repo/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fa");
-        await Assert.That(Url("ssh://git@gitlab.com/group/repo.git", "fix #1&2")).IsEqualTo("https://gitlab.com/group/repo/-/merge_requests/new?merge_request%5Bsource_branch%5D=fix%20%231%262");
-        await Assert.That(Url("https://bitbucket.org/team/repo.git", "feature/a")).IsEqualTo("https://bitbucket.org/team/repo/pull-requests/new?source=feature%2Fa&t=1");
-        await Assert.That(Url("git@bitbucket.org:team/repo.git", "fix #1&2")).IsEqualTo("https://bitbucket.org/team/repo/pull-requests/new?source=fix%20%231%262&t=1");
-        await Assert.That(Url("https://dev.azure.com/org/Project/_git/repo", "feature/a")).IsEqualTo("https://dev.azure.com/org/Project/_git/repo/pullrequestcreate?sourceRef=feature%2Fa");
-        await Assert.That(Url("git@ssh.dev.azure.com:v3/org/Project/repo", "fix #1&2")).IsEqualTo("https://dev.azure.com/org/Project/_git/repo/pullrequestcreate?sourceRef=fix%20%231%262");
-        await Assert.That(Url("https://org.visualstudio.com/DefaultCollection/Project/_git/repo", "main")).IsEqualTo("https://org.visualstudio.com/DefaultCollection/Project/_git/repo/pullrequestcreate?sourceRef=main");
+        return Verify(branches.ToDictionary(_ => $"{_.Branch} of {_.Remote}", _ => RemoteSite.For(_.Remote)!.PullRequestUrl(_.Branch)))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  feature/a of https://github.com/octo/repo.git: https://github.com/octo/repo/compare/feature/a?expand=1,
+                  fix #1&2 of git@github.com:octo/repo.git: https://github.com/octo/repo/compare/fix%20%231%262?expand=1,
+                  feature/a of https://gitlab.com/group/sub/repo.git: https://gitlab.com/group/sub/repo/-/merge_requests/new?merge_request%5Bsource_branch%5D=feature%2Fa,
+                  fix #1&2 of ssh://git@gitlab.com/group/repo.git: https://gitlab.com/group/repo/-/merge_requests/new?merge_request%5Bsource_branch%5D=fix%20%231%262,
+                  feature/a of https://bitbucket.org/team/repo.git: https://bitbucket.org/team/repo/pull-requests/new?source=feature%2Fa&t=1,
+                  fix #1&2 of git@bitbucket.org:team/repo.git: https://bitbucket.org/team/repo/pull-requests/new?source=fix%20%231%262&t=1,
+                  feature/a of https://dev.azure.com/org/Project/_git/repo: https://dev.azure.com/org/Project/_git/repo/pullrequestcreate?sourceRef=feature%2Fa,
+                  fix #1&2 of git@ssh.dev.azure.com:v3/org/Project/repo: https://dev.azure.com/org/Project/_git/repo/pullrequestcreate?sourceRef=fix%20%231%262,
+                  main of https://org.visualstudio.com/DefaultCollection/Project/_git/repo: https://org.visualstudio.com/DefaultCollection/Project/_git/repo/pullrequestcreate?sourceRef=main
+                }
+                """);
     }
 
     // The issues and pull requests a subject names, each once, with its page: #167 an issue on
@@ -127,36 +182,104 @@ public class RemoteSiteTests
     // and Azure DevOps' pull request, as is its merges' Merged PR 167, and nothing elsewhere. Not
     // inside a word, an entity, nor a number that is none.
     [Test]
-    public async Task References()
+    public Task References()
     {
-        static string Found(string remote, string subject) =>
-            string.Join(", ", RemoteSite.For(remote)!.References(subject).Select(_ => $"{_.Text} {_.Url}"));
-
         const string github = "https://github.com/octo/repo.git";
-        await Assert.That(Found(github, "Read t=\"d\" cells as ISO 8601 dates (#167)")).IsEqualTo("#167 https://github.com/octo/repo/issues/167");
-        await Assert.That(Found(github, "Merge pull request #12 from octo/fix, fixes #3 and #12")).IsEqualTo("#12 https://github.com/octo/repo/issues/12, #3 https://github.com/octo/repo/issues/3");
-        await Assert.That(Found(github, "#4: start of the line")).IsEqualTo("#4 https://github.com/octo/repo/issues/4");
-        await Assert.That(Found(github, "Use C#10, page#2, &#167;, #0, #12abc, !5 and Merged PR 6")).IsEqualTo("");
-        await Assert.That(Found(github, "No reference")).IsEqualTo("");
-
-        await Assert.That(Found("https://gitlab.com/group/sub/repo.git", "Fix #7 (!8)")).IsEqualTo("#7 https://gitlab.com/group/sub/repo/-/issues/7, !8 https://gitlab.com/group/sub/repo/-/merge_requests/8");
-
         const string bitbucket = "git@bitbucket.org:team/repo.git";
-        await Assert.That(Found(bitbucket, "Merged in feature/a (pull request #9)")).IsEqualTo("#9 https://bitbucket.org/team/repo/pull-requests/9");
-        await Assert.That(Found(bitbucket, "Fix #10, !11")).IsEqualTo("#10 https://bitbucket.org/team/repo/issues/10");
+        (string Remote, string Subject)[] subjects =
+        [
+            (github, "Read t=\"d\" cells as ISO 8601 dates (#167)"),
+            (github, "Merge pull request #12 from octo/fix, fixes #3 and #12"),
+            (github, "#4: start of the line"),
+            (github, "Use C#10, page#2, &#167;, #0, #12abc, !5 and Merged PR 6"),
+            (github, "No reference"),
+            ("https://gitlab.com/group/sub/repo.git", "Fix #7 (!8)"),
+            (bitbucket, "Merged in feature/a (pull request #9)"),
+            (bitbucket, "Fix #10, !11"),
+            ("https://dev.azure.com/org/Project/_git/repo", "Merged PR 13: Fix #14, see !13"),
+            ("https://org.visualstudio.com/DefaultCollection/Project/_git/repo", "Fix #15")
+        ];
 
-        await Assert.That(Found("https://dev.azure.com/org/Project/_git/repo", "Merged PR 13: Fix #14, see !13")).IsEqualTo("PR 13 https://dev.azure.com/org/Project/_git/repo/pullrequest/13, #14 https://dev.azure.com/org/Project/_workitems/edit/14");
-        await Assert.That(Found("https://org.visualstudio.com/DefaultCollection/Project/_git/repo", "Fix #15")).IsEqualTo("#15 https://org.visualstudio.com/DefaultCollection/Project/_workitems/edit/15");
+        return Verify(
+                subjects
+                    .GroupBy(_ => _.Remote)
+                    .ToDictionary(
+                        _ => _.Key,
+                        _ => _.ToDictionary(subject => $"[{subject.Subject}]", subject => Found(subject.Remote, subject.Subject))))
+            .DontSortDictionaries()
+            .DontIgnoreEmptyCollections()
+            .Snapshot(
+                """
+                {
+                  https://github.com/octo/repo.git: {
+                    [Read t="d" cells as ISO 8601 dates (#167)]: [
+                      #167 https://github.com/octo/repo/issues/167
+                    ],
+                    [Merge pull request #12 from octo/fix, fixes #3 and #12]: [
+                      #12 https://github.com/octo/repo/issues/12,
+                      #3 https://github.com/octo/repo/issues/3
+                    ],
+                    [#4: start of the line]: [
+                      #4 https://github.com/octo/repo/issues/4
+                    ],
+                    [Use C#10, page#2, &#167;, #0, #12abc, !5 and Merged PR 6]: [],
+                    [No reference]: []
+                  },
+                  https://gitlab.com/group/sub/repo.git: {
+                    [Fix #7 (!8)]: [
+                      #7 https://gitlab.com/group/sub/repo/-/issues/7,
+                      !8 https://gitlab.com/group/sub/repo/-/merge_requests/8
+                    ]
+                  },
+                  git@bitbucket.org:team/repo.git: {
+                    [Merged in feature/a (pull request #9)]: [
+                      #9 https://bitbucket.org/team/repo/pull-requests/9
+                    ],
+                    [Fix #10, !11]: [
+                      #10 https://bitbucket.org/team/repo/issues/10
+                    ]
+                  },
+                  https://dev.azure.com/org/Project/_git/repo: {
+                    [Merged PR 13: Fix #14, see !13]: [
+                      PR 13 https://dev.azure.com/org/Project/_git/repo/pullrequest/13,
+                      #14 https://dev.azure.com/org/Project/_workitems/edit/14
+                    ]
+                  },
+                  https://org.visualstudio.com/DefaultCollection/Project/_git/repo: {
+                    [Fix #15]: [
+                      #15 https://org.visualstudio.com/DefaultCollection/Project/_workitems/edit/15
+                    ]
+                  }
+                }
+                """);
+
+        static List<string> Found(string remote, string subject) =>
+            RemoteSite.For(remote)!.References(subject).Select(_ => $"{_.Text} {_.Url}").ToList();
     }
 
     // GitLab's are merge requests, everywhere else's pull requests, as each site calls them.
     [Test]
-    public async Task PullRequestName()
+    public Task PullRequestName()
     {
-        await Assert.That(RemoteSite.For("https://github.com/octo/repo.git")!.PullRequestName).IsEqualTo("pull request");
-        await Assert.That(RemoteSite.For("https://gitlab.com/group/repo.git")!.PullRequestName).IsEqualTo("merge request");
-        await Assert.That(RemoteSite.For("git@bitbucket.org:team/repo.git")!.PullRequestName).IsEqualTo("pull request");
-        await Assert.That(RemoteSite.For("https://dev.azure.com/org/Project/_git/repo")!.PullRequestName).IsEqualTo("pull request");
+        string[] remotes =
+        [
+            "https://github.com/octo/repo.git",
+            "https://gitlab.com/group/repo.git",
+            "git@bitbucket.org:team/repo.git",
+            "https://dev.azure.com/org/Project/_git/repo"
+        ];
+
+        return Verify(remotes.ToDictionary(_ => _, _ => RemoteSite.For(_)!.PullRequestName))
+            .DontSortDictionaries()
+            .Snapshot(
+                """
+                {
+                  https://github.com/octo/repo.git: pull request,
+                  https://gitlab.com/group/repo.git: merge request,
+                  git@bitbucket.org:team/repo.git: pull request,
+                  https://dev.azure.com/org/Project/_git/repo: pull request
+                }
+                """);
     }
 
     // A GitHub Enterprise server chosen in Options is GitHub, from origin however it is written,
@@ -242,7 +365,7 @@ public class RemoteSiteTests
 
     // Origin's url, from the config's own section for it, not another remote's.
     [Test]
-    public async Task OriginUrl()
+    public Task OriginUrl()
     {
         string[] config =
         [
@@ -256,10 +379,25 @@ public class RemoteSiteTests
             "[branch \"main\"]",
             "\tremote = origin"
         ];
+        string[] remotes = ["upstream", "elsewhere"];
 
-        await Assert.That(RemoteSite.OriginUrl(config)).IsEqualTo("git@github.com:octo/repo.git");
-        await Assert.That(RemoteSite.OriginUrl(["[core]", "\tbare = false"])).IsNull();
-        await Assert.That(RemoteSite.RemoteUrl(config, "upstream")).IsEqualTo("https://github.com/other/repo.git");
-        await Assert.That(RemoteSite.RemoteUrl(config, "elsewhere")).IsNull();
+        return Verify(
+                new
+                {
+                    origin = RemoteSite.OriginUrl(config),
+                    originWithNoRemotes = RemoteSite.OriginUrl(["[core]", "\tbare = false"]) ?? "(none)",
+                    remoteUrl = remotes.ToDictionary(_ => _, _ => RemoteSite.RemoteUrl(config, _) ?? "(none)")
+                })
+            .Snapshot(
+                """
+                {
+                  origin: git@github.com:octo/repo.git,
+                  originWithNoRemotes: (none),
+                  remoteUrl: {
+                    elsewhere: (none),
+                    upstream: https://github.com/other/repo.git
+                  }
+                }
+                """);
     }
 }

@@ -60,11 +60,30 @@ public class WorktreeMenuTests
         Directory.CreateDirectory(empty);
         Directory.CreateDirectory(full);
         await File.WriteAllTextAsync(Path.Combine(full, "file.txt"), "");
+        string[] folders = [code.At("New"), empty, full, Path.Combine(full, "file.txt")];
 
-        await Assert.That(WorktreeMenu.FolderNote(code.At("New"))).IsEmpty();
-        await Assert.That(WorktreeMenu.FolderNote(empty)).IsEmpty();
-        await Assert.That(WorktreeMenu.FolderNote(full)).IsEqualTo($"{full} has files in it already.");
-        await Assert.That(WorktreeMenu.FolderNote(Path.Combine(full, "file.txt"))).IsEqualTo($"{Path.Combine(full, "file.txt")} is a file.");
+        await Verify(folders.ToDictionary(code.Relative, Note))
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  Empty: (none),
+                  Full: {Code}\Full has files in it already.,
+                  Full/file.txt: {Code}\Full\file.txt is a file.,
+                  New: (none)
+                }
+                """);
+
+        static string Note(string folder)
+        {
+            var note = WorktreeMenu.FolderNote(folder);
+            if (note.Length == 0)
+            {
+                return "(none)";
+            }
+
+            return note;
+        }
     }
 
     static readonly GitWorktrees.Worktree main = new(@"C:\Code\Lode", "1", "main", Main: true);
