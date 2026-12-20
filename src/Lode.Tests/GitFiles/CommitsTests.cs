@@ -158,7 +158,10 @@ public class CommitsTests
     // before the author's or between it and the committer's, or no header but the tree and
     // parents; messages after blank lines, with spaces and CRLFs, without a blank line before
     // them, or none at all, or no line break at the end; signed, and in UTF-8 by name. With a
-    // .mailmap, so each author's email is read too.
+    // .mailmap, so each author's email is read too. And a commit with no line break after its
+    // last header, which has no subject: git reads past the end of that commit for one, and
+    // gives whatever follows it in memory, empty mostly, the parent's subject at times, and now
+    // and then bytes of git's own, so git's answer for it is taken with no subject, as it has none.
     [Test]
     public async Task ReadsCommitsAsGitLogDoes()
     {
@@ -186,7 +189,13 @@ public class CommitsTests
                 "author A <a@example.com> 1600000013 +0000"
             ]);
 
-        await Assert.That(Lines(InProcessHistory.Read(repo, 0, 100, Cancel.None))).IsEquivalentTo(Lines(GitHistory.Read(repo, 0, 100, Cancel.None)), CollectionOrdering.Matching);
+        var git = GitHistory.Read(repo, 0, 100, Cancel.None)!;
+        git[0] = git[0] with
+        {
+            Subject = ""
+        };
+
+        await Assert.That(Lines(InProcessHistory.Read(repo, 0, 100, Cancel.None))).IsEquivalentTo(Lines(git), CollectionOrdering.Matching);
     }
 
     // A message in another encoding git would turn into UTF-8, so the history is left to git.
