@@ -8,7 +8,7 @@
     <PackageVersion Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <PackageVersion Include="ModelContextProtocol" Version="2.5.0" />
     <PackageVersion Include="ProjectDefaults" Version="1.0.195" />
-    <PackageVersion Include="PackageUpdateLib" Version="7.0.0" />
+    <PackageVersion Include="PackageUpdateLib" Version="7.0.1" />
     <PackageVersion Include="PlatformHeads.WindowsForms" Version="0.22.0" />
     <PackageVersion Include="TUnit" Version="1.95.8" />
     <PackageVersion Include="Verify" Version="33.9.4" />
