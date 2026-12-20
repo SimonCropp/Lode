@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
 
 /// <summary>
 /// The MCP server, <c>lode --mcp</c>, over stdin and stdout, for an AI assistant to read where
@@ -100,6 +101,7 @@ static class McpHost
         var builder = Host.CreateEmptyApplicationBuilder(new());
         builder.Logging.AddConsole(_ => _.LogToStandardErrorThreshold = LogLevel.Trace);
         builder.Services.AddSingleton(context);
+        builder.Services.AddSingleton(_ => new IdleCollection(context.Time));
         var server = builder.Services.AddMcpServer(_ =>
         {
             _.ServerInfo = ServerInfo;
@@ -107,8 +109,25 @@ static class McpHost
         });
         transport(server);
         server
+            .WithRequestFilters(_ => _.AddCallToolFilter(CollectOnceIdle))
             .WithTools<RepositoryTools>(ToolSerializerOptions)
             .WithTools<BranchTools>(ToolSerializerOptions);
         return builder.Build();
     }
+
+    // Each call told to the IdleCollection, as it begins and once it is done, however it ends.
+    static McpRequestHandler<CallToolRequestParams, CallToolResult> CollectOnceIdle(McpRequestHandler<CallToolRequestParams, CallToolResult> next) =>
+        async (request, cancel) =>
+        {
+            var idle = request.Services!.GetRequiredService<IdleCollection>();
+            idle.Started();
+            try
+            {
+                return await next(request, cancel);
+            }
+            finally
+            {
+                idle.Finished();
+            }
+        };
 }
