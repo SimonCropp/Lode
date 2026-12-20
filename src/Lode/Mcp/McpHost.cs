@@ -1,11 +1,4 @@
-using System.Reflection;
-using System.Text.Encodings.Web;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging;
-using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
-using ModelContextProtocol.Server;
 
 /// <summary>
 /// The MCP server, <c>lode --mcp</c>, over stdin and stdout, for an AI assistant to read where

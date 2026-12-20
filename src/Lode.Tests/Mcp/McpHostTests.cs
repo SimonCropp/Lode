@@ -1,5 +1,3 @@
-using ModelContextProtocol.Client;
-
 /// <summary>
 /// <c>lode --mcp</c> run as an assistant runs it: Lode.exe started with its stdin and stdout
 /// piped to the SDK's client, which keeps stdin open between calls, as an assistant does.

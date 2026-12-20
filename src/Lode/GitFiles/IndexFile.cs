@@ -148,6 +148,7 @@ sealed class IndexFile
     /// paths kept from it: read as an array, it was OfficeIMO's 10.7 MB, of which its paths are
     /// 6, on the large object heap, which only a full collection gives back.
     /// </summary>
+    // ReSharper disable once RedundantUnsafeContext
     static unsafe IndexFile Read(SafeFileHandle handle, long length, (long, long) timestamp)
     {
         if (length > Array.MaxLength)

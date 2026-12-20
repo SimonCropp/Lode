@@ -1,5 +1,3 @@
-using ModelContextProtocol;
-
 /// <summary>
 /// The folder an MCP tool works in, and the repositories in it: the folder given, or the code
 /// folder chosen in Lode's Options, with its repositories found as the Git menu finds a folder's

@@ -1,6 +1,3 @@
-using ModelContextProtocol;
-using ModelContextProtocol.Server;
-
 /// <summary>
 /// The Git column as an MCP tool: where each repository stands, read as the folder list reads it
 /// (<see cref="InProcessState.FromFaster"/>), from the files git keeps, in the server's own

@@ -1,7 +1,3 @@
-using System.Collections;
-using System.Reflection;
-using ModelContextProtocol.Server;
-
 /// <summary>
 /// Every structured tool's result against the output schema it advertises, as BuildMonitor checks
 /// its own. A client validates the one against the other and rejects the whole call on a

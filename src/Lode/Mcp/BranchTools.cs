@@ -1,6 +1,3 @@
-using ModelContextProtocol;
-using ModelContextProtocol.Server;
-
 /// <summary>
 /// Clean up branches, as MCP tools: the local branches of the user's repositories weighed as the
 /// dialog weighs them (<see cref="BranchCleanup"/>), and those named deleted. Nothing is ticked
@@ -141,7 +138,7 @@ sealed class BranchTools(ToolContext context)
 
             if (branches.Count > 0)
             {
-                repositories.Add(new(listing.Repo, listing.Branches[0].Default, branches, null));
+                repositories.Add(new(listing.Repo, listing.Branches[0].Default, branches));
             }
         }
 
