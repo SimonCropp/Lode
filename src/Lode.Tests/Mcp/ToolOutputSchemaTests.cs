@@ -16,8 +16,10 @@ public class ToolOutputSchemaTests
     [Test]
     public async Task StructuredContentSatisfiesTheOutputSchema()
     {
-        var tools = typeof(BranchTools)
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+        var tools = typeof(McpHost).Assembly
+            .GetTypes()
+            .Where(_ => _.GetCustomAttribute<McpServerToolTypeAttribute>() != null)
+            .SelectMany(_ => _.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             .Where(_ => _.GetCustomAttribute<McpServerToolAttribute>()?.UseStructuredContent == true)
             .ToList();
         var violations = new List<string>();
@@ -36,7 +38,7 @@ public class ToolOutputSchemaTests
             violations.AddRange(Violations(schema, content, tool.ProtocolTool.Name));
         }
 
-        await Assert.That(tools.Count).IsEqualTo(2);
+        await Assert.That(tools.Count).IsEqualTo(3);
         await Assert.That(violations).IsEmpty();
     }
 

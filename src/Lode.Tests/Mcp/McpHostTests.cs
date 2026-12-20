@@ -35,7 +35,7 @@ public class McpHostTests
 
         await Assert.That(client.ServerInfo!.Name).IsEqualTo("Lode");
         await Assert.That(client.ServerInstructions!).StartsWith("Lode is the user's file manager");
-        await Assert.That(tools.Select(_ => _.Name)).IsEquivalentTo(["list_stale_branches", "delete_branches"]);
+        await Assert.That(tools.Select(_ => _.Name)).IsEquivalentTo(["list_repositories", "list_stale_branches", "delete_branches"]);
         await Assert.That(listed.IsError).IsNotEqualTo(true);
         var branches = listed.StructuredContent!.Value
             .GetProperty("repositories")[0]

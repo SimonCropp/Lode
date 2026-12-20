@@ -10,14 +10,8 @@ using ModelContextProtocol.Server;
 /// it was told.
 /// </summary>
 [McpServerToolType]
-sealed class BranchTools(BranchTools.Context context)
+sealed class BranchTools(ToolContext context)
 {
-    /// <summary>
-    /// The user's options, read at each call, and the time a branch's last commit is told
-    /// against.
-    /// </summary>
-    public sealed record Context(Func<Settings?> ReadSettings, TimeProvider Time);
-
     /// <summary>
     /// The branches listed, those of each repository together, oldest commit first, and how many
     /// were weighed and left out.
@@ -94,32 +88,19 @@ sealed class BranchTools(BranchTools.Context context)
         Cancel cancel = default)
     {
         var settings = context.ReadSettings() ?? new();
-        var root = FolderToRead(folder, settings.CodeDirectory);
+        var root = ToolFolders.Resolve(folder, settings.CodeDirectory);
         var days = Math.Max(1, staleDays ?? settings.BranchStaleDays);
 
         // A repository and its worktrees share their branches, so only the first of them is
         // read, or each branch would be listed once for each, as the dialog reads them.
-        var found = CodeCommands.FindRepos(root, settings.CodeDirectory);
-        if (found.Count == 0)
-        {
-            throw new McpException($"{root} is no git repository, and holds none, up to two levels down.");
-        }
-
+        var found = ToolFolders.Repos(root, settings.CodeDirectory);
         var repos = CodeCommands.SharingRepository(found)
             .Select(_ => found[_[0]])
             .ToList();
-        var listings = await Task.Run(
-            () => CodeCommands.InParallel(
-                repos,
-                _ => BranchCleanup.Read(_, cancel, weighRemote: includeRemoteOnly),
-                _ => progress?.Report(
-                    new()
-                    {
-                        Progress = _,
-                        Total = repos.Count,
-                        Message = $"{_} of {repos.Count} repositories read"
-                    }),
-                cancel),
+        var listings = await ToolFolders.ReadEach(
+            repos,
+            _ => BranchCleanup.Read(_, cancel, weighRemote: includeRemoteOnly),
+            progress,
             cancel);
         cancel.ThrowIfCancellationRequested();
 
@@ -248,39 +229,12 @@ sealed class BranchTools(BranchTools.Context context)
             refused);
     }
 
-    // The folder to look for repositories in, as a full path: the one given, or the code folder.
-    static string FolderToRead(string? folder, string? codeFolder)
-    {
-        if (string.IsNullOrWhiteSpace(folder))
-        {
-            if (codeFolder == null)
-            {
-                throw new McpException("No code folder is chosen in Lode's Options, so pass folder: a repository, or a folder holding repositories.");
-            }
-
-            if (!Directory.Exists(codeFolder))
-            {
-                throw new McpException($"The code folder chosen in Lode's Options, {codeFolder}, isn't there: renamed, moved or deleted. Pass folder, or choose another code folder on the Code page of Options.");
-            }
-
-            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(codeFolder));
-        }
-
-        var full = FullPath(folder);
-        if (!Directory.Exists(full))
-        {
-            throw new McpException($"There is no folder {full}.");
-        }
-
-        return full;
-    }
-
     // The repository a branch to delete is in, as a full path, which has to be the repository
     // itself, as list_stale_branches gives it, not a folder in it: git deleting from a folder in
     // one deletes the same branches, but nothing would say which repository they were of.
     static string RepositoryToDeleteIn(string repository)
     {
-        var full = FullPath(repository);
+        var full = ToolFolders.FullPath(repository);
         if (!Directory.Exists(full) ||
             !CodeCommands.IsRepo(full))
         {
@@ -288,23 +242,6 @@ sealed class BranchTools(BranchTools.Context context)
         }
 
         return full;
-    }
-
-    static string FullPath(string path)
-    {
-        try
-        {
-            return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        }
-        catch (Exception exception)
-            when (
-                exception is
-                    ArgumentException or
-                    NotSupportedException or
-                    PathTooLongException)
-        {
-            throw new McpException($"{path} isn't a path: {exception.Message}");
-        }
     }
 
     // The repository's branches weighed again, to delete those named. The remote branches no

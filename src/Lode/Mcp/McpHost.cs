@@ -7,10 +7,11 @@ using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 
 /// <summary>
-/// The MCP server, <c>lode --mcp</c>, over stdin and stdout, for an AI assistant to clean up
-/// branches as Clean up branches does: see <see cref="BranchTools"/>. An assistant starts one for
-/// each of its sessions. It opens no window, and asks nothing of a Lode running, as the tools run
-/// git themselves, so they work whether Lode is running or not. Stdout is the protocol, so every
+/// The MCP server, <c>lode --mcp</c>, over stdin and stdout, for an AI assistant to read where
+/// the user's repositories stand, as the Git column does (<see cref="RepositoryTools"/>), and to
+/// clean up branches as Clean up branches does (<see cref="BranchTools"/>). An assistant starts
+/// one for each of its sessions. It opens no window, and asks nothing of a Lode running, as the
+/// tools read git themselves, so they work whether Lode is running or not. Stdout is the protocol, so every
 /// log line goes to stderr, which an assistant keeps in its own log.
 /// </summary>
 static class McpHost
@@ -94,7 +95,7 @@ static class McpHost
     /// from the folder the assistant started the server in, a repository say, and watch it for
     /// changes, for as long as the session lasts.
     /// </summary>
-    internal static IHost Build(BranchTools.Context context, Action<IMcpServerBuilder> transport)
+    internal static IHost Build(ToolContext context, Action<IMcpServerBuilder> transport)
     {
         var builder = Host.CreateEmptyApplicationBuilder(new());
         builder.Logging.AddConsole(_ => _.LogToStandardErrorThreshold = LogLevel.Trace);
@@ -105,7 +106,9 @@ static class McpHost
             _.ServerInstructions = McpInstructions.Text;
         });
         transport(server);
-        server.WithTools<BranchTools>(ToolSerializerOptions);
+        server
+            .WithTools<RepositoryTools>(ToolSerializerOptions)
+            .WithTools<BranchTools>(ToolSerializerOptions);
         return builder.Build();
     }
 }

@@ -45,7 +45,7 @@ sealed record CommandLine(CommandKind Kind, IReadOnlyList<string> Paths, string?
                               for the current Windows account.
           --restore-explorer  Undo --replace-explorer, so File Explorer opens them again.
           --mcp               Run an MCP server over stdin and stdout, for an AI assistant to
-                              list the branches that look done with, and delete them.
+                              say where each repository stands, and clean up branches.
           --help              Show this help.
         """;
 

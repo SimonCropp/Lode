@@ -16,7 +16,7 @@ Alternative to Windows Explorer with a built in Git client and package manager.
  * [Worktrees](#worktrees), as GitHub Desktop has them: each one's branch and changes, gone to, made, renamed and deleted from the status bar.
  * [Changes and History panes](#changes-and-history) on the right edge, as GitHub Desktop's tabs: pick the files to commit, stash changes and restore them, and see the commits and what each changed, with GitHub Desktop's [diff](#diff), [lines picked to commit](#pick-lines), [lines and hunks discarded](#discard-lines) and all.
  * [Clone](#clone) a repository from GitHub, Azure DevOps or a url, signed in as git signs in.
- * [Coding agents](#coding-agent) and [Claude](#open-in-claude) started in the folder, and [an MCP server](#mcp-server) for an AI assistant to clean up branches.
+ * [Coding agents](#coding-agent) and [Claude](#open-in-claude) started in the folder, and [an MCP server](#mcp-server) for an AI assistant to say where every repository stands and clean up branches.
  * [Find in Files](#find-in-files), with replace, leaving out what git ignores.
  * [A search box](#search-box) that searches every folder beneath, as quick however much it finds.
  * [Tabs](#tabs), dragged between windows.
@@ -639,7 +639,7 @@ A branch right-clicked in the status bar's branches:
 
 ### MCP server
 
-`lode --mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io/) server over stdin and stdout, so an AI assistant can [clean up branches](#clean-up-branches) as the dialog does: say which look done with, and why, and delete those asked for. It runs git itself, so Lode needn't be running, and opens no window. It reads the code folder and **Stale after** from Lode's options at each call, and never changes them.
+`lode --mcp` runs a [Model Context Protocol](https://modelcontextprotocol.io/) server over stdin and stdout, so an AI assistant can say where each repository in the code folder stands, as the [Git column](#git-state) does, and [clean up branches](#clean-up-branches) as the dialog does: say which look done with, and why, and delete those asked for. It runs git itself, so Lode needn't be running, and opens no window. It reads the code folder and **Stale after** from Lode's options at each call, and never changes them.
 
 Claude Code:
 
@@ -660,12 +660,13 @@ Or in a `.mcp.json`, or Claude Desktop's `claude_desktop_config.json`, giving th
 }
 ```
 
-The tools are for the assistant to call: ask "which of my branches can go?" or "clean up the merged branches in Lode", and it picks them.
+The tools are for the assistant to call: ask "what haven't I pushed?", "which of my branches can go?" or "clean up the merged branches in Lode", and it picks them.
 
+ * **list_repositories** lists where each repository of the code folder, or of a folder given, stands: its branch, or the commit when detached, and the branch it tracks, then only what there is to say, changes not committed, commits ahead and behind, a branch yet to be pushed or one its remote has deleted, how far a fork is behind upstream, and its tag and version. Those with nothing to commit, push, pull or bring in from upstream are counted, or listed too with `includeClean`. It reads what git has, as it last fetched, and changes nothing.
  * **list_stale_branches** lists the branches that look done with in every repository of the code folder, or of a folder given, each under its repository, oldest commit first: the day it was last committed to, how far it is from the default branch, why it looks done with, whether deleting it loses commits no other branch has, and the remote branch deleting it from the remote too would delete. The rest are counted, or listed too with `includeAll`, each saying why not. Origin's branches no local branch tracks are counted, or weighed and listed with `includeRemoteOnly`. `staleDays` stands in for **Stale after**. It reads what git has, as it last fetched, and changes nothing.
  * **delete_branches** deletes the branches named, here only unless `fromRemote`, and says the commit each was at, to get it back. Each is weighed again first, so one the dialog wouldn't list, the default branch, one kept for good, or one checked out here or in another worktree, is refused, with why, rather than deleted.
 
-Over a code folder of 186 repositories, reading them takes 15 seconds or so, and the assistant is told how many are read as it goes.
+Over a code folder of 186 repositories, list_repositories takes 2 seconds or so and list_stale_branches 15, and the assistant is told how many are read as it goes.
 
 An assistant starts a server for each session, which keeps the version it started with. [Updating](#updating) Lode stops them, as it stops anything run from the version it replaces; connect again after it (from `/mcp` in Claude Code).
 
