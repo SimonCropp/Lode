@@ -144,7 +144,8 @@ public class DiffViewCaptureTests
     }
 
     // Long lines of prose wrapped onto as many lines down as they take, the numbers beside each
-    // line's first, the part of the line replaced that changed darker where it wraps.
+    // line's first, each after the first marked ↳ where the first has its + or -, the part of the
+    // line replaced that changed darker where it wraps.
     [Test]
     public Task Wrapped() =>
         Capture(new(DiffSample.Repo, Notes, Commit()), diff: DiffParser.Parse(NotesPatch), newLines: NotesLines, wrap: true);

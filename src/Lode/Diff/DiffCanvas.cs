@@ -6,11 +6,12 @@
 /// an uncommitted change can be picked to commit by clicking or dragging down their numbers, the
 /// numbers of those picked blue; the strip beside the numbers picks a run of changes at once.
 /// Its menu discards the line right-clicked, or the lines selected, or the hunk. Long lines
-/// scroll sideways, or, wrapped, go on down onto as many lines as they take, a row as tall as the
-/// longer of its sides; only the rows showing are drawn, however long the diff, and of a long line
-/// only what shows of it. The text is selected as an editor's is, from a character to another, by
-/// dragging, a word by a double-click, a line by a third click, and copied with Ctrl+C. What the
-/// find bar over it finds is marked, and gone to match by match.
+/// scroll sideways, or, wrapped, go on down onto as many lines as they take, each after the first
+/// marked ↳ where the first has its + or -, a row as tall as the longer of its sides; only the
+/// rows showing are drawn, however long the diff, and of a long line only what shows of it. The
+/// text is selected as an editor's is, from a character to another, by dragging, a word by a
+/// double-click, a line by a third click, and copied with Ctrl+C. What the find bar over it finds
+/// is marked, and gone to match by match.
 /// </summary>
 sealed class DiffCanvas : Control
 {
@@ -1545,7 +1546,7 @@ sealed class DiffCanvas : Control
 
         DrawSide(graphics, index, row.Before, row.BeforeChanged, false, Rectangle.FromLTRB(bounds.Left, bounds.Top, columns.TextRight, bounds.Bottom), columns.NumberWidth);
         var handleLine = row.Before;
-        if (handleLine is not { IsChange: true })
+        if (handleLine is not {IsChange: true})
         {
             handleLine = row.After;
         }
@@ -1594,7 +1595,7 @@ sealed class DiffCanvas : Control
     void DrawGutter(Graphics graphics, int index, DiffLine line, Rectangle gutter, Color colour, bool right, int? first, int? second, int numberWidth)
     {
         var text = DiffStyle.LineNumber;
-        var pickable = picks != null && line is { IsChange: true, Index: not null };
+        var pickable = picks != null && line is {IsChange: true, Index: not null};
         var hovered = index == hoverRow &&
                       hoverPart == Part.Gutter &&
                       (!split || hoverRight == right);
@@ -1654,7 +1655,7 @@ sealed class DiffCanvas : Control
 
         var colour = background;
         if (picks != null &&
-            line is { IsChange: true, Index: { } lineIndex })
+            line is {IsChange: true, Index: { } lineIndex})
         {
             colour = DiffStyle.Empty;
             if (picks.IsPicked(lineIndex))
@@ -1680,7 +1681,7 @@ sealed class DiffCanvas : Control
 
     // A line's text, the part that changed darker, and what of it is selected in the selection's
     // blue over that, its newline as a space after it; the text over them in its code's colours.
-    // Wrapped, each of its pieces on its line down, those showing.
+    // Wrapped, each of its pieces on its line down, those showing, those after the first marked.
     void DrawText(Graphics graphics, int index, DiffLine line, bool rightSide, ChangedRange? changed, Rectangle bounds, Color background, Color inner, Selected? selected)
     {
         if (bounds.Width <= 0)
@@ -1720,7 +1721,10 @@ sealed class DiffCanvas : Control
         if (PiecesOn(index, rightSide) is not { } pieces)
         {
             var part = PartOf(content, bounds.Width);
-            DrawPart(graphics, index, line, rightSide, changed, part, textLeft, bounds with { Height = rowHeight }, ink, inner, selected, runs);
+            DrawPart(graphics, index, line, rightSide, changed, part, textLeft, bounds with
+            {
+                Height = rowHeight
+            }, ink, inner, selected, runs);
         }
         else
         {
@@ -1738,7 +1742,13 @@ sealed class DiffCanvas : Control
                     break;
                 }
 
-                // Its first column drawn where the side's characters start.
+                // Its first column drawn where the side's characters start; each line down after
+                // the first marked as going on from the one above, where the first has its + or -.
+                if (at > 0)
+                {
+                    DrawContinued(graphics, x, strip);
+                }
+
                 var piece = pieces[at];
                 var part = PartBetween(content, piece.Start, piece.End, piece.Column);
                 DrawPart(graphics, index, line, rightSide, changed, part, textLeft - piece.Column * charWidth, strip, ink, inner, selected, runs);
@@ -2020,6 +2030,26 @@ sealed class DiffCanvas : Control
         graphics.SmoothingMode = smoothing;
     }
 
+    // The mark on a line down a wrapped line goes on onto, in the column its first has its + or -
+    // in: an arrow down from the line above and round to the right, as ↳ is.
+    void DrawContinued(Graphics graphics, int left, Rectangle strip)
+    {
+        var size = Math.Max(6, codeFont.Height * 2 / 3);
+        var top = strip.Top + (strip.Height - size) / 2;
+        var stem = left + size / 6;
+        var bend = top + size * 2 / 3;
+        var right = left + size;
+        var head = size / 3;
+        var smoothing = graphics.SmoothingMode;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var pen = PaintWith.Pen(DiffStyle.Continued, Math.Max(1, LogicalToDeviceUnits(1)));
+        graphics.DrawLine(pen, stem, top, stem, bend);
+        graphics.DrawLine(pen, stem, bend, right, bend);
+        graphics.DrawLine(pen, right - head, bend - head, right, bend);
+        graphics.DrawLine(pen, right - head, bend + head, right, bend);
+        graphics.SmoothingMode = smoothing;
+    }
+
     // A hunk's heading on blue, and in its gutter the arrows that show more of the file.
     void DrawHunk(Graphics graphics, int index, DiffRow row, Rectangle bounds, Columns columns)
     {
@@ -2126,8 +2156,14 @@ sealed class DiffCanvas : Control
             Height = bounds.Height / 2
         };
         var lower = Rectangle.FromLTRB(bounds.Left, upper.Bottom, bounds.Right, bounds.Bottom);
-        DrawArrow(graphics, upper with { Y = upper.Y + 1 }, up: true, hovered: false);
-        DrawArrow(graphics, lower with { Y = lower.Y - 1 }, up: false, hovered: false);
+        DrawArrow(graphics, upper with
+        {
+            Y = upper.Y + 1
+        }, up: true, hovered: false);
+        DrawArrow(graphics, lower with
+        {
+            Y = lower.Y - 1
+        }, up: false, hovered: false);
     }
 
     static Color Ink(bool hovered)
@@ -2592,12 +2628,12 @@ sealed class DiffCanvas : Control
 
     static IEnumerable<int> ChangeIndexes(DiffRow row)
     {
-        if (row.Before is { IsChange: true, Index: { } before })
+        if (row.Before is {IsChange: true, Index: { } before})
         {
             yield return before;
         }
 
-        if (row.After is { IsChange: true, Index: { } after } &&
+        if (row.After is {IsChange: true, Index: { } after} &&
             !ReferenceEquals(row.After, row.Before))
         {
             yield return after;
@@ -2642,7 +2678,7 @@ sealed class DiffCanvas : Control
         var picksLine = picks != null &&
                         index >= 0 &&
                         part is Part.Gutter or Part.Handle &&
-                        LineAt(index, right) is { IsChange: true };
+                        LineAt(index, right) is {IsChange: true};
         if (expands ||
             picksLine)
         {
@@ -2932,7 +2968,7 @@ sealed class DiffCanvas : Control
     internal void StartDrag(int index, bool right, Point location)
     {
         var line = LineAt(index, right);
-        if (line is not { IsChange: true, Index: { } lineIndex })
+        if (line is not {IsChange: true, Index: { } lineIndex})
         {
             return;
         }
@@ -2968,7 +3004,7 @@ sealed class DiffCanvas : Control
         var lines = new List<int>();
         for (var row = Math.Min(dragStart, index); row <= Math.Max(dragStart, index); row++)
         {
-            if (LineAt(row, dragRight) is { IsChange: true, Index: { } lineIndex })
+            if (LineAt(row, dragRight) is {IsChange: true, Index: { } lineIndex})
             {
                 lines.Add(lineIndex);
             }
@@ -3012,7 +3048,7 @@ sealed class DiffCanvas : Control
     internal void PickLine(int index, bool right)
     {
         if (picks == null ||
-            LineAt(index, right) is not { IsChange: true, Index: { } lineIndex })
+            LineAt(index, right) is not {IsChange: true, Index: { } lineIndex})
         {
             return;
         }
@@ -3070,7 +3106,7 @@ sealed class DiffCanvas : Control
 
     internal bool CanExpand =>
         newLines != null &&
-        (hunks.Count > 1 || hunks is [{ Expansion: HunkExpansion.Up }]);
+        (hunks.Count > 1 || hunks is [{Expansion: HunkExpansion.Up}]);
 
     internal bool IsExpanded => !ReferenceEquals(hunks, unexpanded);
 
@@ -3088,7 +3124,9 @@ sealed class DiffCanvas : Control
     void ShowMenu(Point location)
     {
         var (index, _, right) = HitTest(location);
-        PaneMenu.Show(this, location, MenuCommands(index, right), _ => { });
+        PaneMenu.Show(this, location, MenuCommands(index, right), _ =>
+        {
+        });
     }
 
     /// <summary>
@@ -3140,6 +3178,7 @@ sealed class DiffCanvas : Control
             // no longer shown: clicked, nothing is discarded, where the lines of the diff now
             // shown that had their places were.
             var opened = diff;
+
             void Discard(IReadOnlyList<int> discarding, string what)
             {
                 if (opened != null &&
@@ -3187,7 +3226,7 @@ sealed class DiffCanvas : Control
                 // isn't one of them, as nothing of it shows selected.
                 if (SelectedOn(row, selectRight) is { } part &&
                     (part.End > part.Start || part.Start == 0) &&
-                    LineAt(row, selectRight) is { IsChange: true, Index: { } lineIndex })
+                    LineAt(row, selectRight) is {IsChange: true, Index: { } lineIndex})
                 {
                     selected.Add(lineIndex);
                 }
@@ -3196,7 +3235,7 @@ sealed class DiffCanvas : Control
             return selected;
         }
 
-        if (LineAt(index, right) is { IsChange: true, Index: { } line })
+        if (LineAt(index, right) is {IsChange: true, Index: { } line})
         {
             return [line];
         }
@@ -3217,7 +3256,7 @@ sealed class DiffCanvas : Control
         }
 
         return hunks[rows[index].HunkIndex].Lines
-            .Where(_ => _ is { IsChange: true, Index: not null })
+            .Where(_ => _ is {IsChange: true, Index: not null})
             .Select(_ => _.Index!.Value)
             .ToList();
     }

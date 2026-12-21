@@ -47,6 +47,12 @@ static class DiffStyle
     public static Color InnerText(Color text) =>
         Pick(text, text, SystemColors.HighlightText);
 
+    /// <summary>
+    /// The mark on each line down a wrapped line goes on onto: Primer's greys, dimmer than the
+    /// text.
+    /// </summary>
+    public static Color Continued => Pick(Rgb(0x959DA5), Rgb(0x6A737D), SystemColors.WindowText);
+
     public static Color HunkBackground => Pick(Rgb(0xF1F8FF), Rgb(0x1F1F1F), SystemColors.Control);
 
     public static Color HunkGutter => Pick(Rgb(0xDBEDFF), Rgb(0x2A2A2A), SystemColors.Control);
