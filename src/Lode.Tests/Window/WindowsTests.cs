@@ -3294,14 +3294,7 @@ public class WindowsTests
                 dialog.StartPosition = FormStartPosition.Manual;
                 dialog.Location = new(-20000, -20000);
                 dialog.Show();
-                var waited = Stopwatch.StartNew();
-                while (!(dialog.Rows.Count > 1 && dialog.Loaded.IsCompleted) &&
-                       waited.Elapsed < TimeSpan.FromSeconds(20))
-                {
-                    Application.DoEvents();
-                    Thread.Sleep(10);
-                }
-
+                WaitForRepos(dialog);
                 dialog.List.SelectedIndex = 1;
                 dialog.PathBox.Text = destination;
                 dialog.CloneButton.PerformClick();
@@ -3359,14 +3352,7 @@ public class WindowsTests
                 dialog.StartPosition = FormStartPosition.Manual;
                 dialog.Location = new(-20000, -20000);
                 dialog.Show();
-                var waited = Stopwatch.StartNew();
-                while (!(dialog.Rows.Count > 1 && dialog.Loaded.IsCompleted) &&
-                       waited.Elapsed < TimeSpan.FromSeconds(20))
-                {
-                    Application.DoEvents();
-                    Thread.Sleep(10);
-                }
-
+                WaitForRepos(dialog);
                 dialog.List.SelectedIndex = 1;
                 dialog.PathBox.Text = destination;
                 dialog.CloneButton.PerformClick();
@@ -3436,14 +3422,7 @@ public class WindowsTests
                 dialog.StartPosition = FormStartPosition.Manual;
                 dialog.Location = new(-20000, -20000);
                 dialog.Show();
-                var waited = Stopwatch.StartNew();
-                while (!(dialog.Rows.Count > 1 && dialog.Loaded.IsCompleted) &&
-                       waited.Elapsed < TimeSpan.FromSeconds(20))
-                {
-                    Application.DoEvents();
-                    Thread.Sleep(10);
-                }
-
+                WaitForRepos(dialog);
                 dialog.List.SelectedIndex = 1;
                 dialog.PathBox.Text = destination;
                 dialog.CloneButton.PerformClick();
@@ -3940,6 +3919,25 @@ public class WindowsTests
         await Assert.That(opened).IsEquivalentTo(["https://github.com/octo/Repo/compare/feature?expand=1"]);
         await Assert.That(CodeCommandsTests.Scratch.Git(repo, "ls-remote", "--heads", "origin", "feature")).EndsWith("refs/heads/feature");
         await Assert.That(CodeCommandsTests.Scratch.Git(repo, "rev-parse", "--abbrev-ref", "feature@{upstream}")).IsEqualTo("origin/feature");
+    }
+
+    // Pumps the Clone dialog, shown modelessly from ShowCloneDialog, till it lists the repositories.
+    // The list fills only once the code folder is read for what is cloned already, which a busy
+    // runner can take a while over, so it is given a minute, and says what it saw if that runs out
+    // rather than leaving the caller to pick from an empty list.
+    static void WaitForRepos(CloneDialog dialog)
+    {
+        var waited = Stopwatch.StartNew();
+        while (!(dialog.Rows.Count > 1 && dialog.Loaded.IsCompleted))
+        {
+            if (waited.Elapsed > TimeSpan.FromMinutes(1))
+            {
+                throw new TimeoutException($"Clone dialog didn't list the repositories in a minute: {dialog.Rows.Count} rows, Loaded {dialog.Loaded.Status}");
+            }
+
+            Application.DoEvents();
+            Thread.Sleep(10);
+        }
     }
 
     static Task<MainForm> Show(Fixture fixture, params string[] paths) =>
