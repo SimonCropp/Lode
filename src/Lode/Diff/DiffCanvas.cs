@@ -63,6 +63,10 @@ sealed class DiffCanvas : Control
     string? pickHint;
     int widest;
 
+    // How wide the widest line is drawn, in pixels, worked out once it is first wanted as the
+    // rows change: -1 till then.
+    int widestDrawn = -1;
+
     // How many digits the gutter has room for, at least three.
     int numberDigits = 3;
 
@@ -253,6 +257,7 @@ sealed class DiffCanvas : Control
         codeFont = ExplorerStyle.CodeFont(Font);
         Measure();
         elementWidths.Clear();
+        widestDrawn = -1;
         wrappedFor = null;
         Arrange();
     }
@@ -486,6 +491,7 @@ sealed class DiffCanvas : Control
         unexpanded = [];
         rows = [];
         widest = 0;
+        widestDrawn = -1;
         numberDigits = 3;
         picks = null;
         pickHint = null;
@@ -763,6 +769,7 @@ sealed class DiffCanvas : Control
 
         rows = shownRows;
         widest = widestLine;
+        widestDrawn = -1;
         Unwrap();
         if (finding.Length > 0)
         {
@@ -1435,7 +1442,83 @@ sealed class DiffCanvas : Control
 
     // How wide the widest line is drawn, its +, - or space and the room either side included.
     int ContentWidth() =>
-        LogicalToDeviceUnits(textInset) * 2 + (widest + 2) * charWidth;
+        LogicalToDeviceUnits(textInset) * 2 + WidestDrawn() + 2 * charWidth;
+
+    // How wide the widest line is drawn: a character's width a column, as printable ASCII is in
+    // a monospaced font, but for a line with other characters, CJK twice as wide or so, or in a
+    // font that isn't monospaced, as wide as it is measured, as it is drawn. Counted a column a
+    // character, a line of CJK ran on past where it could be scrolled to. A line longer than
+    // longLine is placed a column a character, but for the part of it showing, so is as wide as
+    // its columns.
+    int WidestDrawn()
+    {
+        if (widestDrawn >= 0)
+        {
+            return widestDrawn;
+        }
+
+        var drawn = widest * charWidth;
+        foreach (var hunk in hunks)
+        {
+            foreach (var line in hunk.Lines)
+            {
+                var content = line.ContentSpan;
+                if (content.Length > longLine)
+                {
+                    continue;
+                }
+
+                if (asciiMonospaced &&
+                    !content.ContainsAnyExcept(plainCharacters))
+                {
+                    continue;
+                }
+
+                drawn = Math.Max(drawn, DrawnWidth(content));
+            }
+        }
+
+        widestDrawn = drawn;
+        return drawn;
+    }
+
+    // How wide a line is drawn, as Wrapping goes through it: printable ASCII in a monospaced
+    // font a character's width each, a tab to the next multiple of four columns, and anything
+    // else as wide as what draws as one character is measured.
+    int DrawnWidth(CharSpan content)
+    {
+        var width = 0;
+        var column = 0;
+        var index = 0;
+        while (index < content.Length)
+        {
+            var character = content[index];
+            if (character == '\t')
+            {
+                var columns = 4 - column % 4;
+                width += columns * SpaceWidth();
+                column += columns;
+                index++;
+                continue;
+            }
+
+            if (asciiMonospaced &&
+                character is >= ' ' and <= '~')
+            {
+                width += charWidth;
+                column++;
+                index++;
+                continue;
+            }
+
+            var length = StringInfo.GetNextTextElementLength(content[index..]);
+            width += ElementWidth(content.Slice(index, length));
+            column += length;
+            index += length;
+        }
+
+        return width;
+    }
 
     // How wide the text is shown in a width of the control: one side's, side by side.
     int TextRoom(int width)

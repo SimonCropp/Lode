@@ -944,6 +944,34 @@ public class DiffViewTests
         await Assert.That(canvas.ScrolledAcross).IsEqualTo(across - notch);
     }
 
+    // A line of characters drawn wider than a column, CJK twice as wide or so, scrolls all the
+    // way to its end: counted a column a character, as code's are, the room to scroll sideways
+    // ran out part way along it.
+    [Test]
+    public async Task ALineOfWideCharactersScrollsToItsEnd()
+    {
+        var wide = string.Concat(Enumerable.Repeat("差分を表示する", 40));
+        var patch = string.Join(
+            '\n',
+            "diff --git a/notes.txt b/notes.txt",
+            "index 1111111..2222222 100644",
+            "--- a/notes.txt",
+            "+++ b/notes.txt",
+            "@@ -1,1 +1,2 @@",
+            " first",
+            $"+{wide}",
+            "");
+        using var stub = DiffSample.Stub(DiffParser.Parse(patch), ["first", wide]);
+        using var view = await Shown(new(Unique(), new("notes.txt", null, GitChange.Modified)));
+        view.Width = 400;
+        var canvas = view.Canvas;
+        var row = canvas.Rows.ToList().FindIndex(_ => _.After?.Content == wide);
+
+        canvas.ScrolledAcross = int.MaxValue;
+
+        await Assert.That(canvas.PointOf(new(row, wide.Length), right: false).X).IsLessThanOrEqualTo(canvas.ClientSize.Width);
+    }
+
     // Where a line wraps, in a room ten characters wide: after the last space or tab that fits,
     // or, in a word longer than the room, where it ends; spaces past the end staying there,
     // unseen, rather than taking the word before them down; a tab to the next multiple of four
