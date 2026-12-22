@@ -431,6 +431,32 @@ public partial class GitPanesTests
         await Assert.That(ChangeRows.TipAt(list, new(4, list.ClientSize.Height - 2), shown)).IsNull();
     }
 
+    // Ctrl+A in the files selects every one, at once, and the diff is told how many are picked.
+    [Test]
+    public async Task CtrlASelectsEveryFile()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.ChangesPane;
+        var list = pane.List;
+        DiffRequest? told = null;
+        pane.DiffRequested += _ => told = _;
+
+        typeof(Control)
+            .GetMethod("OnKeyDown", BindingFlags.Instance | BindingFlags.NonPublic, [typeof(KeyEventArgs)])!
+            .Invoke(list, [new KeyEventArgs(Keys.Control | Keys.A)]);
+        await Pump.Until(() => told != null);
+
+        await Assert.That(list.SelectedIndices.Count).IsEqualTo(PaneStubs.Files.Count);
+        await Assert.That(told!.Picked).IsEqualTo(PaneStubs.Files.Count);
+    }
+
     // The filter is hidden until its button shows it, with the focus in it; hidden again, by the
     // button or Escape, it filters nothing, every file listed again.
     [Test]

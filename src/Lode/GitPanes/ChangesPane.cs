@@ -2611,13 +2611,7 @@ sealed class ChangesPane : UserControl
                 args.Handled = true;
                 return;
             case Keys.Control | Keys.A:
-                list.BeginUpdate();
-                for (var index = 0; index < shown.Count; index++)
-                {
-                    list.SelectedIndices.Add(index);
-                }
-
-                list.EndUpdate();
+                list.SelectAll();
                 args.Handled = true;
                 return;
         }

@@ -590,6 +590,19 @@ sealed class RowList : ListView
     /// </summary>
     public event Action<Graphics, Rectangle, int>? DrawRow;
 
+    /// <summary>
+    /// Selects every row, at once: one at a time, each told of its own, thousands took seconds.
+    /// </summary>
+    public void SelectAll()
+    {
+        var state = new ListViewItemState
+        {
+            State = ListViewItemSelected,
+            StateMask = ListViewItemSelected
+        };
+        SendMessage(Handle, ListViewSetItemState, -1, ref state);
+    }
+
     // LVM_GETTOPINDEX and LVM_GETCOUNTPERPAGE.
     const int getTopIndex = 0x1027;
     const int getCountPerPage = 0x1028;
