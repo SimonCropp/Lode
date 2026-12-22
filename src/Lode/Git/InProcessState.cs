@@ -242,11 +242,17 @@ static class InProcessState
         }
     }
 
+    // Removed as they are come to, which a dictionary allows, rather than gathered into a list
+    // first: told of every file deleted, in no repository mostly, the lists made of none were
+    // most of what was made while GitCache's gate was held.
     static void Forget<T>(Dictionary<string, T> cache, string path)
     {
-        foreach (var worktree in cache.Keys.Where(_ => Locations.IsWithin(_, path)).ToList())
+        foreach (var worktree in cache.Keys)
         {
-            cache.Remove(worktree);
+            if (Locations.IsWithin(worktree, path))
+            {
+                cache.Remove(worktree);
+            }
         }
     }
 
