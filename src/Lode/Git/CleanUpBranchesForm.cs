@@ -282,7 +282,13 @@ class CleanUpBranchesForm : Form
         ShowRows();
         ShowWhy();
         stale.SelectedIndexChanged += (_, _) => ShowWhy();
-        list.ItemChecked += (_, _) => ShowTicks();
+        list.ItemChecked += (_, _) =>
+        {
+            if (!inBulk)
+            {
+                ShowTicks();
+            }
+        };
         includeRemote.CheckedChanged += (_, _) =>
         {
             ShowRows();
@@ -293,25 +299,43 @@ class CleanUpBranchesForm : Form
 
     // The rows listed: every local branch's, and those only on the remote while Include remote
     // branches is ticked, unticked as they go, so none is deleted unseen.
-    void ShowRows()
-    {
-        list.BeginUpdate();
-        list.Items.Clear();
-        foreach (var row in rows)
+    void ShowRows() =>
+        InBulk(() =>
         {
-            var branch = (BranchCleanup.Branch) row.Tag!;
-            if (!branch.OnlyRemote ||
-                includeRemote.Checked)
+            list.Items.Clear();
+            foreach (var row in rows)
             {
-                list.Items.Add(row);
+                var branch = (BranchCleanup.Branch) row.Tag!;
+                if (!branch.OnlyRemote ||
+                    includeRemote.Checked)
+                {
+                    list.Items.Add(row);
+                }
+                else
+                {
+                    row.Checked = false;
+                }
             }
-            else
-            {
-                row.Checked = false;
-            }
-        }
+        });
 
-        list.EndUpdate();
+    // Set while rows are ticked, unticked or added back all together, each of which the list
+    // tells of: what is ticked is shown once they all are, by the caller, rather than counted
+    // again for each, which for Tick all on 1,000 branches was 2 million messages to the list.
+    bool inBulk;
+
+    void InBulk(Action change)
+    {
+        inBulk = true;
+        list.BeginUpdate();
+        try
+        {
+            change();
+        }
+        finally
+        {
+            list.EndUpdate();
+            inBulk = false;
+        }
     }
 
     /// <summary>
@@ -356,16 +380,16 @@ class CleanUpBranchesForm : Form
     // Those that look done with ticked, those ticked already, by hand say, left ticked.
     void TickSuggested()
     {
-        list.BeginUpdate();
-        for (var index = 0; index < list.Items.Count; index++)
+        InBulk(() =>
         {
-            if (doneWith[index])
+            for (var index = 0; index < list.Items.Count; index++)
             {
-                list.Items[index].Checked = true;
+                if (doneWith[index])
+                {
+                    list.Items[index].Checked = true;
+                }
             }
-        }
-
-        list.EndUpdate();
+        });
         ShowTicks();
     }
 
@@ -373,13 +397,13 @@ class CleanUpBranchesForm : Form
     // them where every one is.
     void TickAll(bool tick)
     {
-        list.BeginUpdate();
-        foreach (ListViewItem item in list.Items)
+        InBulk(() =>
         {
-            item.Checked = tick;
-        }
-
-        list.EndUpdate();
+            foreach (ListViewItem item in list.Items)
+            {
+                item.Checked = tick;
+            }
+        });
         ShowTicks();
     }
 
@@ -389,6 +413,7 @@ class CleanUpBranchesForm : Form
     void ShowTicks()
     {
         List<string> losing = [];
+        var warned = new HashSet<string>(StringComparer.Ordinal);
         var suggestedLeft = false;
         for (var index = 0; index < list.Items.Count; index++)
         {
@@ -400,7 +425,7 @@ class CleanUpBranchesForm : Form
 
             if (item.Checked &&
                 BranchCleanup.LosesCommits(branch) &&
-                !losing.Contains(branch.Name, StringComparer.Ordinal))
+                warned.Add(branch.Name))
             {
                 losing.Add(branch.Name);
             }

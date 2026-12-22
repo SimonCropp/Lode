@@ -285,7 +285,13 @@ class NugetPreviewForm : Form
         openedMinPublishAge = minPublishAge.SelectedIndex;
         TickByMinPublishAge();
         minPublishAge.SelectedIndexChanged += (_, _) => TickByMinPublishAge();
-        list.ItemChecked += (_, _) => ShowTicks();
+        list.ItemChecked += (_, _) =>
+        {
+            if (!inBulk)
+            {
+                ShowTicks();
+            }
+        };
         list.MouseUp += OnListMouseUp;
         list.KeyDown += OnListKeyDown;
     }
@@ -316,27 +322,49 @@ class NugetPreviewForm : Form
     void TickByMinPublishAge()
     {
         var hours = MinPublishAgeHours;
-        foreach (ListViewItem item in list.Items)
+        InBulk(() =>
         {
-            var change = (PackageChange) item.Tag!;
-            item.SubItems[4].Text = HeldTo(change, hours);
-            item.Checked = HasReachedMinPublishAge(change, hours, now);
-        }
-
+            foreach (ListViewItem item in list.Items)
+            {
+                var change = (PackageChange) item.Tag!;
+                item.SubItems[4].Text = HeldTo(change, hours);
+                item.Checked = HasReachedMinPublishAge(change, hours, now);
+            }
+        });
         ShowTicks();
+    }
+
+    // Set while rows are ticked or unticked all together, each of which the list tells of: what
+    // is ticked is shown once they all are, by the caller, rather than counted again for each,
+    // which for Tick all on 1,000 updates was 2 million messages to the list.
+    bool inBulk;
+
+    void InBulk(Action change)
+    {
+        inBulk = true;
+        list.BeginUpdate();
+        try
+        {
+            change();
+        }
+        finally
+        {
+            list.EndUpdate();
+            inBulk = false;
+        }
     }
 
     // Every update ticked, or every one unticked, whatever its age, as ticking how many are ticks
     // them, unticking them where every one is.
     void TickAll(bool tick)
     {
-        list.BeginUpdate();
-        foreach (ListViewItem item in list.Items)
+        InBulk(() =>
         {
-            item.Checked = tick;
-        }
-
-        list.EndUpdate();
+            foreach (ListViewItem item in list.Items)
+            {
+                item.Checked = tick;
+            }
+        });
         ShowTicks();
     }
 
@@ -364,6 +392,7 @@ class NugetPreviewForm : Form
         var openedHours = minPublishAges[openedMinPublishAge];
         var changed = minPublishAge.SelectedIndex != openedMinPublishAge;
         List<string> tooNew = [];
+        var warned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (ListViewItem item in list.Items)
         {
             var change = (PackageChange) item.Tag!;
@@ -374,7 +403,7 @@ class NugetPreviewForm : Form
 
             if (item.Checked &&
                 !HasReachedMinPublishAge(change, hours, now) &&
-                !tooNew.Contains(change.Package, StringComparer.OrdinalIgnoreCase))
+                warned.Add(change.Package))
             {
                 tooNew.Add(change.Package);
             }
