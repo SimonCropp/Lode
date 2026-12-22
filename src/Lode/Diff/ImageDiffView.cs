@@ -13,8 +13,39 @@ sealed class ImageDiffView : Control
     const int border = 1;
     const int check = 8;
 
-    // A picture shown: the image, the file it is, and what the file is called.
-    sealed record Picture(Bitmap Image, byte[] Bytes, string Name);
+    /// <summary>
+    /// A picture shown: the image, the file it is, and what the file is called.
+    /// </summary>
+    internal sealed record Picture(Bitmap Image, byte[] Bytes, string Name);
+
+    /// <summary>
+    /// A side of an image diff as read off the UI thread: its picture, or, where its file is the
+    /// one shown there as it was read, that one, to be kept rather than read again.
+    /// </summary>
+    internal readonly record struct Side(Picture? Picture, bool AsShown);
+
+    /// <summary>
+    /// The sides of an image diff as read off the UI thread, for <see cref="Show(Pictures)"/>.
+    /// </summary>
+    internal sealed record Pictures(Side Before, Side After)
+    {
+        /// <summary>
+        /// Lets go of what was read, where it isn't to be shown after all, another diff asked for
+        /// meanwhile: not the pictures kept as shown, which are still.
+        /// </summary>
+        public void LetGo()
+        {
+            if (!Before.AsShown)
+            {
+                Before.Picture?.Image.Dispose();
+            }
+
+            if (!After.AsShown)
+            {
+                After.Picture?.Image.Dispose();
+            }
+        }
+    }
 
     Picture? before;
     Picture? after;
@@ -33,19 +64,85 @@ sealed class ImageDiffView : Control
     /// Shows <paramref name="diff"/>, of <paramref name="file"/>. False when neither image could
     /// be read as one, which is then said to be binary.
     /// </summary>
-    public bool Show(ImageDiff diff, Change file)
+    public bool Show(ImageDiff diff, Change file) =>
+        Show(Read(diff, file, Shown));
+
+    /// <summary>
+    /// What is shown, each side's picture, to be passed to <see cref="Read"/> as a diff is read.
+    /// </summary>
+    internal (Picture? Before, Picture? After) Shown => (before, after);
+
+    /// <summary>
+    /// The pictures of <paramref name="diff"/>, of <paramref name="file"/>, read off the UI
+    /// thread, as reading a large image takes a while. A side whose file, and its name, are as
+    /// <paramref name="shown"/> there, as when the diff is read again for a change elsewhere in
+    /// the repository, isn't read again: each read again took as long as the first.
+    /// </summary>
+    internal static Pictures Read(ImageDiff diff, Change file, (Picture? Before, Picture? After) shown) =>
+        new(
+            SideOf(diff.Old, Path.GetFileName(file.OldPath ?? file.Path), shown.Before),
+            SideOf(diff.New, Path.GetFileName(file.Path), shown.After));
+
+    static Side SideOf(byte[]? bytes, string name, Picture? shown)
     {
-        Clear();
-        before = Load(diff.Old, file.OldPath ?? file.Path);
-        after = Load(diff.New, file.Path);
+        if (bytes != null &&
+            shown != null &&
+            shown.Name == name &&
+            bytes.AsSpan().SequenceEqual(shown.Bytes))
+        {
+            return new(shown, AsShown: true);
+        }
+
+        return new(Load(bytes, name), AsShown: false);
+    }
+
+    /// <summary>
+    /// Shows the pictures read of a diff. False when neither image could be read as one, which
+    /// is then said to be binary.
+    /// </summary>
+    internal bool Show(Pictures pictures)
+    {
+        var keptBefore = Kept(pictures.Before, before);
+        var keptAfter = Kept(pictures.After, after);
+        if (before != null &&
+            before != keptBefore)
+        {
+            before.Image.Dispose();
+        }
+
+        if (after != null &&
+            after != keptAfter)
+        {
+            after.Image.Dispose();
+        }
+
+        before = keptBefore;
+        after = keptAfter;
         Invalidate();
         return before != null || after != null;
+    }
+
+    // The side's picture: as read, or, where its file was the one shown, that one, still held.
+    // Let go of since, something else shown meanwhile, it is read again.
+    static Picture? Kept(Side side, Picture? held)
+    {
+        if (!side.AsShown)
+        {
+            return side.Picture;
+        }
+
+        if (ReferenceEquals(side.Picture, held))
+        {
+            return held;
+        }
+
+        return Load(side.Picture!.Bytes, side.Picture.Name);
     }
 
     // A copy of the image, as GDI+ needs the stream an image is read from kept open for as long
     // as the image is. With the file it was read from, and its name, a renamed one's as it was
     // called then, to copy.
-    static Picture? Load(byte[]? bytes, string path)
+    static Picture? Load(byte[]? bytes, string name)
     {
         if (bytes == null)
         {
@@ -56,7 +153,7 @@ sealed class ImageDiffView : Control
         {
             using var stream = new MemoryStream(bytes);
             using var image = Image.FromStream(stream);
-            return new(new(image), bytes, Path.GetFileName(path));
+            return new(new(image), bytes, name);
         }
         catch (Exception exception)
             when (exception is ArgumentException or ExternalException or OutOfMemoryException)

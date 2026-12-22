@@ -1342,6 +1342,39 @@ public class DiffViewTests
         await Assert.That((view.MessageText, view.Canvas.Rows.Count)).IsEqualTo(("This binary file has changed.", 0));
     }
 
+    // An image diff read again, for a change elsewhere in the repository say, keeps the picture
+    // of each side whose file is as it was, rather than reading it again, which took as long as
+    // the first time, on the UI thread. A side whose file has changed is read.
+    [Test]
+    public async Task AnImageReadAgainKeepsWhatIsTheSame()
+    {
+        var picture = new DiffSource(Unique(), new("picture.png", null, GitChange.Modified));
+        using var stub = DiffSample.Stub(new ImageDiff(Png(), Png(60)));
+        using var view = await Shown(picture);
+        var first = view.Images.Shown;
+
+        using (DiffSample.Stub(new ImageDiff(Png(), Png(60))))
+        {
+            view.Show(picture);
+            await Read(view);
+        }
+
+        var same = view.Images.Shown;
+        using (DiffSample.Stub(new ImageDiff(Png(), Png(80))))
+        {
+            view.Show(picture);
+            await Read(view);
+        }
+
+        var changed = view.Images.Shown;
+
+        await Assert.That(same.Before).IsSameReferenceAs(first.Before);
+        await Assert.That(same.After).IsSameReferenceAs(first.After);
+        await Assert.That(changed.Before).IsSameReferenceAs(first.Before);
+        await Assert.That(changed.After).IsNotSameReferenceAs(first.After);
+        await Assert.That(changed.After!.Image.Width).IsEqualTo(80);
+    }
+
     // A right-click copies the picture on its side of the middle: as it was on the left, as it
     // is on the right. On the clipboard as a PNG, still see-through where it was, as a bitmap,
     // and as the file it is, under its own name, a renamed one's as it was called then.

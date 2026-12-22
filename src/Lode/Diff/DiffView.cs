@@ -99,7 +99,7 @@ sealed class DiffView : UserControl
     /// <summary>
     /// A diff read, ready to show: a text diff laid out.
     /// </summary>
-    readonly record struct Prepared(FileDiff Diff, DiffLayout? Layout);
+    readonly record struct Prepared(FileDiff Diff, DiffLayout? Layout, ImageDiffView.Pictures? Pictures = null);
 
     /// <summary>
     /// The × along the top was clicked, or Escape pressed: the diff over the folder list goes.
@@ -244,6 +244,7 @@ sealed class DiffView : UserControl
         var asked = ++version;
         var hideWhitespace = settings.DiffHideWhitespace;
         var split = settings.DiffSplit;
+        var shownPictures = images.Shown;
         var read = await Task.Run(Prepared () =>
         {
             FileDiff diff;
@@ -259,6 +260,13 @@ sealed class DiffView : UserControl
             else
             {
                 diff = DiffParser.Parse(largePatch, evenIfLarge: true);
+            }
+
+            // An image's pictures are read here too: on the UI thread, a large one held the
+            // window up, each time the diff was read again.
+            if (diff is ImageDiff image)
+            {
+                return new(diff, null, ImageDiffView.Read(image, file.File, shownPictures));
             }
 
             if (diff is not TextDiff text)
@@ -288,6 +296,7 @@ sealed class DiffView : UserControl
         if (asked != version ||
             IsDisposed)
         {
+            read.Pictures?.LetGo();
             return;
         }
 
@@ -325,7 +334,7 @@ sealed class DiffView : UserControl
 
         switch (diff)
         {
-            case ImageDiff image when images.Show(image, file.File):
+            case ImageDiff image when images.Show(read.Pictures ?? ImageDiffView.Read(image, file.File, images.Shown)):
                 ShowOnly(images);
                 return;
             case ImageDiff or BinaryDiff:
