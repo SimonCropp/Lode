@@ -505,6 +505,27 @@ public class BranchCleanupTests
         await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).IsEquivalentTo(["refs/heads/main"]);
     }
 
+    // Weighed only to be deleted, what merging each into the default branch would change isn't
+    // found, by git merge-tree for each branch ahead of it, as deleting doesn't ask it: the rest
+    // is weighed as ever.
+    [Test]
+    public async Task WeighedToDeleteWhatMergingWouldChangeIsntFound()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await Repo(code);
+
+        var weighed = BranchCleanup.Read(repo, Cancel.None).Branches.Single(_ => _.Name == "local");
+        var toDelete = BranchCleanup.Read(repo, Cancel.None, weighMerging: false).Branches.Single(_ => _.Name == "local");
+        var filled = toDelete with
+        {
+            Files = weighed.Files
+        };
+
+        await Assert.That(weighed.Files).IsNotNull();
+        await Assert.That(toDelete.Files).IsNull();
+        await Assert.That(filled).IsEqualTo(weighed);
+    }
+
     // The changes left on a branch deleted are kept, in Stashed changes, as no branch's, as a
     // branch's own Delete keeps them: a branch made later with the same name had them put back on
     // it, on first coming to it.

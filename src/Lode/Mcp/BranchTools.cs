@@ -244,14 +244,16 @@ sealed class BranchTools(ToolContext context)
     // The repository's branches weighed again, to delete those named. The remote branches no
     // local branch tracks too, only where they're to go from the remote and one named isn't
     // local: weighing them all, for a remote with hundreds, was a wait to delete one local one.
+    // Not what merging each would change, which nothing here asks: found by git merge-tree for
+    // each branch ahead of the default, it was most of the wait.
     static BranchCleanup.Listing ReadToDelete(string repo, IEnumerable<BranchToDelete> named, bool fromRemote, Cancel cancel)
     {
-        var listing = BranchCleanup.Read(repo, cancel, weighRemote: false);
+        var listing = BranchCleanup.Read(repo, cancel, weighRemote: false, weighMerging: false);
         if (fromRemote &&
             listing is {Error: null, RemoteLeftOut: > 0} &&
             named.Any(_ => listing.Branches.All(branch => branch.Name != _.Name)))
         {
-            return BranchCleanup.Read(repo, cancel);
+            return BranchCleanup.Read(repo, cancel, weighMerging: false);
         }
 
         return listing;

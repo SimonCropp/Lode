@@ -68,7 +68,11 @@ static class BranchCleanup
     /// counted, in <see cref="Listing.RemoteLeftOut"/>: a remote can have hundreds no local branch
     /// tracks, others' say, each weighed by git run twice over, which, over a code folder, was
     /// most of the wait for an assistant that hadn't asked for them.</param>
-    public static Listing Read(string repo, Cancel cancel, bool weighRemote = true)
+    /// <param name="weighMerging">Whether to find what merging each into the default branch
+    /// would change, <see cref="Branch.Files"/>, by git merge-tree for each one ahead of it. Not,
+    /// it is left unknown: deleting needs only which there are, and found for each, it was most of
+    /// the wait to delete one.</param>
+    public static Listing Read(string repo, Cancel cancel, bool weighRemote = true, bool weighMerging = true)
     {
         var listing = GitBranches.Read(repo, cancel);
         if (listing.Error != null)
@@ -141,13 +145,13 @@ static class BranchCleanup
         foreach (var local in locals)
         {
             counts.TryGetValue(local.Name, out var count);
-            branches.Add(Weigh(repo, local, count, defaultRefs, cancel));
+            branches.Add(Weigh(repo, local, count, defaultRefs, weighMerging, cancel));
         }
 
         foreach (var remote in remotes)
         {
             remoteCounts.TryGetValue(remote.Name, out var count);
-            branches.Add(WeighRemote(repo, remote, count, defaultRefs, cancel));
+            branches.Add(WeighRemote(repo, remote, count, defaultRefs, weighMerging, cancel));
         }
 
         var listed = branches
@@ -204,7 +208,7 @@ static class BranchCleanup
         }
 
         ParseRefs(refs.Output).TryGetValue(current, out var count);
-        return Weigh(repo, local, count, defaultRefs, cancel);
+        return Weigh(repo, local, count, defaultRefs, true, cancel);
     }
 
     // What for-each-ref is asked of each ref, as ParseRefs reads it: the ref, how it stands with
@@ -364,7 +368,7 @@ static class BranchCleanup
     // The branch as it is weighed: one the default branch, or the local one, has every commit of
     // is merged; for another, what merging it in would change is found as git would merge it,
     // without touching the folder.
-    static Branch Weigh(string repo, GitBranches.Branch local, Counts counts, DefaultRefs? defaultRefs, Cancel cancel)
+    static Branch Weigh(string repo, GitBranches.Branch local, Counts counts, DefaultRefs? defaultRefs, bool weighMerging, Cancel cancel)
     {
         var unpushed = 0;
         if (local.Upstream != null)
@@ -379,7 +383,8 @@ static class BranchCleanup
         }
 
         int? files = null;
-        if (defaultRefs != null &&
+        if (weighMerging &&
+            defaultRefs != null &&
             ahead > 0)
         {
             files = FilesMergingWouldChange(repo, $"refs/heads/{local.Name}", defaultRefs, cancel);
@@ -401,7 +406,7 @@ static class BranchCleanup
     // A remote branch no local branch tracks, as it is weighed: its name its upstream too, as
     // deleting it from the remote deletes that, merged where the default branch, or the local
     // one, has every commit, otherwise what merging it in would change found as for a local one.
-    static Branch WeighRemote(string repo, GitBranches.Branch remote, Counts counts, DefaultRefs? defaultRefs, Cancel cancel)
+    static Branch WeighRemote(string repo, GitBranches.Branch remote, Counts counts, DefaultRefs? defaultRefs, bool weighMerging, Cancel cancel)
     {
         var ahead = counts.Ahead;
         if (counts.LocalAhead == 0)
@@ -410,7 +415,8 @@ static class BranchCleanup
         }
 
         int? files = null;
-        if (defaultRefs != null &&
+        if (weighMerging &&
+            defaultRefs != null &&
             ahead > 0)
         {
             files = FilesMergingWouldChange(repo, $"refs/remotes/{remote.Name}", defaultRefs, cancel);
