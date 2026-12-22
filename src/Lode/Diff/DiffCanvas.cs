@@ -1971,6 +1971,7 @@ sealed class DiffCanvas : Control
         var position = part.First;
         var left = partLeft;
         var runIndex = FirstRunEndingAfter(runs, position);
+        var walked = 0;
         while (position < part.Last)
         {
             while (runIndex < runs.Length &&
@@ -2018,7 +2019,7 @@ sealed class DiffCanvas : Control
                 }
             }
 
-            end = Math.Min(part.Last, DiffRows.SplitAtOrAfter(content, end));
+            end = Math.Min(part.Last, DiffRows.SplitAtOrAfter(content, end, ref walked));
             var from = part.Offsets[position - part.First];
             var text = part.Text.AsSpan(from, part.Offsets[end - part.First] - from);
             var colour = DiffStyle.Syntax(kind, ink);

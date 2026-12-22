@@ -1,5 +1,34 @@
 public class DiffRowsTests
 {
+    // Where a run of a colour can end, worked out for places further along a line each time, as
+    // the runs of a line are drawn, the walk from the line's start going on from where the last
+    // stopped, is where it is for each place alone, walked from the start: letters with marks
+    // on them, emoji of several joined, surrogate pairs, a carriage return and its line feed.
+    [Test]
+    public async Task SplittingFurtherAlongALineIsAsSplittingFromItsStart()
+    {
+        string[] lines =
+        [
+            "plain ascii only",
+            "cafe\u0301 = \"re\u0301sume\u0301\"; // \U0001F468\u200D\U0001F469\u200D\U0001F467 done",
+            "x\r\ny\U0001F600z\u0301\u0302w",
+            "\u0915\u094D\u0937 a\u0308b \U0001F1EC\U0001F1E7!"
+        ];
+        foreach (var line in lines)
+        {
+            for (var step = 1; step <= 3; step++)
+            {
+                var walked = 0;
+                for (var index = 0; index <= line.Length; index += step)
+                {
+                    var alone = DiffRows.SplitAtOrAfter(line, index);
+                    var further = DiffRows.SplitAtOrAfter(line, index, ref walked);
+                    await Assert.That(further).IsEqualTo(alone);
+                }
+            }
+        }
+    }
+
     const string patch =
         """
         --- a/file.txt

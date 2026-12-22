@@ -233,14 +233,33 @@ static class DiffRows
     /// </summary>
     internal static int SplitAtOrAfter(CharSpan line, int index)
     {
+        var walked = 0;
+        return SplitAtOrAfter(line, index, ref walked);
+    }
+
+    /// <summary>
+    /// <see cref="SplitAtOrAfter(CharSpan, int)"/> for places further along the line each time,
+    /// as its runs are drawn: the walk from its start, where one is needed, goes on from where
+    /// the last stopped, kept in <paramref name="walked"/>, 0 to begin with, rather than starting
+    /// again, which for a line of other than ASCII drawn in many colours was a walk from its start
+    /// for each run, at every paint.
+    /// </summary>
+    internal static int SplitAtOrAfter(CharSpan line, int index, ref int walked)
+    {
         if (SplitsPlainly(line, index))
         {
             return index;
         }
 
         var at = 0;
+        if (walked <= index)
+        {
+            at = walked;
+        }
+
         while (at < index)
         {
+            walked = at;
             at += StringInfo.GetNextTextElementLength(line[at..]);
         }
 
