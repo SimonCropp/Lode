@@ -74,6 +74,36 @@ public class FolderInUseTests
         await Assert.That(stood.Asked.Count).IsEqualTo(2);
     }
 
+    // Run again, what each run did is given as one, so it is undone as one: given each run's,
+    // what the run again did was a change of its own, which one Ctrl+Z undid apart from the
+    // rest. What wasn't there is what the first run found missing, not what it took.
+    [Test]
+    public async Task WhatEachRunDidIsGivenAsOne()
+    {
+        using var fixture = Fixture.Create();
+        using var stood = new StandIn(fixture.Root, [[editor], []], FileOperations.InUseAnswer.TryAgain);
+        ShellFileOperation.Outcome[] outcomes =
+        [
+            new(false, [new(fixture.At("notes.aleph"), @"C:\$Recycle.Bin\1")], [], []),
+            new(true, [new(fixture.At("Docs"), @"C:\$Recycle.Bin\2")], [], [fixture.At("notes.aleph")])
+        ];
+        var runs = 0;
+        var given = new List<ShellFileOperation.Outcome>();
+
+        var succeeded = FileOperations.Report(
+            IntPtr.Zero,
+            ShellFileOperation.Kind.Delete,
+            () => outcomes[runs++],
+            given.Add,
+            [fixture.At("notes.aleph"), fixture.At("Docs")]);
+
+        await Assert.That(succeeded).IsTrue();
+        await Assert.That(runs).IsEqualTo(2);
+        await Assert.That(given.Count).IsEqualTo(1);
+        await Assert.That(given[0].Changes.Select(_ => _.Source)).IsEquivalentTo([fixture.At("notes.aleph"), fixture.At("Docs")], CollectionOrdering.Matching);
+        await Assert.That(given[0].Missing).IsEmpty();
+    }
+
     // Those a build left are ended, and not the editor, which is asked about again.
     [Test]
     public async Task EndsWhatABuildLeft()

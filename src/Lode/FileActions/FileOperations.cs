@@ -298,10 +298,12 @@ static class FileOperations
     // Runs the operation and says what was not there, and why none of it was done when it
     // could not be. False then. Where it was not all done, and other programs have open the
     // folders it was to take away, they are asked about, and it is run again once they have
-    // let go.
+    // let go. What every run did is given to done once, as one outcome, so it is undone as
+    // one: given each run's, what the run again did was a change of its own, which one Ctrl+Z
+    // undid apart from the rest, and items renamed together named only the last run's.
     internal static bool Report(IntPtr owner, ShellFileOperation.Kind kind, Func<ShellFileOperation.Outcome> run, Action<ShellFileOperation.Outcome> done, IReadOnlyCollection<string>? taken = null)
     {
-        var again = false;
+        ShellFileOperation.Outcome? all = null;
         while (true)
         {
             ShellFileOperation.Outcome outcome;
@@ -312,27 +314,42 @@ static class FileOperations
             catch (Exception exception)
             {
                 Warn(owner, exception.Message);
+                if (all != null)
+                {
+                    done(all);
+                }
+
                 return false;
             }
 
-            done(outcome);
-
             // Run again, what is not there is what the time before took.
-            if (!again &&
+            if (all == null &&
                 MissingMessage(kind, outcome.Missing) is { } message)
             {
                 Warn(owner, message);
             }
 
+            all = Joined(all, outcome);
             if (outcome.Succeeded ||
                 taken == null ||
                 !LetGoByOthers(owner, kind, taken))
             {
+                done(all);
                 return outcome.Succeeded;
             }
-
-            again = true;
         }
+    }
+
+    // What the operation did, run again: what each run did, and what wasn't there, which is what
+    // the first run found missing, as what a run after it finds missing the one before took.
+    static ShellFileOperation.Outcome Joined(ShellFileOperation.Outcome? before, ShellFileOperation.Outcome outcome)
+    {
+        if (before == null)
+        {
+            return outcome;
+        }
+
+        return new(outcome.Succeeded, [.. before.Changes, .. outcome.Changes], [.. before.Merged, .. outcome.Merged], before.Missing);
     }
 
     /// <summary>
