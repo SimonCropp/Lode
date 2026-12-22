@@ -41,8 +41,14 @@ static class CodeMenu
             .Select(_ => CodeCommands.RepoContaining(_, settings.CodeDirectory ?? _))
             .ToList();
         var allInRepos = repos.All(_ => _ != null);
+        List<RepoFacts> facts = [];
+        if (allInRepos)
+        {
+            facts = [.. repos.Select(_ => FactsOf(_!, stateOf))];
+        }
+
         var onDefault = allInRepos &&
-                        repos.All(_ => CodeCommands.OnDefaultBranch(_!));
+                        facts.All(_ => _.OnDefault);
         var nothingToPush = allInRepos &&
                             stateOf != null &&
                             repos.All(_ => stateOf(_!) is {NothingToPush: true});
@@ -61,7 +67,7 @@ static class CodeMenu
 
         // A folder only holding repositories may hold forks.
         if (!allInRepos ||
-            repos.Any(_ => CodeCommands.IsFork(_!)))
+            facts.Any(_ => _.Fork))
         {
             commands.Add(Once("gitSyncFork", folders, () => SyncFork(folders, settings.CodeDirectory)));
         }
@@ -73,7 +79,7 @@ static class CodeMenu
             var defaultName = "";
             if (allInRepos)
             {
-                defaultName = DefaultNames(repos.Select(_ => CodeCommands.RecordedDefaultName(_!)));
+                defaultName = DefaultNames(facts.Select(_ => _.DefaultName));
             }
 
             commands.Add(WithSuffix(Once("gitSwitchToDefault", folders, () => SwitchToDefaultBranch(folders, settings.CodeDirectory)), defaultName));
@@ -169,6 +175,48 @@ static class CodeMenu
 
         commands.Add(Once("gitTag", folders, () => Tag(owner, folders, repo)));
         return [.. commands.Select(_ => LodeActions.Nested(_!))];
+    }
+
+    // What the entries are worked out from that git keeps in files rather than in the state
+    // read: whether the repository is on origin's default branch, which that is, and whether it
+    // has an upstream remote. Each is read as it is wanted, then kept with the state read of the
+    // repository beside it, for the next time the entries are worked out: on every change of
+    // selection and every state read, the action bar's buttons are, and reading them for each
+    // repository selected every time took seconds with hundreds selected on a share. A state
+    // read again, the repository having changed, has them read again; with none read, they are
+    // read every time.
+    sealed class RepoFacts(string repo)
+    {
+        Lazy<bool> onDefault = new(() => CodeCommands.OnDefaultBranch(repo));
+        Lazy<string?> defaultName = new(() => CodeCommands.RecordedDefaultName(repo));
+        Lazy<bool> fork = new(() => CodeCommands.IsFork(repo));
+
+        public string Repo => repo;
+        public bool OnDefault => onDefault.Value;
+        public string? DefaultName => defaultName.Value;
+        public bool Fork => fork.Value;
+    }
+
+    // By the state read beside them, which is the repository's alone: one stood in for several,
+    // by a test say, has them read again for each.
+    static ConditionalWeakTable<GitState, RepoFacts> knownFacts = new();
+
+    static RepoFacts FactsOf(string repo, Func<string, GitState?>? stateOf)
+    {
+        if (stateOf?.Invoke(repo) is not { } state)
+        {
+            return new(repo);
+        }
+
+        if (knownFacts.TryGetValue(state, out var known) &&
+            known.Repo == repo)
+        {
+            return known;
+        }
+
+        var facts = new RepoFacts(repo);
+        knownFacts.AddOrUpdate(state, facts);
+        return facts;
     }
 
     // The action's entry, which, clicked again before what the last click started has ended,

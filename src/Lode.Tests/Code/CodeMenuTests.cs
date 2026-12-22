@@ -172,6 +172,41 @@ public class CodeMenuTests
                 """);
     }
 
+    // What the entries are worked out from that git keeps in files, the branch checked out and
+    // origin's default, is read once for each state read of the repository, not every time the
+    // entries are, which the action bar's buttons are on every change of selection: offered
+    // again for the same state, nothing is read again, so a branch switched to since isn't seen.
+    // A state read since, as switching has one read, has them read again.
+    [Test]
+    public async Task WhatGitKeepsInFilesIsReadOnceForEachState()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        code.CreateRepo("Repo");
+        var clone = code.Clone("Repo", "Clone");
+        var settings = new Settings
+        {
+            CodeDirectory = code.Root
+        };
+        using var owner = new Control();
+        var read = new GitState("main", "abc1234", 0, 0, []);
+        var readSince = read with
+        {
+            Branch = "feature"
+        };
+
+        bool SwitchOffered(GitState state) =>
+            CodeMenu.Commands(owner, settings, [clone], _ => state).Any(_ => _?.Id == "gitSwitchToDefault");
+
+        var onMain = SwitchOffered(read);
+        CodeCommandsTests.Scratch.Git(clone, "switch", "-c", "feature");
+        var sameState = SwitchOffered(read);
+        var stateSince = SwitchOffered(readSince);
+
+        await Assert.That(onMain).IsFalse();
+        await Assert.That(sameState).IsFalse();
+        await Assert.That(stateSince).IsTrue();
+    }
+
     // Discard is left off when every repository is known to have nothing uncommitted, a new file
     // being something, as Discard deletes it, but commits not yet pushed being nothing, as it
     // keeps them. Not left off for a folder holding repositories, nor one whose state is unread.
