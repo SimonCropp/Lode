@@ -3269,10 +3269,16 @@ sealed class FolderView : UserControl
             sent = Stopwatch.GetTimestamp();
         }
 
+        // Stopped once the most that may be found has been: the repositories the walk was yet to
+        // come to were listed all the same, git running for each, for nothing. Not disposed, as a
+        // listing still stopping may yet ask after it.
+        var walking = CancelSource.CreateLinkedTokenSource(cancel);
+        var listingCancel = walking.Token;
+
         // What git doesn't ignore in a repository, as Find in Files lists it, kept until the
         // repository changes. Null where git couldn't list it, which is searched whole.
         GitScope? ScopeOf(string top) =>
-            GitCache.Searchable(top, () => GitScope.List(top, cancel));
+            GitCache.Searchable(top, () => GitScope.List(top, listingCancel));
 
         // A repository is listed from when the walk comes to it, several at once, not when it
         // is gone into: listing starts git, and one after another, a folder of repositories
@@ -3281,10 +3287,10 @@ sealed class FolderView : UserControl
 
         async Task<GitScope?> ListSoon(string top)
         {
-            await listers.WaitAsync(cancel);
+            await listers.WaitAsync(listingCancel);
             try
             {
-                return await Task.Run(() => ScopeOf(top), cancel);
+                return await Task.Run(() => ScopeOf(top), listingCancel);
             }
             finally
             {
@@ -3325,6 +3331,7 @@ sealed class FolderView : UserControl
                     if (count >= most)
                     {
                         Send();
+                        walking.Cancel();
                         return true;
                     }
                 }
