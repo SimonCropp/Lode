@@ -2509,6 +2509,48 @@ public class FolderViewTests
         await Assert.That(Names(view)).Contains("main.aleph");
     }
 
+    // Somewhere in a .tar.gz not yet read is asked after off the UI thread, as somewhere on the
+    // network is, finding what it holds decompressing the whole of it: a tab restored in a large
+    // one kept the window waiting as Lode started.
+    [Test]
+    public async Task SomewhereInATarGzNotYetReadIsAskedAfterOffTheUiThread()
+    {
+        using var fixture = Fixture.Create();
+        var tar = fixture.At("Bundle.tar.gz");
+        await using (var stream = new GZipStream(File.Create(tar), CompressionLevel.Optimal))
+        {
+            await TarFile.CreateFromDirectoryAsync(fixture.At("Source"), stream, includeBaseDirectory: true);
+        }
+
+        using var view = await Open(fixture.Root);
+        using var held = new ManualResetEventSlim();
+        var find = view.FindAt;
+        view.FindAt = _ =>
+        {
+            held.Wait(TimeSpan.FromSeconds(30));
+            return find(_);
+        };
+        var inside = Path.Combine(tar, "Source");
+
+        (string Path, bool Unread) whileAsking;
+        try
+        {
+            view.Navigate(inside);
+            whileAsking = (view.CurrentPath, Zip.IsSlowToRead(tar));
+        }
+        finally
+        {
+            held.Set();
+        }
+
+        await Pump.Loaded(view);
+
+        await Assert.That(whileAsking.Path).IsEqualTo(fixture.Root);
+        await Assert.That(whileAsking.Unread).IsTrue();
+        await Assert.That(view.CurrentPath).IsEqualTo(inside);
+        await Assert.That(Names(view)).Contains("main.aleph");
+    }
+
     // The folder being left changes while somewhere on the network is still being asked after:
     // it isn't read again meanwhile, which would put its read in Loading in place of the going,
     // and have whoever awaits Loading hear the view had loaded while it was still where it was.

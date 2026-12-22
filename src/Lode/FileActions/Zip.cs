@@ -1519,6 +1519,28 @@ static class Zip
     /// ignoring case: the first of those differing only so is kept, and a folder wins over a
     /// file. An entry with a name <see cref="Segments"/> refuses is left out.
     /// </summary>
+    /// <summary>
+    /// Whether finding what is in the archive decompresses the whole of it, as a .tar.gz's does,
+    /// what it holds not read already: seconds for a large one, so asked after off the UI thread.
+    /// </summary>
+    public static bool IsSlowToRead(string archive)
+    {
+        if (!IsGzipped(archive))
+        {
+            return false;
+        }
+
+        var info = new FileInfo(archive);
+        if (!info.Exists)
+        {
+            return false;
+        }
+
+        return !listings.TryGetValue(archive, out var listing) ||
+               listing.Written != info.LastWriteTimeUtc ||
+               listing.Length != info.Length;
+    }
+
     public static IReadOnlyDictionary<string, Dictionary<string, Item>> Read(string archive)
     {
         var info = new FileInfo(archive);

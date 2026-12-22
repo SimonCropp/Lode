@@ -941,8 +941,10 @@ sealed class FolderView : UserControl
         // Whether somewhere on the network is there can take a long time to hear when it is
         // not, and the window would wait all that time. So a view showing asks off the UI
         // thread, and goes there once it has heard. One nobody can see takes it on trust, and
-        // asks when it shows.
-        if (IsRemote(normalized))
+        // asks when it shows. As does somewhere in a .tar.gz not yet read, a tab restored in
+        // one say, which is decompressed whole to find what it holds.
+        if (IsRemote(normalized) ||
+            InSlowArchive(normalized))
         {
             if (showing)
             {
@@ -994,6 +996,10 @@ sealed class FolderView : UserControl
 
         SayNotFound(target);
     }
+
+    static bool InSlowArchive(string path) =>
+        Zip.Split(path) is {Inner.Length: > 0} inArchive &&
+        Zip.IsSlowToRead(inArchive.Archive);
 
     void SayNotFound(string target) =>
         MessageBoxes.Show(
