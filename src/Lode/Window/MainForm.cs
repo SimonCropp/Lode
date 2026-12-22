@@ -1883,7 +1883,9 @@ class MainForm : Form
     IEnumerable<TabPage> TabPages => Tabs.TabPages.Cast<TabPage>();
 
     // The selected tab among those going, the nearest one staying is selected first, so the
-    // others going are not each shown, and their folders read, in turn.
+    // others going are not each shown, and their folders read, in turn. With none staying, as
+    // for Close all tabs, the last, the one the window closes with, is: each after the one
+    // selected was shown, and its folder read, as the one before it closed.
     void CloseTabs(IEnumerable<TabPage> pages)
     {
         var closing = pages.ToList();
@@ -1897,10 +1899,7 @@ class MainForm : Form
                 .OrderBy(_ => Math.Abs(all.IndexOf(_) - index))
                 .ThenByDescending(all.IndexOf)
                 .FirstOrDefault();
-            if (staying != null)
-            {
-                Tabs.SelectedTab = staying;
-            }
+            Tabs.SelectedTab = staying ?? all[^1];
         }
 
         foreach (var page in closing)

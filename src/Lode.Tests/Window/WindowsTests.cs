@@ -3044,6 +3044,23 @@ public class WindowsTests
         await Assert.That(form.Views.Select(_ => Path.GetFileName(_.CurrentPath))).IsEquivalentTo(["Archive"]);
     }
 
+    // Close all tabs, the first selected, shows only the last, the one the window closes with,
+    // rather than each in turn as the one before it closes, its folder read.
+    [Test]
+    public async Task ClosingAllTabsShowsOnlyTheLast()
+    {
+        using var fixture = Fixture.Create();
+        using var form = await Show(fixture, fixture.At("Archive"), fixture.At("Docs"), fixture.At("Source"), fixture.At("Cache"));
+        var first = (TabPage) form.Views.First().Parent!;
+        ((TabControl) first.Parent!).SelectedTab = first;
+        var synced = new List<string>();
+        form.Synced += _ => synced.Add(Path.GetFileName(_.CurrentPath));
+
+        form.CloseAllTabs();
+
+        await Assert.That(synced).IsEquivalentTo(["Cache"]);
+    }
+
     // A drive plugged in or taken out is in the tree, or gone from it, without F5, as Windows
     // tells every window: once, a little after the last of a burst. A device that isn't a drive,
     // a mouse say, reads nothing.
