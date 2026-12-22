@@ -1161,6 +1161,29 @@ public class GitBranchesTests
         await Assert.That(GitBranches.Read(repo, Cancel.None).Other).IsEmpty();
     }
 
+    // One pushed to on origin since it was last fetched, by someone else say, stays there: it
+    // goes only while it is where it was when fetched, as the commits pushed, never seen here,
+    // would go with it.
+    [Test]
+    public async Task ARemoteBranchChangedSinceFetchedIsLeftOnTheRemote()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "feature");
+        Write(repo, "tracked.txt", "feature's");
+        Scratch.Git(repo, "commit", "-am", "Feature");
+        Scratch.Git(repo, "push", "origin", "feature");
+        Scratch.Git(repo, "switch", "main");
+        Scratch.Git(repo, "branch", "-D", "feature");
+        Scratch.Git(code.Origin("Repo"), "update-ref", "refs/heads/feature", "main");
+
+        var result = GitBranches.Delete(repo, new("origin/feature", true, null, false), alsoOnRemote: false, switchTo: null, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsFalse();
+        await Assert.That(result.Output).EndsWith("origin/feature has changed on origin since it was last fetched, so it wasn't deleted: fetch, and look at it again.");
+        await Assert.That(OriginBranches(code, "Repo")).IsEqualTo("feature\nmain");
+    }
+
     [Test]
     public async Task ChecksABranchOutInANewWorktree()
     {

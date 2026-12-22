@@ -1126,19 +1126,54 @@ static class GitBranches
         };
     }
 
-    // origin/feature: feature, deleted from origin.
+    // origin/feature: feature, deleted from origin, while origin has it where it was when last
+    // fetched.
     static CodeCommands.RepoResult DeleteOnRemote(string repo, string remoteBranch, Cancel cancel)
     {
         var slash = remoteBranch.IndexOf('/');
-        return CodeCommands.Git(
-            repo,
-            cancel,
-            network: true,
-            "push",
-            remoteBranch[..slash],
-            "--delete",
-            remoteBranch[(slash + 1)..]);
+        string? at = null;
+        var read = CodeCommands.GitOutput(repo, cancel, ["rev-parse", "--verify", "--quiet", $"refs/remotes/{remoteBranch}"]);
+        if (read.Succeeded)
+        {
+            at = read.Output.Trim();
+        }
+
+        return DeleteFromRemote(repo, remoteBranch[..slash], remoteBranch[(slash + 1)..], at, cancel);
     }
+
+    /// <summary>
+    /// Deletes the branch <paramref name="name"/> from <paramref name="remote"/>, only while the
+    /// remote has it at <paramref name="at"/>, the commit it was at when last fetched, as
+    /// <see cref="Lease"/> has git do it. One pushed to since, by someone else say, is left there,
+    /// saying so: deleted, the commits pushed would have gone with it, never seen here, and not
+    /// in the commit said to have been deleted.
+    /// </summary>
+    internal static CodeCommands.RepoResult DeleteFromRemote(string repo, string remote, string name, string? at, Cancel cancel)
+    {
+        var deleted = CodeCommands.Git(repo, cancel, network: true, "push", Lease(name, at), remote, "--delete", name);
+        if (!ChangedSinceFetched(deleted))
+        {
+            return deleted;
+        }
+
+        return deleted with
+        {
+            Output = $"{deleted.Output}\n{remote}/{name} has changed on {remote} since it was last fetched, so it wasn't deleted: fetch, and look at it again.".Trim()
+        };
+    }
+
+    /// <summary>
+    /// What has git push delete the branch <paramref name="name"/> from its remote only where the
+    /// remote has it at <paramref name="at"/>, the commit it was at when last fetched, rather than
+    /// wherever it is now. Null, where that isn't known, deletes it nowhere.
+    /// </summary>
+    internal static string Lease(string name, string? at) =>
+        $"--force-with-lease=refs/heads/{name}:{at}";
+
+    // Whether git refused to delete a branch from its remote as the remote has it somewhere other
+    // than where it was when last fetched: "! [rejected] (delete) -> feature (stale info)".
+    static bool ChangedSinceFetched(CodeCommands.RepoResult pushed) =>
+        pushed.Output.Contains("(stale info)", StringComparison.Ordinal);
 
     /// <summary>
     /// Checks <paramref name="branch"/> out in a new worktree at <paramref name="folder"/>: a

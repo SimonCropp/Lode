@@ -505,6 +505,28 @@ public class BranchCleanupTests
         await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).IsEquivalentTo(["refs/heads/main"]);
     }
 
+    // One pushed to on its remote since it was last fetched, by someone else say, stays there,
+    // as the commits pushed, never seen here, would go with it, deleted. The others picked go
+    // from both.
+    [Test]
+    public async Task ARemoteBranchChangedSinceFetchedIsLeftOnTheRemote()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await Repo(code);
+        var picked = BranchCleanup.Read(repo, Cancel.None)
+            .Branches
+            .Where(_ => _.Name is "pushed" or "ahead")
+            .ToList();
+        Git(code.Origin("Repo"), "update-ref", "refs/heads/pushed", "main");
+
+        var results = await BranchCleanup.Delete(picked, fromRemote: true, null, Cancel.None);
+
+        await Assert.That(results.Single().Succeeded).IsFalse();
+        await Assert.That(results.Single().Output).Contains("origin/pushed has changed on origin since it was last fetched, so it wasn't deleted");
+        await Assert.That(Git(repo, "branch", "--format=%(refname:short)").Split('\n')).IsEquivalentTo(["current", "gone", "local", "main", "merged", "squashed", "worktree"]);
+        await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).IsEquivalentTo(["refs/heads/main", "refs/heads/pushed"]);
+    }
+
     // A branch git refuses to delete here, checked out in another worktree since the branches
     // were read say, is left on its remote too: it went from origin all the same, though it was
     // still here. The others picked go from both.

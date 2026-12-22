@@ -789,18 +789,31 @@ static class BranchCleanup
     /// Deletes <paramref name="remoteBranches"/>, each a remote branch of
     /// <paramref name="repo"/>, origin/feature say, from its remote, those of each remote in one
     /// push. The commit each was at is said first, "origin/feature was at 1a2b3c4.", as git's
-    /// push doesn't say it, and one only on the remote is nowhere else once deleted.
+    /// push doesn't say it, and one only on the remote is nowhere else once deleted. Each goes
+    /// only while its remote has it there still: see <see cref="GitBranches.DeleteFromRemote"/>.
     /// </summary>
     static CodeCommands.RepoResult DeleteOnRemotes(string repo, IReadOnlyList<string> remoteBranches, Cancel cancel)
     {
+        const string remotes = "refs/remotes/";
         var succeeded = true;
         var output = new List<string>();
+        var at = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var chunk in remoteBranches.Chunk(namesAtOnce))
         {
-            var at = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", "--format=%(refname:short) was at %(objectname:short).", .. chunk.Select(_ => $"refs/remotes/{_}")]);
-            if (at.Succeeded)
+            var read = CodeCommands.GitOutput(repo, cancel, ["for-each-ref", "--format=%(refname)%00%(objectname)%00%(objectname:short)", .. chunk.Select(_ => $"{remotes}{_}")]);
+            if (!read.Succeeded)
             {
-                output.Add(at.Output.Trim());
+                continue;
+            }
+
+            foreach (var line in read.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (line.Split('\0') is [var name, var commit, var abbreviated] &&
+                    name.StartsWith(remotes, StringComparison.Ordinal))
+                {
+                    at[name[remotes.Length..]] = commit;
+                    output.Add($"{name[remotes.Length..]} was at {abbreviated}.");
+                }
             }
         }
 
@@ -808,21 +821,37 @@ static class BranchCleanup
             .GroupBy(_ => _[.._.IndexOf('/')], StringComparer.Ordinal);
         foreach (var remote in byRemote)
         {
-            foreach (var chunk in remote.Select(_ => _[(_.IndexOf('/') + 1)..]).Chunk(namesAtOnce))
+            foreach (var chunk in remote.Chunk(namesAtOnce))
             {
-                var deleted = CodeCommands.Git(repo, cancel, network: true, ["push", remote.Key, "--delete", .. chunk]);
-                if (deleted.Succeeded ||
-                    chunk.Length == 1 && !AlreadyGone(deleted))
+                // Atomic, so all go or none do: otherwise, where one is refused, changed on the
+                // remote since it was last fetched say, the rest go all the same, and deleting
+                // each alone again below would say they had been deleted by someone else already.
+                if (chunk.Length > 1)
                 {
-                    succeeded &= deleted.Succeeded;
-                    output.Add(deleted.Output);
-                    continue;
+                    var deleted = CodeCommands.Git(
+                        repo,
+                        cancel,
+                        network: true,
+                        [
+                            "push",
+                            "--atomic",
+                            .. chunk.Select(_ => GitBranches.Lease(NameOn(_), at.GetValueOrDefault(_))),
+                            remote.Key,
+                            "--delete",
+                            .. chunk.Select(NameOn)
+                        ]);
+                    if (deleted.Succeeded)
+                    {
+                        output.Add(deleted.Output);
+                        continue;
+                    }
                 }
 
-                // Git deletes none of them where it refuses one, so each is deleted alone.
-                foreach (var name in chunk)
+                // Git deletes none of them where it refuses one, or where the remote can't take
+                // them all at once, so each is deleted alone.
+                foreach (var branch in chunk)
                 {
-                    succeeded &= DeleteOnRemote(repo, remote.Key, name, output, cancel);
+                    succeeded &= DeleteOnRemote(repo, remote.Key, NameOn(branch), at.GetValueOrDefault(branch), output, cancel);
                 }
             }
         }
@@ -830,16 +859,21 @@ static class BranchCleanup
         return new(repo, succeeded, string.Join('\n', output).Trim());
     }
 
+    // origin/feature: feature, its name on its remote.
+    static string NameOn(string remoteBranch) =>
+        remoteBranch[(remoteBranch.IndexOf('/') + 1)..];
+
     // Whether git refused a delete as the branch isn't on the remote, deleted there by someone
     // else since the last fetch: "error: unable to delete 'spare': remote ref does not exist".
     static bool AlreadyGone(CodeCommands.RepoResult deleted) =>
         deleted.Output.Contains("remote ref does not exist", StringComparison.Ordinal);
 
-    // One branch deleted from its remote. One already gone from it is as good as deleted, so
-    // only dropped from what is known here of the remote, which a fetch that prunes would do.
-    static bool DeleteOnRemote(string repo, string remote, string name, List<string> output, Cancel cancel)
+    // One branch deleted from its remote, while the remote has it at the commit it was at when
+    // last fetched. One already gone from it is as good as deleted, so only dropped from what is
+    // known here of the remote, which a fetch that prunes would do.
+    static bool DeleteOnRemote(string repo, string remote, string name, string? at, List<string> output, Cancel cancel)
     {
-        var deleted = CodeCommands.Git(repo, cancel, network: true, "push", remote, "--delete", name);
+        var deleted = GitBranches.DeleteFromRemote(repo, remote, name, at, cancel);
         if (deleted.Succeeded ||
             !AlreadyGone(deleted))
         {
