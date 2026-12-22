@@ -1241,6 +1241,44 @@ public class DiffViewTests
         await Assert.That(view.MessageText).IsEqualTo("This diff is too big to show straight away.");
     }
 
+    // Asked to show a diff too big to show straight away while another file, asked for since, is
+    // still being read: nothing changes, and the other shows once read. The patch is the first
+    // file's: shown for the other, it was the first's diff under the other's name, its lines
+    // picked as the other's, and what was read of the other thrown away.
+    [Test]
+    public async Task ShowingALargeDiffAnywayWaitsForAFileAskedForSince()
+    {
+        var repo = Unique();
+        var other = new DiffSource(repo, new("other.bin", null, GitChange.Modified));
+        using var gate = new ManualResetEventSlim();
+        var read = DiffView.Read;
+        DiffView.Read = (file, _, _, _) =>
+        {
+            if (file.SameFile(other))
+            {
+                gate.Wait(TimeSpan.FromSeconds(10));
+                return new BinaryDiff();
+            }
+
+            return new LargeDiff(DiffSample.Patch);
+        };
+        try
+        {
+            using var view = await Shown(new(repo, DiffSample.File));
+            view.Show(other);
+            Descendants(view).OfType<AccentButton>().Single(_ => _.Text == "Show diff").PerformClick();
+            gate.Set();
+            await Read(view);
+
+            await Assert.That(view.MessageText).IsEqualTo("This binary file has changed.");
+        }
+        finally
+        {
+            gate.Set();
+            DiffView.Read = read;
+        }
+    }
+
     // What a view doesn't show it lets go of: an image's pictures once a text diff shows, and a
     // text diff's lines once an image, or something said instead, does. Kept, hidden, they
     // stayed till another of their kind was shown, 33 MB each of a 4K screenshot.

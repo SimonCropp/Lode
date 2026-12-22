@@ -530,7 +530,15 @@ sealed class DiffView : UserControl
 
         if (shown is LargeDiff large)
         {
-            Reading = ReadAsync(source, keepPlace: false, evenIfLarge: true, large.Patch);
+            // The patch is the file's on screen, which, while another asked for since is still
+            // being read, isn't the one asked for: shown for that, it was this file's diff under
+            // the other's name, its lines picked as the other's. That one shows once read.
+            if (presented is { } file &&
+                file.SameFile(source))
+            {
+                Reading = ReadAsync(file, keepPlace: false, evenIfLarge: true, large.Patch);
+            }
+
             return;
         }
 
