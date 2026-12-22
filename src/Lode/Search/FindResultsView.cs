@@ -19,6 +19,10 @@ sealed class FindResultsView : UserControl
 
     Font codeFont;
     Dictionary<int, Bitmap> icons = [];
+
+    // Which icon each file found has, kept for as long as it is shown: a file with its own, a
+    // .sln or a .url say, was asked of the shell for it at every paint of its row.
+    Dictionary<string, int> iconOf = new(StringComparer.OrdinalIgnoreCase);
     FindResults results = new(new("", ""));
 
     // The search running, and what it hands its results over in.
@@ -157,6 +161,7 @@ sealed class FindResultsView : UserControl
     {
         Stop();
         results = new(query);
+        iconOf.Clear();
         if (error != null ||
             where == null ||
             matcher == null)
@@ -774,7 +779,12 @@ sealed class FindResultsView : UserControl
 
     Bitmap IconFor(string path)
     {
-        var icon = ShellIcons.GetIcon(path, false);
+        if (!iconOf.TryGetValue(path, out var icon))
+        {
+            icon = ShellIcons.GetIcon(path, false);
+            iconOf[path] = icon;
+        }
+
         if (!icons.TryGetValue(icon, out var bitmap))
         {
             bitmap = ShellIcons.Render(icon, ShellIcons.SmallIconSize, Point.Empty);
