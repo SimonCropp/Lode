@@ -607,14 +607,17 @@ sealed class HistoryPane : UserControl
         return pages * GitHistory.Page;
     }
 
-    // The next page, once the list is drawing a row near the end of those read.
+    // The next page, once the list is drawing a row near the end of those read: one it shows,
+    // as it asks for others too, its last whenever a commit is picked, which read the next page,
+    // of 100, for every commit picked.
     void NearEnd(int index)
     {
         if (!more ||
             readingMore ||
             reading ||
             repo == null ||
-            index < loaded.Count - nearEnd)
+            index < loaded.Count - nearEnd ||
+            !commits.Shows(index))
         {
             return;
         }

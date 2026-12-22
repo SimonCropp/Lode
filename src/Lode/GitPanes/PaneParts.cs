@@ -590,6 +590,28 @@ sealed class RowList : ListView
     /// </summary>
     public event Action<Graphics, Rectangle, int>? DrawRow;
 
+    // LVM_GETTOPINDEX and LVM_GETCOUNTPERPAGE.
+    const int getTopIndex = 0x1027;
+    const int getCountPerPage = 0x1028;
+
+    /// <summary>
+    /// Whether the row is among those showing, as far as the list is scrolled, the one part
+    /// showing at the foot included. Asked of the list's window, not through its items, which
+    /// would ask for the row at the top.
+    /// </summary>
+    public bool Shows(int index)
+    {
+        if (!IsHandleCreated)
+        {
+            return false;
+        }
+
+        var top = (int) SendMessage(Handle, getTopIndex, IntPtr.Zero, IntPtr.Zero);
+        var showing = (int) SendMessage(Handle, getCountPerPage, IntPtr.Zero, IntPtr.Zero);
+        return index >= top &&
+               index <= top + showing;
+    }
+
     /// <summary>
     /// How many rows there are, the column fitted to them.
     /// </summary>

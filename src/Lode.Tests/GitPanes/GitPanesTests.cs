@@ -1523,6 +1523,45 @@ public partial class GitPanesTests
         await Assert.That(pane.Commits.Select(_ => _.Subject)).IsEquivalentTo(history.Take(GitHistory.Page * 2).Select(_ => _.Subject), CollectionOrdering.Matching);
     }
 
+    // Commits picked near the top read no more: only a row near the end drawn does. The list
+    // asks for its last row as one is picked, which isn't drawn, so read the next page, of 100,
+    // for every commit picked.
+    [Test]
+    public async Task PickingACommitReadsNoMore()
+    {
+        using var stubs = new PaneStubs();
+        var history = Enumerable.Range(0, 500)
+            .Select(_ => new GitCommit($"{_:x40}", ["0000000000000000000000000000000000000000"], "Ada Lovelace", PaneStubs.Now, [], $"Commit {_}"))
+            .ToList();
+        var reads = 0;
+        HistoryPane.ReadCommits = (_, skip, count, _, _) =>
+        {
+            Interlocked.Increment(ref reads);
+            return history.Skip(skip).Take(count).ToList();
+        };
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        settings.SetPaneTab(fixture.At("Docs"), GitPane.History);
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.HistoryPane;
+        var list = pane.CommitList;
+        var before = reads;
+
+        foreach (var index in (int[]) [1, 2, 3])
+        {
+            list.SelectedIndices.Clear();
+            list.SelectedIndices.Add(index);
+            await PaneStubs.Settled(form);
+        }
+
+        await Assert.That(reads - before).IsEqualTo(0);
+        await Assert.That(pane.Commits.Count).IsEqualTo(GitHistory.Page);
+    }
+
     // The next page is asked for once a row near the end is drawn, and read a moment after. The
     // commits read again in that moment, a commit made say, it isn't read: it was, from where
     // the list before ended, on the walk of the list before, and added to the list just read
