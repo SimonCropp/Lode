@@ -1447,6 +1447,29 @@ public class WindowsTests
                 """);
     }
 
+    // See more, filled again each time it opens, lets go of what it held before, rather than only
+    // taking it out, which left each submenu's window behind, as many again each time.
+    [Test]
+    public async Task SeeMoreLetsGoOfWhatItHeldBefore()
+    {
+        using var fixture = Fixture.Create();
+        using var form = await Show(fixture, fixture.Root);
+        var seeMore = (ToolStripDropDownButton) form.ActionsBar.Item("See more");
+
+        seeMore.ShowDropDown();
+        var submenus = seeMore.DropDownItems
+            .OfType<ToolStripMenuItem>()
+            .Where(_ => _.HasDropDown)
+            .Select(_ => _.DropDown)
+            .ToList();
+        seeMore.HideDropDown();
+        seeMore.ShowDropDown();
+        seeMore.HideDropDown();
+
+        await Assert.That(submenus).IsNotEmpty();
+        await Assert.That(submenus.All(_ => _.IsDisposed)).IsTrue();
+    }
+
     // A git button's text is what it is called under Git, without the prefix, or the ellipsis a
     // menu has. Its whole name is its tooltip and its accessible name, as it is with only its icon.
     [Test]

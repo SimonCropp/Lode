@@ -413,7 +413,7 @@ sealed class ActionsBar
         }
 
         dropDownImages.Clear();
-        button.DropDownItems.Clear();
+        Empty(button.DropDownItems);
         var iconSize = Scaled(16);
         button.DropDown.ImageScalingSize = new(iconSize, iconSize);
         var below = strip.PointToScreen(new(button.Bounds.Left, button.Bounds.Bottom));
@@ -665,10 +665,22 @@ sealed class ActionsBar
         }
 
         dropDownImages.Clear();
-        dropDown.DropDownItems.Clear();
+        Empty(dropDown.DropDownItems);
         var iconSize = Scaled(16);
         dropDown.DropDown.ImageScalingSize = new(iconSize, iconSize);
         QuickMenu.AddItems(dropDown.DropDownItems, entries, RunOnList, iconSize, dropDownImages, ShowActionOptionsLater);
+    }
+
+    // Takes what a menu held out of it, and lets go of it: only taken out, what each submenu
+    // was, a window of its own, stayed, as many again each time the menu was filled.
+    static void Empty(ToolStripItemCollection items)
+    {
+        var old = items.Cast<ToolStripItem>().ToList();
+        items.Clear();
+        foreach (var item in old)
+        {
+            item.Dispose();
+        }
     }
 
     // Back on the list first, so Rename has an item to edit and what the action opens has the
