@@ -3462,9 +3462,23 @@ sealed class FolderView : UserControl
         return name.Contains(filter, StringComparison.OrdinalIgnoreCase);
     }
 
-    // Two lists in the same order, as one, still in it.
+    // Two lists in the same order, as one, still in it, what compare has as equal the first's
+    // first. One much the shorter, as the folder's own matches are beside a hundred thousand
+    // found, or a batch found beside all found before it, has each of its items placed by
+    // halving the other: gone through side by side, every one found was compared, each a call
+    // into Windows, on the UI thread at every reread of the folder.
     internal static List<FileEntry> Merge(List<FileEntry> first, List<FileEntry> second, Comparison<FileEntry> compare)
     {
+        if (IsMuchShorter(first, second))
+        {
+            return PlaceEach(first, second, compare, placedFirst: true);
+        }
+
+        if (IsMuchShorter(second, first))
+        {
+            return PlaceEach(second, first, compare, placedFirst: false);
+        }
+
         var merged = new List<FileEntry>(first.Count + second.Count);
         var firstIndex = 0;
         var secondIndex = 0;
@@ -3484,6 +3498,55 @@ sealed class FolderView : UserControl
         merged.AddRange(first.Skip(firstIndex));
         merged.AddRange(second.Skip(secondIndex));
         return merged;
+    }
+
+    // Whether each of shorter placed by halving longer takes fewer comparisons than going
+    // through both side by side.
+    static bool IsMuchShorter(List<FileEntry> shorter, List<FileEntry> longer) =>
+        (long) shorter.Count * (BitOperations.Log2((uint) longer.Count) + 1) < longer.Count;
+
+    // Each of placed put among the others where they are in order, found by halving from where
+    // the one before it went: before those of the others equal to it where placed is the first
+    // list, after them where it is the second, as Merge has the first's first.
+    static List<FileEntry> PlaceEach(List<FileEntry> placed, List<FileEntry> others, Comparison<FileEntry> compare, bool placedFirst)
+    {
+        var merged = new List<FileEntry>(placed.Count + others.Count);
+        var all = CollectionsMarshal.AsSpan(others);
+        var from = 0;
+        foreach (var entry in placed)
+        {
+            var at = AfterThoseBefore(others, from, entry, compare, placedFirst);
+            merged.AddRange(all[from..at]);
+            merged.Add(entry);
+            from = at;
+        }
+
+        merged.AddRange(all[from..]);
+        return merged;
+    }
+
+    // Where in others, from start on, entry goes: after each that compare puts before it, and
+    // after each equal to it too, unless entry is of the first list.
+    static int AfterThoseBefore(List<FileEntry> others, int start, FileEntry entry, Comparison<FileEntry> compare, bool entryFirst)
+    {
+        var low = start;
+        var high = others.Count;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            var order = compare(others[middle], entry);
+            if (order < 0 ||
+                (order == 0 && !entryFirst))
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+
+        return low;
     }
 
     // Sorted the other way by the same column is the same order backwards, the folders still

@@ -16,6 +16,40 @@ public class FolderViewTests
 
     static readonly Places noPlaces = new([], [], ShowComputer: false, _ => "");
 
+    // A list much the shorter than the other, each of its items placed by halving the other,
+    // comes out as going through both side by side does: in order, and of those equal, the first
+    // list's first, whichever of the two is the shorter.
+    [Test]
+    public async Task MergingAShortListWithALongOneKeepsTheOrder()
+    {
+        var random = new Random(1);
+        for (var round = 0; round < 50; round++)
+        {
+            var few = Sized("few", random.Next(0, 6), random);
+            var many = Sized("many", random.Next(100, 300), random);
+            foreach (var (first, second) in new[]
+                     {
+                         (few, many),
+                         (many, few)
+                     })
+            {
+                var merged = FolderView.Merge(first, second, static (one, other) => one.Size.CompareTo(other.Size));
+
+                var expected = first.Concat(second).OrderBy(_ => _.Size);
+                await Assert.That(Names(merged)).IsEqualTo(Names(expected));
+            }
+        }
+
+        static List<FileEntry> Sized(string prefix, int count, Random random) =>
+            Enumerable.Range(0, count)
+                .Select(_ => new FileEntry($"{prefix}{_}", "", false, random.Next(0, 50), DateTime.MinValue, FileAttributes.Normal))
+                .OrderBy(_ => _.Size)
+                .ToList();
+
+        static string Names(IEnumerable<FileEntry> entries) =>
+            string.Join(",", entries.Select(_ => _.Name));
+    }
+
     [Test]
     public Task DisplayNameHidesShortcutExtensions()
     {
