@@ -7203,10 +7203,13 @@ sealed class FolderView : UserControl
     // have gone.
     static bool IsGone(string path)
     {
-        // In a zip that is there, a folder it no longer holds.
+        // In a zip that is there, a folder it no longer holds. A zip that can't be read, being
+        // written say, as what writes it holds it, isn't known to have dropped it: it is read
+        // again once written, as its folder is watched.
         if (Zip.Split(path) is { } inArchive)
         {
-            return Zip.Find(inArchive) != Zip.Kind.Folder;
+            return Zip.FindIfReadable(inArchive) is { } kind &&
+                   kind != Zip.Kind.Folder;
         }
 
         try

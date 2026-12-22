@@ -4223,6 +4223,31 @@ public class FolderViewTests
         await Pump.Until(() => Names(view).Contains("arrived.aleph"));
     }
 
+    // A zip being written, held by what writes it, can't be read meanwhile, which isn't the
+    // folder in it gone: a view there stays, rather than going up out of the zip. Deleted, the
+    // zip has gone, and the folder with it.
+    [Test]
+    public async Task AFolderInAZipBeingWrittenIsNotGone()
+    {
+        using var fixture = Fixture.Create();
+        var zip = MakeZip(fixture, "Bundle.zip", bundle);
+        var docs = Path.Combine(zip, "Docs");
+
+        string? whileWritten;
+        await using (new FileStream(zip, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            whileWritten = FolderView.NearestFolder(docs);
+        }
+
+        var written = FolderView.NearestFolder(docs);
+        File.Delete(zip);
+        var deleted = FolderView.NearestFolder(docs);
+
+        await Assert.That(whileWritten).IsNull();
+        await Assert.That(written).IsNull();
+        await Assert.That(deleted).IsEqualTo(fixture.Root);
+    }
+
     // A folder named as a zip is a folder.
     [Test]
     public async Task AFolderNamedAsAZipIsAFolder()

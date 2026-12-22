@@ -1610,7 +1610,14 @@ static class Zip
     /// Whether <paramref name="location"/> is a folder in its zip, a file, or not there. The top
     /// of a zip is a folder, the zip unread. A zip that can't be read holds nothing.
     /// </summary>
-    public static Kind Find(Location location)
+    public static Kind Find(Location location) =>
+        FindIfReadable(location) ?? Kind.Missing;
+
+    /// <summary>
+    /// As <see cref="Find"/>, but null where the zip can't be read: being written, say, held by
+    /// what writes it, or half written, which says nothing of what it will hold once written.
+    /// </summary>
+    public static Kind? FindIfReadable(Location location)
     {
         if (location.Inner.Length == 0)
         {
@@ -1629,7 +1636,7 @@ static class Zip
                     InvalidDataException or
                     UnauthorizedAccessException)
         {
-            return Kind.Missing;
+            return null;
         }
 
         if (folders.ContainsKey(location.Inner))
