@@ -566,6 +566,10 @@ sealed partial class ShellContextMenu : NativeWindow, IDisposable
             return false;
         }
 
+        // What Pin last read of Quick access is read afresh, as this changes it: kept, a folder
+        // unpinned and pinned again straight after was taken as pinned still, and left unpinned.
+        pinnedRead = null;
+
         // Done by the time it returns, so the folder can be pinned again straight after.
         return InvokeVerb(contextMenu, owner, "unpinfromhome", invokeNoAsync) >= 0;
     }
