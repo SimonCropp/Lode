@@ -3293,8 +3293,7 @@ public class WindowsTests
                 dialog.ShowInTaskbar = false;
                 dialog.StartPosition = FormStartPosition.Manual;
                 dialog.Location = new(-20000, -20000);
-                dialog.Show();
-                WaitForRepos(dialog);
+                ShowWithRepos(dialog);
                 dialog.List.SelectedIndex = 1;
                 dialog.PathBox.Text = destination;
                 dialog.CloneButton.PerformClick();
@@ -3351,8 +3350,7 @@ public class WindowsTests
                 dialog.ShowInTaskbar = false;
                 dialog.StartPosition = FormStartPosition.Manual;
                 dialog.Location = new(-20000, -20000);
-                dialog.Show();
-                WaitForRepos(dialog);
+                ShowWithRepos(dialog);
                 dialog.List.SelectedIndex = 1;
                 dialog.PathBox.Text = destination;
                 dialog.CloneButton.PerformClick();
@@ -3421,8 +3419,7 @@ public class WindowsTests
                 dialog.ShowInTaskbar = false;
                 dialog.StartPosition = FormStartPosition.Manual;
                 dialog.Location = new(-20000, -20000);
-                dialog.Show();
-                WaitForRepos(dialog);
+                ShowWithRepos(dialog);
                 dialog.List.SelectedIndex = 1;
                 dialog.PathBox.Text = destination;
                 dialog.CloneButton.PerformClick();
@@ -3921,22 +3918,36 @@ public class WindowsTests
         await Assert.That(CodeCommandsTests.Scratch.Git(repo, "rev-parse", "--abbrev-ref", "feature@{upstream}")).IsEqualTo("origin/feature");
     }
 
-    // Pumps the Clone dialog, shown modelessly from ShowCloneDialog, till it lists the repositories.
-    // The list fills only once the code folder is read for what is cloned already, which a busy
-    // runner can take a while over, so it is given a minute, and says what it saw if that runs out
-    // rather than leaving the caller to pick from an empty list.
-    static void WaitForRepos(CloneDialog dialog)
+    // Shows the Clone dialog modelessly, from ShowCloneDialog, and pumps it till it lists the
+    // repositories. The list fills only once the code folder is read for what is cloned already,
+    // which the dialog awaits on the thread's synchronization context. A test thread's is TUnit's,
+    // whose work runs only when the test awaits, never while this pumps messages, so a read not
+    // done by the time the dialog showed never came back to fill the list, however long this
+    // waited: a busy runner timed out on a read of a few folders. So the dialog is shown with
+    // WinForms' own context, as Lode's UI thread has, whose work the pumping runs. Should the list
+    // still not fill, this says what it saw rather than leave the caller to pick from an empty list.
+    static void ShowWithRepos(CloneDialog dialog)
     {
-        var waited = Stopwatch.StartNew();
-        while (!(dialog.Rows.Count > 1 && dialog.Loaded.IsCompleted))
+        var before = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
+        try
         {
-            if (waited.Elapsed > TimeSpan.FromMinutes(1))
+            dialog.Show();
+            var waited = Stopwatch.StartNew();
+            while (!(dialog.Rows.Count > 1 && dialog.Loaded.IsCompleted))
             {
-                throw new TimeoutException($"Clone dialog didn't list the repositories in a minute: {dialog.Rows.Count} rows, Loaded {dialog.Loaded.Status}");
-            }
+                if (waited.Elapsed > TimeSpan.FromMinutes(1))
+                {
+                    throw new TimeoutException($"Clone dialog didn't list the repositories in a minute: {dialog.Rows.Count} rows, Loaded {dialog.Loaded.Status}");
+                }
 
-            Application.DoEvents();
-            Thread.Sleep(10);
+                Application.DoEvents();
+                Thread.Sleep(10);
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
         }
     }
 
