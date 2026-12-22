@@ -47,8 +47,14 @@ sealed class Settings
         }
     }
 
-    static Settings? Read(string path) =>
-        JsonSerializer.Deserialize<Settings>(File.ReadAllText(path), serializerOptions);
+    // Opened so as not to stand in the way of a save, which puts a new file in this one's place
+    // and keeps this one as the backup: held as File.ReadAllText holds it, another copy's save
+    // couldn't, and failed. Read in turn with saves, but a Lode from before that doesn't wait.
+    static Settings? Read(string path)
+    {
+        using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+        return JsonSerializer.Deserialize<Settings>(reader.ReadToEnd(), serializerOptions);
+    }
 
     // Null for settings that live only in memory, which is what tests use.
     string? filePath;
@@ -778,55 +784,62 @@ sealed class Settings
         Exception? bug = null;
         var savable = true;
         var firstStart = false;
-        try
+
+        // In turn with another copy's save, which puts a new file in place of the one there:
+        // read meanwhile, there was none, and Lode started afresh on the defaults, or it couldn't
+        // be opened, and Lode started on them without saving them, either way till it ended.
+        using (new Turn(path))
         {
-            if (File.Exists(path))
+            try
             {
-                settings = Read(path);
+                if (File.Exists(path))
+                {
+                    settings = Read(path);
+                }
+                else
+                {
+                    firstStart = true;
+                }
             }
-            else
+            catch (Exception exception)
+                when (
+                    exception is
+                        IOException or
+                        UnauthorizedAccessException or
+                        SecurityException)
             {
-                firstStart = true;
+                problem = $"""
+                           Lode couldn't read its settings from {path}
+
+                           {exception.Message}
+
+                           It started with the defaults, and leaves the file as it is rather than save over it.
+                           """;
+                savable = false;
             }
-        }
-        catch (Exception exception)
-            when (
-                exception is
-                    IOException or
-                    UnauthorizedAccessException or
-                    SecurityException)
-        {
-            problem = $"""
-                       Lode couldn't read its settings from {path}
-
-                       {exception.Message}
-
-                       It started with the defaults, and leaves the file as it is rather than save over it.
-                       """;
-            savable = false;
-        }
-        catch (Exception exception)
-        {
-            // A JsonException is the file, corrupt. Anything else is Lode's.
-            if (exception is not JsonException)
+            catch (Exception exception)
             {
-                bug = exception;
+                // A JsonException is the file, corrupt. Anything else is Lode's.
+                if (exception is not JsonException)
+                {
+                    bug = exception;
+                }
+
+                settings = Backup(path);
+                var startedWith = "the defaults";
+                if (settings != null)
+                {
+                    startedWith = $"those it saved before them, kept in {BackupPath(path)}";
+                }
+
+                (problem, savable) = KeepAside(path, exception, startedWith);
             }
 
-            settings = Backup(path);
-            var startedWith = "the defaults";
-            if (settings != null)
+            settings ??= new();
+            if (administrator)
             {
-                startedWith = $"those it saved before them, kept in {BackupPath(path)}";
+                settings = settings.WithOwnWindow(WindowPath(path));
             }
-
-            (problem, savable) = KeepAside(path, exception, startedWith);
-        }
-
-        settings ??= new();
-        if (administrator)
-        {
-            settings = settings.WithOwnWindow(WindowPath(path));
         }
 
         if (savable)
@@ -858,6 +871,8 @@ sealed class Settings
     /// </summary>
     internal static Settings? ReadQuietly(string path)
     {
+        // In turn with a save, as Load reads.
+        using var turn = new Turn(path);
         try
         {
             if (!File.Exists(path))

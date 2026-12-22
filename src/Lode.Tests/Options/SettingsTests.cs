@@ -801,6 +801,48 @@ public class SettingsTests
         }
     }
 
+    // A copy starting while another saves reads the file in turn with the save, which puts a new
+    // file in place of the one there: read meanwhile, there was none, and it started afresh on
+    // the defaults, or it couldn't be opened, and it started on them without saving them; and
+    // the save, which couldn't put a new file in place of one being read, failed.
+    [Test]
+    public async Task LoadsWhileAnotherSavesReadWhatWasSaved()
+    {
+        using var fixture = Fixture.Create();
+        var path = fixture.At("settings.json");
+        var saving = Settings.Load(path);
+        saving.ShowHidden = true;
+        saving.Save();
+
+        var saves = Task.Run(() =>
+        {
+            for (var save = 1; save <= 100; save++)
+            {
+                saving.PaneWidth = save;
+                saving.Save();
+            }
+        });
+        var loads = Enumerable.Range(0, 4)
+            .Select(_ => Task.Run(() =>
+            {
+                var misread = 0;
+                while (!saves.IsCompleted)
+                {
+                    if (Settings.Load(path) is not {LoadProblem: null, FirstStart: false, ShowHidden: true} ||
+                        Settings.ReadQuietly(path) is not {ShowHidden: true})
+                    {
+                        misread++;
+                    }
+                }
+
+                return misread;
+            }))
+            .ToList();
+        await saves;
+
+        await Assert.That((await Task.WhenAll(loads)).Sum()).IsEqualTo(0);
+    }
+
     // The copy run as administrator keeps its window's place and tabs apart, starting from the
     // other's, so neither opens with the other's tabs next time, whichever saved last, and so
     // are the windows it closed for an update with. Its options are the other's, and what
