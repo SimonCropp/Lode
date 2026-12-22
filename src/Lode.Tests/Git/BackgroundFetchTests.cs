@@ -210,6 +210,48 @@ public class BackgroundFetchTests
         await Assert.That(started).IsEquivalentTo([repo, repo]);
     }
 
+    // A fetch that hangs, on a connection that stalled say, holds none of the others: each is
+    // given to be read again as its own fetch ends, and the one that hangs is stopped once it
+    // has gone on too long, then given too. Held till all had ended, none was read again, nor
+    // fetched again, for as long as the one hung, which was for ever.
+    [Test]
+    public async Task AFetchThatHangsHoldsNoOther()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var quick = code.CreateRepo("Quick");
+        var hung = code.CreateRepo("Hung");
+        var stopped = new TaskCompletionSource();
+        var fetched = new ConcurrentQueue<(string Repo, bool HungStopped)>();
+        using var fetcher = new BackgroundFetch(
+            InCode(code),
+            () => [quick, hung],
+            new Clock(DateTimeOffset.UtcNow),
+            () => [],
+            repos =>
+            {
+                foreach (var repo in repos)
+                {
+                    fetched.Enqueue((repo, stopped.Task.IsCompleted));
+                }
+            },
+            (repo, cancel) =>
+            {
+                if (repo == hung)
+                {
+                    cancel.WaitHandle.WaitOne();
+                    stopped.SetResult();
+                    return new(repo, false, "Stopped");
+                }
+
+                return new(repo, true, "");
+            },
+            longest: TimeSpan.FromSeconds(2));
+
+        await fetcher.Tick().WaitAsync(TimeSpan.FromSeconds(30));
+
+        await Assert.That(fetched).IsEquivalentTo([(quick, false), (hung, true)], CollectionOrdering.Matching);
+    }
+
     // A Pull begun after the tick asked what was running, with more due than are fetched at
     // once say, has the repository's turn, and its worktree's: the background fetch waits for
     // it to end, rather than fetch beside it, the two racing to write origin's branches and
