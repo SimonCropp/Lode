@@ -145,6 +145,26 @@ public class GitSubmodulesTests
         await Assert.That(Scratch.Git(clone, "status", "--porcelain")).IsEmpty();
     }
 
+    // The submodules are read from the index's file, and where that is split, which Lode doesn't
+    // read, git lists them instead: the submodule comes along all the same.
+    [Test]
+    public async Task SwitchingWithASplitIndexChecksTheSubmoduleOut()
+    {
+        using var code = new Scratch();
+        var clone = CloneWithLibrary(code);
+        var library = Path.Combine(clone, "library");
+        var onMain = Head(library);
+        Scratch.Git(clone, "switch", "-q", "-c", "feature");
+        MoveLibraryOn(code, clone);
+        Scratch.Git(clone, "update-index", "--split-index");
+
+        var toMain = GitBranches.Switch(clone, "feature", Local("main"), leave: false, Cancel.None);
+
+        await Assert.That(toMain.Succeeded).IsTrue();
+        await Assert.That(Head(library)).IsEqualTo(onMain);
+        await Assert.That(Scratch.Git(clone, "status", "--porcelain")).IsEmpty();
+    }
+
     // Switches with git alone, then checks the submodule out at the commit the branch has for
     // it, as git leaves it at the one it had.
     static void SwitchByHand(string repo, string branch)

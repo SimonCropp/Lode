@@ -64,9 +64,45 @@ static class GitSubmodules
             .Where(_ => IsCheckedOutAt(Path.Combine(repo, _.Key.Replace('/', '\\')), _.Value))
             .ToDictionary(StringComparer.Ordinal);
 
-    // The submodules the index records, each by its path, with the commit recorded for it. None
-    // where git can't say.
+    // The submodules the index records, each by its path, with the commit recorded for it. Read
+    // from the index's own file, as it is kept read: git ls-files listed every file in it, for
+    // a large repository hundreds of thousands of lines, twice for each switch. Git only where
+    // the file is one Lode doesn't read, split say.
     static Dictionary<string, string> Recorded(string repo)
+    {
+        try
+        {
+            if (CodeCommands.GitDirectory(repo) is { } git)
+            {
+                return RecordedIn(IndexFile.Read(git));
+            }
+        }
+        catch (Exception exception)
+            when (InProcessState.IsUnreadable(exception))
+        {
+        }
+
+        return RecordedByGit(repo);
+    }
+
+    // A submodule's mode, 160000, and one in conflict at a stage other than 0, which is left for
+    // the conflict to settle.
+    static Dictionary<string, string> RecordedIn(IndexFile index)
+    {
+        var recorded = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var entry = 0; entry < index.Entries.Length; entry++)
+        {
+            if (index.Entries[entry] is {Mode: Trees.Gitlink, Stage: 0} recordedEntry)
+            {
+                recorded[index.PathText(entry)] = recordedEntry.Id.ToString();
+            }
+        }
+
+        return recorded;
+    }
+
+    // As git lists them. None where git can't say.
+    static Dictionary<string, string> RecordedByGit(string repo)
     {
         var recorded = new Dictionary<string, string>(StringComparer.Ordinal);
         var listed = CodeCommands.GitOutput(repo, Cancel.None, ["ls-files", "--stage", "-z"]);
