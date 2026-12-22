@@ -1006,6 +1006,42 @@ public class ZipTests
         }
     }
 
+    // Several items of one tar, a folder and a file in it among them, are extracted from the one
+    // read of it, as a .tar.gz can only be read from its start: the file the folder holds too is
+    // in both, whole. How much there is to write, from what was read of it to list it, is what
+    // is written: all of it is reached as the last is written, then said again as it ends.
+    [Test]
+    public async Task SeveralItemsOfATarAreExtractedTogether()
+    {
+        using var fixture = Fixture.Create();
+        var tar = MakeTar(fixture, "Several.tar.gz", source);
+        var reported = new List<int>();
+
+        var extracted = Zip.ExtractToTemp(
+            [Path.Combine(tar, "src"), Path.Combine(tar, "src", "main.c"), Path.Combine(tar, "readme.md")],
+            new Reporting<int>(reported.Add),
+            Cancel.None);
+
+        try
+        {
+            await Assert.That(extracted.Select(_ => Path.GetFileName(_))).IsEquivalentTo(["src", "main.c", "readme.md"], CollectionOrdering.Matching);
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(extracted[0], "main.c"))).IsEqualTo("main");
+            await Assert.That(await File.ReadAllTextAsync(Path.Combine(extracted[0], "deep", "leaf.txt"))).IsEqualTo("leaf");
+            await Assert.That(await File.ReadAllTextAsync(extracted[1])).IsEqualTo("main");
+            await Assert.That(await File.ReadAllTextAsync(extracted[2])).IsEqualTo("readme");
+            await Assert.That(reported).IsInOrder();
+            await Assert.That(reported[^1]).IsEqualTo(100);
+            await Assert.That(reported.Count(_ => _ == 100)).IsEqualTo(2);
+        }
+        finally
+        {
+            foreach (var path in extracted)
+            {
+                Directory.Delete(Path.GetDirectoryName(path)!, true);
+            }
+        }
+    }
+
     // Told at once, on the thread reporting, as Progress, which posts, would not be.
     sealed class Reporting<T>(Action<T> report) : IProgress<T>
     {

@@ -1726,8 +1726,7 @@ static class Zip
         {
             foreach (var location in locations)
             {
-                using var reader = Reader.Open(location.Archive);
-                total += SizeOf(reader, location.Inner);
+                total += SizeOf(Read(location.Archive), location.Inner, cancel);
             }
         }
 
@@ -1744,52 +1743,81 @@ static class Zip
             }
         }
 
-        var extracted = new List<string>(paths.Count);
-        foreach (var location in locations)
+        // Each archive read once, for all of its items, rather than once for each: a .tar.gz
+        // can only be read from its start, so ten items from one were ten times decompressing it.
+        var extracted = new string[locations.Count];
+        foreach (var archive in locations.Select(_ => _.Archive).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             cancel.ThrowIfCancellationRequested();
-            var target = TempTarget(location);
-            var folder = Path.GetDirectoryName(target)!;
-            Directory.CreateDirectory(folder);
-            var staging = Path.Combine(folder, $".extracting-{Guid.NewGuid():N}");
+            var items = new List<TempItem>();
+            for (var index = 0; index < locations.Count; index++)
+            {
+                var location = locations[index];
+                if (string.Equals(location.Archive, archive, StringComparison.OrdinalIgnoreCase))
+                {
+                    var target = TempTarget(location);
+                    var staging = Path.Combine(Path.GetDirectoryName(target)!, $".extracting-{Guid.NewGuid():N}");
+                    items.Add(new(index, location.Inner.Split(Path.DirectorySeparatorChar), target, staging));
+                }
+            }
+
             try
             {
-                var written = Path.Combine(staging, Path.GetFileName(target));
-                var mark = MarkOfTheWeb(location.Archive);
-                using (var reader = Reader.Open(location.Archive))
+                foreach (var item in items)
                 {
-                    ExtractItem(reader, location.Inner, written, mark, Copied, cancel);
+                    Directory.CreateDirectory(item.Folder);
                 }
 
-                if (TryClear(target))
+                var mark = MarkOfTheWeb(archive);
+                using (var reader = Reader.Open(archive))
                 {
-                    if (Directory.Exists(written))
+                    ExtractItems(reader, items, mark, Copied, cancel);
+                }
+
+                foreach (var item in items)
+                {
+                    if (TryClear(item.Target))
                     {
-                        Directory.Move(written, target);
+                        if (Directory.Exists(item.Written))
+                        {
+                            Directory.Move(item.Written, item.Target);
+                        }
+                        else
+                        {
+                            File.Move(item.Written, item.Target);
+                        }
                     }
-                    else
-                    {
-                        File.Move(written, target);
-                    }
+
+                    extracted[item.Index] = item.Target;
                 }
             }
             finally
             {
-                TryDelete(staging);
-
-                // Made for this one, which was stopped before it was there.
-                if (Directory.Exists(folder) &&
-                    !Directory.EnumerateFileSystemEntries(folder).Any())
+                foreach (var item in items)
                 {
-                    TryDelete(folder);
+                    TryDelete(item.Staging);
+
+                    // Made for this one, which was stopped before it was there.
+                    if (Directory.Exists(item.Folder) &&
+                        !Directory.EnumerateFileSystemEntries(item.Folder).Any())
+                    {
+                        TryDelete(item.Folder);
+                    }
                 }
             }
-
-            extracted.Add(target);
         }
 
         progress?.Report(100);
         return extracted;
+    }
+
+    // An item being extracted to the temp folder: which of those asked for it is, the segments of
+    // its path in the archive, where it goes, and the folder beside that it is written in first.
+    sealed record TempItem(int Index, string[] Segments, string Target, string Staging)
+    {
+        public string Folder => Path.GetDirectoryName(Target)!;
+
+        public string Written => Path.Combine(Staging, Path.GetFileName(Target));
     }
 
     /// <summary>
@@ -1804,17 +1832,33 @@ static class Zip
         return Path.Combine(TempRoot, hash, Path.GetFileName(location.Inner));
     }
 
-    // How much the item at inner, a file or a folder with all beneath it, comes to extracted.
-    static long SizeOf(Reader reader, string inner)
+    // How much the item at inner, a file or a folder with all beneath it, comes to extracted: by
+    // what was read of the archive to list it, as it mostly has been, rather than reading the
+    // archive again, the whole of a .tar.gz decompressed for each item, with no way to stop it.
+    static long SizeOf(IReadOnlyDictionary<string, Dictionary<string, Item>> folders, string inner, Cancel cancel)
     {
-        var innerSegments = inner.Split(Path.DirectorySeparatorChar);
-        var size = 0L;
-        foreach (var entry in reader.Entries())
+        cancel.ThrowIfCancellationRequested();
+        if (!folders.TryGetValue(inner, out var items))
         {
-            if (IsBeneath(entry, innerSegments) is not null &&
-                !entry.IsFolder)
+            if (folders.TryGetValue(Path.GetDirectoryName(inner) ?? "", out var beside) &&
+                beside.TryGetValue(Path.GetFileName(inner), out var file))
             {
-                size += entry.Length;
+                return file.Size;
+            }
+
+            return 0;
+        }
+
+        var size = 0L;
+        foreach (var item in items.Values)
+        {
+            if (item.IsFolder)
+            {
+                size += SizeOf(folders, Path.Join(inner, item.Name), cancel);
+            }
+            else
+            {
+                size += item.Size;
             }
         }
 
@@ -1867,45 +1911,64 @@ static class Zip
         }
     }
 
-    // Writes the item at inner, a file or a folder with all beneath it, to target, each file with
-    // the zip's mark of the web, should it have one: opened from there, or copied or dragged on
-    // from there, Windows is as wary of it as of the zip it came out of. Told of what it writes
-    // as it goes, and stopped by cancel.
-    static void ExtractItem(Reader reader, string inner, string target, byte[]? mark, Action<long> copied, Cancel cancel)
+    // Writes each item, a file or a folder with all beneath it, to where it is written first, each
+    // file with the zip's mark of the web, should it have one: opened from there, or copied or
+    // dragged on from there, Windows is as wary of it as of the zip it came out of. Told of what it
+    // writes as it goes, and stopped by cancel. An entry two items hold, one picked with the folder
+    // it is in say, is read once, as a tar's can be, and copied for the second.
+    static void ExtractItems(Reader reader, List<TempItem> items, byte[]? mark, Action<long> copied, Cancel cancel)
     {
-        var innerSegments = inner.Split(Path.DirectorySeparatorChar);
-        var any = false;
+        var any = new bool[items.Count];
         foreach (var entry in reader.Entries())
         {
             cancel.ThrowIfCancellationRequested();
-            if (IsBeneath(entry, innerSegments) is not { } segments)
+            string? first = null;
+            for (var index = 0; index < items.Count; index++)
             {
-                continue;
-            }
+                var item = items[index];
+                if (IsBeneath(entry, item.Segments) is not { } segments)
+                {
+                    continue;
+                }
 
-            var path = Path.Join([target, .. segments[innerSegments.Length..]]);
-            if (entry.IsFolder)
-            {
-                MakeFolder(path, target);
-                any = true;
-                continue;
-            }
+                var target = item.Written;
+                var path = Path.Join([target, .. segments[item.Segments.Length..]]);
+                if (entry.IsFolder)
+                {
+                    MakeFolder(path, target);
+                    any[index] = true;
+                    continue;
+                }
 
-            // The first of names differing only in case, as the list shows it.
-            if (Path.Exists(path))
-            {
-                continue;
-            }
+                // The first of names differing only in case, as the list shows it.
+                if (Path.Exists(path))
+                {
+                    continue;
+                }
 
-            MakeFolder(Path.GetDirectoryName(path)!, target);
-            ExtractFile(entry, path, mark, null, copied, cancel);
-            any = true;
+                MakeFolder(Path.GetDirectoryName(path)!, target);
+                if (first == null)
+                {
+                    ExtractFile(entry, path, mark, null, copied, cancel);
+                    first = path;
+                }
+                else
+                {
+                    File.Copy(first, path);
+                    copied(entry.Length);
+                }
+
+                any[index] = true;
+            }
         }
 
         // A folder only there in the names of what is in it, all of them left out.
-        if (!any)
+        for (var index = 0; index < items.Count; index++)
         {
-            Directory.CreateDirectory(target);
+            if (!any[index])
+            {
+                Directory.CreateDirectory(items[index].Written);
+            }
         }
     }
 
