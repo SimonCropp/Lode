@@ -936,4 +936,26 @@ public class WorkingTreeTests
         await Assert.That(InProcessState.Ignored(repo, [bin])[bin]).IsFalse();
         await Assert.That(InProcessState.Ignored(plain, [Path.Combine(plain, "bin")]).Values).IsEquivalentTo([false]);
     }
+
+    // Where the index can't be read here, split say, no folder is taken as ignored: not the one
+    // asked of, nor the one it is in that git ignores, which holds a file git tracks all the
+    // same. Given as ignored, a change to that file went unheard.
+    [Test]
+    public async Task TakesNothingAsIgnoredWhereTheIndexCantBeRead()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, ".gitignore"), "bin/\n");
+        var bin = Path.Combine(repo, "bin");
+        var debug = Path.Combine(bin, "Debug");
+        Directory.CreateDirectory(debug);
+        await File.WriteAllTextAsync(Path.Combine(bin, "tracked.txt"), "tracked");
+        Git(repo, "add", "--force", "bin/tracked.txt");
+        Git(repo, "update-index", "--split-index");
+
+        var found = InProcessState.Ignored(repo, [debug]);
+
+        await Assert.That(found.Where(_ => _.Value).Select(_ => _.Key)).IsEmpty();
+        await Assert.That(found[debug]).IsFalse();
+    }
 }

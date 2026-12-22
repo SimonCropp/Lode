@@ -470,6 +470,10 @@ static class InProcessState
         catch (Exception exception)
             when (IsUnreadable(exception))
         {
+            // Nor any folder found ignored on the way down to them, before the index couldn't be
+            // read, as one of those may hold a file git tracks: given as ignored, changes there
+            // went unheard.
+            found.Clear();
             return AllNotIgnored(found, folders);
         }
 
