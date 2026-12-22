@@ -149,14 +149,17 @@ sealed class FindResults(FindQuery query)
 
         IReadOnlyList<ResultLine> skipped = [.. result.Skipped, taken];
 
-        static bool IsLeft(int match, IReadOnlyList<ResultLine> left) =>
-            left.Any(_ => match >= _.FirstMatch && match <= _.LastMatch);
+        // The matches left, by number, and the lines that match still shown, in order, looked up
+        // rather than gone through for each line: for a file of thousands of matches, each line
+        // taken out was millions of comparisons, on the UI thread.
+        var leftBefore = MatchesOn(result.Skipped);
+        var left = MatchesOn(skipped);
 
         bool IsAllLeft(ResultLine shown)
         {
             for (var match = shown.FirstMatch; match <= shown.LastMatch; match++)
             {
-                if (!IsLeft(match, skipped))
+                if (!left.Contains(match))
                 {
                     return false;
                 }
@@ -175,12 +178,13 @@ sealed class FindResults(FindQuery query)
             return true;
         }
 
+        var matchingLines = matching.ToHashSet();
         var lines = new List<ResultLine>(result.Lines.Count);
         foreach (var shown in result.Lines)
         {
             if (shown.IsContext)
             {
-                if (matching.Any(_ => Math.Abs(_ - shown.Number) <= Query.ContextLines))
+                if (IsNear(matching, shown.Number, Query.ContextLines))
                 {
                     lines.Add(shown);
                 }
@@ -188,7 +192,7 @@ sealed class FindResults(FindQuery query)
                 continue;
             }
 
-            if (matching.Contains(shown.Number))
+            if (matchingLines.Contains(shown.Number))
             {
                 lines.Add(shown);
             }
@@ -198,7 +202,7 @@ sealed class FindResults(FindQuery query)
         var leaving = 0;
         for (var match = taken.FirstMatch; match <= taken.LastMatch; match++)
         {
-            if (!IsLeft(match, result.Skipped))
+            if (!leftBefore.Contains(match))
             {
                 leaving++;
             }
@@ -214,6 +218,35 @@ sealed class FindResults(FindQuery query)
         files[file] = Rows(kept);
         Restart();
         return true;
+    }
+
+    // The numbers of the matches on each line.
+    static HashSet<int> MatchesOn(IReadOnlyList<ResultLine> lines)
+    {
+        var matches = new HashSet<int>();
+        foreach (var line in lines)
+        {
+            for (var match = line.FirstMatch; match <= line.LastMatch; match++)
+            {
+                matches.Add(match);
+            }
+        }
+
+        return matches;
+    }
+
+    // Whether any of the line numbers, in order, is within so many lines of number.
+    static bool IsNear(List<int> numbers, int number, int within)
+    {
+        var at = numbers.BinarySearch(number);
+        if (at >= 0)
+        {
+            return true;
+        }
+
+        at = ~at;
+        return (at < numbers.Count && numbers[at] - number <= within) ||
+               (at > 0 && number - numbers[at - 1] <= within);
     }
 
     public Row RowAt(int index)
