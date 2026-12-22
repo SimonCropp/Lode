@@ -1807,6 +1807,34 @@ public class FolderViewTests
         await Assert.That(File.Exists(fixture.At("notes - Shortcut.lnk"))).IsTrue();
     }
 
+    // Delete, from Lode's right-click menu or Windows Explorer's, deletes what the menu was
+    // opened for, not what is selected by the time it is picked: another item, the folder
+    // refreshed meanwhile say.
+    [Test]
+    public async Task DeleteFromTheRightClickMenuDeletesWhatItWasOpenedFor()
+    {
+        using var fixture = Fixture.Create();
+        using var view = await Open(fixture.Root);
+        var deleted = new List<string>();
+        view.DeleteItems = (_, paths, _) =>
+        {
+            deleted.AddRange(paths);
+            return Task.FromResult(true);
+        };
+        view.Reveal(fixture.At("notes.aleph"));
+        await Pump.Loaded(view);
+        var selection = view.SelectedEntries();
+        var commands = view.ItemCommands(selection);
+        view.Reveal(fixture.At("summary.gamma"));
+        await Pump.Loaded(view);
+
+        commands.First(_ => _?.Id == "delete")!.Action();
+        view.HandleItemVerb("delete", selection);
+
+        await Assert.That(view.SelectedEntries().Select(_ => _.Name)).IsEquivalentTo(["summary.gamma"]);
+        await Assert.That(deleted).IsEquivalentTo([fixture.At("notes.aleph"), fixture.At("notes.aleph")]);
+    }
+
     // A folder of 500 files, item000.txt to item499.txt, each as many bytes as its number.
     // A folder clicked with the middle button, sent to the list's window as Windows sends the
     // click, opens in a new tab, as one in the tree does and in Explorer's list, and the list

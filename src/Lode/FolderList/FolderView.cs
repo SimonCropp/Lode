@@ -4704,7 +4704,10 @@ sealed class FolderView : UserControl
     // What is selected that can be cut, copied, deleted or dragged as it is: not a drive or a
     // share, nor what is in a zip, which is copied or dragged by extracting it first.
     string[] SelectedPaths() =>
-        SelectedEntries()
+        PathsOf(SelectedEntries());
+
+    static string[] PathsOf(List<FileEntry> entries) =>
+        entries
             .Where(_ => _ is {IsPlace: false, InArchive: false})
             .Select(_ => _.FullPath)
             .ToArray();
@@ -5181,9 +5184,14 @@ sealed class FolderView : UserControl
         return true;
     }
 
-    public void Copy(bool cut)
+    public void Copy(bool cut) =>
+        Copy(cut, SelectedEntries());
+
+    // Those of selection: what the right-click menu was opened for, which is what it runs on,
+    // whatever is selected by the time a command is picked, the selection having changed as
+    // the folder was refreshed, say.
+    void Copy(bool cut, List<FileEntry> selection)
     {
-        var selection = SelectedEntries();
         if (selection.Any(_ => _.InArchive))
         {
             // Nothing can be taken out of a zip, only copied.
@@ -5202,7 +5210,7 @@ sealed class FolderView : UserControl
             return;
         }
 
-        FileOperations.CopyToClipboard(SelectedPaths(), cut);
+        FileOperations.CopyToClipboard(PathsOf(selection), cut);
     }
 
     /// <summary>
@@ -5291,16 +5299,21 @@ sealed class FolderView : UserControl
     /// </summary>
     internal Func<IntPtr, IReadOnlyCollection<string>, bool, Task<bool>> DeleteItems = FileOperations.Delete;
 
-    public void Delete(bool permanent)
+    public void Delete(bool permanent) =>
+        Delete(permanent, SelectedEntries());
+
+    // Those of selection: what the right-click menu was opened for, which is what it deletes,
+    // whatever is selected by the time Delete is picked.
+    void Delete(bool permanent, List<FileEntry> selection)
     {
         // A file promoted to a repository's root is a shortcut to it there, which is not how to
         // delete it, as the right-click menu says by not offering to.
-        if (SelectedEntries().Any(_ => _.Promoted))
+        if (selection.Any(_ => _.Promoted))
         {
             return;
         }
 
-        var paths = SelectedPaths();
+        var paths = PathsOf(selection);
         if (paths.Length == 0)
         {
             return;
@@ -5959,10 +5972,10 @@ sealed class FolderView : UserControl
         commands.AddRange(
         [
             null,
-            LodeActions.Command("cut", () => Copy(true), changeable),
-            LodeActions.Command("copy", () => Copy(false), !anyPlace),
+            LodeActions.Command("cut", () => Copy(true, selection), changeable),
+            LodeActions.Command("copy", () => Copy(false, selection), !anyPlace),
             LodeActions.Command("rename", BeginRename, selection.Count > 0 && (changeable || renamesDrive)),
-            LodeActions.Command("delete", () => Delete(false), changeable),
+            LodeActions.Command("delete", () => Delete(false, selection), changeable),
             null,
             LodeActions.Command("createShortcut", () => CreateShortcuts(selection), changeable),
             LodeActions.Command("compress", () => Compress(selection), changeable),
@@ -5989,7 +6002,7 @@ sealed class FolderView : UserControl
         commands.AddRange(
         [
             null,
-            LodeActions.Command("copy", () => Copy(false)),
+            LodeActions.Command("copy", () => Copy(false, selection)),
             LodeActions.Command("copyAsPath", () => CopyAsPath(selection.Select(_ => _.FullPath)))
         ]);
         return commands;
@@ -6265,7 +6278,7 @@ sealed class FolderView : UserControl
         {
             if (verb.Equals("delete", StringComparison.OrdinalIgnoreCase))
             {
-                Delete(ModifierKeys.HasFlag(Keys.Shift));
+                Delete(ModifierKeys.HasFlag(Keys.Shift), selection);
                 return true;
             }
 
