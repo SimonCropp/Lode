@@ -589,6 +589,91 @@ public class GitPurgeTests
                 """);
     }
 
+    // A worktree is named under its repository, by its branch, its folder being named for both
+    // as Lode names one: with the repository, as one of its worktrees; without, as one of the
+    // repository's.
+    [Test]
+    public async Task AsksNamingWorktreesUnderTheirRepository()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        var feature = code.At("Repo-feature");
+        var fix = code.At("Repo-fix");
+        CodeCommandsTests.Scratch.Git(repo, "worktree", "add", "-b", "feature", feature);
+        CodeCommandsTests.Scratch.Git(repo, "worktree", "add", "-b", "fix", fix);
+        Write(repo, "bin/Repo.dll", "built");
+        Write(feature, "bin/Repo.dll", "built");
+        Write(fix, "bin/Repo.dll", "built");
+        var questions = new List<string>();
+        string[][] purges = [[repo, feature, fix], [feature, fix]];
+
+        foreach (var folders in purges)
+        {
+            await GitPurge.Run(
+                folders,
+                permanent: true,
+                IntPtr.Zero,
+                confirm: question =>
+                {
+                    questions.Add(question);
+                    return GitPurge.Answer.Cancel;
+                });
+        }
+
+        await Verify(questions)
+            .Snapshot(
+                """
+                [
+                  Delete 3 items, 15 bytes, that git doesn't track, ignored ones included, in Repo and 2 of its worktrees (feature, fix)?
+
+                    Repo/bin/
+                    feature/bin/
+                    fix/bin/,
+                  Delete 2 items, 10 bytes, that git doesn't track, ignored ones included, in 2 worktrees of Repo (feature, fix)?
+
+                    feature/bin/
+                    fix/bin/
+                ]
+                """);
+    }
+
+    // The repositories, then each one's worktrees. A worktree not named for its repository and
+    // branch, one an agent added inside it say, keeps its folder's name, as do two that would
+    // otherwise be called the same.
+    [Test]
+    public async Task TheQuestionNamesEachRepositorysWorktrees()
+    {
+        GitPurge.Found[] found =
+        [
+            Bin(@"C:\Code\Lode"),
+            Bin(@"C:\Code\Lode\.claude\worktrees\agent", @"C:\Code\Lode"),
+            Bin(@"C:\Code\Lode-feature", @"C:\Code\Lode"),
+            Bin(@"C:\Code\OfficeIMO"),
+            Bin(@"C:\Code\OfficeIMO-excel-read", @"C:\Code\OfficeIMO"),
+            Bin(@"C:\Code\OfficeIMO-svg-fonts", @"C:\Code\OfficeIMO"),
+            Bin(@"C:\Code\Verify-feature", @"C:\Code\Verify")
+        ];
+
+        var question = GitPurge.Question(found, 1024, keep: []);
+
+        await Verify(question)
+            .Snapshot(
+                """
+                Delete 7 items, 1.00 KB, that git doesn't track, ignored ones included, in 2 repositories (Lode, OfficeIMO), 2 worktrees of Lode (agent, Lode-feature), 2 worktrees of OfficeIMO (excel-read, svg-fonts) and 1 worktree of Verify (Verify-feature)?
+
+                    Lode/bin/
+                    agent/bin/
+                    Lode-feature/bin/
+                    OfficeIMO/bin/
+                    excel-read/bin/
+                    svg-fonts/bin/
+                    Verify-feature/bin/
+                """);
+    }
+
+    static GitPurge.Found Bin(string folder, string? main = null) =>
+        new(folder, [new("bin/", Path.Combine(folder, "bin"))], null, main);
+
     // Git's complaint is passed on, and the other folders are still purged.
     [Test]
     public async Task AFolderGitCannotLookIn()

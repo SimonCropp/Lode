@@ -687,6 +687,8 @@ An assistant starts a server for each session, which keeps the version it starte
 
 It asks once it knows how many items, and how big, naming the first of them, what isn't build output (`bin`, `obj`, `node_modules` and the like) before what is, and what it keeps. It has a button for the Recycle Bin and one for deleting permanently, which is faster; Options says which is the default.
 
+Each worktree is purged as a repository of its own, its build output being its own. The question names it under its repository, and by its branch where its folder is named as Lode names one: `in 6 worktrees of OfficeIMO (excel-read, svg-fonts, …)`, not `OfficeIMO-excel-read` and the rest.
+
 
 ### Actions panel
 

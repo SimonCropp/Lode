@@ -14,8 +14,10 @@ static class GitPurge
 
     /// <summary>
     /// What git found to delete in a folder, or, as <paramref name="Error"/>, why it couldn't look.
+    /// <paramref name="Main"/> is the main worktree of the repository the folder is a worktree
+    /// added to, for the question to name it under, or null where it isn't one.
     /// </summary>
-    public sealed record Found(string Folder, IReadOnlyList<Entry> Entries, string? Error);
+    public sealed record Found(string Folder, IReadOnlyList<Entry> Entries, string? Error, string? Main = null);
 
     /// <summary>
     /// A path that wasn't deleted, and why.
@@ -160,7 +162,20 @@ static class GitPurge
             return new(folder, [], result.Output);
         }
 
-        return new(folder, Parse(folder, result.Output), null);
+        return new(folder, Parse(folder, result.Output), null, AddedTo(folder));
+    }
+
+    // The main worktree of the repository the folder is a worktree added to, from the files git
+    // keeps, or null where it isn't one: a repository's own folder, or a folder inside one.
+    static string? AddedTo(string folder)
+    {
+        var main = GitWorktrees.MainFolder(folder);
+        if (GitWorktrees.SameFolder(main, folder))
+        {
+            return null;
+        }
+
+        return main;
     }
 
     /// <summary>
@@ -309,25 +324,24 @@ static class GitPurge
     /// Git lists them by name, so bin and obj folders by the dozen can come before a file someone
     /// wants, a .env Options doesn't keep, say, which is then never named: what isn't build output
     /// is named first.
+    /// Worktrees are named under their repository, as <see cref="Places"/> names them.
     /// </summary>
     internal static string Question(IReadOnlyList<Found> found, long size, IReadOnlyList<string>? keep = null)
     {
         var withEntries = found.Where(_ => _.Entries.Count > 0).ToList();
+        var labels = Labels(withEntries);
         var entries = withEntries
             .SelectMany(_ => _.Entries.Select(entry => (_.Folder, entry.Name)))
             .OrderBy(_ => IsBuildOutput(_.Name))
             .ToList();
-        var folders = withEntries
-            .Select(_ => _.Folder)
-            .ToList();
         var question = new StringBuilder();
-        question.AppendLine($"Delete {Items(entries.Count)}, {Formatting.Size(size)}, that git doesn't track, ignored ones included, in {CodeMenu.Describe(folders)}?");
+        question.AppendLine($"Delete {Items(entries.Count)}, {Formatting.Size(size)}, that git doesn't track, ignored ones included, in {Places(withEntries, labels)}?");
         question.AppendLine();
         foreach (var (folder, name) in entries.Take(listed))
         {
-            if (folders.Count > 1)
+            if (withEntries.Count > 1)
             {
-                question.AppendLine($"    {Path.GetFileName(folder)}/{name}");
+                question.AppendLine($"    {labels[folder]}/{name}");
                 continue;
             }
 
@@ -353,6 +367,112 @@ static class GitPurge
         }
 
         return question.ToString().TrimEnd();
+    }
+
+    /// <summary>
+    /// Where what will go is: one folder by its name; several as the repositories among them, as
+    /// <see cref="CodeMenu.Describe"/> names them, then each repository's worktrees by what
+    /// <see cref="Labels"/> calls them: 2 repositories (Lode, Verify) and 6 worktrees of OfficeIMO
+    /// (excel-read, svg-fonts, …), or OfficeIMO and 6 of its worktrees (excel-read, …), rather
+    /// than each worktree as a repository of its own, by a folder name that says its
+    /// repository's name again.
+    /// </summary>
+    static string Places(IReadOnlyList<Found> found, Dictionary<string, string> labels)
+    {
+        if (found is [var only])
+        {
+            return Path.GetFileName(only.Folder);
+        }
+
+        var repos = found
+            .Where(_ => _.Main == null)
+            .Select(_ => _.Folder)
+            .ToList();
+        var worktrees = found
+            .Where(_ => _.Main != null)
+            .GroupBy(_ => _.Main!, StringComparer.OrdinalIgnoreCase)
+            .Select(_ => (Main: _.Key, Labels: _.Select(_ => labels[_.Folder]).ToList()))
+            .ToList();
+
+        if (repos is [var repo] &&
+            worktrees is [var own] &&
+            GitWorktrees.SameFolder(repo, own.Main))
+        {
+            return $"{Path.GetFileName(repo)} and {own.Labels.Count:N0} of its worktrees ({Named(own.Labels)})";
+        }
+
+        var parts = new List<string>();
+        if (repos.Count > 0)
+        {
+            parts.Add(CodeMenu.Describe(repos));
+        }
+
+        parts.AddRange(worktrees.Select(_ => $"{Count(_.Labels.Count, "worktree")} of {Path.GetFileName(_.Main)} ({Named(_.Labels)})"));
+        if (parts is [var part])
+        {
+            return part;
+        }
+
+        return $"{string.Join(", ", parts.Take(parts.Count - 1))} and {parts[^1]}";
+    }
+
+    // The first 8, as CodeMenu.Describe names repositories, then how many more.
+    static string Named(IReadOnlyList<string> names)
+    {
+        var named = string.Join(", ", names.Take(8));
+        if (names.Count > 8)
+        {
+            return $"{named}, and {names.Count - 8} more";
+        }
+
+        return named;
+    }
+
+    /// <summary>
+    /// What each folder is called in the question: its name, but a worktree named as Lode names
+    /// one, for its repository and its branch, OfficeIMO-excel-read say, by the branch alone,
+    /// excel-read, the question naming its repository already. Two that would be called the
+    /// same, a branch of each of two repositories, or a repository and another's branch of its
+    /// name, keep their folders' names.
+    /// </summary>
+    static Dictionary<string, string> Labels(IReadOnlyList<Found> found)
+    {
+        var labels = found.ToDictionary(
+            _ => _.Folder,
+            Label,
+            StringComparer.OrdinalIgnoreCase);
+        var shared = labels.Values
+            .CountBy(_ => _, StringComparer.OrdinalIgnoreCase)
+            .Where(_ => _.Value > 1)
+            .Select(_ => _.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var folder in found)
+        {
+            if (shared.Contains(labels[folder.Folder]))
+            {
+                labels[folder.Folder] = Path.GetFileName(folder.Folder);
+            }
+        }
+
+        return labels;
+    }
+
+    static string Label(Found found)
+    {
+        var name = Path.GetFileName(found.Folder);
+        if (found.Main == null)
+        {
+            return name;
+        }
+
+        var prefix = $"{Path.GetFileName(found.Main)}-";
+        if (name.Length > prefix.Length &&
+            name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return name[prefix.Length..];
+        }
+
+        return name;
     }
 
     // How much a file, or all a folder holds, takes up. Links aren't followed, as they are
