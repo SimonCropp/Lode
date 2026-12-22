@@ -505,6 +505,28 @@ public class BranchCleanupTests
         await Assert.That(Git(repo, "ls-remote", "--heads", "origin").Split('\n').Select(_ => _.Split('\t')[1])).IsEquivalentTo(["refs/heads/main"]);
     }
 
+    // The changes left on a branch deleted are kept, in Stashed changes, as no branch's, as a
+    // branch's own Delete keeps them: a branch made later with the same name had them put back on
+    // it, on first coming to it.
+    [Test]
+    public async Task ChangesLeftOnABranchDeletedAreNoLaterBranchs()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await Repo(code);
+        Git(repo, "switch", "local");
+        await File.WriteAllTextAsync(Path.Combine(repo, "local.txt"), "changed");
+        GitBranches.Switch(repo, "local", new("current", false, null, false), leave: true, Cancel.None);
+        var local = Weighed("local", 1) with
+        {
+            Repo = repo
+        };
+
+        var results = await BranchCleanup.Delete([local], fromRemote: false, null, Cancel.None);
+
+        await Assert.That(results.Single().Succeeded).IsTrue();
+        await Assert.That(Git(repo, "stash", "list", "--format=%gs")).IsEqualTo("On local: Lode kept:local");
+    }
+
     // One pushed to on its remote since it was last fetched, by someone else say, stays there,
     // as the commits pushed, never seen here, would go with it, deleted. The others picked go
     // from both.

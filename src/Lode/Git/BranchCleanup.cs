@@ -909,7 +909,26 @@ static class BranchCleanup
                 var branches = byRepo[repo];
 
                 // Those only on the remote have nothing here to delete, and go only from there
-                var local = Delete(repo, [.. branches.Where(_ => !_.OnlyRemote).Select(_ => _.Name)], cancel);
+                var locals = branches
+                    .Where(_ => !_.OnlyRemote)
+                    .ToList();
+                var local = Delete(repo, [.. locals.Select(_ => _.Name)], cancel);
+                if (locals.Count == 0 &&
+                    !fromRemote)
+                {
+                    return local;
+                }
+
+                var gone = Gone(repo, local, cancel);
+
+                // The changes left on those deleted are no branch's now, kept in Stashed changes,
+                // as a branch's own Delete keeps them.
+                List<string> deleted = [.. locals.Where(gone).Select(_ => _.Name)];
+                if (deleted.Count > 0)
+                {
+                    GitBranches.KeepChangesLeftOn(repo, deleted);
+                }
+
                 if (!fromRemote)
                 {
                     return local;
@@ -918,7 +937,7 @@ static class BranchCleanup
                 List<string> remoteBranches =
                 [
                     .. branches
-                        .Where(Gone(repo, local, cancel))
+                        .Where(gone)
                         .Select(RemoteToDelete)
                         .OfType<string>()
                 ];

@@ -1044,17 +1044,25 @@ static class GitBranches
         if (renamed.Succeeded)
         {
             // The changes left on it go with it, to be put back on coming back to it.
-            Remark(repo, name, $"On {newName}: {StashMarker}{newName}");
+            Remark(repo, [name], _ => $"On {newName}: {StashMarker}{newName}");
         }
 
         return renamed;
     }
 
-    // The changes left on a branch, kept for it by its name in their stash's message, stored
-    // again under another: the branch's new name, renamed, as they stayed for a branch there
-    // no longer was, never put back; or, deleted, as no branch's, as a branch made later
-    // with the same name had them put back on it.
-    static void Remark(string repo, string branch, string message)
+    /// <summary>
+    /// Keeps the changes left on each of <paramref name="deleted"/>, branches git has deleted, in
+    /// Stashed changes, as no branch's: kept for a branch by its name, a branch made later with
+    /// the same name had them put back on it, on first coming to it.
+    /// </summary>
+    internal static void KeepChangesLeftOn(string repo, IReadOnlyCollection<string> deleted) =>
+        Remark(repo, deleted, _ => $"On {_}: {KeptMarker}{_}");
+
+    // The changes left on each of branches, kept for it by its name in their stash's message,
+    // stored again under another, as message has it for the branch: the branch's new name,
+    // renamed, as they stayed for a branch there no longer was, never put back; or, deleted, as
+    // no branch's, as a branch made later with the same name had them put back on it.
+    static void Remark(string repo, IReadOnlyCollection<string> branches, Func<string, string> message)
     {
         var stashes = CodeCommands.Git(repo, Cancel.None, network: false, "stash", "list", "--format=%H%x00%gs");
         if (!stashes.Succeeded)
@@ -1066,10 +1074,11 @@ static class GitBranches
         {
             var fields = line.Split('\0');
             if (fields.Length == 2 &&
-                MarkedBranch(fields[1]) == branch &&
+                MarkedBranch(fields[1]) is { } branch &&
+                branches.Contains(branch, StringComparer.Ordinal) &&
                 GitStashes.NameOf(repo, fields[0]) is { } name)
             {
-                StoreAs(repo, name, fields[0], message);
+                StoreAs(repo, name, fields[0], message(branch));
             }
         }
     }
@@ -1106,7 +1115,7 @@ static class GitBranches
         if (deleted.Succeeded)
         {
             // The changes left on it are no branch's now, kept in Stashed changes.
-            Remark(repo, branch.Name, $"On {branch.Name}: {KeptMarker}{branch.Name}");
+            KeepChangesLeftOn(repo, [branch.Name]);
         }
 
         if (!deleted.Succeeded ||
