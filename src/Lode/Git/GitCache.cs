@@ -257,6 +257,19 @@ static class GitCache
         }
     }
 
+    /// <summary>
+    /// Whether changes to <paramref name="repo"/> are heard, its files and its git folder, so
+    /// that <see cref="Stale"/> says when it changes. Not one outside the code folder, nor a
+    /// worktree whose git folder is, though the code folder is watched.
+    /// </summary>
+    public static bool Hears(string repo)
+    {
+        lock (gate)
+        {
+            return HeardAll(repo);
+        }
+    }
+
     // Whether changes to what is at the path are being heard. Under the gate.
     static bool Heard(CharSpan path)
     {

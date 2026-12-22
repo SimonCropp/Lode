@@ -122,6 +122,45 @@ public class GitPanesPlacingTests
         await Assert.That(window.Panes.HistoryPane.Header.ChangesCount).IsEqualTo(5);
     }
 
+    // A repository outside the code folder is never heard, though the code folder is watched: a
+    // state read again that differs says it changed, as with no watch at all, rather than the
+    // panes waiting on a watch that never tells them.
+    [Test]
+    public async Task AStateReadAgainOfARepositoryOutsideTheCodeFolder()
+    {
+        using var stubs = new PaneStubs();
+        var changesRead = 0;
+        ChangesPane.Read = (_, _) =>
+        {
+            Interlocked.Increment(ref changesRead);
+            return new("main", true, false, PaneStubs.Files);
+        };
+        using var code = Fixture.Create();
+        using var window = new Window(wide);
+        window.Settings.CodeDirectory = code.Root;
+        GitCache.Watch(code.Root);
+        try
+        {
+            var state = State(ahead: 1, files: 6);
+            await window.ShowRepo("Docs", state);
+            var before = changesRead;
+            var changed = state with
+            {
+                Files = Files(5)
+            };
+
+            window.Panes.ShowRepo(window.Repo("Docs"), changed);
+            await window.Read();
+
+            await Assert.That(GitCache.IsWatching(code.Root)).IsTrue();
+            await Assert.That(changesRead - before).IsEqualTo(1);
+        }
+        finally
+        {
+            GitCache.LetGo(code.Root);
+        }
+    }
+
     // The window narrowed past room for the pane the focus is in gives the focus back to the list.
     [Test]
     public async Task NarrowedWithTheFocusInAPane()

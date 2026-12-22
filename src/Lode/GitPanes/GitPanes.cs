@@ -292,11 +292,14 @@ sealed class GitPanes : IDisposable
         this.state = state;
         ShowState(state);
 
-        // Watched, the watch says when the repository changes, for each pane to read it again.
-        // Otherwise a state read again that differs, after F5 say, is what says so.
+        // Heard, the watch says when the repository changes, for each pane to read it again.
+        // Otherwise a state read again that differs, after F5 say, is what says so: for one
+        // outside the code folder too, or a worktree whose git folder is, which the watch on the
+        // code folder never hears.
         if (old == null ||
             state == null ||
-            GitCache.IsWatching(settings.CodeDirectory))
+            repo == null ||
+            GitCache.Hears(repo))
         {
             return;
         }
