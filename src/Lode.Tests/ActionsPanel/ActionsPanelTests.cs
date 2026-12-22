@@ -414,6 +414,28 @@ public class ActionsPanelTests
                 """);
     }
 
+    // The window minimized while an action runs, its ring stops turning, as nobody sees it, and
+    // turns again as the window comes back.
+    [Test]
+    public async Task TheRingStopsWhileTheWindowIsMinimized()
+    {
+        using var panel = CreatePanel();
+        var form = panel.FindForm()!;
+        var finish = new TaskCompletionSource<ActionLog.Outcome>();
+        _ = ActionLog.Run("Update NuGets", @"C:\Code\Busy", () => finish.Task);
+        var running = panel.Spinning;
+
+        form.WindowState = FormWindowState.Minimized;
+        var minimized = panel.Spinning;
+        form.WindowState = FormWindowState.Normal;
+        var back = panel.Spinning;
+
+        finish.SetResult(new(true, "Done", ""));
+        await Pump.Until(() => ActionLog.Entries[0].State != ActionLog.State.Running);
+
+        await Assert.That((running, minimized, back)).IsEqualTo((true, false, true));
+    }
+
     static Task<ActionLog.Entry> RunRefused(Action start) =>
         ActionLog.Run(
             "Git push",

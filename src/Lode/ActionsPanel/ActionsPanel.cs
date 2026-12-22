@@ -168,7 +168,42 @@ sealed class ActionsPanel : Panel
 
     void UpdateSpinner() =>
         spinner.Enabled = Visible &&
+                          watched is not {WindowState: FormWindowState.Minimized} &&
                           ActionLog.Entries.Any(_ => _.State == ActionLog.State.Running);
+
+    // The window the panel is in, watched for being minimized and coming back: still visible
+    // minimized, the panel drew its rings thirty times a second for nobody, for as long as an
+    // action ran.
+    Form? watched;
+
+    protected override void OnHandleCreated(EventArgs args)
+    {
+        base.OnHandleCreated(args);
+        Watch(FindForm());
+    }
+
+    protected override void OnParentChanged(EventArgs args)
+    {
+        base.OnParentChanged(args);
+        Watch(FindForm());
+    }
+
+    void Watch(Form? form)
+    {
+        if (form == watched)
+        {
+            return;
+        }
+
+        watched?.Resize -= OnWindowResize;
+        watched = form;
+        form?.Resize += OnWindowResize;
+
+        UpdateSpinner();
+    }
+
+    void OnWindowResize(object? sender, EventArgs args) =>
+        UpdateSpinner();
 
     internal bool Spinning => spinner.Enabled;
 
@@ -398,6 +433,7 @@ sealed class ActionsPanel : Panel
         {
             ActionLog.Changed -= Refill;
             ActionLog.Progressed -= Repaint;
+            Watch(null);
             spinner.Dispose();
         }
 
