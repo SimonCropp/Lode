@@ -1922,10 +1922,21 @@ class MainForm : Form
     // The history changes on the thread that did the work; the buttons follow on the UI thread.
     void OnUndoChanged()
     {
-        if (IsHandleCreated &&
-            !IsDisposed)
+        if (!IsHandleCreated ||
+            IsDisposed)
+        {
+            return;
+        }
+
+        try
         {
             BeginInvoke(ActionsBar.Update);
+        }
+        catch (InvalidOperationException)
+        {
+            // The window closed on its own thread since it was asked after, its handle gone, so
+            // has no buttons to update. Thrown on, it went back through the history's change to
+            // the work, which was said to have failed, though it had gone through.
         }
     }
 
