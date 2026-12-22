@@ -408,6 +408,9 @@ sealed class ActionsPanel : Panel
     {
         public ActionLog.Entry Entry { get; }
 
+        TextBox text;
+        FlowLayoutPanel? nextRow;
+
         public ActionDetailsForm(ActionLog.Entry entry)
         {
             Entry = entry;
@@ -419,18 +422,9 @@ sealed class ActionsPanel : Panel
             StartPosition = FormStartPosition.CenterParent;
             Size = new(720, 420);
 
-            var details = entry.Details;
-            if (details.Length == 0)
+            text = new()
             {
-                details = entry.Summary;
-            }
-            else
-            {
-                details = $"{entry.Summary}{Environment.NewLine}{Environment.NewLine}{details}";
-            }
-
-            var text = new TextBox
-            {
+                Name = "details",
                 Multiline = true,
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Both,
@@ -438,13 +432,19 @@ sealed class ActionsPanel : Panel
                 Dock = DockStyle.Fill,
                 Font = new("Consolas", Font.SizeInPoints),
                 BackColor = ExplorerStyle.Window,
-                Text = details.ReplaceLineEndings(Environment.NewLine)
+                Text = TextOf(entry)
             };
             Controls.Add(text);
             ScrollCovers.Over(text);
-            if (entry.Nexts.Count > 0)
+            ShowNexts();
+
+            // Opened while the action runs, it goes on showing how it goes, then how it ended:
+            // it showed what it had said by then for as long as it was open, and asked for
+            // again, it was only brought forward.
+            if (entry.State == ActionLog.State.Running)
             {
-                Controls.Add(NextRow(entry.Nexts));
+                ActionLog.Progressed += OnProgressed;
+                ActionLog.Changed += OnChanged;
             }
 
             KeyPreview = true;
@@ -455,6 +455,79 @@ sealed class ActionsPanel : Panel
                     Close();
                 }
             };
+        }
+
+        // What it reported, then its details, under each other.
+        static string TextOf(ActionLog.Entry entry)
+        {
+            var details = entry.Details;
+            if (details.Length == 0)
+            {
+                return entry.Summary.ReplaceLineEndings(Environment.NewLine);
+            }
+
+            return $"{entry.Summary}{Environment.NewLine}{Environment.NewLine}{details}".ReplaceLineEndings(Environment.NewLine);
+        }
+
+        void OnProgressed(ActionLog.Entry progressed)
+        {
+            if (progressed == Entry)
+            {
+                ShowText();
+            }
+        }
+
+        // Ended, or another entry changed, which leaves this one as it was.
+        void OnChanged()
+        {
+            ShowText();
+            ShowNexts();
+            if (Entry.State != ActionLog.State.Running)
+            {
+                StopFollowing();
+            }
+        }
+
+        // Only where it differs, as setting it goes back to the top.
+        void ShowText()
+        {
+            var shown = TextOf(Entry);
+            if (text.Text != shown)
+            {
+                text.Text = shown;
+            }
+        }
+
+        void ShowNexts()
+        {
+            if (nextRow != null)
+            {
+                Controls.Remove(nextRow);
+                nextRow.Dispose();
+                nextRow = null;
+            }
+
+            if (Entry.Nexts.Count > 0)
+            {
+                nextRow = NextRow(Entry.Nexts);
+                Controls.Add(nextRow);
+            }
+        }
+
+        void StopFollowing()
+        {
+            ActionLog.Progressed -= OnProgressed;
+            ActionLog.Changed -= OnChanged;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                StopFollowing();
+            }
+
+            base.Dispose(disposing);
         }
 
         // What can be done about it, under what it reported, the most pressing rightmost. None

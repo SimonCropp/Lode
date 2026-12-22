@@ -445,6 +445,31 @@ public class ActionsPanelTests
         return form;
     }
 
+    // Opened while the action runs, the details go on to say how it ended, and what can be done
+    // about it: they said it was running for as long as they were open, and asked for again,
+    // were only brought forward.
+    [Test]
+    public async Task DetailsOpenedWhileRunningShowHowItEnded()
+    {
+        var finish = new TaskCompletionSource<ActionLog.Outcome>();
+        var running = ActionLog.Run("Git push", @"C:\Code\Polyfill", () => finish.Task);
+        using var form = ShowDetails(ActionLog.Entries.Single());
+        var details = form.Controls.Find("details", true).Single();
+        var whileRunning = details.Text;
+
+        finish.SetResult(
+            new(false, "Refused: pull first", "origin/main has a commit main hasn't.")
+            {
+                Nexts = [new("Pull, then push", () => { })]
+            });
+        await running;
+        Application.DoEvents();
+
+        await Assert.That(whileRunning).IsEqualTo("Running…");
+        await Assert.That(details.Text).IsEqualTo($"Refused: pull first{Environment.NewLine}{Environment.NewLine}origin/main has a commit main hasn't.");
+        await Assert.That(form.Controls.Find("next", true).Single().Text).IsEqualTo("Pull, then push");
+    }
+
     // What can be done about it is under what it reported. Started, the details close, and the
     // entry goes, what was started having one of its own.
     [Test]
