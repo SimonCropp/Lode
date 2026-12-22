@@ -117,13 +117,15 @@ sealed class ClosableTabControl : TabControl
     protected override void OnControlAdded(ControlEventArgs args)
     {
         base.OnControlAdded(args);
-        if (args.Control is TabPage page)
+        if (args.Control is not TabPage page)
         {
-            page.TextChanged += OnTabTextChanged;
-            if (!moving)
-            {
-                QueueFit();
-            }
+            return;
+        }
+
+        page.TextChanged += OnTabTextChanged;
+        if (!moving)
+        {
+            QueueFit();
         }
     }
 
@@ -136,12 +138,14 @@ sealed class ClosableTabControl : TabControl
         }
 
         page.TextChanged -= OnTabTextChanged;
-        if (!moving)
+        if (moving)
         {
-            icons.Remove(page);
-            nameWidths.Remove(page);
-            QueueFit();
+            return;
         }
+
+        icons.Remove(page);
+        nameWidths.Remove(page);
+        QueueFit();
     }
 
     void OnTabTextChanged(object? sender, EventArgs args) =>
@@ -773,18 +777,20 @@ sealed class ClosableTabControl : TabControl
     protected override void OnMouseDown(MouseEventArgs args)
     {
         base.OnMouseDown(args);
-        if (args.Button == MouseButtons.Left)
+        if (args.Button != MouseButtons.Left)
         {
-            pressedTab = null;
-            var index = TabAt(args.Location);
-            if (index >= 0)
-            {
-                pressedTab = TabPages[index];
-            }
-
-            pressedIndex = index;
-            pressedAt = args.Location;
+            return;
         }
+
+        pressedTab = null;
+        var index = TabAt(args.Location);
+        if (index >= 0)
+        {
+            pressedTab = TabPages[index];
+        }
+
+        pressedIndex = index;
+        pressedAt = args.Location;
     }
 
     protected override void OnMouseUp(MouseEventArgs args)
@@ -822,12 +828,14 @@ sealed class ClosableTabControl : TabControl
     protected override void OnKeyDown(KeyEventArgs args)
     {
         base.OnKeyDown(args);
-        if (dragging &&
-            args.KeyCode == Keys.Escape)
+        if (!dragging ||
+            args.KeyCode != Keys.Escape)
         {
-            args.Handled = true;
-            CancelDrag();
+            return;
         }
+
+        args.Handled = true;
+        CancelDrag();
     }
 
     // Given up on, a drag puts its tab back where it was, as near as the tabs closed meanwhile
@@ -847,12 +855,14 @@ sealed class ClosableTabControl : TabControl
         var wasDragging = dragging;
         dragging = false;
         pressedTab = null;
-        if (wasDragging)
+        if (!wasDragging)
         {
-            Capture = false;
-            Cursor = Cursors.Default;
-            TabDraggingOff?.Invoke(null);
+            return;
         }
+
+        Capture = false;
+        Cursor = Cursors.Default;
+        TabDraggingOff?.Invoke(null);
     }
 
     protected override void OnMouseMove(MouseEventArgs args)

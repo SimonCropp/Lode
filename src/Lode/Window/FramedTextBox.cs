@@ -253,26 +253,28 @@ sealed class FramedTextBox : Control
             args.Graphics.DrawImage(Icons.Bitmap(icon, GlyphSize, ExplorerStyle.SecondaryText), GlyphBounds);
         }
 
-        if (ShowsClear)
+        if (!ShowsClear)
         {
-            var bounds = ClearBounds;
-            if (clearHot)
-            {
-                args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using var shape = ExplorerStyle.RoundedRectangle(bounds, LogicalToDeviceUnits(3));
-                using var hover = PaintWith.Brush(ExplorerStyle.Hover(Box.BackColor));
-                args.Graphics.FillPath(hover, shape);
-                args.Graphics.SmoothingMode = SmoothingMode.Default;
-            }
-
-            var size = LogicalToDeviceUnits(10);
-            var cross = new Rectangle(
-                bounds.Left + (bounds.Width - size) / 2,
-                bounds.Top + (bounds.Height - size) / 2,
-                size,
-                size);
-            args.Graphics.DrawImage(Icons.Bitmap(Icons.Close, size, ExplorerStyle.SecondaryText), cross);
+            return;
         }
+
+        var bounds = ClearBounds;
+        if (clearHot)
+        {
+            args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using var shape = ExplorerStyle.RoundedRectangle(bounds, LogicalToDeviceUnits(3));
+            using var hover = PaintWith.Brush(ExplorerStyle.Hover(Box.BackColor));
+            args.Graphics.FillPath(hover, shape);
+            args.Graphics.SmoothingMode = SmoothingMode.Default;
+        }
+
+        var size = LogicalToDeviceUnits(10);
+        var cross = new Rectangle(
+            bounds.Left + (bounds.Width - size) / 2,
+            bounds.Top + (bounds.Height - size) / 2,
+            size,
+            size);
+        args.Graphics.DrawImage(Icons.Bitmap(Icons.Close, size, ExplorerStyle.SecondaryText), cross);
     }
 
     // A click on the cross clears the text; one in the margin around the box still puts the

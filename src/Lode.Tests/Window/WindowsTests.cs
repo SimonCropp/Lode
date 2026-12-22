@@ -1247,7 +1247,7 @@ public class WindowsTests
         using var fixture = Fixture.Create();
         using var form = await Show(fixture, fixture.Root);
         var told = new List<bool>();
-        Action<bool> tell = told.Add;
+        var tell = told.Add;
         const int activateApp = 0x001C;
 
         MainForm.AppActivated += tell;

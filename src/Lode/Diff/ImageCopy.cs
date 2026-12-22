@@ -137,20 +137,22 @@ static class ImageCopy
         {
             foreach (var folder in Directory.EnumerateDirectories(TempRoot))
             {
-                if (Directory.GetLastWriteTimeUtc(folder) < before)
+                if (Directory.GetLastWriteTimeUtc(folder) >= before)
                 {
-                    try
-                    {
-                        Directory.Delete(folder, true);
-                    }
-                    catch (Exception exception)
-                        when (
-                            exception is
-                                IOException or
-                                UnauthorizedAccessException)
-                    {
-                        // In use, being pasted say: left for the next time.
-                    }
+                    continue;
+                }
+
+                try
+                {
+                    Directory.Delete(folder, true);
+                }
+                catch (Exception exception)
+                    when (
+                        exception is
+                            IOException or
+                            UnauthorizedAccessException)
+                {
+                    // In use, being pasted say: left for the next time.
                 }
             }
         }
