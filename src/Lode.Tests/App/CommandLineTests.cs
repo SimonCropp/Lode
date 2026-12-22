@@ -111,6 +111,16 @@ public class CommandLineTests
                     }
                     """);
 
+    // An empty argument, "" from a shortcut or a script whose variable was unset say, names
+    // nothing, and is left out. Kept, it ended the paths handed to the copy of Lode running, a
+    // line of nothing being their end, and those after it were never opened.
+    [Test]
+    public async Task EmptyArgumentsAreLeftOut()
+    {
+        await Assert.That(CommandLine.Parse(["", @"D:\Code", " "]).FullPaths()).IsEquivalentTo([@"D:\Code"]);
+        await Assert.That(CommandLine.Parse(["--mcp", ""]).Kind).IsEqualTo(CommandKind.Mcp);
+    }
+
     // A relative path is from the folder the launch was started in. A copy of Lode already
     // running was started somewhere else, so it is handed the full path.
     [Test]

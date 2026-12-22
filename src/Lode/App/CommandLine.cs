@@ -51,21 +51,27 @@ sealed record CommandLine(CommandKind Kind, IReadOnlyList<string> Paths, string?
 
     public static CommandLine Parse(IReadOnlyList<string> arguments)
     {
-        var switches = arguments.Where(IsSwitch).ToList();
+        // An empty argument, "" from a shortcut or a script whose variable was unset say, names
+        // nothing. Kept, it ended the paths handed to the copy of Lode running, a line of nothing
+        // being their end, and those after it were never opened.
+        var given = arguments
+            .Where(_ => !string.IsNullOrWhiteSpace(_))
+            .ToList();
+        var switches = given.Where(IsSwitch).ToList();
         if (switches.Count == 0)
         {
             return new(
                 CommandKind.Open,
-                arguments
+                given
                     .Where(_ => !Locations.IsVirtual(_) &&
                                 !IsLink(_)).ToList())
             {
-                ForExplorer = arguments.Where(Locations.IsVirtual).ToList(),
-                Links = arguments.Where(IsLink).ToList()
+                ForExplorer = given.Where(Locations.IsVirtual).ToList(),
+                Links = given.Where(IsLink).ToList()
             };
         }
 
-        if (arguments.Count > 1)
+        if (given.Count > 1)
         {
             return new(CommandKind.Help, [], "Pass one switch on its own, without folders or files.");
         }
