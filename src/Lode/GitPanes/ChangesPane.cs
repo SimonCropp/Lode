@@ -2027,8 +2027,11 @@ sealed class ChangesPane : UserControl
             return;
         }
 
-        var onDisk = GitChanges.OnDisk(discardingIn, discarding);
-        if (!await FileOperations.Delete(Handle, onDisk, permanent: false))
+        // Off the UI thread: each file is looked for on disk, and each folder in the way asked
+        // of git, which for thousands of files held every window up.
+        var onDisk = await Task.Run(() => GitChanges.OnDisk(discardingIn, discarding));
+        if (IsDisposed ||
+            !await FileOperations.Delete(Handle, onDisk, permanent: false))
         {
             return;
         }
