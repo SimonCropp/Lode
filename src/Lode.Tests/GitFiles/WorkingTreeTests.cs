@@ -937,6 +937,27 @@ public class WorkingTreeTests
         await Assert.That(InProcessState.Ignored(plain, [Path.Combine(plain, "bin")]).Values).IsEquivalentTo([false]);
     }
 
+    // A folder ignored, named in other than ASCII, that holds a file git tracks all the same,
+    // isn't taken as ignored, its name compared as text, as one in ASCII is as bytes.
+    [Test]
+    public async Task AFolderNamedInOtherThanAsciiHoldingATrackedFileIsntIgnored()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, ".gitignore"), "Ausgabe-Ä/\nnur-Ö/\n");
+        var output = Path.Combine(repo, "Ausgabe-Ä");
+        var only = Path.Combine(repo, "nur-Ö");
+        Directory.CreateDirectory(Path.Combine(output, "Debug"));
+        Directory.CreateDirectory(Path.Combine(only, "Debug"));
+        await File.WriteAllTextAsync(Path.Combine(output, "tracked.txt"), "tracked");
+        Git(repo, "add", "--force", "Ausgabe-Ä/tracked.txt");
+
+        var found = InProcessState.Ignored(repo, [Path.Combine(output, "Debug"), Path.Combine(only, "Debug")]);
+
+        await Assert.That(found[output]).IsFalse();
+        await Assert.That(found[only]).IsTrue();
+    }
+
     // Where the index can't be read here, split say, no folder is taken as ignored: not the one
     // asked of, nor the one it is in that git ignores, which holds a file git tracks all the
     // same. Given as ignored, a change to that file went unheard.

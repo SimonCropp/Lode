@@ -454,6 +454,7 @@ static class InProcessState
             var ignored = found
                 .Where(_ => _.Value)
                 .Select(_ => (Folder: _.Key, Prefix: Relative(repo, _.Key)))
+                .Select(_ => (_.Folder, _.Prefix, Ascii: AsciiOf(_.Prefix)))
                 .ToList();
             if (ignored.Count == 0)
             {
@@ -463,10 +464,10 @@ static class InProcessState
             var index = IndexFile.Read(repository.GitDir);
             for (var entry = 0; entry < index.Entries.Length; entry++)
             {
-                var path = index.PathText(entry);
-                foreach (var (folder, prefix) in ignored)
+                var path = index.PathOf(entry);
+                foreach (var (folder, prefix, ascii) in ignored)
                 {
-                    if (path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                    if (IsUnder(path, prefix, ascii))
                     {
                         found[folder] = false;
                     }
@@ -500,4 +501,30 @@ static class InProcessState
     // one after it.
     static string Relative(string repo, string folder) =>
         Path.GetRelativePath(repo, folder).Replace('\\', '/') + '/';
+
+    // Whether the path the index has is of what is in a folder, by the start of such paths, case
+    // aside, as Windows has it: compared as bytes where that start is ASCII, as it mostly is.
+    // Every path in the index made a string for it, for each batch of folders found ignored,
+    // was hundreds of thousands of strings, each time, in a large repository.
+    static bool IsUnder(ByteSpan path, string prefix, byte[]? ascii)
+    {
+        if (ascii == null)
+        {
+            return Encoding.UTF8.GetString(path).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return path.Length >= ascii.Length &&
+               Ascii.EqualsIgnoreCase(path[..ascii.Length], ascii);
+    }
+
+    // The text as bytes, where it is all ASCII. Null otherwise.
+    static byte[]? AsciiOf(string text)
+    {
+        if (!Ascii.IsValid(text))
+        {
+            return null;
+        }
+
+        return Encoding.ASCII.GetBytes(text);
+    }
 }
