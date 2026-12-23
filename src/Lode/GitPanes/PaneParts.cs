@@ -630,19 +630,52 @@ sealed class RowList : ListView
     /// </summary>
     public void SetRows(int count)
     {
-        // Back at the top before every row goes: a list scrolled down that loses them all is left
-        // as far above its first row as it was below it, its scrollbar at the top, and once it has
-        // rows again draws them that far down, or past the bottom, with nothing above them.
-        if (count == 0 &&
-            VirtualListSize > 0 &&
-            IsHandleCreated)
+        if (count < VirtualListSize)
         {
-            EnsureVisible(0);
+            ToTopIfAllFit(count, Height);
         }
 
         VirtualListSize = count;
         FitColumn();
     }
+
+    // Made taller, by the window or the line above it, there may be room for every row.
+    protected override void SetBoundsCore(int x, int y, int width, int height, BoundsSpecified specified)
+    {
+        if (height > Height)
+        {
+            ToTopIfAllFit(VirtualListSize, height);
+        }
+
+        base.SetBoundsCore(x, y, width, height, specified);
+    }
+
+    // Back at the top before all the rows there are to be fit in the height there is to be, or
+    // none are left: a list scrolled down then loses its scrollbar and is left as far above its
+    // first row as it was below it, with the rows it has, or is given next, that far down or past
+    // the bottom, and none of them drawn until each is hovered. Before, as once it has no
+    // scrollbar nothing scrolls it back. By as far as it is scrolled, rather than by having the
+    // first row in view: a list shorter than a row, as the stashes are until they are fitted, is
+    // scrolled down to the foot of that row by it.
+    void ToTopIfAllFit(int count, int height)
+    {
+        if (!IsHandleCreated ||
+            VirtualListSize == 0 ||
+            count * RowHeight() > height)
+        {
+            return;
+        }
+
+        // LVIR_BOUNDS, the whole row, in Left. None, where the list is yet to be told of its rows.
+        var first = new NativeRect();
+        if (SendMessage(Handle, listViewGetItemRect, IntPtr.Zero, ref first) != IntPtr.Zero &&
+            first.Top < 0)
+        {
+            SendMessage(Handle, listViewScroll, IntPtr.Zero, first.Top);
+        }
+    }
+
+    const int listViewScroll = 0x1014;
 
     // The one column across the list, less a scrollbar's room when the rows run past the
     // bottom: as wide as the list, a scrollbar coming would bring one along the bottom too.

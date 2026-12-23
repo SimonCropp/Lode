@@ -80,6 +80,102 @@ public class RowListTests
         await Assert.That(list.Columns[0].Width).IsEqualTo(list.ClientSize.Width);
     }
 
+    // Scrolled down, then given fewer rows, as another commit's files are, the rows start at the
+    // top where they all fit, and each is drawn. They were left as far below the top as the list
+    // had been scrolled, the room above them blank, and none was drawn until hovered.
+    [Test]
+    [Arguments(1)]
+    [Arguments(7)]
+    [Arguments(9)]
+    public async Task FewerRowsOnceScrolledDownStartAtTheTop(int rows)
+    {
+        using var form = new Form
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new(-20000, -20000),
+            FormBorderStyle = FormBorderStyle.None,
+            ClientSize = new(320, 300)
+        };
+        var list = new RowList(29);
+        var drawn = new SortedSet<int>();
+        list.DrawRow += (_, _, index) => drawn.Add(index);
+        form.Controls.Add(list);
+        form.Show();
+        list.SetRows(60);
+        list.EnsureVisible(59);
+        Application.DoEvents();
+
+        list.SetRows(rows);
+        drawn.Clear();
+        using var image = new Bitmap(list.Width, list.Height);
+        list.DrawToBitmap(image, new(Point.Empty, list.Size));
+
+        await Assert.That(list.GetItemRect(0).Top).IsEqualTo(0);
+        await Assert.That(drawn).IsEquivalentTo(Enumerable.Range(0, rows));
+    }
+
+    // Scrolled down, then made tall enough for every row, as when the window is maximized or the
+    // line above the files is dragged up, the rows start at the top too, and each is drawn. From
+    // shorter than a row as well.
+    [Test]
+    [Arguments(10)]
+    [Arguments(100)]
+    [Arguments(200)]
+    public async Task MadeTallEnoughOnceScrolledDownStartsAtTheTop(int height)
+    {
+        using var form = new Form
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new(-20000, -20000),
+            FormBorderStyle = FormBorderStyle.None,
+            ClientSize = new(320, height)
+        };
+        var list = new RowList(29);
+        var drawn = new SortedSet<int>();
+        list.DrawRow += (_, _, index) => drawn.Add(index);
+        form.Controls.Add(list);
+        form.Show();
+        list.SetRows(7);
+        list.EnsureVisible(6);
+        Application.DoEvents();
+
+        form.ClientSize = new(320, 300);
+        Application.DoEvents();
+        drawn.Clear();
+        using var image = new Bitmap(list.Width, list.Height);
+        list.DrawToBitmap(image, new(Point.Empty, list.Size));
+
+        await Assert.That(list.GetItemRect(0).Top).IsEqualTo(0);
+        await Assert.That(drawn).IsEquivalentTo(Enumerable.Range(0, 7));
+    }
+
+    // Given fewer rows, but still more than fit, the list stays scrolled down, to the last of them.
+    [Test]
+    public async Task FewerRowsThatStillRunPastTheBottomStayScrolled()
+    {
+        using var form = new Form
+        {
+            ShowInTaskbar = false,
+            StartPosition = FormStartPosition.Manual,
+            Location = new(-20000, -20000),
+            FormBorderStyle = FormBorderStyle.None,
+            ClientSize = new(320, 300)
+        };
+        var list = new RowList(29);
+        form.Controls.Add(list);
+        form.Show();
+        list.SetRows(60);
+        list.EnsureVisible(59);
+        Application.DoEvents();
+
+        list.SetRows(30);
+        Application.DoEvents();
+
+        await Assert.That(list.GetItemRect(29).Bottom).IsEqualTo(list.ClientSize.Height);
+    }
+
     // The scrollbars taking room from the rows: along the side, the bottom, both or neither.
     internal static string Scrollbars(RowList list)
     {
