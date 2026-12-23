@@ -103,6 +103,34 @@ static class DialogLayout
         button.MinimumSize = new(75, 23);
     }
 
+    // Rows with check boxes set in from the heading of the group they are under. Left alone,
+    // Windows starts a group's heading further in than the check boxes of its rows, as though it
+    // were under them. A row is set in by so many of the list's small icons, so it is given ones
+    // as good as no width, which leave next to no room between a check box and its text, and
+    // which are what is scaled for the screen, however many rows there are.
+    public static void IndentUnderGroups(ListView list, IEnumerable<ListViewItem> rows)
+    {
+        var icons = new ImageList();
+        Scale();
+        list.SmallImageList = icons;
+        list.HandleCreated += (_, _) => Scale();
+        list.DpiChangedAfterParent += (_, _) => Scale();
+        list.Disposed += (_, _) => icons.Dispose();
+        foreach (var row in rows)
+        {
+            row.IndentCount = 8;
+        }
+
+        void Scale()
+        {
+            var size = new Size(list.LogicalToDeviceUnits(2), 1);
+            if (icons.ImageSize != size)
+            {
+                icons.ImageSize = size;
+            }
+        }
+    }
+
     // A list's columns as wide as what is in them, but no narrower than their headings, once the
     // list has been scaled for the screen, as a dialog listing what it found loads.
     public static void FitColumns(ListView list)

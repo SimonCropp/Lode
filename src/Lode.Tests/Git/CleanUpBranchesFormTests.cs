@@ -509,6 +509,25 @@ public class CleanUpBranchesFormTests
         await Verify(form);
     }
 
+    // Several repositories, each branch set in from the heading of its own.
+    [Test]
+    public async Task SeveralRepositoriesDialog()
+    {
+        using var form = new QuietForm(
+            [
+                Branch("merged", 60, ahead: 0, files: null),
+                Branch("feature", 5, "origin/feature"),
+                Branch("release", 200, "origin/release", ahead: 0, files: null, defaultBranch: "master", repo: @"C:\Code\Verify")
+            ],
+            90,
+            now);
+        form.Show();
+        Application.DoEvents();
+        form.ActiveControl = null;
+        form.Refresh();
+        await Verify(form);
+    }
+
     // The confirmation, three ticked, from their remote too.
     [Test]
     public async Task ConfirmationDialog()

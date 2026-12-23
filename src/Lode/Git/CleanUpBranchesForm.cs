@@ -157,6 +157,10 @@ class CleanUpBranchesForm : Form
                 ToolTipText = _.Repo
             })
             .ToList();
+        if (groups.Count > 0)
+        {
+            DialogLayout.IndentUnderGroups(list, rows);
+        }
 
         // Shown only while a branch is ticked with commits neither its default branch nor its
         // remote has

@@ -150,6 +150,8 @@ class NugetPreviewForm : Form
             }
         }
 
+        DialogLayout.IndentUnderGroups(list, list.Items.Cast<ListViewItem>());
+
         // Shown only while an update is ticked whose version hasn't reached its minimum publish age
         using (var icon = SystemIcons.GetStockIcon(StockIconId.Warning, StockIconOptions.SmallIcon))
         {
