@@ -740,7 +740,7 @@ public class GitChangesTests
         return Verify(
                 new
                 {
-                    markers = texts.ToDictionary(_ => _.Replace("\n", "\\n"), _ => GitChanges.CountMarkers(_)),
+                    markers = texts.ToDictionary(_ => _.Replace("\n", "\\n"), GitChanges.CountMarkers),
                     mergedBranch = messages.ToDictionary(_ => _, _ => GitChanges.MergedBranch(_) ?? "(none)")
                 })
             .Snapshot(

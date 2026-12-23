@@ -835,7 +835,7 @@ public class GitConfigTests
     {
         string[] paths = ["~", "~/a/b", @"~\a", "~user/a", "a/~"];
 
-        return Verify(paths.ToDictionary(_ => _, _ => GitConfig.ExpandPath(_)))
+        return Verify(paths.ToDictionary(_ => _, GitConfig.ExpandPath))
             .ScrubLinesWithReplace(_ => _.Replace(GitConfig.Home, "{Home}"))
             .DontSortDictionaries()
             .Snapshot(
