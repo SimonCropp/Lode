@@ -110,6 +110,7 @@ static class LodeActions
         new("previewNugets", "Preview NuGet updates", Icons.Preview, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new("updateNpm", "Update npm packages", Icons.Package, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new("updateNpmAndBuild", "Update npm packages and build", Icons.Build, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
+        new("excludeFromPackageUpdates", "Exclude from package updates", Icons.Exclude, 4, Button: false, Menu: true, Parent: packages, MenuNested: true),
         new(More, "Windows Explorer menu", Icons.MoreOptions, 5, Button: false, Menu: true)
     ];
 

@@ -119,6 +119,9 @@ static class Icons
 
     // A checklist: the updates found, to tick those to make.
     public const char Preview = '\uE9D5';
+
+    // A circle struck through, as a no entry sign has: left out of package updates.
+    public const char Exclude = '\uE733';
     public const char More = '\uE712';
     public const char NewTab = '\uE710';
     public const char NewWindow = '\uE737';

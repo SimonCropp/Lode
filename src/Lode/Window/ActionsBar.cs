@@ -812,6 +812,13 @@ sealed class ActionsBar
             }
 
             button.Enabled = Applies(commands, id);
+
+            // One for a setting stays pressed while it is on, as its menu entry is ticked.
+            if (button is ToolStripButton toggle)
+            {
+                toggle.Checked = commands.TryGetValue(id, out var command) &&
+                                 command.Checked;
+            }
         }
 
         // A parent's drop-down while any action in it applies.

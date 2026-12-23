@@ -58,7 +58,8 @@ class NugetPreviewForm : Form
     /// <param name="minPublishAgeHours">The minimum publish age to start with, in hours, as the
     /// settings have it, for the updates nuget.config sets none for.</param>
     /// <param name="now">What a version's age is measured from.</param>
-    public NugetPreviewForm(string folder, IReadOnlyList<PackageChange> changes, int minPublishAgeHours, DateTimeOffset now)
+    /// <param name="buildAfterwards">Whether Build afterwards starts ticked.</param>
+    public NugetPreviewForm(string folder, IReadOnlyList<PackageChange> changes, int minPublishAgeHours, DateTimeOffset now, bool buildAfterwards = false)
     {
         this.now = now;
         minPublishAgeHours = Math.Max(0, minPublishAgeHours);
@@ -213,6 +214,7 @@ class NugetPreviewForm : Form
         {
             Name = "build",
             Text = "Build afterwards",
+            Checked = buildAfterwards,
             AccessibleName = "Build each solution afterwards",
             AutoSize = true,
             Anchor = AnchorStyles.Right,

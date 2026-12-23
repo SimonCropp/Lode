@@ -59,15 +59,16 @@ static partial class NpmUpdate
     private static partial Regex SimpleRange();
 
     /// <summary>
-    /// Updates the packages in the folder, asking registry.npmjs.org for their newest versions.
+    /// Updates the packages in the folder, but those in the folders <paramref name="excluded"/>,
+    /// asking registry.npmjs.org for their newest versions.
     /// </summary>
-    public static async Task<ActionLog.Outcome> Update(string folder, IProgress<string>? progress = null, bool build = false)
+    public static async Task<ActionLog.Outcome> Update(string folder, IProgress<string>? progress = null, bool build = false, IReadOnlyList<string>? excluded = null)
     {
         await Gate.WaitAsync();
         try
         {
             using var client = NpmRegistry.Client();
-            var (changes, problems) = await Task.Run(() => Update(folder, build, progress, _ => NpmRegistry.LatestVersion(client, _)));
+            var (changes, problems) = await Task.Run(() => Update(folder, build, progress, _ => NpmRegistry.LatestVersion(client, _), excluded));
             return Outcome(folder, changes, problems);
         }
         catch (Exception exception)
@@ -85,14 +86,15 @@ static partial class NpmUpdate
     /// does: one inside another is left out, as updating that one updates it too, and a fork or a
     /// worktree added to a repository among them is skipped, as being one of several is not
     /// targeting it, as is one found in them (see <see cref="PackageFiles"/>). One selected alone
-    /// is updated, by the single folder overload.
+    /// is updated, by the single folder overload. The repositories <paramref name="excluded"/>
+    /// found in the folders are left as they are, but not one that is among them.
     /// </summary>
-    public static async Task<ActionLog.Outcome> Update(IReadOnlyList<string> folders, IProgress<string>? progress = null, bool build = false)
+    public static async Task<ActionLog.Outcome> Update(IReadOnlyList<string> folders, IProgress<string>? progress = null, bool build = false, IReadOnlyList<string>? excluded = null)
     {
-        folders = CodeCommands.Outermost(folders);
+        folders = CodeCommands.Outermost(folders, excluded);
         if (folders is [var only])
         {
-            return await Update(only, progress, build);
+            return await Update(only, progress, build, excluded);
         }
 
         var changes = new List<Change>();
@@ -118,7 +120,7 @@ static partial class NpmUpdate
 
                 try
                 {
-                    var result = await Task.Run(() => Update(folder, build, folderProgress, _ => NpmRegistry.LatestVersion(client, _)));
+                    var result = await Task.Run(() => Update(folder, build, folderProgress, _ => NpmRegistry.LatestVersion(client, _), excluded));
                     changes.AddRange(result.Changes);
                     problems.AddRange(result.Problems);
                 }
@@ -138,13 +140,13 @@ static partial class NpmUpdate
 
     /// <param name="latest">The newest version of a package, or null where the registry has no
     /// such package. Given in tests.</param>
-    internal static async Task<(List<Change> Changes, List<Problem> Problems)> Update(string folder, bool build, IProgress<string>? progress, Func<string, Task<string?>> latest)
+    internal static async Task<(List<Change> Changes, List<Problem> Problems)> Update(string folder, bool build, IProgress<string>? progress, Func<string, Task<string?>> latest, IReadOnlyList<string>? excluded = null)
     {
         var changes = new List<Change>();
         var problems = new List<Problem>();
 
         var packages = new List<(string File, string Root, byte[] Json, PackageFile Package)>();
-        foreach (var file in PackageFiles(folder))
+        foreach (var file in PackageFiles(folder, excluded ?? []))
         {
             if (Root(Path.GetDirectoryName(file)!) is not { } root)
             {
@@ -389,10 +391,11 @@ static partial class NpmUpdate
     /// somewhere else. Nor is a fork or a worktree added to a repository found in it, as Update
     /// NuGets skips them: a fork's packages are for its upstream to update, and a worktree is a
     /// second checkout of a repository, on a branch part way through, so updating it repeats the
-    /// update of the repository and leaves the changes on that branch. The folder itself is looked
-    /// in whatever it is, as it was picked.
+    /// update of the repository and leaves the changes on that branch. Nor is one of
+    /// <paramref name="excluded"/>, a repository excluded from package updates. The folder itself
+    /// is looked in whatever it is, as it was picked.
     /// </summary>
-    internal static List<string> PackageFiles(string folder)
+    static List<string> PackageFiles(string folder, IReadOnlyList<string> excluded)
     {
         var files = new List<string>();
         var pending = new Stack<string>();
@@ -412,6 +415,7 @@ static partial class NpmUpdate
                     if (child.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
                         child.Name.StartsWith('.') ||
                         skipped.Contains(child.Name, StringComparer.OrdinalIgnoreCase) ||
+                        excluded.Any(_ => Locations.Same(_, child.FullName)) ||
                         IsForkOrWorktree(child.FullName))
                     {
                         continue;

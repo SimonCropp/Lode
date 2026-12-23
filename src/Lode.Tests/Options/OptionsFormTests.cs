@@ -1143,6 +1143,32 @@ public class OptionsFormTests
                 """);
     }
 
+    // The repositories excluded from package updates show as set, one a line, and change as each
+    // key is typed, blank lines left out, the windows' buttons for it following.
+    [Test]
+    public async Task TypingPackageUpdateExclusionsChangesTheSetting()
+    {
+        using var scratch = new RegistryScratch();
+        var settings = new Settings
+        {
+            PackageUpdateExclusions = ["Lode", @"Libraries\Verify"]
+        };
+        using var form = Show(scratch.Replacement(), settings);
+        var changes = new List<SettingsChange>();
+        form.SettingsChanged += changes.Add;
+        var box = (TextBox) form.Controls.Find("packageUpdateExclusions", true)[0];
+        var shown = box.Text;
+
+        box.Text = "Lode\r\n\r\n  PackageUpdate  \r\n";
+        var typed = settings.PackageUpdateExclusions.ToList();
+        box.Text = "";
+
+        await Assert.That(shown).IsEqualTo($@"Lode{Environment.NewLine}Libraries\Verify");
+        await Assert.That(typed).IsEquivalentTo(["Lode", "PackageUpdate"], CollectionOrdering.Matching);
+        await Assert.That(settings.PackageUpdateExclusions).IsEmpty();
+        await Assert.That(changes).IsEquivalentTo([SettingsChange.PackageUpdateExclusions, SettingsChange.PackageUpdateExclusions]);
+    }
+
     // The setting changes as each key is typed, one pattern a line, blank lines left out, but
     // the windows read their folders again only once, as Options closes.
     [Test]

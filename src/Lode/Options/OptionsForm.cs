@@ -291,6 +291,19 @@ class OptionsForm : Form
         AutoSize = true
     };
 
+    // One repository a line, by where it is in the code folder. See PackageUpdateExclusions.
+    TextBox packageUpdateExclusions = new()
+    {
+        Name = "packageUpdateExclusions",
+        AccessibleName = "Repositories excluded from package updates",
+        Multiline = true,
+        AcceptsReturn = true,
+        ScrollBars = ScrollBars.Vertical,
+        PlaceholderText = "None",
+        Width = 300,
+        Height = 80
+    };
+
     // One pattern a line. See PromotedFiles.
     TextBox promotedFiles = new()
     {
@@ -672,9 +685,17 @@ class OptionsForm : Form
             settings.NpmIntegration = npmIntegration.Checked;
             SettingsChanged?.Invoke(SettingsChange.Actions);
         };
+        packageUpdateExclusions.Text = string.Join(Environment.NewLine, settings.PackageUpdateExclusions);
+        packageUpdateExclusions.TextChanged += (_, _) =>
+        {
+            settings.PackageUpdateExclusions = Lines(packageUpdateExclusions.Text);
+            SettingsChanged?.Invoke(SettingsChange.PackageUpdateExclusions);
+        };
+        packageUpdateExclusions.HandleCreated += (_, _) => SetWindowTheme(packageUpdateExclusions.Handle, ExplorerStyle.ControlTheme, null);
+        ScrollCovers.Over(packageUpdateExclusions);
         promotedFiles.Text = string.Join(Environment.NewLine, settings.PromotedFiles);
         promotedApplied = [.. settings.PromotedFiles];
-        promotedFiles.TextChanged += (_, _) => settings.PromotedFiles = PatternLines(promotedFiles.Text);
+        promotedFiles.TextChanged += (_, _) => settings.PromotedFiles = Lines(promotedFiles.Text);
         promotedFiles.Leave += (_, _) => ApplyPromotedFiles();
         // Its scroll bar dark in the dark theme, as the rest of Lode's are.
         promotedFiles.HandleCreated += (_, _) => SetWindowTheme(promotedFiles.Handle, ExplorerStyle.ControlTheme, null);
@@ -1055,6 +1076,13 @@ class OptionsForm : Form
             Note("Where nuget.config sets none, Preview NuGet updates starts an update to a version that hasn't reached it unticked, as one only just out is the likeliest to be pulled again."),
             Row(npmIntegration)),
         .. Section(
+            "Excluded from package updates",
+            "Updating the packages in a folder leaves these repositories in it as they are, and " +
+            "updating one of them itself asks first. One a line, by where each is in the code " +
+            @"folder: Lode, or Libraries\Verify. Exclude from package updates, on a repository's " +
+            "right-click menu, adds it here.",
+            Row(ScrollCovers.Wrap(packageUpdateExclusions))),
+        .. Section(
             "Git purge",
             "Git purge deletes what git doesn't track, ignored ones too, such as bin and obj.",
             Row(purgeKeepsLabel, purgeKeeps, purgeKeepsUnit),
@@ -1089,8 +1117,8 @@ class OptionsForm : Form
         Row(ScrollCovers.Wrap(promotedFiles))
     ];
 
-    // The patterns typed, one a line, without the blank lines.
-    static List<string> PatternLines(string text) =>
+    // What was typed, one a line, without the blank lines.
+    static List<string> Lines(string text) =>
         text
             .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();

@@ -1707,6 +1707,9 @@ class MainForm : Form
             case SettingsChange.Actions:
                 ActionsBar.Rebuild();
                 return;
+            case SettingsChange.PackageUpdateExclusions:
+                ActionsBar.Update();
+                return;
             case SettingsChange.Listing:
                 foreach (var view in Views)
                 {

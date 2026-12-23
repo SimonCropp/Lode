@@ -1017,6 +1017,22 @@ A fork on GitHub gets the repository it was made from as its `upstream` remote, 
 ![Preview NuGet updates](src/Lode.Tests/Code/NugetPreviewTests.Dialog.verified.png)
 
 
+### Exclude from package updates
+
+**Exclude from package updates**, under **Packages** on a repository's right-click menu, has Update NuGets, Preview NuGet updates and Update npm packages leave it as it is when they are run on a folder it is in. It is ticked while the repository is excluded: click it again to let it back in. With several repositories selected, it takes in all of them.
+
+Updating an excluded repository itself, or a folder in it, warns that it is excluded first:
+
+ * **Preview**, for NuGets, opens [Preview NuGet updates](#preview-nuget-updates) instead, to pick which to make.
+ * **Proceed** updates it this once. It stays excluded.
+ * **Leave it out**, where others are selected too, updates only those.
+ * **Cancel** updates nothing.
+
+**Preview NuGet updates…** on an excluded repository itself opens without the warning, as it updates nothing unasked.
+
+The **Code** page of [Options](#options) lists the excluded repositories, one a line, by where each is in the code folder: `Lode`, or `Libraries\Verify`. A folder of repositories there excludes every one in it.
+
+
 ### Update npm packages
 
 **Update npm packages** raises each dependency in every `package.json` to the newest version on registry.npmjs.org, its `latest` tag, keeping its `^` or `~`. It does so in `dependencies`, `devDependencies` and `optionalDependencies`, but not `peerDependencies`, and changes nothing else in the file.
@@ -1041,7 +1057,7 @@ In the ⋯ menu. Changes apply straight away.
  * **Button actions**: the bar's buttons, whether they have text beside their icons, and **Reset** to put them back as they were at first.
  * **Menu actions**: the right-click menus' entries, and **Reset** to put them back as they were at first.
  * **Search**: whether the search box searches what git ignores, Find in Files' context lines, and turning Windows Search off, or on again, which Lode doesn't use.
- * **Code**: the code folder, fetching in the background, pushing without asking, NuGet and npm integration, [Preview NuGet updates](#preview-nuget-updates)' minimum publish age, what Git purge keeps and how it deletes, excluding the code folder from Defender.
+ * **Code**: the code folder, fetching in the background, pushing without asking, NuGet and npm integration, [Preview NuGet updates](#preview-nuget-updates)' minimum publish age, the repositories [excluded from package updates](#exclude-from-package-updates), what Git purge keeps and how it deletes, excluding the code folder from Defender.
  * **Promoted files**: [the files just below a repository's root listed there too](#promoted-files).
  * **File Explorer**: replace it, or restore it.
  * **Links**: [Repository links](#repository-links).

@@ -1567,6 +1567,35 @@ public class WindowsTests
         };
     }
 
+    // Exclude from package updates as a button of its own stays pressed while the repository open
+    // is excluded, as its entry in the right-click menu is ticked, from its being clicked on.
+    [Test]
+    public async Task TheBarsExcludeButtonStaysPressed()
+    {
+        using var fixture = Fixture.Create();
+        Directory.CreateDirectory(fixture.At(@"Docs\.git"));
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        settings.SetButtonPlacement("excludeFromPackageUpdates", button: true, nested: false);
+        using var form = await Show(fixture, settings, fixture.At("Docs"));
+        form.ActionsBar.Update();
+        var button = (ToolStripButton) form.ActionsBar.Item("Exclude from package updates");
+        var before = button.Checked;
+
+        form.ActionsBar.Run("excludeFromPackageUpdates");
+        form.ActionsBar.Update();
+        var excluded = button.Checked;
+        form.ActionsBar.Run("excludeFromPackageUpdates");
+        form.ActionsBar.Update();
+
+        await Assert.That(before).IsFalse();
+        await Assert.That(excluded).IsTrue();
+        await Assert.That(button.Checked).IsFalse();
+        await Assert.That(settings.PackageUpdateExclusions).IsEmpty();
+    }
+
     // The bar shows the buttons Options asks for, in the catalog's order, and each does what its
     // right-click menu entry would.
     [Test]
@@ -2350,6 +2379,7 @@ public class WindowsTests
                   Preview NuGet updates (disabled),
                   Update npm packages (disabled),
                   Update npm packages and build (disabled),
+                  Exclude from package updates (disabled),
                   ----,
                   Windows Explorer menu
                 ]
@@ -2393,6 +2423,7 @@ public class WindowsTests
                   Preview NuGet updates (disabled),
                   Update npm packages (disabled),
                   Update npm packages and build (disabled),
+                  Exclude from package updates (disabled),
                   ----,
                   Windows Explorer menu
                 ]
@@ -2518,6 +2549,7 @@ public class WindowsTests
                     Preview NuGet updates (disabled),
                     Update npm packages (disabled),
                     Update npm packages and build (disabled),
+                    Exclude from package updates (disabled),
                     ----,
                     Windows Explorer menu
                   ]

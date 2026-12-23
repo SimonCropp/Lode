@@ -9,6 +9,12 @@ enum SettingsChange
     Actions,
 
     /// <summary>
+    /// Which repositories package updates leave as they are: the bar's button for it is ticked,
+    /// or not, again.
+    /// </summary>
+    PackageUpdateExclusions,
+
+    /// <summary>
     /// What a folder lists, hidden or system items: every folder is read again, and the tree,
     /// which lists folders too, built again.
     /// </summary>

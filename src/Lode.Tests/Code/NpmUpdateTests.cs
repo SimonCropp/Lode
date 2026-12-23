@@ -417,6 +417,39 @@ public class NpmUpdateTests
         await Assert.That(worktree).IsEquivalentTo([$@"{folder.Root}\tool-feature> yarn.cmd install"]);
     }
 
+    // A repository excluded from package updates, found in the folder, is left as it is, but one
+    // picked, alone or with others, is updated, as what picked it asked first.
+    [Test]
+    public async Task AnExcludedRepositoryIsLeftUnlessPicked()
+    {
+        using var folder = new Folder();
+        foreach (var name in new[]
+                 {
+                     "site",
+                     @"group\excluded",
+                     @"group\tool"
+                 })
+        {
+            folder.Repository(name);
+            folder.Write($@"{name}\package.json", "{}");
+            folder.Write($@"{name}\package-lock.json", "{}");
+        }
+
+        IReadOnlyList<string> excluded = [folder.At(@"group\excluded")];
+        using var npm = new FakeNpm();
+        async Task<List<string>> Updated(params string[] picked)
+        {
+            npm.Started.Clear();
+            await NpmUpdate.Update([.. picked.Select(folder.At)], build: true, excluded: excluded);
+            return [.. npm.Started.Select(_ => Path.GetRelativePath(folder.Root, _[.._.IndexOf('>')]))];
+        }
+
+        await Assert.That(await Updated("")).IsEquivalentTo(["site", @"group\tool"]);
+        await Assert.That(await Updated("site", "group")).IsEquivalentTo(["site", @"group\tool"]);
+        await Assert.That(await Updated(@"group\excluded")).IsEquivalentTo([@"group\excluded"]);
+        await Assert.That(await Updated("site", @"group\excluded")).IsEquivalentTo(["site", @"group\excluded"]);
+    }
+
     // A folder whose update fails outright is a problem in that folder, and the others are still
     // updated.
     [Test]

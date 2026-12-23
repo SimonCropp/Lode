@@ -171,6 +171,7 @@ public class SettingsTests
                   "NuGetIntegration": true,
                   "NpmIntegration": true,
                   "NuGetMinPublishAgeHours": 24,
+                  "PackageUpdateExclusions": [],
                   "BranchStaleDays": 90,
                   "PurgePermanently": false,
                   "PurgeKeeps": [

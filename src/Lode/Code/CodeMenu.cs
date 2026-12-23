@@ -1,7 +1,7 @@
 /// <summary>
 /// The right-click entries for folders under the code folder: git fetch, pull, sync fork, switch
 /// branch, switch to the default branch, update from it, merge, merge current branch into another, squash and merge, rebase, clean up branches, push, tag, discard and purge across their repositories, Update NuGets and Update npm packages (optionally
-/// then building), and Preview NuGet updates. With several folders selected, each command takes in all of them at once,
+/// then building), Preview NuGet updates, and, for a repository, Exclude from package updates. With several folders selected, each command takes in all of them at once,
 /// as one entry in the actions panel. Each runs in the background and shows in the actions panel under the tree, without
 /// holding up the rest of Lode. Push, discard and purge ask first, and Clean up branches and Preview NuGet updates ask which.
 /// </summary>
@@ -24,7 +24,8 @@ static class CodeMenu
     /// folder holding repositories. Tag only for repositories, not a folder holding them. Update
     /// from default branch goes with Switch to default branch, and Merge, Squash and merge and
     /// Rebase are for one repository only, as they pick another of its branches. Merge current
-    /// branch into picks one every repository has.
+    /// branch into picks one every repository has. Exclude from package updates only for
+    /// repositories themselves, not a folder in one.
     /// Deleting a tag is History's, on the commit picked.
     /// </summary>
     public static List<QuickMenu.Command?> Commands(Control owner, Settings settings, IReadOnlyList<string> folders, Func<string, GitState?>? stateOf = null)
@@ -128,13 +129,53 @@ static class CodeMenu
         commands.AddRange(
         [
             Once("gitPurge", folders, () => Purge(owner, settings, folders), "Git purge…"),
-            LodeActions.Command("updateNugets", () => UpdateNugets(folders)),
-            LodeActions.Command("updateNugetsAndBuild", () => UpdateNugetsAndBuild(folders)),
+            LodeActions.Command("updateNugets", () => UpdateNugets(owner, settings, folders)),
+            LodeActions.Command("updateNugetsAndBuild", () => UpdateNugets(owner, settings, folders, build: true)),
             Once("previewNugets", folders, () => PreviewNugets(owner, settings, folders), "Preview NuGet updates…"),
-            LodeActions.Command("updateNpm", () => UpdateNpm(folders)),
-            LodeActions.Command("updateNpmAndBuild", () => UpdateNpmAndBuild(folders))
+            LodeActions.Command("updateNpm", () => UpdateNpm(owner, settings, folders)),
+            LodeActions.Command("updateNpmAndBuild", () => UpdateNpm(owner, settings, folders, build: true))
         ]);
+
+        // For repositories themselves, not a folder in one, which is never excluded on its own.
+        if (folders.Zip(repos).All(_ => Locations.Same(_.First, _.Second)))
+        {
+            commands.Add(ExcludeFromPackageUpdates(settings, folders));
+        }
+
         return commands;
+    }
+
+    // Ticked where every one is excluded, and clicked then, none is: clicked otherwise, every one
+    // is. Greyed out, ticked, where all are only by a folder holding them being excluded, typed in
+    // Options, which leaving them out of wouldn't change.
+    static QuickMenu.Command ExcludeFromPackageUpdates(Settings settings, IReadOnlyList<string> repos)
+    {
+        var excluded = settings.ExcludedFromPackageUpdates();
+        var all = repos.All(repo => excluded.Any(_ => Locations.IsWithin(repo, _)));
+        var command = LodeActions.Command(
+            "excludeFromPackageUpdates",
+            () =>
+            {
+                foreach (var repo in repos)
+                {
+                    settings.ExcludeFromPackageUpdates(repo, !all);
+                }
+
+                settings.Save();
+                MainForm.ApplySettingsToAllWindows(SettingsChange.PackageUpdateExclusions);
+            },
+            enabled: !all || repos.Any(repo => excluded.Any(_ => Locations.Same(repo, _))));
+        if (!all)
+        {
+            return command;
+        }
+
+        // A tick in place of its icon, which would only be shaded.
+        return command with
+        {
+            Checked = true,
+            Glyph = null
+        };
     }
 
     /// <summary>
@@ -2222,11 +2263,121 @@ static class CodeMenu
         return (page, recycle, outright);
     }
 
-    static void UpdateNugets(IReadOnlyList<string> folders) =>
-        _ = ActionLog.Run("Update NuGets", folders, progress => CodeCommands.UpdateNugets(folders, progress));
+    static void UpdateNugets(Control owner, Settings settings, IReadOnlyList<string> folders, bool build = false)
+    {
+        var title = "Update NuGets";
+        if (build)
+        {
+            title += " and build";
+        }
 
-    static void UpdateNugetsAndBuild(IReadOnlyList<string> folders) =>
-        _ = ActionLog.Run("Update NuGets and build", folders, progress => CodeCommands.UpdateNugets(folders, progress, build: true));
+        void Preview() =>
+            Underway.Start("previewNugets", folders, () => PreviewNugets(owner, settings, folders, build));
+
+        if (AskExcluded(owner, settings, title, folders, Preview) is not { } updating)
+        {
+            return;
+        }
+
+        var excluded = settings.ExcludedFromPackageUpdates();
+        _ = ActionLog.Run(title, updating, progress => CodeCommands.UpdateNugets(updating, progress, build, excluded));
+    }
+
+    /// <summary>
+    /// The folders to run an update on, of those picked. Any picked that is excluded from package
+    /// updates, or is in a repository that is, is warned of first: whether to update it all the
+    /// same, preview what would be updated instead, where <paramref name="startPreview"/> does, or,
+    /// with others picked too, leave it out. Null where nothing is to be updated, cancelled say.
+    /// Those only found in a folder picked are left out without asking.
+    /// </summary>
+    static IReadOnlyList<string>? AskExcluded(Control owner, Settings settings, string title, IReadOnlyList<string> folders, Action? startPreview = null)
+    {
+        var exclusions = settings.ExcludedFromPackageUpdates();
+        var others = new List<string>();
+        var excluded = new List<string>();
+        foreach (var folder in folders)
+        {
+            if (exclusions.Find(_ => Locations.IsWithin(folder, _)) is { } exclusion)
+            {
+                excluded.Add(exclusion);
+            }
+            else
+            {
+                others.Add(folder);
+            }
+        }
+
+        if (excluded.Count == 0)
+        {
+            return folders;
+        }
+
+        var (page, leaveOut, preview, proceed) = ExcludedPage(
+            title,
+            [.. excluded.Distinct(StringComparer.OrdinalIgnoreCase)],
+            anyOthers: others.Count > 0,
+            canPreview: startPreview != null);
+        var answer = MessageBoxes.ShowDialog(owner, page);
+        if (answer == proceed)
+        {
+            return folders;
+        }
+
+        if (answer == leaveOut)
+        {
+            return others;
+        }
+
+        if (answer == preview)
+        {
+            startPreview!();
+        }
+
+        return null;
+    }
+
+    // Cancel is the default, as leaving them alone is what was asked for when they were excluded.
+    static (TaskDialogPage Page, TaskDialogButton LeaveOut, TaskDialogButton Preview, TaskDialogButton Proceed) ExcludedPage(string title, IReadOnlyList<string> excluded, bool anyOthers, bool canPreview)
+    {
+        var heading = $"{Path.GetFileName(excluded[0])} is excluded from package updates";
+        var text = "Update it anyway?";
+        var it = "it";
+        var stays = "It stays excluded";
+        if (excluded.Count > 1)
+        {
+            heading = $"{Repositories(excluded.Count)} are excluded from package updates";
+            text = $"{NameList([.. excluded.Select(_ => Path.GetFileName(_))])}\n\nUpdate them anyway?";
+            it = "them";
+            stays = "They stay excluded";
+        }
+
+        var preview = new TaskDialogCommandLinkButton("Preview", "Find the updates first, making none, then pick which to make.");
+        var proceed = new TaskDialogCommandLinkButton("Proceed", $"Update {it} this once. {stays}.");
+        var leaveOut = new TaskDialogCommandLinkButton($"Leave {it} out", "Update only the others selected.");
+        var cancel = TaskDialogButton.Cancel;
+        var page = new TaskDialogPage
+        {
+            Caption = title,
+            Heading = heading,
+            Text = text,
+            Icon = TaskDialogIcon.Warning,
+            AllowCancel = true
+        };
+        if (anyOthers)
+        {
+            page.Buttons.Add(leaveOut);
+        }
+
+        if (canPreview)
+        {
+            page.Buttons.Add(preview);
+        }
+
+        page.Buttons.Add(proceed);
+        page.Buttons.Add(cancel);
+        page.DefaultButton = cancel;
+        return (page, leaveOut, preview, proceed);
+    }
 
     /// <summary>
     /// Finds, in the Actions panel, every update Update NuGets would make, making none, then asks
@@ -2234,15 +2385,18 @@ static class CodeMenu
     /// to. Those to a version that hasn't reached the minimum publish age start unticked: nuget.config's
     /// where it sets one, the settings' elsewhere. The
     /// minimum publish age picked is kept for next time, cancelled or not. Nothing found, nothing is
-    /// asked.
+    /// asked. Repositories excluded from package updates are left out, but for any picked, as
+    /// nothing is updated unasked. <paramref name="build"/> has building afterwards ticked at first.
     /// </summary>
-    internal static Task<ActionLog.Entry> PreviewNugets(Control owner, Settings settings, IReadOnlyList<string> folders) =>
-        ActionLog.Run(
+    internal static Task<ActionLog.Entry> PreviewNugets(Control owner, Settings settings, IReadOnlyList<string> folders, bool build = false)
+    {
+        var excluded = settings.ExcludedFromPackageUpdates();
+        return ActionLog.Run(
             "Update NuGets",
             folders,
             async progress =>
             {
-                var preview = await CodeCommands.PreviewNugets(folders, progress);
+                var preview = await CodeCommands.PreviewNugets(folders, progress, excluded);
                 if (preview.Changes.Count == 0)
                 {
                     return CodeCommands.NugetOutcome(preview.Folder, [], preview.Problems);
@@ -2254,7 +2408,7 @@ static class CodeMenu
                 }
 
                 progress.Report("Asking which to make");
-                using var form = new NugetPreviewForm(preview.Folder, preview.Changes, settings.NuGetMinPublishAgeHours, ActionLog.Time.GetUtcNow());
+                using var form = new NugetPreviewForm(preview.Folder, preview.Changes, settings.NuGetMinPublishAgeHours, ActionLog.Time.GetUtcNow(), build);
                 var answer = await ShowingForm(form, over);
                 if (form.MinPublishAgeHours != settings.NuGetMinPublishAgeHours)
                 {
@@ -2267,8 +2421,9 @@ static class CodeMenu
                     return new(false, "Cancelled", "");
                 }
 
-                return await CodeCommands.ApplyNugets(folders, form.Picked, progress, form.Build);
+                return await CodeCommands.ApplyNugets(folders, form.Picked, progress, form.Build, excluded);
             });
+    }
 
     /// <summary>
     /// Clean up branches: reads, in the Actions panel, the local branches of every repository the
@@ -2392,11 +2547,22 @@ static class CodeMenu
             .FirstOrDefault(_ => !_.IsDisposed && _.Visible);
     }
 
-    static void UpdateNpm(IReadOnlyList<string> folders) =>
-        _ = ActionLog.Run("Update npm packages", folders, progress => NpmUpdate.Update(folders, progress));
+    static void UpdateNpm(Control owner, Settings settings, IReadOnlyList<string> folders, bool build = false)
+    {
+        var title = "Update npm packages";
+        if (build)
+        {
+            title += " and build";
+        }
 
-    static void UpdateNpmAndBuild(IReadOnlyList<string> folders) =>
-        _ = ActionLog.Run("Update npm packages and build", folders, progress => NpmUpdate.Update(folders, progress, build: true));
+        if (AskExcluded(owner, settings, title, folders) is not { } updating)
+        {
+            return;
+        }
+
+        var excluded = settings.ExcludedFromPackageUpdates();
+        _ = ActionLog.Run(title, updating, progress => NpmUpdate.Update(updating, progress, build, excluded));
+    }
 
     // Nothing to ask about, but still worth a line in the panel saying so.
     static void NoRepos(string title, IReadOnlyList<string> folders) =>

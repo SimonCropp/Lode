@@ -184,7 +184,7 @@ public class CloneTests
 
         static string Cloned(string text)
         {
-            if (CloneDialog.FromUrl(text) is not (var remote, var name))
+            if (CloneDialog.FromUrl(text) is not var (remote, name))
             {
                 return "(none)";
             }

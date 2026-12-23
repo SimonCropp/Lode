@@ -2765,10 +2765,11 @@ static class CodeCommands
 
     /// <summary>
     /// Updates every one of <paramref name="folders"/> in turn, as one update, as
-    /// <see cref="EachNugetFolder"/> goes through them.
+    /// <see cref="EachNugetFolder"/> goes through them, leaving the repositories
+    /// <paramref name="excluded"/> in them as they are.
     /// </summary>
-    public static Task<ActionLog.Outcome> UpdateNugets(IReadOnlyList<string> folders, IProgress<string>? progress = null, bool build = false) =>
-        RunNugets(folders, progress, (folder, forward, several) => PackageUpdater.Run(folder, null, build, forward, null, several));
+    public static Task<ActionLog.Outcome> UpdateNugets(IReadOnlyList<string> folders, IProgress<string>? progress = null, bool build = false, IReadOnlyList<string>? excluded = null) =>
+        RunNugets(folders, excluded, progress, (target, forward) => target.Update(build, forward));
 
     /// <summary>
     /// What updating every one of <paramref name="folders"/> would change, written to none of
@@ -2776,25 +2777,25 @@ static class CodeCommands
     /// skipped or fail, for Preview NuGet updates to pick from. As <see cref="EachNugetFolder"/>
     /// goes through them.
     /// </summary>
-    public static Task<NugetRun> PreviewNugets(IReadOnlyList<string> folders, IProgress<string>? progress = null) =>
-        EachNugetFolder(folders, progress, (folder, forward, several) => PackageUpdater.Preview(folder, null, forward, null, several));
+    public static Task<NugetRun> PreviewNugets(IReadOnlyList<string> folders, IProgress<string>? progress = null, IReadOnlyList<string>? excluded = null) =>
+        EachNugetFolder(folders, excluded, progress, (target, forward) => target.Preview(forward));
 
     /// <summary>
     /// Makes the changes <paramref name="picked"/> from what <see cref="PreviewNugets"/> found in
     /// the same folders, each to the version it found, and nothing else: one moved on by hand
     /// since is left as it is. With build, each solution is built after its update.
     /// </summary>
-    public static Task<ActionLog.Outcome> ApplyNugets(IReadOnlyList<string> folders, IReadOnlyList<PackageChange> picked, IProgress<string>? progress = null, bool build = false) =>
-        RunNugets(folders, progress, (folder, forward, several) => PackageUpdater.Apply(folder, picked, build, forward, null, several));
+    public static Task<ActionLog.Outcome> ApplyNugets(IReadOnlyList<string> folders, IReadOnlyList<PackageChange> picked, IProgress<string>? progress = null, bool build = false, IReadOnlyList<string>? excluded = null) =>
+        RunNugets(folders, excluded, progress, (target, forward) => target.Apply(picked, build, forward));
 
     // What running over the folders did, as an outcome. One folder alone that can't be run over
     // fails the whole of it.
-    static async Task<ActionLog.Outcome> RunNugets(IReadOnlyList<string> folders, IProgress<string>? progress, Func<string, IProgress<UpdateProgress>?, bool, Task<UpdateResult>> run)
+    static async Task<ActionLog.Outcome> RunNugets(IReadOnlyList<string> folders, IReadOnlyList<string>? excluded, IProgress<string>? progress, Func<NugetTarget, IProgress<UpdateProgress>?, Task<UpdateResult>> run)
     {
         NugetRun result;
         try
         {
-            result = await EachNugetFolder(folders, progress, run);
+            result = await EachNugetFolder(folders, excluded, progress, run);
         }
         catch (Exception exception)
         {
@@ -2815,34 +2816,36 @@ static class CodeCommands
     // a fork or worktree included, and what it throws is thrown. Of several, each is told it is one
     // of several, so a fork or a worktree added to a repository among them is skipped, as being one
     // of several is not targeting it, and one that throws is a problem, the rest still being run over.
-    static async Task<NugetRun> EachNugetFolder(IReadOnlyList<string> folders, IProgress<string>? progress, Func<string, IProgress<UpdateProgress>?, bool, Task<UpdateResult>> run)
+    // One holding any of excluded is run over around them, as several are: see NugetTarget.
+    static async Task<NugetRun> EachNugetFolder(IReadOnlyList<string> folders, IReadOnlyList<string>? excluded, IProgress<string>? progress, Func<NugetTarget, IProgress<UpdateProgress>?, Task<UpdateResult>> run)
     {
-        folders = Outermost(folders);
-        var several = folders.Count > 1;
+        excluded ??= [];
+        folders = Outermost(folders, excluded);
         var changes = new List<PackageChange>();
         var problems = new List<UpdateProblem>();
         await NugetGate.WaitAsync();
         try
         {
-            for (var index = 0; index < folders.Count; index++)
+            var targets = await Task.Run(() => NugetTarget.For(folders, excluded));
+            for (var index = 0; index < targets.Count; index++)
             {
-                var folder = folders[index];
+                var target = targets[index];
                 var prefix = "";
-                if (several)
+                if (targets.Count > 1)
                 {
-                    prefix = $"{index + 1} of {folders.Count}: ";
+                    prefix = $"{index + 1} of {targets.Count}: ";
                 }
 
                 var forward = ForwardProgress(progress, prefix);
                 try
                 {
-                    var result = await Task.Run(() => run(folder, forward, several));
-                    changes.AddRange(result.Changes);
-                    problems.AddRange(result.Problems);
+                    var result = await Task.Run(() => run(target, forward));
+                    changes.AddRange(result.Changes.Where(_ => !target.Excludes(_)));
+                    problems.AddRange(result.Problems.Where(_ => !target.Excludes(_.File)));
                 }
-                catch (Exception exception) when (several)
+                catch (Exception exception) when (target.Found)
                 {
-                    problems.Add(new(UpdateProblemKind.Failed, folder, exception.Message));
+                    problems.Add(new(UpdateProblemKind.Failed, target.Folder, exception.Message));
                 }
             }
         }
@@ -2851,7 +2854,7 @@ static class CodeCommands
             NugetGate.Release();
         }
 
-        if (several)
+        if (folders.Count > 1)
         {
             return new(CommonFolder(folders), changes, problems);
         }
@@ -2870,14 +2873,26 @@ static class CodeCommands
     }
 
     /// <summary>
-    /// The folders, each once, without any inside another of them.
+    /// The folders, each once, without any inside another of them, but where one of
+    /// <paramref name="excluded"/>, which going through the other leaves out, holds it.
     /// </summary>
-    internal static List<string> Outermost(IReadOnlyList<string> folders) =>
-        folders
+    internal static List<string> Outermost(IReadOnlyList<string> folders, IReadOnlyList<string>? excluded = null)
+    {
+        return folders
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Where(folder => !folders.Any(other => !Locations.Same(other, folder) &&
-                                                   Locations.IsWithin(folder, other)))
+            .Where(folder => !folders.Any(other => IsInside(folder, other) &&
+                                                   !LeftOut(folder, other)))
             .ToList();
+
+        bool LeftOut(string folder, string other) =>
+            excluded != null &&
+            excluded.Any(_ => IsInside(_, other) &&
+                              Locations.IsWithin(folder, _));
+
+        static bool IsInside(string folder, string other) =>
+            !Locations.Same(other, folder) &&
+            Locations.IsWithin(folder, other);
+    }
 
     /// <summary>
     /// The folder holding every one of <paramref name="folders"/>, which an update of them

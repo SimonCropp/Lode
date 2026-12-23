@@ -479,6 +479,49 @@ sealed class Settings
     // ticks every update. A day at first. See NugetPreviewForm.
     public int NuGetMinPublishAgeHours { get; set; } = 24;
 
+    // The repositories package updates leave as they are, each by where it is in the code folder,
+    // so they are still left once that has moved. A folder of repositories leaves every one in it.
+    // Ticked on a repository's right-click menu, or typed on Options' Code page. One an update is
+    // run on itself, rather than on a folder holding it, asks first: see CodeMenu.
+    public List<string> PackageUpdateExclusions { get; set; } = [];
+
+    /// <summary>
+    /// The full paths of <see cref="PackageUpdateExclusions"/>. None without a code folder.
+    /// </summary>
+    public List<string> ExcludedFromPackageUpdates()
+    {
+        if (CodeDirectory is not { } code)
+        {
+            return [];
+        }
+
+        return PackageUpdateExclusions
+            .Where(_ => !string.IsNullOrWhiteSpace(_))
+            .Select(_ => FullPath(code, _))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Has package updates leave <paramref name="repo"/>, in the code folder, as it is, or no longer.
+    /// </summary>
+    public void ExcludeFromPackageUpdates(string repo, bool exclude)
+    {
+        if (CodeDirectory is not { } code)
+        {
+            return;
+        }
+
+        PackageUpdateExclusions.RemoveAll(_ => Locations.Same(FullPath(code, _), repo));
+        if (exclude)
+        {
+            PackageUpdateExclusions.Add(Path.GetRelativePath(code, repo));
+        }
+    }
+
+    // As typed, with either slash, or one at its end.
+    static string FullPath(string code, string exclusion) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(code, exclusion.Trim())));
+
     // How many days without a commit make a branch stale, for Git clean up branches: one stale
     // that its remote has every commit of starts ticked to be deleted. Picked in the dialog. 3
     // months at first, as GitHub's branches page has it. See CleanUpBranchesForm.
@@ -497,6 +540,11 @@ sealed class Settings
         if (id is "updateNpm" or "updateNpmAndBuild")
         {
             return NpmIntegration;
+        }
+
+        if (id == "excludeFromPackageUpdates")
+        {
+            return NuGetIntegration || NpmIntegration;
         }
 
         return true;

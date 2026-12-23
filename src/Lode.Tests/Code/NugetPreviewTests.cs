@@ -685,18 +685,21 @@ public class NugetPreviewTests
 
     // A repository with a solution using central packages, Alpha and Beta, each a version behind
     // a local feed: Alpha's newest 10 days old, Beta's 6 hours old. With minPublishAgeHours,
-    // nuget.config holds the feed to it.
-    static async Task<string> Solution(Scratch code, int? minPublishAgeHours = null)
+    // nuget.config holds the feed to it. Each made in the same scratch shares the feed.
+    internal static async Task<string> Solution(Scratch code, int? minPublishAgeHours = null, string name = "Repo")
     {
         var feed = code.At("feed");
-        Directory.CreateDirectory(feed);
-        var old = DateTime.UtcNow.AddDays(-100);
-        WritePackage(feed, "Alpha", "1.0.0", old);
-        WritePackage(feed, "Alpha", "2.0.0", DateTime.UtcNow.AddDays(-10));
-        WritePackage(feed, "Beta", "1.0.0", old);
-        WritePackage(feed, "Beta", "1.1.0", DateTime.UtcNow.AddHours(-6));
+        if (!Directory.Exists(feed))
+        {
+            Directory.CreateDirectory(feed);
+            var old = DateTime.UtcNow.AddDays(-100);
+            WritePackage(feed, "Alpha", "1.0.0", old);
+            WritePackage(feed, "Alpha", "2.0.0", DateTime.UtcNow.AddDays(-10));
+            WritePackage(feed, "Beta", "1.0.0", old);
+            WritePackage(feed, "Beta", "1.1.0", DateTime.UtcNow.AddHours(-6));
+        }
 
-        var repo = code.At("Repo");
+        var repo = code.At(name);
         Directory.CreateDirectory(repo);
         var minPublishAge = "";
         if (minPublishAgeHours != null)

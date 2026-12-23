@@ -1342,6 +1342,111 @@ public class CodeMenuActionsTests
         await Assert.That(askedOnce).IsEqualTo(asks);
     }
 
+    // Update NuGets, picked on a repository excluded from package updates, or a folder in one, asks
+    // first. Cancelled, nothing is updated. Proceed updates it, and Preview finds what there is to
+    // update, then asks which to make, with building afterwards ticked, as it was asked for.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    [Arguments("Cancel", "")]
+    [Arguments("Proceed", "Update NuGets and build: Nothing to update")]
+    [Arguments("Preview", "Update NuGets: Cancelled")]
+    public async Task UpdatingAnExcludedRepositoryAsksFirst(string button, string ran)
+    {
+        using var code = new Scratch();
+        // Building needs a real solution, so only what is previewed has anything to update
+        var repo = code.At("Repo");
+        if (button == "Preview")
+        {
+            await NugetPreviewTests.Solution(code);
+        }
+
+        Directory.CreateDirectory(Path.Combine(repo, ".git"));
+        Directory.CreateDirectory(Path.Combine(repo, "src"));
+        var picked = repo;
+        if (button == "Proceed")
+        {
+            picked = Path.Combine(repo, "src");
+        }
+
+        bool? builds = null;
+        using var owner = new Control();
+        using var answers = new Answers
+        {
+            Button = button,
+            Form = form =>
+            {
+                builds = ((NugetPreviewForm) form).Build;
+                return Task.FromResult(DialogResult.Cancel);
+            }
+        };
+
+        ExcludingCommand(owner, code, [picked], "updateNugetsAndBuild")();
+        var said = "";
+        if (button != "Cancel")
+        {
+            var entry = await Ended();
+            said = $"{entry.Title}: {entry.Summary}";
+        }
+
+        await Assert.That(answers.Asked[0]).IsEqualTo("Update NuGets and build: Repo is excluded from package updates");
+        await Assert.That(answers.Buttons).IsEquivalentTo(["Preview", "Proceed", "Cancel"], CollectionOrdering.Matching);
+        await Assert.That(said).IsEqualTo(ran);
+        await Assert.That(ActionLog.Entries.Count).IsEqualTo(button == "Cancel" ? 0 : 1);
+        await Assert.That(builds).IsEqualTo(button == "Preview" ? true : null);
+    }
+
+    // Picked with others, it can be left out, and only they are updated. npm has no preview to
+    // offer. A folder only holding it doesn't ask, nor does previewing it, as that updates nothing.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task AnExcludedRepositoryPickedWithOthersCanBeLeftOut()
+    {
+        using var code = new Scratch();
+        foreach (var name in new[]
+                 {
+                     "Repo",
+                     "Other"
+                 })
+        {
+            Directory.CreateDirectory(code.At(name, ".git"));
+        }
+
+        using var owner = new Control();
+        using var answers = new Answers
+        {
+            Button = "Leave it out"
+        };
+
+        ExcludingCommand(owner, code, [code.At("Repo"), code.At("Other")], "updateNpm")();
+        var entry = await Ended();
+        var asked = answers.Asked.ToList();
+        ExcludingCommand(owner, code, [code.Root], "updateNugets")();
+        await Ended();
+        ExcludingCommand(owner, code, [code.At("Repo")], "previewNugets")();
+        await Ended();
+
+        await Assert.That(asked).IsEquivalentTo(["Update npm packages: Repo is excluded from package updates"]);
+        await Assert.That(answers.Buttons).IsEquivalentTo(["Leave it out", "Proceed", "Cancel"], CollectionOrdering.Matching);
+        await Assert.That(entry.ToString()).IsEqualTo("Update npm packages – Other: Nothing to update");
+        await Assert.That(answers.Asked.Count).IsEqualTo(1);
+        await Assert.That(ActionLog.Entries.Count).IsEqualTo(3);
+    }
+
+    // As Command, with Repo, in the code folder, excluded from package updates.
+    static Action ExcludingCommand(Control owner, Scratch code, IReadOnlyList<string> folders, string id)
+    {
+        var settings = new Settings
+        {
+            CodeDirectory = code.Root,
+            PackageUpdateExclusions = ["Repo"]
+        };
+        return CodeMenu.Commands(owner, settings, folders)
+            .Single(_ => _?.Id == id)!
+            .Action;
+    }
+
     // Lode's questions answered for the user, as each test says, and kept in the order asked: a
     // message box's caption and text, a task dialog's caption and heading, or its text where it
     // has no heading, and a dialog's title. What answered them before is put back as it is
@@ -1353,6 +1458,9 @@ public class CodeMenuActionsTests
         Func<Form, Control, Task<DialogResult>> showingForm = CodeMenu.ShowingForm;
 
         public List<string> Asked { get; } = [];
+
+        // The buttons of the last task dialog, in order.
+        public List<string> Buttons { get; private set; } = [];
 
         // A message box's answer.
         public DialogResult Box { get; set; } = DialogResult.OK;
@@ -1382,6 +1490,7 @@ public class CodeMenuActionsTests
                 }
 
                 Asked.Add($"{page.Caption}: {said}");
+                Buttons = [.. page.Buttons.Select(_ => _.Text ?? "")];
                 page.Verification?.Checked = Verified;
 
                 return page.Buttons.Single(_ => _.Text == Button);

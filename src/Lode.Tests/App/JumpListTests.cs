@@ -261,7 +261,7 @@ public partial class JumpListTests
 
         static string Parsed(string location)
         {
-            if (JumpList.ParseIconLocation(location) is not (var file, var index))
+            if (JumpList.ParseIconLocation(location) is not var (file, index))
             {
                 return "(none)";
             }
