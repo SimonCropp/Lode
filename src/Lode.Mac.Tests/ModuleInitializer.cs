@@ -9,6 +9,10 @@ public static class ModuleInitializer
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         Formatting.DateCulture = static () => CultureInfo.InvariantCulture;
 
+        // A picture drawn by the renderer is the same to the eye from one build of a runner's
+        // image to the next, and not always to the byte: text is antialiased by the system.
+        VerifierSettings.UseSsimForPng(0.9995);
+
         // Settings a test could not save fail it, rather than being written to the console.
         Settings.Unsaved = static (path, exception) => throw new InvalidOperationException($"Could not save settings to {path}", exception);
     }

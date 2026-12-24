@@ -81,10 +81,15 @@ jobs:
 
   # The macOS head, on the one system that can build its renderer. The Windows job above runs
   # Lode.Mac.Tests too, since the Mac window is laid out in C# and drawn to an SVG there; this is
-  # where the Swift is compiled, the same tests meet macOS itself, its sockets, its descriptors
-  # and its git, and the window is drawn by AppKit.
+  # where the Swift is compiled and tested, the same tests meet macOS itself, its sockets, its
+  # descriptors and its git, and the window is drawn by AppKit.
+  #
+  # On a named image, not the latest. The screenshots the readme shows are verified here, and
+  # they are of this macOS's fonts, symbols and icons: on the next one they would fail for what
+  # Apple had redrawn, on the day GitHub moved the label, in whatever pull request was open.
+  # Moving to a newer image is a change to this line and to those pictures, made together.
   mac:
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -107,6 +112,7 @@ jobs:
       # the next when one will not load, and the committed osx-x64 binary is universal, so left
       # in place it would answer on an arm64 runner in place of the one just built.
       - name: Build the renderer
+        id: renderer
         run: |
           swift build -c release --package-path native/swift
           built="$(swift build -c release --package-path native/swift --show-bin-path)/liblode_ui.dylib"
@@ -120,8 +126,21 @@ jobs:
       - name: Build
         run: dotnet build src/Lode.Mac.Tests --configuration Release
 
+      # With the screenshots, which are skipped anywhere that does not ask for them: they need
+      # the renderer just built, and are of this image's macOS.
       - name: Test
+        env:
+          LODE_SCREENSHOTS: 'true'
         run: dotnet test --project src/Lode.Mac.Tests/Lode.Mac.Tests.csproj --configuration Release --no-build --no-restore
+
+      # The renderer's own tests, of what it decides without the managed side. Whatever the tests
+      # above made of it, so one run says everything that is broken, and after them, so a picture
+      # that changed is there to be looked at even when these fail. In a build folder of their
+      # own, as PlatformHeads' workflow has them: a test build is for this runner's architecture
+      # alone, and is not one to mistake for the renderer.
+      - name: Test the renderer
+        if: ${{ !cancelled() && steps.renderer.outcome == 'success' }}
+        run: swift test --package-path native/swift --scratch-path native/swift/.build-tests
 
       # The window as AppKit draws it, of this repository's own folder, kept with the run to be
       # looked at: the tests' SVG says where everything is, and nothing of how a Mac renders it.

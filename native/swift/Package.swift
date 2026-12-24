@@ -29,5 +29,16 @@ let package = Package(
                 .linkedFramework("AppKit"),
                 .linkedFramework("CoreGraphics"),
                 .linkedFramework("ImageIO")
+            ]),
+        // What the renderer decides by itself: how a screen is read out of the structs, what a
+        // menu's items do, what a press, a key or the wheel is reported as, and whether each kind
+        // of item is drawn where it was put. What the window shows is managed code, and is
+        // tested there, on any platform.
+        .testTarget(
+            name: "LodeUiTests",
+            dependencies: [
+                "LodeUi",
+                "CLode",
+                .product(name: "PlatformHeadsMac", package: "PlatformHeads")
             ])
     ])

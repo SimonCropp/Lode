@@ -44,6 +44,9 @@ jobs:
       library: lode_ui
       swift-package: native/swift
       mac-runtimes: src/Lode.Mac/runtimes
+      # native/swift/Tests, before the binaries are collected: a renderer that fails them is
+      # not one to propose.
+      swift-test: true
       # Also on push, not just manual dispatch. workflow_dispatch does not appear in the Actions
       # UI until the workflow is on the default branch, so on a feature branch a push is the only
       # way to trigger this.

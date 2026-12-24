@@ -7,6 +7,9 @@ sealed class TestWindow : IDisposable
 {
     static readonly DateTime modified = new(2025, 3, 14, 9, 26, 0);
 
+    // The test's own folder, which the one shown is, or is in.
+    string holder;
+
     public string Root { get; }
 
     public FakeHead Head { get; } = new();
@@ -31,17 +34,19 @@ sealed class TestWindow : IDisposable
             new("src/old.cs", GitChange.Deleted)
         ]);
 
-    TestWindow(string root)
+    TestWindow(string holder, string? name, IHead? head)
     {
-        Root = root;
-        if (Directory.Exists(root))
+        this.holder = holder;
+        if (Directory.Exists(holder))
         {
-            Directory.Delete(root, true);
+            Directory.Delete(holder, true);
         }
 
+        var root = name == null ? holder : Path.Combine(holder, name);
+        Root = root;
         Build();
         Browser = new(
-            Head,
+            head ?? Head,
             Work.Inline,
             Settings,
             [
@@ -57,8 +62,16 @@ sealed class TestWindow : IDisposable
         Browser.Open([root]);
     }
 
-    public static TestWindow Open([CallerFilePath] string file = "", [CallerMemberName] string member = "") =>
-        new(Path.Combine(Path.GetTempPath(), "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"));
+    /// <param name="head">
+    /// The platform, where it is not to be the test's own: the renderer, for a picture of the
+    /// window with text as wide as AppKit draws it.
+    /// </param>
+    /// <param name="name">
+    /// What the folder shown is called, which its tab reads. The test's own name where it is not
+    /// given, which is as good as any to a test that only reads the rows.
+    /// </param>
+    public static TestWindow Open(IHead? head = null, string? name = null, [CallerFilePath] string file = "", [CallerMemberName] string member = "") =>
+        new(Path.Combine(Path.GetTempPath(), "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"), name, head);
 
     void Build()
     {
@@ -181,7 +194,7 @@ sealed class TestWindow : IDisposable
     {
         try
         {
-            Directory.Delete(Root, true);
+            Directory.Delete(holder, true);
         }
         catch (IOException)
         {
