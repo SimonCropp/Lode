@@ -73,17 +73,6 @@ Lode, a window with a tab on a repository, open for hours, uses 53 MB (the priva
 Part of the difference is what each is built on. Lode is WinForms, a thin layer over the controls Windows draws itself, which every process shares. Files is WinUI 3 (XAML) on the Windows App SDK, which brings its own UI framework and renderer into the process.
 
 
-### Why not Lode
-
-Lode may not suit you if:
-
- * You aren't on Windows. [On a Mac](#macos) Lode is a small part of what it is on Windows, and there is none for Linux.
- * You don't use git, or don't keep your repositories in one folder. Much of Lode is built around the [code folder](#code-folder).
- * You want a dual pane file manager, file previews, or a file manager that does everything. Lode is a file manager for working with code, not a replacement for every one of Explorer's corners: Control Panel, the Recycle Bin and libraries still open in Explorer, as do the taskbar's File Explorer button and apps that start `explorer.exe` themselves.
- * You want every git command. Lode does what is done day to day, across many repositories at once. An interactive rebase, say, is for a terminal or a full git client.
- * You don't want the .NET runtime installed. Lode is a [dotnet tool](#install).
-
-
 ### Alternatives
 
 File managers:
@@ -156,8 +145,6 @@ lode D:\Code\readme.md
 ```
 
 A folder opens it; a file opens its folder with it selected; nothing reopens the tabs from last time. `lode --help` lists the switches.
-
-From source: `dotnet run --project src/Lode.Windows`, the window itself, which `src/Lode`, the `lode` command, only starts. Benchmarks: `dotnet run -c Release --project src/Lode.Benchmarks`, with `LodeBenchmarkCode` naming a code folder for the git state benchmark to read.
 
 
 ## Replacing File Explorer
@@ -1092,7 +1079,6 @@ Settings are kept in `%AppData%\Lode\settings.json`: window size, tabs and optio
  * Each save is on the disk before it takes the file's place, and the file it replaces is kept as `settings.backup.json`. Lode starts with that, saying so, should `settings.json` be unreadable, however it was started, by a repository's link too.
  * Going back a version, a setting a newer Lode added, or a choice of one it added, a place for diffs say, is read as its default, and the rest as they were.
  * Each save writes only what that copy of Lode has changed, so one run as administrator and one that isn't keep each other's changes. The one run as administrator keeps its window size and tabs in `settings.administrator.json`, starting from the other's.
- * A Debug build keeps its own, and runs beside the installed Lode.
 
 
 ## Keyboard
@@ -1217,28 +1203,9 @@ What it doesn't have yet: Changes, History and the diff, the folder tree, the se
 | ↑, ↓, Shift with either, typing   | Move, extend, pick by name    |
 
 
-### How it is made
+## Contributing
 
-Lode is a head for each system over one core, as [BuildMonitor](https://github.com/SimonCropp/BuildMonitor) is, held together by [PlatformHeads](https://github.com/SimonCropp/PlatformHeads):
-
- * [src/Lode.Core](src/Lode.Core) is everything that draws nothing: git, the files git keeps, the package updates, the settings, the MCP server.
- * [src/Lode](src/Lode) is the `lode` command, a launcher. It runs the MCP server itself, hands folders to a Lode already running, and otherwise starts the head for the system it is on, one of which is in the package for each.
- * [src/Lode.Windows](src/Lode.Windows) is the Windows head, in WinForms.
- * [src/Lode.Mac](src/Lode.Mac) is the macOS head. It lays the window out, and answers the mouse and the keys, in C#, and hands what to draw to [native/swift](native/swift), a small AppKit renderer, through the C functions of [native/include/lode.h](native/include/lode.h).
-
-Since the Mac window is laid out in C#, [src/Lode.Mac.Tests](src/Lode.Mac.Tests) runs on Windows and Linux as it does on a Mac, drawing the window to an SVG in place of AppKit. The two pictures above are the exception: they are drawn by the renderer, in tests that run only where `LODE_SCREENSHOTS` is `true`, which is the `mac` job of the [Build](.github/workflows/build.yml) workflow, on the macOS they were made on. What the renderer decides by itself, how a screen is read out of the structs, what a menu's items do, what a press, a key and the wheel are reported as, has tests of its own in [native/swift/Tests](native/swift/Tests), run there and by Build native:
-
-```
-swift test --package-path native/swift
-```
-
-The renderer, `liblode_ui.dylib`, is built by the [Build native](.github/workflows/build-native.yml) workflow whenever `native/` changes, and proposed in a pull request to `src/Lode.Mac/runtimes`, so that a build on Windows makes a package that runs on a Mac and nobody needs Xcode to work on Lode. The macOS heads are in the package once it is there. To build it by hand, on a Mac:
-
-```
-swift build -c release --package-path native/swift
-```
-
-and copy `liblode_ui.dylib` from the folder `--show-bin-path` names to `src/Lode.Mac/runtimes/osx-arm64/native` (`osx-x64` on an Intel Mac). Then `dotnet run --project src/Lode.Mac` runs it.
+How the code is laid out, how to run it from source, and how to test and build the macOS renderer: [contributing.md](contributing.md).
 
 
 ## Icon
