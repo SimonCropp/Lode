@@ -15,7 +15,11 @@ sealed partial class Browser
     // listed wins, so what is on top of something is added before it.
     List<Hit> hits = [];
 
-    readonly record struct Hit(RectangleF Bounds, HitKind Kind, int Index = 0, string Path = "");
+    // A row is known by its file's path and the tab it was drawn in, and a tab by itself,
+    // rather than by how far down or along each was. The folder can be read again, or a tab
+    // closed, between the window being drawn and a click on it, and the click is for what was
+    // drawn under it: whatever has since moved into its place is not what was clicked.
+    readonly record struct Hit(RectangleF Bounds, HitKind Kind, int Index = 0, string Path = "", BrowserTab? Tab = null);
 
     enum HitKind
     {
@@ -75,6 +79,29 @@ sealed partial class Browser
     bool Hovered(RectangleF bounds) =>
         Pointer is { } pointer &&
         bounds.Contains(pointer);
+
+    /// <summary>
+    /// Whether the pointer at one place and at another is over the same of what was last drawn,
+    /// when the window is drawn the same for both. That rests on everything lit for the pointer
+    /// being lit over the whole of something a click is looked up in, and nowhere else: a row,
+    /// a tab and its close, a button, a header, a folder of the path, a place.
+    /// </summary>
+    bool SameUnder(PointF? one, PointF? other)
+    {
+        foreach (var hit in hits)
+        {
+            if (Over(hit, one) != Over(hit, other))
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        static bool Over(Hit hit, PointF? pointer) =>
+            pointer is { } point &&
+            hit.Bounds.Contains(point);
+    }
 
     Hit HitAt(float x, float y)
     {
@@ -153,13 +180,13 @@ sealed partial class Browser
                 }
 
                 canvas.Symbol(RectangleF.Inflate(close, -3, -3), "xmark", palette.Dim);
-                hits.Add(new(close, HitKind.CloseTab, index));
+                hits.Add(new(close, HitKind.CloseTab, Tab: tab));
                 canvas.Tip(close, "Close tab");
             }
 
             var text = new RectangleF(bounds.X + 14, 2, width - 14 - (closable ? 30 : 10), tabsHeight);
             canvas.Text(text, tab.Title, active ? palette.Text : palette.Dim);
-            hits.Add(new(bounds, HitKind.Tab, index));
+            hits.Add(new(bounds, HitKind.Tab, Tab: tab));
             canvas.Tip(text, tab.Folder);
         }
 
@@ -436,7 +463,7 @@ sealed partial class Browser
             DrawRow(canvas, tab, entry, row, columns, selected);
             // Only as much of a row as is in the rows' area: the rest is under the header or
             // the status line, where a click is for those.
-            hits.Add(new(RectangleF.Intersect(row, body), HitKind.Row, index));
+            hits.Add(new(RectangleF.Intersect(row, body), HitKind.Row, Path: entry.FullPath, Tab: tab));
         }
 
         if (scroller > 0)

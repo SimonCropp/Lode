@@ -19,7 +19,8 @@ sealed unsafe class MacApp
     // Where the window was when last asked, which is saved with the tabs.
     Rectangle? placement;
 
-    // Whether the model is part way through answering something, when it isn't to be drawn.
+    // Whether the model is part way through answering something, when a resize isn't to draw
+    // it: it is drawn then only where it asks to be.
     bool handling;
 
     MacApp(Settings settings, MainQueue queue)
@@ -43,6 +44,7 @@ sealed unsafe class MacApp
         watches = new(browser, queue);
         browser.Went = watches.Watch;
         browser.Left = watches.Unwatch;
+        browser.DrawNow = Draw;
     }
 
     public static int Run(CommandLine commandLine)
@@ -77,9 +79,18 @@ sealed unsafe class MacApp
 
         // From here a second launch's folders open as tabs of this window.
         instance.HandTo(app.Launched);
-        app.Loop();
-        instance.StopTaking();
-        app.Save();
+        try
+        {
+            app.Loop();
+        }
+        finally
+        {
+            // However the loop ends: an exception nothing caught ends Lode, and the tabs open
+            // then, and where the window was, are still there at the next start.
+            instance.StopTaking();
+            app.Save();
+        }
+
         app.watches.Dispose();
         LodeUi.Shutdown();
         return 0;
@@ -183,6 +194,14 @@ sealed unsafe class MacApp
         }
     }
 
+    // The window drawn as the model stands, there and then, with no events handed to AppKit:
+    // from inside something the loop is waiting on, a resize or a menu, where it draws nothing.
+    void Draw()
+    {
+        payload.Build(browser.Draw());
+        payload.Draw();
+    }
+
     void Poll()
     {
         LodeInput input = default;
@@ -259,8 +278,7 @@ sealed unsafe class MacApp
         }
 
         app.browser.Size = new(width, height);
-        app.payload.Build(app.browser.Draw());
-        app.payload.Draw();
+        app.Draw();
     }
 
     // A logout, restart or shutdown, after which macOS ends the process: the tabs are saved now.

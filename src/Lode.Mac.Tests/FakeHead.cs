@@ -12,6 +12,12 @@ sealed class FakeHead : IHead
 
     public string? Copied { get; private set; }
 
+    /// <summary>
+    /// Called as a menu is put up, which is when a test can look at the window as it stands
+    /// behind one.
+    /// </summary>
+    public Action? Showing { get; set; }
+
     public float ScrollerWidth => 15;
 
     public float Width(string text, FontRole font) =>
@@ -24,6 +30,7 @@ sealed class FakeHead : IHead
 
     public int Menu(IReadOnlyList<MenuEntry> items, float x, float y)
     {
+        Showing?.Invoke();
         Log.Add($"menu: {string.Join(" | ", items.Select(Describe))}");
         return MenuAnswers.Count > 0 ? MenuAnswers.Dequeue() : 0;
     }

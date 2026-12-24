@@ -55,7 +55,7 @@ sealed class BrowserTab(string folder)
 
     /// <summary>
     /// Counts the reads asked for, so what one found is dropped where another was asked for
-    /// since: the folder was left, or changed again, while it was being read.
+    /// since: the folder was left, or something was done in it, while it was being read.
     /// </summary>
     public int Asked { get; set; }
 
@@ -66,10 +66,22 @@ sealed class BrowserTab(string folder)
     public string? SelectWhenRead { get; set; }
 
     /// <summary>
+    /// How much of the last read asked for is still to come in: the rows, and what git says of
+    /// them, are read apart. A folder that changes meanwhile is read again once both are in.
+    /// </summary>
+    public int Reading { get; set; }
+
+    /// <summary>
     /// When something in the folder last changed with the rows not yet read again, so a burst of
     /// changes, a build's or a clone's, is read once it settles rather than at every file.
     /// </summary>
     public DateTime? ChangedAt { get; set; }
+
+    /// <summary>
+    /// When the first of those changes was, so a folder that never settles is still read every
+    /// so often.
+    /// </summary>
+    public DateTime? ChangedSince { get; set; }
 
     public string Title => NameOf(Folder);
 

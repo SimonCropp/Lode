@@ -7,11 +7,23 @@ sealed class Work(Action<Action> offMain, Action<Action> onMain)
 {
     public static Work Inline { get; } = new(static _ => _(), static _ => _());
 
-    public void Run<T>(Func<T> read, Action<T> done) =>
+    /// <param name="ended">
+    /// Called on the main thread once the read is over, after <paramref name="done"/>, and
+    /// where the read threw, which done is never called for: what waits for a read to be over
+    /// before it starts another would otherwise wait for good.
+    /// </param>
+    public void Run<T>(Func<T> read, Action<T> done, Action ended) =>
         offMain(() =>
         {
-            var result = read();
-            onMain(() => done(result));
+            try
+            {
+                var result = read();
+                onMain(() => done(result));
+            }
+            finally
+            {
+                onMain(ended);
+            }
         });
 
     public void OnMain(Action action) =>

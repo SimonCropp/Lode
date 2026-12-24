@@ -55,11 +55,20 @@ sealed partial class Browser
         var hit = HitAt(input.X, input.Y);
         switch (hit.Kind)
         {
+            // Nothing for a tab closed since it was drawn: the one now where it was is another.
             case HitKind.Tab:
-                Show(hit.Index);
+                if (TabOf(hit) is >= 0 and var shown)
+                {
+                    Show(shown);
+                }
+
                 break;
             case HitKind.CloseTab:
-                CloseTab(hit.Index);
+                if (TabOf(hit) is >= 0 and var closed)
+                {
+                    CloseTab(closed);
+                }
+
                 break;
             case HitKind.NewTab:
                 Run(Command.NewTab);
@@ -90,13 +99,22 @@ sealed partial class Browser
                 SortBy((SortColumn) hit.Index);
                 break;
             case HitKind.Row:
-                ClickRow(hit.Index, input);
+                ClickRow(hit, input);
                 break;
             case HitKind.List:
                 Tab.Selected.Clear();
                 break;
         }
     }
+
+    // Where the tab a hit was drawn for is now, or -1 once it has been closed.
+    int TabOf(Hit hit) =>
+        hit.Tab == null ? -1 : Tabs.IndexOf(hit.Tab);
+
+    // Where the row a hit was drawn for is now, in the tab shown, or -1: its file is no longer
+    // listed, or it was drawn in another tab than the one now in front.
+    int RowOf(Hit hit) =>
+        hit.Tab == Tab ? Tab.IndexOf(hit.Path) : -1;
 
     void SortBy(SortColumn column)
     {
@@ -118,9 +136,15 @@ sealed partial class Browser
         }
     }
 
-    void ClickRow(int index, InputEvent input)
+    void ClickRow(Hit hit, InputEvent input)
     {
         var tab = Tab;
+        var index = RowOf(hit);
+        if (index < 0)
+        {
+            return;
+        }
+
         var entry = tab.Entries[index];
         if (input.Clicks >= 2)
         {
@@ -416,9 +440,17 @@ sealed partial class Browser
         List<MenuEntry> items;
         if (hit.Kind == HitKind.Row)
         {
+            // No menu for a row whose file has gone since it was drawn: it would be for
+            // whatever is picked, which is not what the click was on.
+            var index = RowOf(hit);
+            if (index < 0)
+            {
+                return;
+            }
+
             // A right click on a row not picked picks it alone, as a click would; on one of
             // several picked it leaves them, and the menu is for them all.
-            var entry = tab.Entries[hit.Index];
+            var entry = tab.Entries[index];
             if (!tab.Selected.Contains(entry.FullPath))
             {
                 Select(tab, entry.FullPath);
@@ -463,6 +495,10 @@ sealed partial class Browser
             return;
         }
 
+        // Drawn with what the click picked before the menu is waited on, with nothing drawn
+        // until it is answered: over the window as it was, the menu read as being for the row
+        // picked before.
+        DrawNow?.Invoke();
         var chosen = head.Menu(items, input.X, input.Y);
         if (chosen != 0)
         {
@@ -667,7 +703,20 @@ sealed partial class Browser
         Dirty = true;
     }
 
-    // The right of the status line: the git command under way, or how the last one ended.
-    string Status() =>
-        ActionLog.RunningMessage() ?? lastOutcome;
+    // The right of the status line: the git command under way and what it is run on, how many
+    // where there are several, or how the last one ended. On the one line there is for it: what
+    // the log has to say of those still running is paragraphs, for a question asked before
+    // Lode exits.
+    string Status()
+    {
+        var running = actions()
+            .Where(_ => _.State == ActionLog.State.Running)
+            .ToList();
+        return running switch
+        {
+            [] => lastOutcome,
+            [var only] => only.ToString(),
+            _ => $"{running.Count} actions running…"
+        };
+    }
 }

@@ -21,6 +21,13 @@ sealed class TestWindow : IDisposable
     public DateTime Clock { get; set; } = new(2026, 1, 1, 12, 0, 0, DateTimeKind.Utc);
 
     /// <summary>
+    /// The commands taken to have been started, which the status line reads. The test's own,
+    /// rather than the log every window in the process shares, which another test may be
+    /// drawing from.
+    /// </summary>
+    public List<ActionLog.Entry> Actions { get; } = [];
+
+    /// <summary>
     /// What git is taken to say of the folder named repo, which holds a .git for it to be found by.
     /// </summary>
     public GitState State { get; set; } = new(
@@ -34,7 +41,7 @@ sealed class TestWindow : IDisposable
             new("src/old.cs", GitChange.Deleted)
         ]);
 
-    TestWindow(string holder, string? name, IHead? head)
+    TestWindow(string holder, string? name, IHead? head, Work? work)
     {
         this.holder = holder;
         if (Directory.Exists(holder))
@@ -47,7 +54,7 @@ sealed class TestWindow : IDisposable
         Build();
         Browser = new(
             head ?? Head,
-            Work.Inline,
+            work ?? Work.Inline,
             Settings,
             [
                 Place.Heading("Favourites"),
@@ -58,7 +65,8 @@ sealed class TestWindow : IDisposable
             ],
             root,
             (_, _) => State,
-            () => Clock);
+            () => Clock,
+            () => Actions);
         Browser.Open([root]);
     }
 
@@ -70,8 +78,12 @@ sealed class TestWindow : IDisposable
     /// What the folder shown is called, which its tab reads. The test's own name where it is not
     /// given, which is as good as any to a test that only reads the rows.
     /// </param>
-    public static TestWindow Open(IHead? head = null, string? name = null, [CallerFilePath] string file = "", [CallerMemberName] string member = "") =>
-        new(Path.Combine(Path.GetTempPath(), "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"), name, head);
+    /// <param name="work">
+    /// How a folder is read, where it is not to be where the test stands: held until the test
+    /// says, for one that is about a folder still being read.
+    /// </param>
+    public static TestWindow Open(IHead? head = null, string? name = null, Work? work = null, [CallerFilePath] string file = "", [CallerMemberName] string member = "") =>
+        new(Path.Combine(Path.GetTempPath(), "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"), name, head, work);
 
     void Build()
     {
@@ -136,6 +148,13 @@ sealed class TestWindow : IDisposable
     public string Where => Path.GetRelativePath(Root, Tab.Folder).Replace('\\', '/');
 
     /// <summary>
+    /// What the right of the status line says: the commands under way, or how the last one
+    /// ended. It is the last thing drawn, and set against the right, where it says anything.
+    /// </summary>
+    public string Status =>
+        Browser.Draw().Items[^1] is { Kind: ItemKind.Text, Flags: ItemFlags.Right } last ? last.Text : "";
+
+    /// <summary>
     /// The window drawn, with the test's own folder, which is somewhere else on every machine,
     /// taken out of the paths in it.
     /// </summary>
@@ -144,9 +163,16 @@ sealed class TestWindow : IDisposable
             .Replace(Root, "{root}")
             .Replace('\\', '/');
 
+    /// <summary>
+    /// The names a drawing of the window shows as picked: those in the colour a picked row's
+    /// text is, of the names, which alone are cut short in the middle.
+    /// </summary>
+    public static string PickedIn(Canvas canvas) =>
+        string.Join(", ", canvas.Items.Where(_ => _.Flags == ItemFlags.TruncateMiddle && _.Color == Palette.Light.SelectedText).Select(_ => _.Text));
+
     // The middle of the first thing drawn with a text: a row's name, a header, a symbol's name.
     // The rows are drawn first, so a file's name finds its row before a tab of the same name.
-    PointF Find(string text, bool last = false)
+    public PointF Find(string text, bool last = false)
     {
         var items = Browser.Draw().Items.Where(_ => _.Text == text && _.Kind is ItemKind.Text or ItemKind.Symbol).ToList();
         if (items.Count == 0)
@@ -169,6 +195,16 @@ sealed class TestWindow : IDisposable
         var point = Find(text);
         Browser.Handle(new(InputKind.RightDown, X: point.X, Y: point.Y));
     }
+
+    /// <summary>
+    /// A click at a point found earlier, with the window not drawn again for it, so it is looked
+    /// up in what was drawn before whatever the test has changed since.
+    /// </summary>
+    public void ClickAt(PointF point, int clicks = 1) =>
+        Browser.Handle(new(InputKind.MouseDown, X: point.X, Y: point.Y, Clicks: clicks));
+
+    public void RightClickAt(PointF point) =>
+        Browser.Handle(new(InputKind.RightDown, X: point.X, Y: point.Y));
 
     public void Key(int code, InputModifiers modifiers = InputModifiers.None, string text = "")
     {

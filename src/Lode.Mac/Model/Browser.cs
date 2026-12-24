@@ -11,12 +11,21 @@ sealed partial class Browser
     Settings settings;
     GitState.Reader reader;
     Func<DateTime> now;
+    Func<IReadOnlyList<ActionLog.Entry>> actions;
     IReadOnlyList<Place> places;
     string home;
 
-    // How long a folder's changes are left to settle before it is read again.
+    // How long a folder is left, after the last change to it, before it is read again.
     static readonly TimeSpan settle = TimeSpan.FromMilliseconds(300);
 
+    // How long changes that keep coming can put that off. A folder a build writes to for a
+    // minute is read every couple of seconds, rather than not until the build is done.
+    static readonly TimeSpan longestUnread = TimeSpan.FromSeconds(2);
+
+    /// <param name="actions">
+    /// The commands started from Lode, running or finished, which the status line reads: the
+    /// log of them, unless a test has its own.
+    /// </param>
     public Browser(
         IHead head,
         Work work,
@@ -24,7 +33,8 @@ sealed partial class Browser
         IReadOnlyList<Place>? places = null,
         string? home = null,
         GitState.Reader? reader = null,
-        Func<DateTime>? now = null)
+        Func<DateTime>? now = null,
+        Func<IReadOnlyList<ActionLog.Entry>>? actions = null)
     {
         this.head = head;
         this.work = work;
@@ -33,6 +43,7 @@ sealed partial class Browser
         this.home = home ?? Locations.Home;
         this.reader = reader ?? InProcessState.FromFaster;
         this.now = now ?? (static () => DateTime.UtcNow);
+        this.actions = actions ?? (static () => ActionLog.Entries);
     }
 
     public List<BrowserTab> Tabs { get; } = [];
@@ -72,11 +83,20 @@ sealed partial class Browser
         get;
         set
         {
-            if (field != value)
+            if (field == value)
             {
-                field = value;
+                return;
+            }
+
+            // Drawn again only where the move changes what the pointer is over, which is all
+            // that is lit for it. Drawn again at every move, the whole window was laid out and
+            // handed to the renderer for each point the pointer crossed.
+            if (!SameUnder(field, value))
+            {
                 Dirty = true;
             }
+
+            field = value;
         }
     }
 
@@ -108,6 +128,13 @@ sealed partial class Browser
     public Action<BrowserTab>? Went { get; set; }
 
     public Action<BrowserTab>? Left { get; set; }
+
+    /// <summary>
+    /// Called for the window to be drawn as it stands, there and then, before the model waits on
+    /// a menu: the loop that draws it is waiting on the menu too. Nothing in a test, unless it
+    /// is one that looks at what is behind a menu.
+    /// </summary>
+    public Action? DrawNow { get; set; }
 
     bool Dark =>
         settings.Theme switch
@@ -306,6 +333,8 @@ sealed partial class Browser
         var asked = ++tab.Asked;
         var folder = tab.Folder;
         tab.ChangedAt = null;
+        tab.ChangedSince = null;
+        tab.Reading = 2;
         work.Run(
             () => FolderListing.Read(folder),
             _ =>
@@ -314,7 +343,8 @@ sealed partial class Browser
                 {
                     Listed(tab, _);
                 }
-            });
+            },
+            Ended);
         work.Run(
             () => GitReading.Read(folder, reader),
             _ =>
@@ -332,7 +362,18 @@ sealed partial class Browser
                 }
 
                 Dirty = true;
-            });
+            },
+            Ended);
+
+        // One of the two is over. Not counted where another read has been asked for since,
+        // which has its own two to count.
+        void Ended()
+        {
+            if (tab.Asked == asked)
+            {
+                tab.Reading--;
+            }
+        }
     }
 
     void Listed(BrowserTab tab, FolderListing listing)
@@ -398,8 +439,12 @@ sealed partial class Browser
     /// Told that something in a tab's folder changed, on the main thread. Read again by
     /// <see cref="Tick"/>, once the changes have settled.
     /// </summary>
-    public void Changed(BrowserTab tab) =>
-        tab.ChangedAt ??= now();
+    public void Changed(BrowserTab tab)
+    {
+        var time = now();
+        tab.ChangedSince ??= time;
+        tab.ChangedAt = time;
+    }
 
     /// <summary>
     /// Called each turn of the loop, for what waits on the clock rather than on the user.
@@ -409,8 +454,18 @@ sealed partial class Browser
         var time = now();
         foreach (var tab in Tabs)
         {
-            if (tab.ChangedAt is { } changed &&
-                time - changed >= settle)
+            // Read again once nothing in the folder has changed for a while, or once it has
+            // gone on changing for long enough: timed from the first change alone, a folder a
+            // build was writing to was listed, and git asked about it, three times a second
+            // until the build was done. And not while it is still being read. A read started
+            // over one still running has that one's rows dropped as they come in, so a folder
+            // slower to read than to change showed none of them. What changed meanwhile is
+            // still waiting once the read is in, and is read then.
+            if (tab.Reading == 0 &&
+                tab.ChangedAt is { } last &&
+                tab.ChangedSince is { } first &&
+                (time - last >= settle ||
+                 time - first >= longestUnread))
             {
                 Load(tab);
             }
