@@ -223,6 +223,7 @@ class MainForm : Form
         AddressBar = new(this, settings, () => ActiveView, Reload, NewTab, _ => AddTab(_, false, intoZip: true), NewWindow, Commands.Menu);
 
         DiffHost.TabRetitled += DiffRetitled;
+        DiffHost.TabDone += CloseDiffTab;
         ActionsBar = new(this, settings, () => ActiveView, () => DiffHost.ShowingRepo, ShowOptions, ApplySettingsToAllWindows);
         StatusBar = new(this, settings, updates, () => ActiveView, ShowOptions, url => OpenSite(url), folder => AddTab(folder, true), folder => GoFromTree(folder));
         DiffTabRepo = new(ShowDiffRepo);
@@ -1289,6 +1290,23 @@ class MainForm : Form
         {
             Text = DiffHost.TabTitle + TitleSuffix;
         }
+    }
+
+    // The Diff tab has nothing left to show. The only tab, closing it would close the window, which
+    // discarding a file never asked for: its repository's folder opens in its place.
+    void CloseDiffTab(string repo)
+    {
+        if (DiffHost.Page is not { } page)
+        {
+            return;
+        }
+
+        if (Tabs.TabCount == 1)
+        {
+            AddTab(repo, true);
+        }
+
+        CloseTab(page);
     }
 
     // The Diff tab's repository as it was read, for all that says something of it, as

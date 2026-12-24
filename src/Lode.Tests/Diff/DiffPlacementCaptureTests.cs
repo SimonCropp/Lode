@@ -37,7 +37,7 @@ public class DiffPlacementCaptureTests
         using var form = await Show(fixture, settings);
         var source = new DiffSource(fixture.Root, files[picked], commit);
 
-        form.DiffHost.Request(new(fixture.Root, source, files, commit, 1, Open: true));
+        form.DiffHost.Request(new(fixture.Root, source, files, commit, [source.File], Open: true));
 
         using var window = form.DiffHost.Window!;
         window.Location = new(-20000, -20000);

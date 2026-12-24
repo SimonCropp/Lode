@@ -591,7 +591,7 @@ public partial class DiffPlacementTests
         };
         try
         {
-            host.ChangesRead(fixture.Root);
+            host.ChangesRead(fixture.Root, PaneStubs.Files);
             await overlay.Reading;
             await Pump.For(TimeSpan.FromMilliseconds(100));
         }
@@ -623,7 +623,7 @@ public partial class DiffPlacementTests
         await Assert.That(host.Window).IsNull();
 
         var source = new DiffSource(fixture.Root, PaneStubs.Files[3]);
-        host.Request(new(fixture.Root, source, PaneStubs.Files, null, 1, Open: true));
+        host.Request(new(fixture.Root, source, PaneStubs.Files, null, [source.File], Open: true));
         var window = host.Window!;
         try
         {
@@ -664,7 +664,7 @@ public partial class DiffPlacementTests
         var host = form.DiffHost;
         await Pick(form, 3);
         var source = new DiffSource(fixture.Root, PaneStubs.Files[3]);
-        host.Request(new(fixture.Root, source, PaneStubs.Files, null, 1, Open: true));
+        host.Request(new(fixture.Root, source, PaneStubs.Files, null, [source.File], Open: true));
         var window = host.Window!;
         try
         {
@@ -776,7 +776,7 @@ public partial class DiffPlacementTests
         settings.DiffPlacement = DiffPlacement.Window;
         using var form = await Show(fixture.Root, settings);
         var host = form.DiffHost;
-        host.Request(new(fixture.Root, new(fixture.Root, PaneStubs.Files[3]), PaneStubs.Files, null, 1, Open: true));
+        host.Request(new(fixture.Root, new(fixture.Root, PaneStubs.Files[3]), PaneStubs.Files, null, [PaneStubs.Files[3]], Open: true));
         var window = host.Window!;
         try
         {
@@ -1025,6 +1025,132 @@ public partial class DiffPlacementTests
             ChangesPane.AskDiscard = ask;
             ActionLog.Reset();
         }
+    }
+
+    // Its file discarded, the Diff tab closes, back to the tab it was opened from rather than the
+    // one after it, the panes staying where they are. It stayed, saying nothing had changed.
+    [Test]
+    public async Task DiscardedItsFileTheTabCloses()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.Root, settings);
+        var opener = form.Tabs.SelectedTab;
+        form.AddTab(fixture.At("Docs"), false);
+        var host = form.DiffHost;
+        await Pick(form, 3);
+        await Pump.Until(() => host.TabShowing);
+
+        // Another of the files discarded, it stays.
+        await ReadAgain(form, PaneStubs.Files.Skip(1));
+        await Assert.That(host.TabShowing).IsTrue();
+
+        await ReadAgain(form, PaneStubs.Files.Where(_ => _ != PaneStubs.Files[3]));
+
+        await Assert.That(host.Page).IsNull();
+        await Assert.That(form.Tabs.TabCount).IsEqualTo(2);
+        await Assert.That(form.Tabs.SelectedTab).IsEqualTo(opener);
+        await Assert.That(form.GitPanes.Repo).IsEqualTo(fixture.Root);
+
+        // Made again for the next file.
+        await Pick(form, 0);
+        await Pump.Until(() => host.TabShowing);
+    }
+
+    // Several picked and all discarded, the Diff tab, saying how many were picked, closes, and
+    // not while one of them is still changed. It went on saying so with none picked.
+    [Test]
+    public async Task DiscardedTheSeveralPickedTheTabCloses()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.Root, settings);
+        var host = form.DiffHost;
+        await Pick(form, 0);
+        await Pump.Until(() => host.TabShowing);
+        await Pick(form, 0, 3, 4);
+        await Pump.Until(() => host.TabView!.MessageText == "3 files picked");
+
+        await ReadAgain(form, PaneStubs.Files.Skip(1));
+        await Pump.Until(() => host.TabView!.MessageText == "2 files picked");
+
+        await ReadAgain(form, [PaneStubs.Files[1]]);
+
+        await Assert.That(host.Page).IsNull();
+        await Assert.That(form.Tabs.TabCount).IsEqualTo(1);
+    }
+
+    // The filter hiding the file, which is still changed, isn't it discarded, nor is a commit's
+    // diff of a file any the less for the file not being changed since.
+    [Test]
+    public async Task NotDiscardedTheTabStays()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.Root, settings);
+        var host = form.DiffHost;
+        var pane = form.GitPanes.ChangesPane;
+        await Pick(form, 3);
+        await Pump.Until(() => host.TabShowing);
+
+        pane.ShowFilter(true);
+        pane.FilterBox.Text = "guide";
+        await ReadAgain(form, PaneStubs.Files);
+        await Assert.That(pane.List.VirtualListSize).IsEqualTo(1);
+        await Assert.That(host.TabShowing).IsTrue();
+
+        var file = PaneStubs.Files[3];
+        var commit = PaneStubs.History[1];
+        host.Request(new(fixture.Root, new(fixture.Root, file, commit), [file], commit, [file], Open: true));
+        await ReadAgain(form, []);
+        await Assert.That(host.TabShowing).IsTrue();
+        await Assert.That(host.TabView!.Source!.Commit).IsEqualTo(commit);
+    }
+
+    // The only tab, the window stays, on the folder of the repository it was of.
+    [Test]
+    public async Task DiscardedItsFileTheOnlyTabGivesWayToTheRepository()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.At("Docs"), settings);
+        var host = form.DiffHost;
+        await Pick(form, 3);
+        await Pump.Until(() => host.TabShowing);
+        form.CloseOtherTabs(host.Page!);
+        await Assert.That(form.Tabs.TabCount).IsEqualTo(1);
+
+        await ReadAgain(form, []);
+
+        await Assert.That(form.IsDisposed).IsFalse();
+        await Assert.That(host.Page).IsNull();
+        await Assert.That(form.Tabs.TabCount).IsEqualTo(1);
+        await Assert.That(form.ActiveView!.CurrentPath).IsEqualTo(fixture.Root);
+        await PaneStubs.Settled(form);
+        await Assert.That(form.GitPanes.Repo).IsEqualTo(fixture.Root);
+    }
+
+    // The files uncommitted now, read by the Changes pane, and all that follows from it posted.
+    static async Task ReadAgain(MainForm form, IEnumerable<Change> files)
+    {
+        List<Change> now = [.. files];
+        ChangesPane.Read = (_, _) => new("main", true, false, now);
+        var pane = form.GitPanes.ChangesPane;
+        pane.Reload();
+        await Pump.Until(() => pane.Reading.IsCompleted);
+        await Pump.For(TimeSpan.FromMilliseconds(50));
     }
 
     static Task Pick(MainForm form, params int[] rows)

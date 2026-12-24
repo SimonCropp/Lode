@@ -454,7 +454,7 @@ public partial class GitPanesTests
         await Pump.Until(() => told != null);
 
         await Assert.That(list.SelectedIndices.Count).IsEqualTo(PaneStubs.Files.Count);
-        await Assert.That(told!.Picked).IsEqualTo(PaneStubs.Files.Count);
+        await Assert.That(told!.Picked).IsEquivalentTo(PaneStubs.Files);
     }
 
     // The filter is hidden until its button shows it, with the focus in it; hidden again, by the

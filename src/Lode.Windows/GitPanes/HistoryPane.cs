@@ -835,7 +835,7 @@ sealed class HistoryPane : UserControl
 
         rightClicked = null;
         lastRequest = null;
-        DiffRequested?.Invoke(new(repo, new(repo, change, selected), changed, selected, 1, Open: true));
+        DiffRequested?.Invoke(new(repo, new(repo, change, selected), changed, selected, [change], Open: true));
     }
 
     DiffRequest? lastRequest;
@@ -916,7 +916,7 @@ sealed class HistoryPane : UserControl
         }
 
         rightClicked = null;
-        var request = new DiffRequest(repo, source, changed, selected, rows.Count, Open: false);
+        var request = new DiffRequest(repo, source, changed, selected, rows.Select(_ => changed[_]).ToList(), Open: false);
         if (request.Same(lastRequest))
         {
             return;

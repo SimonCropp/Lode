@@ -18,6 +18,13 @@ sealed class DiffHost : IDisposable
     DiffView? overlay;
     DiffWindow? window;
 
+    // The uncommitted files the Diff tab shows the diff of, or says are picked. Null for a
+    // commit's files, and a preview of a replace, neither of which is ever discarded.
+    (string Repo, HashSet<string> Paths)? uncommitted;
+
+    // The tab showing when the Diff tab last came to show, to go back to once it is done with.
+    TabPage? openedFrom;
+
     /// <param name="owner">The window whose panes ask, which the diff window opens over.</param>
     public DiffHost(Form owner, Settings settings, ClosableTabControl tabs, Func<FolderView?> activeView, Action focusList)
     {
@@ -79,6 +86,12 @@ sealed class DiffHost : IDisposable
     /// </summary>
     public event Action? TabRetitled;
 
+    /// <summary>
+    /// None of the uncommitted files the Diff tab is of, in the repository given, is any more,
+    /// for the window to close the tab.
+    /// </summary>
+    public event Action<string>? TabDone;
+
     internal DiffView? TabView => tabView;
 
     internal DiffView? Overlay => overlay;
@@ -116,6 +129,7 @@ sealed class DiffHost : IDisposable
             TabRepo = source.Repo;
             TabTitle = $"{name} – {repoName}";
             TabAddress = $"Diff: {TabTitle}";
+            uncommitted = UncommittedOf(request);
             var view = ShowTab();
             view.Show(source);
             page!.Text = $"{repoName}: {name}";
@@ -124,11 +138,22 @@ sealed class DiffHost : IDisposable
             return;
         }
 
-        if (request.Picked > 1 &&
+        if (request.Picked.Count > 1 &&
             tabView != null)
         {
-            tabView.ShowMessage($"{request.Picked:N0} files picked");
+            uncommitted = UncommittedOf(request);
+            tabView.ShowMessage($"{request.Picked.Count:N0} files picked");
         }
+    }
+
+    static (string Repo, HashSet<string> Paths)? UncommittedOf(DiffRequest request)
+    {
+        if (request is { Commit: null, Repo: { } repo })
+        {
+            return (repo, request.Picked.Select(_ => _.Path).ToHashSet(StringComparer.Ordinal));
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -141,6 +166,7 @@ sealed class DiffHost : IDisposable
         TabRepo = null;
         TabTitle = null;
         TabAddress = $"Preview: {source.File.Path}";
+        uncommitted = null;
         var view = ShowTab();
         view.Show(source);
         page!.Text = TabAddress;
@@ -191,6 +217,7 @@ sealed class DiffHost : IDisposable
                 tabs.MoveTab(page, index);
             }
 
+            openedFrom = opener;
             tabs.SelectedTab = page;
         }
 
@@ -201,13 +228,13 @@ sealed class DiffHost : IDisposable
     {
         if (request.Source is not { } source)
         {
-            if (request.Picked == 0)
+            if (request.Picked.Count == 0)
             {
                 CloseOverlay(focus: false);
             }
             else if (Overlaid)
             {
-                overlay!.ShowMessage($"{request.Picked:N0} files picked");
+                overlay!.ShowMessage($"{request.Picked.Count:N0} files picked");
             }
 
             return;
@@ -321,10 +348,12 @@ sealed class DiffHost : IDisposable
 
     /// <summary>
     /// What is uncommitted in <paramref name="repo"/> was read again: a diff of one of its files,
-    /// wherever it shows, is read again too.
+    /// wherever it shows, is read again too, and the Diff tab closes once nothing it shows is
+    /// among <paramref name="files"/>, every file uncommitted there.
     /// </summary>
-    public void ChangesRead(string repo)
+    public void ChangesRead(string repo, IReadOnlyList<Change> files)
     {
+        CloseTabOfNone(repo, files);
         foreach (var view in (DiffView?[]) [tabView, overlay])
         {
             if (view?.Source is { IsUncommitted: true } source &&
@@ -335,6 +364,35 @@ sealed class DiffHost : IDisposable
         }
 
         window?.ChangesRead(repo);
+    }
+
+    // The files the Diff tab is of discarded, or committed or stashed, it has nothing left to
+    // show, as the diff over the folder list goes once its file does. It said how many files were
+    // picked, or that nothing in the file had changed, till it was closed by hand. Back to the tab
+    // it was opened from, rather than the one after it, which may be of another repository, the
+    // panes going there with it.
+    void CloseTabOfNone(string repo, IReadOnlyList<Change> files)
+    {
+        if (tabView == null ||
+            uncommitted is not { } shown ||
+            !Locations.Same(shown.Repo, repo) ||
+            files.SelectMany(_ => _.Paths()).Any(shown.Paths.Contains))
+        {
+            return;
+        }
+
+        var hadFocus = tabView.ContainsFocus;
+        if (TabShowing &&
+            openedFrom != null)
+        {
+            tabs.SelectedTab = openedFrom;
+        }
+
+        TabDone?.Invoke(shown.Repo);
+        if (hadFocus)
+        {
+            focusList();
+        }
     }
 
     /// <summary>
@@ -372,10 +430,17 @@ sealed class DiffHost : IDisposable
             CloseOverlay(focus: false);
         }
 
+        if (leaving == openedFrom)
+        {
+            openedFrom = null;
+        }
+
         if (leaving == page)
         {
             page = null;
             tabView = null;
+            uncommitted = null;
+            openedFrom = null;
             TabRepo = null;
             TabTitle = null;
             TabAddress = null;

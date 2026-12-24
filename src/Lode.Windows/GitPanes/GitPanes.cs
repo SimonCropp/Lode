@@ -87,7 +87,7 @@ sealed class GitPanes : IDisposable
     /// <summary>
     /// What is uncommitted in a repository was read again, for its diff to be read again too.
     /// </summary>
-    public event Action<string>? ChangesRead;
+    public event Action<string, IReadOnlyList<Change>>? ChangesRead;
 
     /// <summary>
     /// The files uncommitted in a repository, as the Changes pane lists them, read again.
@@ -172,7 +172,7 @@ sealed class GitPanes : IDisposable
         changes.DiffRequested += _ => DiffRequested?.Invoke(_);
         history.DiffRequested += _ => DiffRequested?.Invoke(_);
         changes.FilesListed += (repo, files) => FilesListed?.Invoke(repo, files);
-        changes.ChangesRead += _ => ChangesRead?.Invoke(_);
+        changes.ChangesRead += (repo, files) => ChangesRead?.Invoke(repo, files);
 
         Strip.TabEntered += OnTabEntered;
         Strip.TabLeft += OnTabLeft;

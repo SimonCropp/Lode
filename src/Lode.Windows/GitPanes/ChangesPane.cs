@@ -197,7 +197,7 @@ sealed class ChangesPane : UserControl
     /// <summary>
     /// What is uncommitted was read again, for a diff of one of its files to be read again too.
     /// </summary>
-    public event Action<string>? ChangesRead;
+    public event Action<string, IReadOnlyList<Change>>? ChangesRead;
 
     /// <summary>
     /// The files uncommitted in a repository, as listed here now they were read again, for the
@@ -1230,7 +1230,7 @@ sealed class ChangesPane : UserControl
             ShowAmending();
             ShowRows();
             FilesListed?.Invoke(reading, shown);
-            ChangesRead?.Invoke(reading);
+            ChangesRead?.Invoke(reading, changes.Files);
         }
         finally
         {
@@ -2241,7 +2241,7 @@ sealed class ChangesPane : UserControl
 
         rightClicked = null;
         lastRequest = null;
-        DiffRequested?.Invoke(new(repo, SourceOf(change), shown, null, 1, Open: true));
+        DiffRequested?.Invoke(new(repo, SourceOf(change), shown, null, [change], Open: true));
     }
 
     DiffSource SourceOf(Change change) =>
@@ -2301,7 +2301,7 @@ sealed class ChangesPane : UserControl
         }
 
         rightClicked = null;
-        var request = new DiffRequest(repo, source, shown, null, rows.Count, Open: false);
+        var request = new DiffRequest(repo, source, shown, null, rows.Select(_ => shown[_]).ToList(), Open: false);
         if (request.Same(lastRequest))
         {
             return;

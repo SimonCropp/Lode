@@ -896,7 +896,7 @@ History comparing the branch with develop:
 
 Pick a file in Changes or History for its changes, drawn as GitHub Desktop draws them, from git's own diff. As **Changes** on the **General** page of **Options** says, they show:
 
- * In a **Diff** tab beside the folders' tabs, the panes staying beside it. The tab, the address bar and the window's title name the repository with the file, so it reads which with the folders' tabs closed.
+ * In a **Diff** tab beside the folders' tabs, the panes staying beside it. The tab, the address bar and the window's title name the repository with the file, so it reads which with the folders' tabs closed. It closes once what it shows is no longer uncommitted: discarded, committed or stashed.
  * Over the folder list, Esc or the × putting it away.
  * In a window of their own, with the files changed down its left.
  * In the text editor, as before.
