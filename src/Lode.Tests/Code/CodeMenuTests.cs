@@ -902,7 +902,7 @@ public class CodeMenuTests
         await Verify(form);
     }
 
-    // As the readme shows them: main checked out, its branches to pick from, and what the one
+    // As docs/git.md shows them: main checked out, its branches to pick from, and what the one
     // picked would do.
     static readonly GitBranches.Listing readmeListing = new(
         "main",

@@ -497,7 +497,7 @@ public class CleanUpBranchesFormTests
     }
 
 #if DEBUG
-    // As the readme shows it: a repository's branches, stale after 3 months.
+    // As docs/git.md shows it: a repository's branches, stale after 3 months.
     [Test]
     public async Task Dialog()
     {
