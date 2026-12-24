@@ -106,6 +106,24 @@ public class FolderInUseTests
         await Assert.That(ShellFileOperation.IsCancelled(accessDenied, refused: false)).IsFalse();
     }
 
+    // An item Windows skipped, or put off, it reports as no failure, and is no change made: nor
+    // is one it failed at. Its other results that aren't failures are of items done.
+    [Test]
+    public async Task AnItemSkippedOrPutOffIsNotDone()
+    {
+        const int done = 0;
+        const int merged = 0x00270006;
+        const int skipped = 0x00270005;
+        const int putOff = 0x0027000B;
+        const int accessDenied = unchecked((int) 0x80070005);
+
+        await Assert.That(ShellFileOperation.IsDone(done)).IsTrue();
+        await Assert.That(ShellFileOperation.IsDone(merged)).IsTrue();
+        await Assert.That(ShellFileOperation.IsDone(skipped)).IsFalse();
+        await Assert.That(ShellFileOperation.IsDone(putOff)).IsFalse();
+        await Assert.That(ShellFileOperation.IsDone(accessDenied)).IsFalse();
+    }
+
     // Left alone, it is not run again.
     [Test]
     public async Task CancelledLeavesIt()

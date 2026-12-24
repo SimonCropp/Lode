@@ -66,6 +66,23 @@ static class ShellFileOperation
     const int progressCancelled = unchecked((int)0x800704C7);
     const int userCancelled = unchecked((int)0x80270000);
 
+    // What Windows reports of an item, as no failure, that it nonetheless didn't do:
+    // COPYENGINE_S_USER_IGNORED, Skip answered to its asking about one already there, and
+    // COPYENGINE_S_PENDING, one put off, to be done later if at all.
+    const int userIgnored = 0x00270005;
+    const int pending = 0x0027000B;
+
+    /// <summary>
+    /// Whether what Windows reports of an item, <paramref name="result"/>, is its having done
+    /// it. Not where it failed, nor where it was skipped or put off, each of which it reports
+    /// as no failure: kept as a change all the same, a file skipped was among what an undo of
+    /// the copy was of, though no copy of it was made.
+    /// </summary>
+    internal static bool IsDone(int result) =>
+        result >= 0 &&
+        result != userIgnored &&
+        result != pending;
+
     /// <summary>
     /// Whether PerformOperations failing with <paramref name="result"/> is the user having
     /// stopped it with nothing in its way, rather than its having failed. Windows fails with
@@ -473,7 +490,8 @@ static class ShellFileOperation
                 return;
             }
 
-            if (PathOf(item) is not { } source)
+            if (!IsDone(result) ||
+                PathOf(item) is not { } source)
             {
                 return;
             }
