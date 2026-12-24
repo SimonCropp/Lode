@@ -618,6 +618,32 @@ public class BrowserTests
         await Assert.That(window.Browser.Closed).IsFalse();
     }
 
+    // And the toolbar is for the tab it was drawn for. Enclosing folder pressed after a tab's
+    // close, before the window was drawn for the tab that took its place, took that one up a
+    // folder, as Push would have pushed its repository.
+    [Test]
+    public async Task TheToolbarIsForTheTabItWasDrawnFor()
+    {
+        using var window = TestWindow.Open();
+        window.Run(Browser.Command.NewTab);
+        var close = window.Find("xmark", last: true);
+        var up = window.Find("arrow.up");
+        var front = window.Tab;
+        var other = window.Browser.Tabs.Single(_ => _ != front);
+        var folder = other.Folder;
+
+        window.ClickAt(close);
+        window.ClickAt(up);
+
+        await Assert.That(window.Browser.Tabs.Count).IsEqualTo(1);
+        await Assert.That(window.Tab).IsEqualTo(other);
+        await Assert.That(other.Folder).IsEqualTo(folder);
+
+        // Drawn for it, it is that tab's.
+        window.Click("arrow.up");
+        await Assert.That(other.Folder).IsEqualTo(Path.GetDirectoryName(folder)!);
+    }
+
     [Test]
     public async Task AFolderThatCannotBeReadSaysWhy()
     {

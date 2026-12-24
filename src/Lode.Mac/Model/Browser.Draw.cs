@@ -207,7 +207,7 @@ sealed partial class Browser
         canvas.Tip(bounds, tip);
         if (enabled)
         {
-            hits.Add(new(bounds, kind));
+            hits.Add(new(bounds, kind, Tab: Tab));
         }
     }
 
@@ -322,7 +322,7 @@ sealed partial class Browser
 
             canvas.Text(new(x + padding, bounds.Y, width - padding * 2, bounds.Height), name, last ? palette.Text : palette.Dim, last ? FontRole.Bold : FontRole.Body);
             canvas.Tip(crumb, path);
-            hits.Add(new(crumb, HitKind.Crumb, Path: path));
+            hits.Add(new(crumb, HitKind.Crumb, Path: path, Tab: tab));
             x += width;
             if (!last)
             {
@@ -426,7 +426,7 @@ sealed partial class Browser
                 canvas.Symbol(arrow, Ascending ? "chevron.up" : "chevron.down", palette.Dim);
             }
 
-            hits.Add(new(bounds, HitKind.Header, (int) column.Kind));
+            hits.Add(new(bounds, HitKind.Header, (int) column.Kind, Tab: tab));
         }
     }
 
@@ -476,7 +476,7 @@ sealed partial class Browser
                 (int) RowsHeight(tab)));
         }
 
-        hits.Add(new(body, HitKind.List));
+        hits.Add(new(body, HitKind.List, Tab: tab));
     }
 
     void DrawRow(Canvas canvas, BrowserTab tab, FileEntry entry, RectangleF row, List<Column> columns, bool selected)

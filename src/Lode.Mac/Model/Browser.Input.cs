@@ -53,6 +53,17 @@ sealed partial class Browser
     void Click(InputEvent input)
     {
         var hit = HitAt(input.X, input.Y);
+
+        // The toolbar, the headers and the list are the tab's they were drawn for. A click on
+        // one come before the window was drawn for another tab, the one in front having been
+        // closed or left by the click before it, is not for that tab: Push pressed after a
+        // tab's close pushed the repository of the tab that took its place.
+        if (hit.Kind is HitKind.Back or HitKind.Forward or HitKind.Up or HitKind.Crumb or HitKind.Fetch or HitKind.Pull or HitKind.Push or HitKind.Header or HitKind.List &&
+            hit.Tab != Tab)
+        {
+            return;
+        }
+
         switch (hit.Kind)
         {
             // Nothing for a tab closed since it was drawn: the one now where it was is another.
