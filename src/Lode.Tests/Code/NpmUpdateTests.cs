@@ -100,6 +100,7 @@ public class NpmUpdateTests
         using var folder = new Folder();
         folder.Repository();
         folder.Write("package.json", """{"name": "root", "private": true, "devDependencies": {"typescript": "^5.4.0"}}""");
+        folder.Write("pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n");
         folder.Write("pnpm-lock.yaml", "");
         folder.Write("package-lock.json", "{}");
         folder.Write(@"packages\app\package.json", """{"name": "app", "dependencies": {"lib": "^1.0.0", "zod": "^3.22.0"}}""");
@@ -145,6 +146,127 @@ public class NpmUpdateTests
         await Assert.That(problems).IsEmpty();
         await Assert.That(asked).IsEmpty();
         await Assert.That(started).IsEmpty();
+    }
+
+    // A package.json under a workspace's lockfile that the workspace doesn't take in, a test's
+    // fixture in the repository or in one of its packages say, is left as it is, and what it
+    // depends on is never asked of the registry. Any lockfile above it was taken as the one it
+    // installs by, and its versions were raised. The workspace's own packages still are.
+    [Test]
+    public async Task AFixtureUnderAWorkspacesLockfileIsLeft()
+    {
+        using var folder = new Folder();
+        folder.Repository();
+        folder.Write("package.json", """{"name": "root", "workspaces": ["packages/*"], "devDependencies": {"typescript": "^5.4.0"}}""");
+        folder.Write("package-lock.json", "{}");
+        folder.Write(@"packages\app\package.json", """{"name": "app", "dependencies": {"zod": "^3.22.0"}}""");
+        const string fixture = """{"dependencies": {"react": "^16.0.0"}}""";
+        folder.Write(@"test\fixtures\old\package.json", fixture);
+        folder.Write(@"packages\app\test\fixtures\old\package.json", fixture);
+        var asked = new List<string>();
+
+        var (changes, problems, started) = await Update(
+            folder.Root,
+            new()
+            {
+                ["typescript"] = "5.8.3",
+                ["zod"] = "4.0.5",
+                ["react"] = "19.1.0"
+            },
+            asked);
+
+        await Assert.That(folder.Read(@"test\fixtures\old\package.json")).IsEqualTo(fixture);
+        await Assert.That(folder.Read(@"packages\app\test\fixtures\old\package.json")).IsEqualTo(fixture);
+        await Assert.That(changes.Select(_ => $"{Path.GetRelativePath(folder.Root, _.File)} {_.Package}: {_.From} -> {_.To}")).IsEquivalentTo(
+        [
+            "package.json typescript: ^5.4.0 -> ^5.8.3",
+            @"packages\app\package.json zod: ^3.22.0 -> ^4.0.5"
+        ], CollectionOrdering.Matching);
+        await Assert.That(problems).IsEmpty();
+        await Assert.That(asked).DoesNotContain("react");
+        await Assert.That(started).IsEquivalentTo([$"{folder.Root}> npm.cmd install --no-audit --no-fund"]);
+    }
+
+    // What a workspace takes in is what its package manager reads: workspaces in the
+    // package.json for npm, yarn and bun, a list, or an object with one as packages; the
+    // packages of its pnpm-workspace.yaml, and nothing else, for pnpm. A * is one folder, ** any
+    // number of them, {a,b} either, and a ! leaves out what it names. A lockfile with nothing
+    // beside it that its package manager reads takes in nothing.
+    [Test]
+    [Arguments("package-lock.json", "package.json", """{"workspaces": ["packages/*", "tools/**", "!tools/**/fixtures/**", "./{apps,sites}/web/"]}""", true)]
+    [Arguments("yarn.lock", "package.json", """{"workspaces": {"packages": ["packages/*", "tools/**", "!tools/**/fixtures/**", "./{apps,sites}/web/"], "nohoist": ["**/react"]}}""", true)]
+    [Arguments("bun.lock", "package.json", """{"workspaces": ["packages\\*", "tools/**", "!tools/**/fixtures/**", "{apps,sites}/web"]}""", true)]
+    [Arguments("pnpm-lock.yaml", "pnpm-workspace.yaml", "# The workspace\npackages:\n  # All of packages\n  - 'packages/*'\n  - \"tools/**\" # and the tools\n  - '!tools/**/fixtures/**'\n  - ./{apps,sites}/web/\n\ncatalog:\n  - other\n", true)]
+    [Arguments("pnpm-lock.yaml", "pnpm-workspace.yaml", "packages: ['packages/*', \"tools/**\", '!tools/**/fixtures/**', '{apps,sites}/web']\n", true)]
+    [Arguments("pnpm-lock.yaml", "pnpm-workspace.yaml", "packages:\n- packages/*\n- tools/**\n- '!tools/**/fixtures/**'\n- apps/web\n- sites/web\n", true)]
+    [Arguments("pnpm-lock.yaml", "package.json", """{"workspaces": ["packages/*", "tools/**", "apps/web", "sites/web"]}""", false)]
+    [Arguments("package-lock.json", "pnpm-workspace.yaml", "packages:\n  - '**'\n", false)]
+    [Arguments("yarn.lock", "package.json", """{"name": "root"}""", false)]
+    [Arguments("pnpm-lock.yaml", "pnpm-workspace.yaml", "catalog:\n  react: ^19.1.0\n", false)]
+    public async Task AWorkspaceTakesInWhatItsPackageManagerReads(string lockfile, string file, string workspace, bool read)
+    {
+        using var folder = new Folder();
+        folder.Repository();
+        folder.Write(file, workspace);
+        folder.Write(lockfile, "");
+        string[] packages = [@"apps\api", @"apps\web", "other", @"packages\app", @"packages\app\test\fixtures\old", @"sites\web", @"tools\build\cli", @"tools\build\fixtures\old"];
+        foreach (var package in packages)
+        {
+            folder.Write($@"{package}\package.json", """{"dependencies": {"react": "^18.2.0"}}""");
+        }
+
+        var (changes, problems, _) = await Update(
+            folder.Root,
+            new()
+            {
+                ["react"] = "19.1.0"
+            },
+            []);
+
+        string[] taken = [];
+        if (read)
+        {
+            taken = [@"apps\web", @"packages\app", @"sites\web", @"tools\build\cli"];
+        }
+
+        await Assert.That(changes.Select(_ => Path.GetRelativePath(folder.Root, Path.GetDirectoryName(_.File)!))).IsEquivalentTo(taken, CollectionOrdering.Matching);
+        await Assert.That(problems).IsEmpty();
+    }
+
+    // In no repository, a workspace is looked for no higher than the folder updated: what is
+    // above that, on up to the top of the drive, is not the update's to install in. In a
+    // repository it is looked for as far up as the repository goes, wherever in it the folder
+    // updated is.
+    [Test]
+    public async Task AWorkspaceAboveTheFolderUpdatedIsLookedForOnlyInARepository()
+    {
+        using var folder = new Folder();
+
+        // Not where the temporary folder is itself in a repository, a home folder kept in git say.
+        if (CodeCommands.RepoContaining(folder.Root, Path.GetPathRoot(folder.Root)!) != null)
+        {
+            return;
+        }
+
+        folder.Write("package.json", """{"workspaces": ["sites/*"]}""");
+        folder.Write("package-lock.json", "{}");
+        const string package = """{"dependencies": {"react": "^18.2.0"}}""";
+        folder.Write(@"sites\web\package.json", package);
+        var latest = new Dictionary<string, string>
+        {
+            ["react"] = "19.1.0"
+        };
+
+        var (outside, _, notStarted) = await Update(folder.At("sites"), latest, []);
+        var left = folder.Read(@"sites\web\package.json");
+        folder.Repository();
+        var (inside, _, started) = await Update(folder.At("sites"), latest, []);
+
+        await Assert.That(outside).IsEmpty();
+        await Assert.That(notStarted).IsEmpty();
+        await Assert.That(left).IsEqualTo(package);
+        await Assert.That(inside.Select(_ => $"{_.Package}: {_.From} -> {_.To}")).IsEquivalentTo(["react: ^18.2.0 -> ^19.1.0"]);
+        await Assert.That(started).IsEquivalentTo([$"{folder.Root}> npm.cmd install --no-audit --no-fund"]);
     }
 
     // With nothing changed, nothing is installed, unless building, which needs what it builds
@@ -280,6 +402,7 @@ public class NpmUpdateTests
         folder.Write("package-lock.json", "{}");
         folder.Write("package.json", """{"dependencies": {"react": "^18.2.0"}}""");
         folder.Write(@"broken\package.json", """{"dependencies": {"react": """);
+        folder.Write(@"broken\package-lock.json", "{}");
 
         var (changes, problems, _) = await Update(
             folder.Root,
@@ -540,6 +663,106 @@ public class NpmUpdateTests
         var react = package.Dependencies.Single();
         await Assert.That(react.Name).IsEqualTo("react");
         await Assert.That(Encoding.UTF8.GetString(json, react.Start, react.Length)).IsEqualTo("^18.2.0");
+    }
+
+    // The newest version is asked of the package's dist-tags alone, a few hundred bytes, a
+    // scoped package's slash escaped there too: read from its whole document, it was megabytes
+    // fetched and read for each package, typescript's 8.8 of them, 1.7 as it is sent. A package
+    // the registry hasn't got has neither, and is still none, with the tags asked for again for
+    // the next.
+    [Test]
+    public async Task TheNewestVersionIsAskedOfTheDistTags()
+    {
+        var registry = new FakeRegistry(
+            new()
+            {
+                ["https://registry.npmjs.org/-/package/react/dist-tags"] = """{"latest": "19.1.0", "next": "19.2.0-canary.1"}""",
+                ["https://registry.npmjs.org/-/package/@types%2fnode/dist-tags"] = """{"latest": "24.0.3"}"""
+            },
+            HttpStatusCode.NotFound,
+            """{"error": "Not found"}""");
+        using var client = new HttpClient(registry);
+
+        var missing = await NpmRegistry.LatestVersion(client, "@contoso/ui");
+        var react = await NpmRegistry.LatestVersion(client, "react");
+        var scoped = await NpmRegistry.LatestVersion(client, "@types/node");
+
+        await Assert.That(missing).IsNull();
+        await Assert.That(react).IsEqualTo("19.1.0");
+        await Assert.That(scoped).IsEqualTo("24.0.3");
+        await Assert.That(registry.Asked).IsEquivalentTo(
+        [
+            "https://registry.npmjs.org/-/package/@contoso%2fui/dist-tags",
+            "https://registry.npmjs.org/@contoso%2fui",
+            "https://registry.npmjs.org/-/package/react/dist-tags",
+            "https://registry.npmjs.org/-/package/@types%2fnode/dist-tags"
+        ], CollectionOrdering.Matching);
+    }
+
+    // A registry that doesn't answer with a package's dist-tags, a mirror without them say,
+    // refusing or answering with something else, is asked for the package's document, as it was
+    // before. Once that has answered where the tags didn't, the tags are asked of it no more:
+    // one request more for the update, not one for each package.
+    [Test]
+    [Arguments(HttpStatusCode.NotFound, "")]
+    [Arguments(HttpStatusCode.MethodNotAllowed, "")]
+    [Arguments(HttpStatusCode.OK, "<html>No such page</html>")]
+    [Arguments(HttpStatusCode.OK, "[]")]
+    [Arguments(HttpStatusCode.OK, """{"latest": 19}""")]
+    public async Task ARegistryWithoutDistTagsIsAskedForTheDocument(HttpStatusCode status, string body)
+    {
+        var registry = new FakeRegistry(
+            new()
+            {
+                ["https://registry.npmjs.org/react"] = """{"name": "react", "dist-tags": {"latest": "19.1.0"}}""",
+                ["https://registry.npmjs.org/@types%2fnode"] = """{"name": "@types/node", "dist-tags": {"latest": "24.0.3"}}"""
+            },
+            status,
+            body);
+        using var client = new HttpClient(registry);
+
+        var react = await NpmRegistry.LatestVersion(client, "react");
+        var scoped = await NpmRegistry.LatestVersion(client, "@types/node");
+
+        await Assert.That(react).IsEqualTo("19.1.0");
+        await Assert.That(scoped).IsEqualTo("24.0.3");
+        await Assert.That(registry.Asked).IsEquivalentTo(
+        [
+            "https://registry.npmjs.org/-/package/react/dist-tags",
+            "https://registry.npmjs.org/react",
+            "https://registry.npmjs.org/@types%2fnode"
+        ], CollectionOrdering.Matching);
+    }
+
+    /// <summary>
+    /// The registry replaced with what it would answer: what it has at each address, and for any
+    /// other how it refuses, or what else it says. What was asked of it is kept, and nothing
+    /// goes to the network.
+    /// </summary>
+    sealed class FakeRegistry(Dictionary<string, string> has, HttpStatusCode otherwise, string otherwiseBody) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Cancel cancel)
+        {
+            var address = request.RequestUri!.AbsoluteUri;
+            lock (Asked)
+            {
+                Asked.Add(address);
+            }
+
+            var (status, body) = (otherwise, otherwiseBody);
+            if (has.TryGetValue(address, out var found))
+            {
+                (status, body) = (HttpStatusCode.OK, found);
+            }
+
+            return Task.FromResult(
+                new HttpResponseMessage(status)
+                {
+                    Content = new StringContent(body, Encoding.UTF8, "application/json")
+                });
+        }
     }
 
     static async Task<(List<NpmUpdate.Change> Changes, List<NpmUpdate.Problem> Problems, List<string> Started)> Update(

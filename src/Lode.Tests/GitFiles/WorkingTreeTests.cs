@@ -686,6 +686,94 @@ public class WorkingTreeTests
         await Assert.That(hashed.Count).IsEqualTo(5);
     }
 
+    // A file something else has open to write to, a database or a log in use say, or to delete,
+    // is read to be hashed all the same, sharing it for both as git does: read sharing it only
+    // with other readers, it couldn't be opened, which left the repository to git on every read,
+    // and while it was being read nothing else could write to it or delete it.
+    [Test]
+    [Arguments("write")]
+    [Arguments("delete")]
+    public async Task HashesAFileOpenForWritingOrDeleting(string held)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        var tracked = Path.Combine(repo, "tracked.txt");
+        File.SetLastWriteTimeUtc(tracked, DateTime.UtcNow.AddMinutes(-5));
+        const uint genericWrite = 0x4000_0000;
+        const uint delete = 0x0001_0000;
+        var access = genericWrite;
+        if (held == "delete")
+        {
+            access = delete;
+        }
+
+        using var handle = CoreNativeMethods.CreateFile(tracked, access, CoreNativeMethods.FileShareAll, IntPtr.Zero, CoreNativeMethods.OpenExisting, 0, IntPtr.Zero);
+        await Assert.That(handle.IsInvalid).IsFalse();
+
+        await Assert.That((await GitRun.Agree(repo)).Files).IsEmpty();
+    }
+
+    // A read cancelled while it hashes stops at the file it is on, rather than hashing the rest
+    // for a state nothing waits for, and what it had found unchanged by then is kept: the read
+    // that follows hashes only the files that one hadn't reached.
+    [Test]
+    // Counts what another git config would have hashed again: RepositoryCloneTests sets it process wide.
+    [NotInParallel("gitConfigEnvironment")]
+    public async Task AReadCancelledWhileHashingStopsAndKeepsWhatItFound()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        string[] names = ["file0.txt", "file1.txt", "file2.txt", "file3.txt", "file4.txt", "file5.txt"];
+        foreach (var name in names)
+        {
+            await File.WriteAllTextAsync(Path.Combine(repo, name), name);
+        }
+
+        Git(repo, "add", ".");
+        Git(repo, "commit", "-q", "-m", "Files");
+        foreach (var name in names)
+        {
+            File.SetLastWriteTimeUtc(Path.Combine(repo, name), DateTime.UtcNow.AddMinutes(-5));
+        }
+
+        using var source = new CancelSource();
+        var hashed = new List<string>();
+
+        // Cancelled as the third file is about to be read, by this test's read alone.
+        void Counted(string path)
+        {
+            var name = Path.GetFileName(path);
+            if (!Locations.IsWithin(path, repo) ||
+                !names.Contains(name))
+            {
+                return;
+            }
+
+            lock (hashed)
+            {
+                hashed.Add(name);
+                if (hashed.Count == 3)
+                {
+                    source.Cancel();
+                }
+            }
+        }
+
+        WorkingTree.Hashing += Counted;
+        try
+        {
+            await Assert.That(InProcessState.FromFiles(repo, source.Token)).IsNull();
+            await Assert.That(hashed).IsEquivalentTo(names[..3], CollectionOrdering.Matching);
+
+            await Assert.That((await GitRun.Agree(repo)).Files).IsEmpty();
+            await Assert.That(hashed).IsEquivalentTo(names, CollectionOrdering.Matching);
+        }
+        finally
+        {
+            WorkingTree.Hashing -= Counted;
+        }
+    }
+
     // The times a file is read to be hashed, in process, by this test or any other running.
     sealed class HashCount : IDisposable
     {
@@ -956,6 +1044,53 @@ public class WorkingTreeTests
 
         await Assert.That(found[output]).IsFalse();
         await Assert.That(found[only]).IsTrue();
+    }
+
+    // Folders ignored whose names begin as other paths the index has do: a file a-b or a.txt
+    // beside a folder a, each of which the index has before what is in a, as it has paths in
+    // the order of their bytes, and a folder whose name another's starts with, out and output.
+    // Each is ignored unless it is the one holding a file git tracks, however many beside it
+    // begin as it does, and whatever case the index has its name in.
+    [Test]
+    public async Task AFolderIgnoredIsToldFromPathsThatBeginAsItDoes()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, ".gitignore"), "a/\nc/\nout/\noutput/\nlib/\nlibrary/\nMIXED/\n");
+        string[] tracked = ["a-b", "a.txt", "c-b", "c.txt"];
+        string[] forced = ["a/b", "output/kept.txt", "lib/kept.txt", "Mixed/Case/kept.txt"];
+        foreach (var file in tracked.Concat(forced))
+        {
+            var path = Path.Combine(repo, file);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            await File.WriteAllTextAsync(path, file);
+        }
+
+        Git(repo, ["add", .. tracked]);
+        Git(repo, ["add", "--force", .. forced]);
+        string[] asked = ["a", @"a\deep", "c", "out", "output", "lib", "library", @"MIXED\case", @"MIXED\other"];
+
+        var found = InProcessState.Ignored(repo, [.. asked.Select(_ => Path.Combine(repo, _))]);
+
+        var said = found
+            .OrderBy(_ => _.Key, StringComparer.Ordinal)
+            .Select(_ => $"{Path.GetRelativePath(repo, _.Key)}: {_.Value}")
+            .ToList();
+        await Assert.That(said)
+            .IsEquivalentTo(
+                [
+                    "MIXED: False",
+                    @"MIXED\case: False",
+                    @"MIXED\other: True",
+                    "a: False",
+                    @"a\deep: True",
+                    "c: True",
+                    "lib: False",
+                    "library: True",
+                    "out: True",
+                    "output: False"
+                ],
+                CollectionOrdering.Matching);
     }
 
     // Where the index can't be read here, split say, no folder is taken as ignored: not the one

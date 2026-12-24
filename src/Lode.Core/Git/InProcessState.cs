@@ -450,29 +450,20 @@ static class InProcessState
             }
 
             // Each given as ignored, the first ignored on the way down and the folder asked of in
-            // it, isn't where the index has a file in it.
+            // it, isn't where the index has a file in it. Kept by how the paths in each start,
+            // case aside, for the folders the index has files in to be looked up among them.
             var ignored = found
                 .Where(_ => _.Value)
                 .Select(_ => (Folder: _.Key, Prefix: Relative(repo, _.Key)))
                 .Select(_ => (_.Folder, _.Prefix, Ascii: AsciiOf(_.Prefix)))
-                .ToList();
+                .ToLookup(_ => _.Prefix, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(_ => _.Key, _ => _.ToList(), StringComparer.OrdinalIgnoreCase);
             if (ignored.Count == 0)
             {
                 return found;
             }
 
-            var index = IndexFile.Read(repository.GitDir);
-            for (var entry = 0; entry < index.Entries.Length; entry++)
-            {
-                var path = index.PathOf(entry);
-                foreach (var (folder, prefix, ascii) in ignored)
-                {
-                    if (IsUnder(path, prefix, ascii))
-                    {
-                        found[folder] = false;
-                    }
-                }
-            }
+            NotWhereTracked(IndexFile.Read(repository.GitDir), ignored, found);
         }
         catch (Exception exception)
             when (IsUnreadable(exception))
@@ -485,6 +476,56 @@ static class InProcessState
         }
 
         return found;
+    }
+
+    // Gives as not ignored each folder the index has a file in. The index has its paths in
+    // order, those of a folder together, so each folder it has files in is looked at once, and
+    // each folder that one is in is looked up among those ignored, by the start of the path as
+    // far as it, case aside. What that finds, IsUnder still decides. Every path was compared
+    // with every folder ignored instead: tens of millions of comparisons for a batch of folders
+    // learned, in a large repository with a bin and an obj to each of its projects.
+    static void NotWhereTracked(IndexFile index, Dictionary<string, List<(string Folder, string Prefix, byte[]? Ascii)>> ignored, Dictionary<string, bool> found)
+    {
+        var byPrefix = ignored.GetAlternateLookup<CharSpan>();
+        Span<char> buffer = stackalloc char[256];
+        var previous = ByteSpan.Empty;
+        for (var entry = 0; entry < index.Entries.Length; entry++)
+        {
+            var path = index.PathOf(entry);
+            var folder = path[..(path.LastIndexOf((byte)'/') + 1)];
+            if (folder.IsEmpty ||
+                folder.SequenceEqual(previous))
+            {
+                continue;
+            }
+
+            previous = folder;
+            var characters = buffer;
+            if (Encoding.UTF8.GetMaxCharCount(folder.Length) > characters.Length)
+            {
+                characters = new char[Encoding.UTF8.GetMaxCharCount(folder.Length)];
+            }
+
+            // A slash is a slash however the bytes around it read, so each folder the path is
+            // in ends at one here as it does in the path.
+            var text = characters[..Encoding.UTF8.GetChars(folder, characters)];
+            for (var at = 0; at < text.Length; at++)
+            {
+                if (text[at] != '/' ||
+                    !byPrefix.TryGetValue(text[..(at + 1)], out var under))
+                {
+                    continue;
+                }
+
+                foreach (var (ignoredFolder, prefix, ascii) in under)
+                {
+                    if (IsUnder(path, prefix, ascii))
+                    {
+                        found[ignoredFolder] = false;
+                    }
+                }
+            }
+        }
     }
 
     static Dictionary<string, bool> AllNotIgnored(Dictionary<string, bool> found, IReadOnlyCollection<string> folders)

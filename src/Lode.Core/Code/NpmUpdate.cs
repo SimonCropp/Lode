@@ -148,7 +148,7 @@ static partial class NpmUpdate
         var packages = new List<(string File, string Root, byte[] Json, PackageFile Package)>();
         foreach (var file in PackageFiles(folder, excluded ?? []))
         {
-            if (Root(Path.GetDirectoryName(file)!) is not { } root)
+            if (Root(Path.GetDirectoryName(file)!, folder) is not { } root)
             {
                 continue;
             }
@@ -443,27 +443,237 @@ static partial class NpmUpdate
          GitWorktrees.IsAdded(folder));
 
     /// <summary>
-    /// The folder with the lockfile a package installs by: its own, or for one in a workspace, the
-    /// workspace's, up as far as the repository goes. Null for a package with none.
+    /// The folder with the lockfile a package installs by: its own, or for one a workspace takes
+    /// in, the workspace's, looked for up as far as the repository goes, or as far as
+    /// <paramref name="folder"/>, the one updated, where it is in no repository. Null for a
+    /// package with none. A lockfile above a package is not its own unless the workspace there
+    /// takes it in: any lockfile above was taken, so a test's fixture in a repository with one at
+    /// its top had its versions raised, and in no repository one was looked for on up to the top
+    /// of the drive.
     /// </summary>
-    internal static string? Root(string directory)
+    internal static string? Root(string directory, string folder)
     {
+        if (HasLockfile(directory))
+        {
+            return directory;
+        }
+
+        var top = folder;
         for (var current = directory; current != null; current = Path.GetDirectoryName(current))
         {
-            if (managers.Any(_ => File.Exists(Path.Combine(current, _.Lockfile))))
+            if (CodeCommands.IsRepo(current))
             {
-                return current;
+                top = current;
+                break;
             }
+        }
 
-            var git = Path.Combine(current, ".git");
-            if (Directory.Exists(git) ||
-                File.Exists(git))
+        var above = directory;
+        while (!Locations.Same(above, top) &&
+               Path.GetDirectoryName(above) is { } parent)
+        {
+            above = parent;
+            if (HasLockfile(above) &&
+                TakesIn(above, directory))
             {
-                return null;
+                return above;
             }
         }
 
         return null;
+    }
+
+    static bool HasLockfile(string directory) =>
+        managers.Any(_ => File.Exists(Path.Combine(directory, _.Lockfile)));
+
+    /// <summary>
+    /// Whether the workspace in <paramref name="root"/> takes in the package in
+    /// <paramref name="directory"/>, as its package manager would: by the packages its
+    /// pnpm-workspace.yaml lists for pnpm, which reads nothing else, and by the workspaces of its
+    /// package.json for npm, yarn and bun. Each is a path from the workspace, or a pattern for
+    /// one, * for a folder and ** for any number of them, and one after a ! is left out.
+    /// </summary>
+    static bool TakesIn(string root, string directory)
+    {
+        var patterns = Workspaces(root);
+        if (Program(root) == "pnpm")
+        {
+            patterns = PnpmPackages(root);
+        }
+
+        // Matched as the package manager finds the packages: by the package.json in each.
+        var file = Path.GetRelativePath(root, directory).Replace('\\', '/') + "/package.json";
+        var taken = false;
+        foreach (var pattern in patterns)
+        {
+            var path = pattern.Trim().Replace('\\', '/');
+            var leftOut = path.StartsWith('!');
+            if (leftOut)
+            {
+                path = path[1..];
+            }
+
+            while (path.StartsWith("./", StringComparison.Ordinal))
+            {
+                path = path[2..];
+            }
+
+            path = path.TrimEnd('/');
+            if (path.Length == 0 ||
+                !Alternatives(path).Any(_ => Wildmatch.Match(_ + "/package.json", file, Wildmatch.PathName | Wildmatch.CaseFold)))
+            {
+                continue;
+            }
+
+            if (leftOut)
+            {
+                return false;
+            }
+
+            taken = true;
+        }
+
+        return taken;
+    }
+
+    // A pattern with {a,b} in it, as each pattern that is: packages/{app,lib} is packages/app and
+    // packages/lib.
+    static IEnumerable<string> Alternatives(string pattern)
+    {
+        var open = pattern.IndexOf('{');
+        var close = -1;
+        if (open >= 0)
+        {
+            close = pattern.IndexOf('}', open);
+        }
+
+        if (close < 0)
+        {
+            return [pattern];
+        }
+
+        return pattern[(open + 1)..close]
+            .Split(',')
+            .SelectMany(_ => Alternatives(pattern[..open] + _ + pattern[(close + 1)..]));
+    }
+
+    // The workspaces of the package.json in the folder: a list of them, or, as yarn also has it,
+    // an object with the list as its packages. None where it has none, or can't be read.
+    static List<string> Workspaces(string root)
+    {
+        var patterns = new List<string>();
+        try
+        {
+            using var document = Document(root);
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("workspaces", out var workspaces))
+            {
+                return patterns;
+            }
+
+            if (workspaces.ValueKind == JsonValueKind.Object &&
+                workspaces.TryGetProperty("packages", out var packages))
+            {
+                workspaces = packages;
+            }
+
+            if (workspaces.ValueKind != JsonValueKind.Array)
+            {
+                return patterns;
+            }
+
+            foreach (var workspace in workspaces.EnumerateArray())
+            {
+                if (workspace.ValueKind == JsonValueKind.String)
+                {
+                    patterns.Add(workspace.GetString()!);
+                }
+            }
+        }
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+
+        return patterns;
+    }
+
+    // One of the packages a pnpm-workspace.yaml lists, after its dash: in quotes of either kind,
+    // or as it is, and before any comment.
+    [GeneratedRegex("""^\s*(?:'(?<path>[^']*)'|"(?<path>[^"]*)"|(?<path>[^\s'"#].*?))(?:\s+#.*)?\s*$""")]
+    private static partial Regex YamlItem();
+
+    // Each of them listed between [ and ] instead, where a comma ends one that isn't in quotes.
+    [GeneratedRegex("""'(?<path>[^']*)'|"(?<path>[^"]*)"|(?<path>[^\s,'"\[\]][^,\[\]]*)""")]
+    private static partial Regex YamlListed();
+
+    // The packages the pnpm-workspace.yaml in the folder lists, under packages: one a line, each
+    // after a dash, or between [ and ]. None where it lists none, or there is no such file, as
+    // pnpm then installs for the package beside its lockfile alone.
+    static List<string> PnpmPackages(string root)
+    {
+        var patterns = new List<string>();
+        string[] lines;
+        try
+        {
+            lines = File.ReadAllLines(Path.Combine(root, "pnpm-workspace.yaml"));
+        }
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException)
+        {
+            return patterns;
+        }
+
+        const string key = "packages:";
+        var listing = false;
+        for (var at = 0; at < lines.Length; at++)
+        {
+            var text = lines[at].Trim();
+            if (text.Length == 0 ||
+                text.StartsWith('#'))
+            {
+                continue;
+            }
+
+            if (!listing)
+            {
+                // A key of the file's own, so at the start of its line.
+                if (!lines[at].StartsWith(key, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                listing = true;
+                text = text[key.Length..].TrimStart();
+                if (!text.StartsWith('['))
+                {
+                    continue;
+                }
+            }
+
+            if (text.StartsWith('['))
+            {
+                // As far as the ], on this line or one after.
+                while (!text.Contains(']') &&
+                       ++at < lines.Length)
+                {
+                    text += lines[at];
+                }
+
+                patterns.AddRange(YamlListed().Matches(text).Select(_ => _.Groups["path"].Value.Trim()));
+                break;
+            }
+
+            // The next key ends the list.
+            if (!text.StartsWith('-'))
+            {
+                break;
+            }
+
+            patterns.Add(YamlItem().Match(text[1..]).Groups["path"].Value);
+        }
+
+        return patterns;
     }
 
     /// <summary>
@@ -482,19 +692,25 @@ static partial class NpmUpdate
         return "npm";
     }
 
+    // The package.json in the folder, read as its dependencies are.
+    static JsonDocument Document(string root)
+    {
+        // A stream, as parsing one skips a BOM, where parsing bytes throws on one.
+        using var stream = File.OpenRead(Path.Combine(root, "package.json"));
+        return JsonDocument.Parse(
+            stream,
+            new()
+            {
+                CommentHandling = readerOptions.CommentHandling,
+                AllowTrailingCommas = readerOptions.AllowTrailingCommas
+            });
+    }
+
     static bool HasBuildScript(string root)
     {
         try
         {
-            // A stream, as parsing one skips a BOM, where parsing bytes throws on one.
-            using var stream = File.OpenRead(Path.Combine(root, "package.json"));
-            using var document = JsonDocument.Parse(
-                stream,
-                new()
-                {
-                    CommentHandling = readerOptions.CommentHandling,
-                    AllowTrailingCommas = readerOptions.AllowTrailingCommas
-                });
+            using var document = Document(root);
             return document.RootElement.TryGetProperty("scripts", out var scripts) &&
                    scripts.ValueKind == JsonValueKind.Object &&
                    scripts.TryGetProperty("build", out _);

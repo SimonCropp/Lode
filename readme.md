@@ -586,7 +586,8 @@ The **Code** page of [Options](#options) lists the excluded repositories, one a 
 
  * A range that isn't a plain version (`>=1 <2`, `1.x`, `workspace:`, `file:`, a git URL, an `npm:` alias) is left as it is.
  * So is a package the registry hasn't got, one from a registry of your company's say, which it names.
- * As Update NuGets takes only solutions using central package management, it takes only packages with a lockfile, their own or their workspace's, so a test's fixture is left alone.
+ * As Update NuGets takes only solutions using central package management, it takes only packages with a lockfile: their own, or that of a workspace that takes them in, by the `workspaces` in its `package.json`, or for pnpm the `packages` in its `pnpm-workspace.yaml`. So a test's fixture is left alone, one under a workspace's lockfile too.
+ * A workspace is looked for as far up as the repository goes, and in no repository no further up than the folder updated.
  * A workspace's packages depending on each other are never asked of the registry.
  * As Update NuGets does, it skips a fork, or a worktree added to a repository, found in the folder or one of several picked, as its packages are for its upstream or the repository to update. Pick one alone to update it.
 

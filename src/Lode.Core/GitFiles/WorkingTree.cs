@@ -1089,7 +1089,10 @@ sealed class WorkingTree
     // one found unchanged before and as it was then. One found unchanged now is kept for the
     // next read, unless it was written within a second of the read starting: written again
     // after it was listed, in the same tick of the clock its times come from, it would keep the
-    // times it was listed with, and be taken as unchanged whatever it held.
+    // times it was listed with, and be taken as unchanged whatever it held. Cancelled, it stops
+    // at the file it is on: a read its view had let go of, gone to another folder say, hashed
+    // all the rest for a state nothing waited for, beside the read begun in its place hashing
+    // the same files.
     void HashChanged(long started)
     {
         var settled = started - TimeSpan.TicksPerSecond;
@@ -1097,6 +1100,12 @@ sealed class WorkingTree
         var unchanged = new Dictionary<string, KnownContent.Unchanged>(StringComparer.Ordinal);
         foreach (var (entry, path, file) in toHash)
         {
+            if (cancel.IsCancellationRequested)
+            {
+                KeepSoFar(unchanged);
+                cancel.ThrowIfCancellationRequested();
+            }
+
             var pathText = index.PathText(entry);
             var id = index.Entries[entry].Id;
             var fileAttributes = Attributes().For(pathText);
@@ -1123,12 +1132,53 @@ sealed class WorkingTree
         KnownContent.Keep(repository.GitDir, index, repository.Config, unchanged);
     }
 
+    // What a read cancelled part way found unchanged, kept with what was known already, by this
+    // read as it began or by one since: of the files it never reached that is all there is, and
+    // each is used only while its file is as it was. The read that follows then hashes only
+    // what this one hadn't, where it hashed them all again.
+    void KeepSoFar(Dictionary<string, KnownContent.Unchanged> unchanged)
+    {
+        if (unchanged.Count == 0)
+        {
+            return;
+        }
+
+        if (KnownContent.Of(repository.GitDir, index, repository.Config) is { } known)
+        {
+            foreach (var (path, before) in known)
+            {
+                unchanged.TryAdd(path, before);
+            }
+        }
+
+        KnownContent.Keep(repository.GitDir, index, repository.Config, unchanged);
+    }
+
     // Whether the file's content, staged as git would stage it, is the blob staged. One deleted
     // since it was listed is left to git, to say it is gone.
     bool SameContent(int entry, string path, Dictionary<string, string> fileAttributes)
     {
         Hashing?.Invoke(path);
-        return CleanFilter.BlobId(CleanContent(entry, File.ReadAllBytes(path), fileAttributes)) == index.Entries[entry].Id;
+        return CleanFilter.BlobId(CleanContent(entry, ReadShared(path), fileAttributes)) == index.Entries[entry].Id;
+    }
+
+    // All of a file, shared for writing and deleting, as git reads one and as git's own files
+    // are read here. Read sharing it only with other readers, a file something else had open to
+    // write to, a database or a log in use say, couldn't be opened, which left the repository
+    // to git on every read, and while one was read nothing else could write to it or delete it.
+    // One that grows as it is read is read as long as it was, and one that shrinks as long as
+    // it is: either has changed, and is read again.
+    static byte[] ReadShared(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1, FileOptions.SequentialScan);
+        var bytes = new byte[stream.Length];
+        var read = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
+        if (read < bytes.Length)
+        {
+            Array.Resize(ref bytes, read);
+        }
+
+        return bytes;
     }
 
     AttributeRules? attributes;
