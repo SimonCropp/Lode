@@ -697,6 +697,8 @@ public class CodeMenuTests
     // there are any, which needs a message: the tag, until the message is typed in itself. A
     // name with a space is made one git takes, as History's Tag makes it, saying so. It can't be
     // pressed without a name to be had, or where every repository has diverged from origin.
+    // Changes on a branch behind origin's, which a commit would leave diverged from it, aren't
+    // offered to be committed, unless another repository's can be.
     [Test]
     public async Task WhatTagsQuestionTakes()
     {
@@ -714,8 +716,10 @@ public class CodeMenuTests
             Ahead = 1,
             Behind = 1
         };
+        var alone = new CodeCommands.WithTag(null, false, null, "main");
+        var refused = new CodeCommands.WithTag(null, false, new("Lode", false, "Pull first."), "main", 1);
 
-        using var plain = new CodeMenu.TagForm([new("Lode", clean, [])]);
+        using var plain = new CodeMenu.TagForm([new("Lode", clean, [], Goes: alone)]);
         var name = (TextBox) plain.Controls.Find("value", true).Single();
         var accept = plain.Controls.Find("accept", true).Single();
         await Assert.That(name.Text).IsEqualTo("2.0.1");
@@ -731,7 +735,7 @@ public class CodeMenuTests
         name.Text = "";
         await Assert.That(accept.Enabled).IsFalse();
 
-        using var withChanges = new CodeMenu.TagForm([new("Lode", changed, [])]);
+        using var withChanges = new CodeMenu.TagForm([new("Lode", changed, [], Goes: alone)]);
         var commitFirst = (CheckBox) withChanges.Controls.Find("commitFirst", true).Single();
         var message = (TextBox) withChanges.Controls.Find("message", true).Single();
         accept = withChanges.Controls.Find("accept", true).Single();
@@ -748,10 +752,200 @@ public class CodeMenuTests
         changedName.Text = "3.0.0";
         await Assert.That(withChanges.CommitMessage).IsEqualTo("Release");
 
-        using var blocked = new CodeMenu.TagForm([new("Lode", diverged, [])]);
+        using var blocked = new CodeMenu.TagForm([new("Lode", diverged, [], Goes: refused)]);
         await Assert.That(blocked.Controls.Find("accept", true).Single().Enabled).IsFalse();
-        using var partly = new CodeMenu.TagForm([new("Lode", diverged, []), new("Argon", clean, [])]);
+        using var partly = new CodeMenu.TagForm([new("Lode", diverged, [], Goes: refused), new("Argon", clean, [], Goes: alone)]);
         await Assert.That(partly.Controls.Find("accept", true).Single().Enabled).IsTrue();
+
+        var behind = new CodeMenu.TagRead("Lode", changed, [], Goes: alone, OnceCommitted: new("Lode", false, "Pull first."));
+        using var pullFirst = new CodeMenu.TagForm([behind]);
+        await Assert.That(pullFirst.Controls.Find("commitFirst", true)).IsEmpty();
+        await Assert.That(pullFirst.Controls.Find("accept", true).Single().Enabled).IsTrue();
+        using var oneCan = new CodeMenu.TagForm([behind, new("Argon", changed, [], Goes: alone)]);
+        await Assert.That(oneCan.Controls.Find("commitFirst", true)).IsNotEmpty();
+    }
+
+    // A branch tracking another remote's, a fork's upstream say, goes nowhere with the tag, which
+    // goes to origin alone. So one diverged from that remote's is tagged all the same, and what
+    // it has uncommitted can be committed first: only origin refusing the branch would leave
+    // the tag there without its commit.
+    [Test]
+    public async Task TagIsNotHeldByABranchDivergedFromAnotherRemotes()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateFork("Repo");
+        CodeCommandsTests.Scratch.Git(repo, "branch", "--set-upstream-to=upstream/main");
+        code.CommitUpstream("Repo", "upstream.txt", "upstream");
+        CodeCommandsTests.Scratch.Git(repo, "fetch", "upstream");
+        await File.WriteAllTextAsync(Path.Combine(repo, "local.txt"), "local");
+        CodeCommandsTests.Scratch.Git(repo, "add", ".");
+        CodeCommandsTests.Scratch.Git(repo, "commit", "-m", "Local");
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "changed");
+        var commit = CodeCommandsTests.Scratch.Git(repo, "rev-parse", "--short=7", "HEAD");
+
+        var read = CodeMenu.ReadForTag(repo);
+        var tagged = (await CodeMenu.TagEach([read], "v1.0", "Release")).Single();
+
+        await Assert.That((read.State!.UpstreamName, read.State.Ahead, read.State.Behind)).IsEqualTo(("upstream/main", 1, 1));
+        await Assert.That(tagged.Succeeded).IsTrue();
+        await Assert.That(CodeCommandsTests.Scratch.Git(repo, "log", "-1", "--format=%s", "v1.0")).IsEqualTo("Release");
+        await Assert.That(CodeCommandsTests.Scratch.Git(code.Origin("Repo"), "rev-parse", "v1.0^{commit}")).IsEqualTo(CodeCommandsTests.Scratch.Git(repo, "rev-parse", "HEAD"));
+        await Verify(CodeMenu.TagQuestion([read]))
+            .ScrubLinesWithReplace(_ => _.Replace(commit, "{Commit}"))
+            .Snapshot(
+                """
+                Tag the commit Repo has checked out, and push the tag to origin:
+
+                {Commit} Local
+
+                Its 1 uncommitted change won't be in the tag unless committed first, when the tag goes on the new commit instead.
+                """);
+        await Assert.That(Asked(read)).IsEqualTo((true, true));
+    }
+
+    // A branch behind origin's can't have its changes committed first: with a commit of its own
+    // each would have commits the other hasn't, origin would refuse the branch, and nothing be
+    // tagged. The question says so, to pull first, and offers no commit, where it used to offer
+    // one, make it, and then refuse the tag. Among several, where another's changes are
+    // committed first, it is left as it is, saying why: nothing committed, nothing tagged.
+    [Test]
+    public async Task TagSaysToPullBeforeCommittingOnABranchBehindOrigins()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var behind = code.CreateRepo("Behind");
+        await CommitOnOrigin(code, "Behind");
+        await File.WriteAllTextAsync(Path.Combine(behind, "tracked.txt"), "changed");
+        var changed = code.CreateRepo("Changed");
+        await File.WriteAllTextAsync(Path.Combine(changed, "tracked.txt"), "changed");
+        var commit = CodeCommandsTests.Scratch.Git(behind, "rev-parse", "--short=7", "HEAD");
+
+        var read = CodeMenu.ReadForTag(behind);
+        CodeMenu.TagRead[] reads = [read, CodeMenu.ReadForTag(changed)];
+        var results = await CodeMenu.TagEach(reads, "v1.0", "Release");
+
+        await Assert.That((read.State!.Ahead, read.State.Behind)).IsEqualTo((0, 1));
+        await Assert.That(CodeCommandsTests.Scratch.Git(behind, "rev-parse", "--short=7", "HEAD")).IsEqualTo(commit);
+        await Verify(
+                new
+                {
+                    alone = CodeMenu.TagQuestion([read]),
+                    several = CodeMenu.TagQuestion(reads),
+                    results,
+                    behind = new
+                    {
+                        status = CodeCommandsTests.Scratch.Git(behind, "status", "--porcelain"),
+                        tags = CodeCommandsTests.Scratch.Git(behind, "tag"),
+                        onOrigin = CodeCommandsTests.Scratch.Git(code.Origin("Behind"), "tag")
+                    },
+                    changed = new
+                    {
+                        status = CodeCommandsTests.Scratch.Git(changed, "status", "--porcelain"),
+                        tagged = CodeCommandsTests.Scratch.Git(changed, "log", "-1", "--format=%s", "v1.0"),
+                        onOrigin = CodeCommandsTests.Scratch.Git(code.Origin("Changed"), "tag")
+                    }
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .ScrubLinesWithReplace(_ => _.Replace(commit, "{Commit}"))
+            .Snapshot(
+                """
+                {
+                  alone:
+                Tag the commit Behind has checked out, and push the tag to origin:
+
+                {Commit} Initial
+
+                Its 1 uncommitted change won't be in the tag, and can't be committed first till pulled: main is behind origin's, so with a commit of its own each would have commits the other hasn't.,
+                  several:
+                Tag the commit each of 2 repositories has checked out, and push the tag to origin:
+
+                Behind: {Commit} Initial
+                Changed: {Commit} Initial
+
+                Changed has uncommitted changes, which won't be in the tag unless committed first.
+
+                Behind is behind origin, so won't be tagged with its changes committed first till pulled.,
+                  results: [
+                    {
+                      Repo: {Code}\Changed,
+                      Succeeded: true,
+                      Output:
+                [main {Sha}] Release
+                 1 file changed, 1 insertion(+), 1 deletion(-)
+                Tagged v1.0
+                To {Code}\origins\Changed.git
+                   {Sha}..{Sha}  HEAD -> main
+                 * [new tag]         v1.0 -> v1.0
+                    },
+                    {
+                      Repo: {Code}\Behind,
+                      Succeeded: false,
+                      Output: main is behind origin's, so a commit made first couldn't be pushed with the tag: nothing was committed, tagged or pushed. Pull first.
+                    }
+                  ],
+                  behind: {
+                    status: M tracked.txt,
+                    tags: ,
+                    onOrigin:
+                  },
+                  changed: {
+                    status: ,
+                    tagged: Release,
+                    onOrigin: v1.0
+                  }
+                }
+                """);
+        await Assert.That(Asked(read)).IsEqualTo((true, false));
+        await Assert.That(Asked(reads)).IsEqualTo((true, true));
+    }
+
+    // One diverged from origin's is refused, as what tags refuses it: origin wouldn't take the
+    // branch, so the tag would be there without its commit.
+    [Test]
+    public async Task TagIsRefusedABranchDivergedFromOrigins()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        await CommitOnOrigin(code, "Repo");
+        await File.WriteAllTextAsync(Path.Combine(repo, "local.txt"), "local");
+        CodeCommandsTests.Scratch.Git(repo, "add", ".");
+        CodeCommandsTests.Scratch.Git(repo, "commit", "-m", "Local");
+        var commit = CodeCommandsTests.Scratch.Git(repo, "rev-parse", "--short=7", "HEAD");
+
+        var read = CodeMenu.ReadForTag(repo);
+
+        await Verify(CodeMenu.TagQuestion([read]))
+            .ScrubLinesWithReplace(_ => _.Replace(commit, "{Commit}"))
+            .Snapshot(
+                """
+                Tag the commit Repo has checked out, and push the tag to origin:
+
+                {Commit} Local
+
+                main and origin's have each got commits the other hasn't, so it can't be tagged till pulled.
+                """);
+        await Assert.That(Asked(read)).IsEqualTo((false, false));
+    }
+
+    // Whether Tag's question of the repositories read, a name typed in, can be answered Tag, and
+    // whether it offers to commit first. The last thing a test asks: a window made on its thread
+    // has what is awaited afterwards come back by the thread's messages, which nothing here
+    // dispatches.
+    static (bool CanTag, bool OffersCommit) Asked(params CodeMenu.TagRead[] reads)
+    {
+        using var form = new CodeMenu.TagForm(reads);
+        form.Controls.Find("value", true).Single().Text = "v1.0";
+        return (form.Controls.Find("accept", true).Single().Enabled, form.Controls.Find("commitFirst", true).Length > 0);
+    }
+
+    // Gives origin a commit the repository hasn't, pushed from another clone, and fetches it.
+    static async Task CommitOnOrigin(CodeCommandsTests.Scratch code, string name)
+    {
+        var other = code.Clone(name, $"{name}Other");
+        await File.WriteAllTextAsync(Path.Combine(other, "elsewhere.txt"), "from elsewhere");
+        CodeCommandsTests.Scratch.Git(other, "add", ".");
+        CodeCommandsTests.Scratch.Git(other, "commit", "-m", "Elsewhere");
+        CodeCommandsTests.Scratch.Git(other, "push", "origin");
+        CodeCommandsTests.Scratch.Git(code.At(name), "fetch");
     }
 
     // What Tag asks is text to select and copy, the commit's SHA and subject say, not a label,
@@ -769,7 +963,8 @@ public class CodeMenuTests
                     Tag = "17.1.0"
                 },
                 [],
-                "refs or cleanup")
+                "refs or cleanup",
+                new(null, false, null, "main"))
         ]);
         form.Show();
         Application.DoEvents();
@@ -894,7 +1089,8 @@ public class CodeMenuTests
                     Tag = "17.1.0"
                 },
                 [],
-                "refs or cleanup")
+                "refs or cleanup",
+                new("HEAD:refs/heads/main", false, null, "main", 1))
         ]);
         form.Show();
         Application.DoEvents();

@@ -1132,6 +1132,89 @@ public class CodeMenuActionsTests
                 """);
     }
 
+    // Git tag…, told to commit the changes first, commits in the repository it can and tags it,
+    // and leaves the one whose branch is behind origin's as it is, saying to pull first: its
+    // commit couldn't be pushed with the tag, so used to be made and then left untagged.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task TagCommitsFirstOnlyWhereTheCommitCanGoWithIt()
+    {
+        using var code = new Scratch();
+        var behind = code.CreateRepo("Behind");
+        var other = code.Clone("Behind", "BehindOther");
+        await CommitNew(other, "elsewhere.txt", "Elsewhere");
+        Scratch.Git(other, "push", "origin");
+        Scratch.Git(behind, "fetch");
+        await File.WriteAllTextAsync(Path.Combine(behind, "tracked.txt"), "changed");
+        var changed = code.CreateRepo("Changed");
+        await File.WriteAllTextAsync(Path.Combine(changed, "tracked.txt"), "changed");
+        var head = Scratch.Git(behind, "rev-parse", "HEAD");
+        using var owner = new Control();
+        using var answers = new Answers
+        {
+            Form = _ =>
+            {
+                _.Controls.Find("value", true).Single().Text = "1.0.0";
+                ((CheckBox) _.Controls.Find("commitFirst", true).Single()).Checked = true;
+                return Task.FromResult(DialogResult.OK);
+            }
+        };
+
+        Command(owner, code.Root, [behind, changed], "gitTag")();
+        var entry = await Ended();
+
+        var made = Scratch.Git(changed, "rev-parse", "--short=7", "HEAD");
+        await Assert.That(Scratch.Git(behind, "rev-parse", "HEAD")).IsEqualTo(head);
+        await Verify(
+                new
+                {
+                    said = Said(entry),
+                    behind = new
+                    {
+                        status = Scratch.Git(behind, "status", "--porcelain"),
+                        tags = Scratch.Git(behind, "tag")
+                    },
+                    changed = new
+                    {
+                        subject = Subject(changed),
+                        atHead = Scratch.Git(changed, "tag", "--points-at", "HEAD"),
+                        onOrigin = TagsOnOrigin(changed)
+                    }
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .ScrubLinesWithReplace(_ => _.Replace(made, "{Commit}"))
+            .Snapshot(
+                """
+                {
+                  said:
+                Git tag: Failed
+                1 of 2 failed
+                Behind: FAILED
+                  main is behind origin's, so a commit made first couldn't be pushed with the tag: nothing was committed, tagged or pushed. Pull first.
+
+                Changed: done
+                  [main {Commit}] 1.0.0
+                  1 file changed, 1 insertion(+), 1 deletion(-)
+                  Tagged 1.0.0
+                  To {Code}\origins\Changed.git
+                  {Sha}..{Sha}  HEAD -> main
+                  * [new tag]         1.0.0 -> 1.0.0,
+                  behind: {
+                    status: M tracked.txt,
+                    tags:
+                  },
+                  changed: {
+                    subject: 1.0.0,
+                    atHead: 1.0.0,
+                    onOrigin: [
+                      refs/tags/1.0.0
+                    ]
+                  }
+                }
+                """);
+    }
+
     // History's Tag tags the commit picked, and pushes the tag; its Delete tag offers the
     // commit's tag, and deletes it, from origin too.
     [Test]

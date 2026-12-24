@@ -945,6 +945,15 @@ static class CodeCommands
         if (commitMessage != null &&
             HasChanges(repo))
         {
+            // A branch diverged from origin's, or behind it, would be refused the tag once
+            // committed in: said before the commit, which would be kept, pushed nowhere, with no
+            // tag. Tag's dialog leaves such a one out already, but by what it read as it asked,
+            // which a fetch since, while it was open, may have changed.
+            if ((BranchToPushWithTag(repo, commit).Failed ?? RefusedOnceCommitted(repo)) is { } refused)
+            {
+                return refused;
+            }
+
             var commitResult = CommitAll(repo, commitMessage, "nothing was committed, tagged or pushed", cancel);
             if (!commitResult.Succeeded)
             {
@@ -1073,6 +1082,41 @@ static class CodeCommands
         }
 
         return new($"{commit}:{merge.Output.Trim()}", false, null, branch, ahead);
+    }
+
+    /// <summary>
+    /// Why a tag couldn't follow a commit made now on the branch checked out, where it couldn't:
+    /// the branch is behind the one on origin it tracks, as of the last fetch, so with a commit
+    /// of its own each would have commits the other hasn't, and
+    /// <see cref="BranchToPushWithTag"/> fail. Null where it could. For Tag to say so before
+    /// what is uncommitted is committed: found out only afterwards, the commit was made, pushed
+    /// nowhere, and nothing tagged.
+    /// </summary>
+    internal static RepoResult? RefusedOnceCommitted(string repo)
+    {
+        var symbolic = Git(repo, "symbolic-ref", "--quiet", "--short", "HEAD");
+        if (!symbolic.Succeeded)
+        {
+            return null;
+        }
+
+        var branch = symbolic.Output.Trim();
+        var remote = Git(repo, "config", "--get", $"branch.{branch}.remote");
+        if (!remote.Succeeded ||
+            remote.Output.Trim() != "origin")
+        {
+            return null;
+        }
+
+        var counted = Git(repo, "rev-list", "--count", "HEAD..@{upstream}");
+        if (!counted.Succeeded ||
+            !int.TryParse(counted.Output, out var behind) ||
+            behind == 0)
+        {
+            return null;
+        }
+
+        return new(repo, false, $"{branch} is behind origin's, so a commit made first couldn't be pushed with the tag: nothing was committed, tagged or pushed. Pull first.");
     }
 
     /// <summary>

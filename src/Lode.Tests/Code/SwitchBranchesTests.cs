@@ -132,6 +132,62 @@ public class SwitchBranchesTests
                 """);
     }
 
+    // A branch another worktree of the repository has checked out, which git won't check out
+    // twice, isn't one to switch to: not offered where nothing else would switch to it, from the
+    // repository or from the worktree, whose main is the repository's. Among several, that
+    // repository is left, and said to be, while the rest switch. Merge current branch into, which
+    // checks nothing out, has that repository and the branch all the same, to say why it is left.
+    [Test]
+    public async Task ABranchAnotherWorktreeHasIsLeft()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        var tree = code.At("Tree");
+        CodeCommandsTests.Scratch.Git(repo, "worktree", "add", "-b", "feature", tree);
+        CodeCommandsTests.Scratch.Git(repo, "branch", "free");
+        var clone = code.Clone("Repo", "Clone");
+        CodeCommandsTests.Scratch.Git(clone, "branch", "feature");
+
+        var alone = new[] { CodeMenu.ReadForSwitch(repo) };
+        var feature = alone[0].Listing.All.Single(_ => _.Name == "feature");
+        // Git itself refuses it, which is why it isn't asked to.
+        await Assert.That(GitBranches.Switch(repo, "main", feature, false, Cancel.None).Succeeded).IsFalse();
+        await Assert.That(CodeMenu.SwitchChoices(alone).Select(_ => _.Name)).IsEquivalentTo(["free"]);
+        await Assert.That(CodeMenu.SwitchTargets(alone, "feature")).IsEmpty();
+
+        var fromTree = new[] { CodeMenu.ReadForSwitch(tree) };
+        await Assert.That(CodeMenu.SwitchChoices(fromTree).Select(_ => _.Name)).IsEquivalentTo(["free"]);
+
+        var both = new[] { alone[0], CodeMenu.ReadForSwitch(clone) };
+        await Assert.That(CodeMenu.SwitchChoices(both).Select(_ => _.Name)).IsEquivalentTo(["feature"]);
+        await Assert.That(CodeMenu.SwitchTargets(both, "feature").Select(_ => _.Read.Repo)).IsEquivalentTo([clone]);
+        var aloneSays = CodeMenu.SwitchPreview(alone, "feature");
+        var bothSay = CodeMenu.SwitchPreview(both, "feature");
+        await Assert.That((aloneSays.CanGo, bothSay.CanGo)).IsEqualTo((false, true));
+
+        await Assert.That(CodeMenu.SwitchChoices(alone, checkedOutElsewhere: true).Select(_ => _.Name)).IsEquivalentTo(["feature", "free"]);
+        await Assert.That(CodeMenu.MergeIntoTargets(both, "feature").Select(_ => _.Read.Repo)).IsEquivalentTo([repo, clone]);
+        await Assert.That(CodeMenu.MergeIntoPreview(both, "feature", Cancel.None).Text)
+            .Contains($"Repo: feature is checked out in {tree}, so it can't be changed from here: merge main into it there.");
+
+        await Verify(
+                new
+                {
+                    alone = aloneSays.Text,
+                    both = bothSay.Text
+                })
+            .Snapshot(
+                """
+                {
+                  alone: Another worktree of Repo, Tree, has feature checked out, which git won't check out twice.,
+                  both:
+                Switch 1 of 2 repositories to feature: Clone.
+
+                Left, as another worktree has it checked out: Repo.
+                }
+                """);
+    }
+
     // Switch to and Update from default branch name it, where every repository's is the same.
     [Test]
     public async Task DefaultBranchNamed()

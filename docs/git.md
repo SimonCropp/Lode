@@ -120,11 +120,11 @@ A branch right-clicked in the status bar's branches:
 
 ## Tag
 
-**Tag** tags the commit checked out and pushes the tag to origin, offering the one after the latest, 2.0.1 after 2.0.0. The tag is annotated, its name its message, and signed where your git config says, `tag.gpgSign`.
+**Tag** tags the commit checked out and pushes the tag to origin, offering the one after the latest, 2.0.1 after 2.0.0, or 2024.01.06 after 2024.01.05. The tag is annotated, its name its message, and signed where your git config says, `tag.gpgSign`.
 
  * Commits not yet pushed go with it, in the one push, so origin's branch has the commit tagged, and a branch origin hasn't got goes too; both go or neither does.
- * Uncommitted changes aren't in the tag unless **Commit the changes first** is ticked, with a message, as Push commits them.
- * A branch diverged from origin's is left, to be pulled first. Detached, the tag goes alone.
+ * Uncommitted changes aren't in the tag unless **Commit the changes first** is ticked, with a message, as Push commits them. On a branch behind origin's they can't be committed first, as the commit would leave it diverged from origin's: it says so, to pull first, and where another repository's are committed, that one is left as it is, nothing committed or tagged.
+ * A branch diverged from origin's is left, to be pulled first. Detached, or on a branch tracking another remote's, a fork's upstream say, the tag goes alone.
  * Offered only for repositories, not a folder holding them. Deleting a tag is History's.
 
 
@@ -210,7 +210,7 @@ Uncommitted changes can be left on the branch, stashed, or brought along; those 
 
 **Clean up**, beside **New branch**, [cleans up the repository's branches](#clean-up-branches). It also makes, renames and deletes branches, copies a branch's name, and checks one out in a new worktree. Right-click the branch checked out for what the Git menu does with it: switch to or update from the default branch, merge, squash and merge, rebase, and tag.
 
-A branch another [worktree](#worktrees) has checked out, which git won't check out twice, says which after its name, and picking it goes to that worktree instead, as GitHub Desktop does. Where that worktree's folder has gone, it asks to remove the worktree, then switches.
+A branch another [worktree](#worktrees) has checked out, which git won't check out twice, says which after its name, and picking it goes to that worktree instead, as GitHub Desktop does. Where that worktree's folder has gone, it asks to remove the worktree, then switches. **Git switch branch…** leaves a repository with the branch in another worktree as it is, saying so, and doesn't offer a branch none could switch to.
 
 
 ## Worktrees

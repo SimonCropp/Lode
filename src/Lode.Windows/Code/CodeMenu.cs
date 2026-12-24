@@ -525,7 +525,7 @@ static class CodeMenu
             return;
         }
 
-        var choices = SwitchChoices(reads);
+        var choices = SwitchChoices(reads, checkedOutElsewhere: true);
         if (choices.Count == 0)
         {
             MessageBoxes.Show(owner, $"No other branch is in every one of the {Repositories(reads.Count)}.", "Merge current branch into", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -574,7 +574,7 @@ static class CodeMenu
     /// picked: those with a branch checked out other than it.
     /// </summary>
     internal static List<SwitchTarget> MergeIntoTargets(IReadOnlyList<SwitchRead> reads, string picked) =>
-        SwitchTargets(reads, picked)
+        SwitchTargets(reads, picked, checkedOutElsewhere: true)
             .Where(_ => _.Read.Listing.Current != null)
             .ToList();
 
@@ -966,9 +966,11 @@ static class CodeMenu
     /// as, feature for origin/feature, ordered as the status bar's list starts: the default
     /// branch of every one first, then those long-lived by name, in the order of
     /// <see cref="GitBranches.LongLivedNames"/>, then the one with the most recent commit. Not
-    /// one every repository is on already, as nothing would switch.
+    /// one every repository is on already, or has checked out in another worktree, as nothing
+    /// would switch.
     /// </summary>
-    internal static List<GitBranches.Branch> SwitchChoices(IReadOnlyList<SwitchRead> reads) =>
+    /// <param name="checkedOutElsewhere">As <see cref="SwitchTargets"/> has it.</param>
+    internal static List<GitBranches.Branch> SwitchChoices(IReadOnlyList<SwitchRead> reads, bool checkedOutElsewhere = false) =>
         reads
             .SelectMany(_ => _.Listing.All
                 .DistinctBy(GitBranches.LocalName)
@@ -976,7 +978,7 @@ static class CodeMenu
             .GroupBy(_ => GitBranches.LocalName(_.branch), StringComparer.Ordinal)
             .Where(_ => _.Count() == reads.Count)
             .Select(_ => new GitBranches.Branch(_.Key, false, _.Max(entry => entry.branch.Committed), false))
-            .Where(_ => SwitchTargets(reads, _.Name).Count > 0)
+            .Where(_ => SwitchTargets(reads, _.Name, checkedOutElsewhere).Count > 0)
             .OrderBy(_ => ChoiceGroup(reads, _.Name))
             .ThenByDescending(_ => _.Committed)
             .ThenBy(_ => _.Name, StringComparer.OrdinalIgnoreCase)
@@ -1004,12 +1006,18 @@ static class CodeMenu
     /// <summary>
     /// The repositories that would switch to <paramref name="picked"/>, each with its branch of
     /// that name: one of the name itself, local before remote, otherwise one only on a remote
-    /// checked out as that name, origin's before another's. Not those on it already, or without it.
+    /// checked out as that name, origin's before another's. Not those on it already, or without
+    /// it, nor those with it checked out in another worktree, which git won't check out twice:
+    /// switched to all the same, git refused, saying the worktree already used it.
     /// </summary>
-    internal static List<SwitchTarget> SwitchTargets(IReadOnlyList<SwitchRead> reads, string picked) =>
+    /// <param name="checkedOutElsewhere">Whether those with it checked out in another worktree
+    /// are among them all the same, as Merge current branch into has them, which switches
+    /// nothing, and says of each why it is left.</param>
+    internal static List<SwitchTarget> SwitchTargets(IReadOnlyList<SwitchRead> reads, string picked, bool checkedOutElsewhere = false) =>
         reads
             .Select(_ => (read: _, branch: BranchFor(_, picked)))
             .Where(_ => _.branch != null &&
+                        (checkedOutElsewhere || _.branch.Worktree == null) &&
                         _.read.Listing.Current != GitBranches.LocalName(_.branch))
             .Select(_ => new SwitchTarget(_.read, _.branch!))
             .ToList();
@@ -1035,8 +1043,8 @@ static class CodeMenu
 
     /// <summary>
     /// What Switch branch would do with <paramref name="picked"/>: which repositories switch to
-    /// it, which are on it already, and which have changes, that it asks
-    /// about. It can go where any would switch.
+    /// it, which are on it already, which are left as another worktree of theirs has it checked
+    /// out, and which have changes, that it asks about. It can go where any would switch.
     /// </summary>
     internal static GitMerging.Preview SwitchPreview(IReadOnlyList<SwitchRead> reads, string picked)
     {
@@ -1051,7 +1059,13 @@ static class CodeMenu
         {
             if (targets is not [var target])
             {
-                return new($"{Path.GetFileName(reads[0].Repo)} is on {local} already.", false);
+                var name = Path.GetFileName(reads[0].Repo);
+                if (BranchFor(reads[0], picked)?.Worktree is { } worktree)
+                {
+                    return new($"Another worktree of {name}, {Path.GetFileName(worktree)}, has {local} checked out, which git won't check out twice.", false);
+                }
+
+                return new($"{name} is on {local} already.", false);
             }
 
             var lines = new List<string>();
@@ -1084,19 +1098,32 @@ static class CodeMenu
             .Where(_ => _.Listing.Current == local)
             .Select(_ => Path.GetFileName(_.Repo))
             .ToList();
+        var elsewhere = reads
+            .Where(_ => BranchFor(_, picked)?.Worktree != null)
+            .Select(_ => Path.GetFileName(_.Repo))
+            .ToList();
         var notes = new List<string>();
-        if (switching.Count == 0)
+        if (switching.Count > 0)
+        {
+            notes.Add($"Switch {switching.Count} of {Repositories(reads.Count)} to {local}: {NameList(switching)}.");
+        }
+        else if (elsewhere.Count == 0)
         {
             notes.Add($"Every repository is on {local} already.");
         }
         else
         {
-            notes.Add($"Switch {switching.Count} of {Repositories(reads.Count)} to {local}: {NameList(switching)}.");
+            notes.Add($"No repository can switch to {local}.");
         }
 
         if (onIt.Count > 0)
         {
             notes.Add($"On it already: {NameList(onIt)}.");
+        }
+
+        if (elsewhere.Count > 0)
+        {
+            notes.Add($"Left, as another worktree has it checked out: {NameList(elsewhere)}.");
         }
 
         var changed = targets
@@ -1571,9 +1598,71 @@ static class CodeMenu
     /// <summary>
     /// What Tag knows of a repository as it asks: its state, the tags its commit checked out has
     /// already, and the commit's subject. A state that couldn't be read is null, and says nothing.
+    /// <paramref name="Goes"/> is what goes to origin with the tag, or that the branch is
+    /// refused it, and <paramref name="OnceCommitted"/> why it would be refused it once what is
+    /// uncommitted were committed first, where it would: each as what tags decides it,
+    /// <see cref="CodeCommands.BranchToPushWithTag"/> and
+    /// <see cref="CodeCommands.RefusedOnceCommitted"/>, rather than worked out again from the
+    /// state. Worked out here, a branch tracking a fork's, and diverged from that, was said to
+    /// need pulling, and Tag couldn't be pressed, though its tag goes to origin alone.
     /// </summary>
-    internal sealed record TagRead(string Repo, GitState? State, IReadOnlyList<string> AtHead, string? Subject = null)
+    internal sealed record TagRead(string Repo, GitState? State, IReadOnlyList<string> AtHead, string? Subject = null, CodeCommands.WithTag Goes = default, CodeCommands.RepoResult? OnceCommitted = null)
     {
+        /// <summary>
+        /// Whether it is left untagged, its branch diverged from origin's, to be pulled first.
+        /// </summary>
+        public bool Refused => Goes.Failed != null;
+
+        /// <summary>
+        /// Whether its commits origin's branch hasn't got go with the tag.
+        /// </summary>
+        public bool TakesCommits =>
+            Goes is
+            {
+                BranchRef: not null,
+                NewBranch: false,
+                Ahead: > 0
+            };
+
+        /// <summary>
+        /// Whether its branch goes with the tag, as origin hasn't got it: one tracking none, or
+        /// one whose branch on origin has gone, which the push makes again.
+        /// </summary>
+        public bool TakesBranch =>
+            State?.Commit != null &&
+            Goes.BranchRef != null &&
+            !TakesCommits;
+
+        /// <summary>
+        /// Whether no branch is checked out, so the tag goes alone.
+        /// </summary>
+        public bool Detached =>
+            State?.Commit != null &&
+            Goes is
+            {
+                Branch: null,
+                BranchRef: null,
+                Failed: null
+            };
+
+        /// <summary>
+        /// Why what it has uncommitted can't be committed first, where it can't: its branch has
+        /// diverged from origin's, or would have with a commit more, being behind it. Null where
+        /// it can be, or nothing is uncommitted.
+        /// </summary>
+        public CodeCommands.RepoResult? CommitFirstRefused
+        {
+            get
+            {
+                if (State is not {Changes: > 0})
+                {
+                    return null;
+                }
+
+                return Goes.Failed ?? OnceCommitted;
+            }
+        }
+
         /// <summary>
         /// The commit checked out, as History shows it: its short SHA, then its subject. Null
         /// before the first commit, or where the state couldn't be read.
@@ -1632,12 +1721,40 @@ static class CodeMenu
             folders,
             async (progress, cancel) =>
             {
-                var results = await CodeCommands.Tag(repos, name, progress, cancel, message);
+                var results = await TagEach(reads, name, message, progress, cancel);
                 GitCache.MarkStale(repos);
                 return CodeCommands.GitOutcome(results);
             });
     }
 
+    /// <summary>
+    /// Tags the commit each repository read has checked out with <paramref name="name"/>, and
+    /// pushes the tag, as <see cref="CodeCommands"/>' Tag does, committing what is uncommitted
+    /// first where there is a <paramref name="message"/>. A repository whose commit would then
+    /// be refused the tag, its branch diverged from origin's or behind it, is left as it is
+    /// instead, saying why, as the question said it would be: committed in all the same, it
+    /// kept a commit pushed nowhere, and no tag.
+    /// </summary>
+    internal static async Task<List<CodeCommands.RepoResult>> TagEach(IReadOnlyList<TagRead> reads, string name, string? message, IProgress<string>? progress = null, Cancel cancel = default)
+    {
+        bool LeftAsItIs(TagRead read) =>
+            message != null &&
+            read.CommitFirstRefused != null;
+
+        var repos = reads
+            .Where(_ => !LeftAsItIs(_))
+            .Select(_ => _.Repo)
+            .ToList();
+        var results = await CodeCommands.Tag(repos, name, progress, cancel, message);
+        results.AddRange(
+            reads
+                .Where(LeftAsItIs)
+                .Select(_ => _.CommitFirstRefused!));
+        return results;
+    }
+
+    // What goes with the tag, and whether a commit made first would be refused it, are asked of
+    // what tags: see TagRead. The second only where there is something to commit.
     internal static TagRead ReadForTag(string repo)
     {
         var state = GitState.FromGit(repo, Cancel.None);
@@ -1655,26 +1772,21 @@ static class CodeMenu
             subject = log.Output.Trim();
         }
 
-        return new(repo, state, tags, subject);
-    }
-
-    /// <summary>
-    /// Whether the branch checked out has diverged from the one it tracks, as of the last fetch:
-    /// Tag leaves it, as origin would refuse the push.
-    /// </summary>
-    internal static bool Diverged(GitState? state) =>
-        state is
+        CodeCommands.RepoResult? onceCommitted = null;
+        if (state is {Changes: > 0})
         {
-            Upstream: true,
-            Ahead: > 0,
-            Behind: > 0
-        };
+            onceCommitted = CodeCommands.RefusedOnceCommitted(repo);
+        }
+
+        return new(repo, state, tags, subject, CodeCommands.BranchToPushWithTag(repo), onceCommitted);
+    }
 
     /// <summary>
     /// What Tag asks: what it tags, each commit with its short SHA and subject, then what else goes, or doesn't: commits not yet pushed,
     /// which go with the tag, a branch origin hasn't got, which goes too, no branch, so the tag
     /// goes alone, a branch diverged from origin's, left till pulled, the tags the commit has
-    /// already, and changes not committed, which aren't in the tag unless committed first.
+    /// already, and changes not committed, which aren't in the tag unless committed first, or
+    /// can't be committed first till pulled, on a branch behind origin's.
     /// </summary>
     internal static string TagQuestion(IReadOnlyList<TagRead> reads)
     {
@@ -1693,29 +1805,37 @@ static class CodeMenu
                 lines.Add($"Tag the commit {name} has checked out, and push the tag to origin.");
             }
 
-            if (read.State is { } state)
+            var branch = read.Goes.Branch;
+            if (read.Refused)
             {
-                if (Diverged(state))
-                {
-                    lines.Add($"{state.Branch} and origin's have each got commits the other hasn't, so it can't be tagged till pulled.");
-                }
-                else if (state is {Upstream: true, Ahead: > 0})
-                {
-                    var go = state.Ahead == 1 ? "goes" : "go";
-                    lines.Add($"Its {GitState.CountOf(state.Ahead, "commit")} not yet pushed {go} with the tag, so origin's {state.Branch} has the commit tagged.");
-                }
-                else if (state is {Upstream: false, Branch: { } branch, Commit: not null})
-                {
-                    lines.Add($"{branch} goes to origin with the tag, as origin hasn't got it yet.");
-                }
-                else if (state is {Branch: null, Commit: not null})
-                {
-                    lines.Add("No branch is checked out, so the tag goes alone.");
-                }
+                lines.Add($"{branch} and origin's have each got commits the other hasn't, so it can't be tagged till pulled.");
+            }
+            else if (read.TakesCommits)
+            {
+                var ahead = read.Goes.Ahead;
+                var go = ahead == 1 ? "goes" : "go";
+                lines.Add($"Its {GitState.CountOf(ahead, "commit")} not yet pushed {go} with the tag, so origin's {branch} has the commit tagged.");
+            }
+            else if (read.TakesBranch)
+            {
+                lines.Add($"{branch} goes to origin with the tag, as origin hasn't got it yet.");
+            }
+            else if (read.Detached)
+            {
+                lines.Add("No branch is checked out, so the tag goes alone.");
+            }
 
-                if (state.Changes > 0)
+            // Nothing of the changes where it can't be tagged at all.
+            if (read is {Refused: false, State: {Changes: > 0} state})
+            {
+                var changes = GitState.CountOf(state.Changes, "uncommitted change");
+                if (read.CommitFirstRefused == null)
                 {
-                    lines.Add($"Its {GitState.CountOf(state.Changes, "uncommitted change")} won't be in the tag unless committed first, when the tag goes on the new commit instead.");
+                    lines.Add($"Its {changes} won't be in the tag unless committed first, when the tag goes on the new commit instead.");
+                }
+                else
+                {
+                    lines.Add($"Its {changes} won't be in the tag, and can't be committed first till pulled: {branch} is behind origin's, so with a commit of its own each would have commits the other hasn't.");
                 }
             }
 
@@ -1776,19 +1896,21 @@ static class CodeMenu
             }
         }
 
-        Note(_ => Diverged(_.State), "has diverged from origin, so won't be tagged till pulled.", "have diverged from origin, so won't be tagged till pulled.");
-        Note(_ => !Diverged(_.State) && _.State is {Upstream: true, Ahead: > 0}, "has commits not yet pushed, which go with the tag.", "have commits not yet pushed, which go with the tag.");
-        Note(_ => _.State is {Upstream: false, Branch: not null, Commit: not null}, "is on a branch origin hasn't got yet, which goes with the tag.", "are on branches origin hasn't got yet, which go with the tag.");
-        Note(_ => _.State is {Branch: null, Commit: not null}, "has no branch checked out, so the tag goes alone.", "have no branch checked out, so the tag goes alone.");
+        Note(_ => _.Refused, "has diverged from origin, so won't be tagged till pulled.", "have diverged from origin, so won't be tagged till pulled.");
+        Note(_ => _.TakesCommits, "has commits not yet pushed, which go with the tag.", "have commits not yet pushed, which go with the tag.");
+        Note(_ => _.TakesBranch, "is on a branch origin hasn't got yet, which goes with the tag.", "are on branches origin hasn't got yet, which go with the tag.");
+        Note(_ => _.Detached, "has no branch checked out, so the tag goes alone.", "have no branch checked out, so the tag goes alone.");
         Note(_ => _.AtHead.Count > 0, "is tagged already.", "are tagged already.");
-        Note(_ => _.State is {Changes: > 0}, "has uncommitted changes, which won't be in the tag unless committed first.", "have uncommitted changes, which won't be in the tag unless committed first.");
+        Note(_ => _.State is {Changes: > 0} && _.CommitFirstRefused == null, "has uncommitted changes, which won't be in the tag unless committed first.", "have uncommitted changes, which won't be in the tag unless committed first.");
+        Note(_ => _ is {Refused: false, CommitFirstRefused: not null}, "is behind origin, so won't be tagged with its changes committed first till pulled.", "are behind origin, so won't be tagged with their changes committed first till pulled.");
         return string.Join("\n\n", lines);
     }
 
     /// <summary>
     /// The tag to offer: the one after each repository's most recent, 2.0.1 after 2.0.0, v1.3
-    /// after v1.2, where it is the same for every one. Nothing where they differ, or a tag isn't
-    /// numbers and dots, a pre-release say, whose next there is no telling.
+    /// after v1.2, 2024.01.06 after 2024.01.05, where it is the same for every one. Nothing
+    /// where they differ, or a tag isn't numbers and dots, a pre-release say, whose next there
+    /// is no telling.
     /// </summary>
     internal static string SuggestTag(IReadOnlyList<TagRead> reads)
     {
@@ -1828,7 +1950,11 @@ static class CodeMenu
             return null;
         }
 
-        parts[^1] = (last + 1).ToString(CultureInfo.InvariantCulture);
+        // Kept as wide as it was, where zeros made it so: without them, 2024.01.6 was offered
+        // after 2024.01.05. One with no zero left to use grows, 100 after 099, as 10 after 9.
+        parts[^1] = (last + 1)
+            .ToString(CultureInfo.InvariantCulture)
+            .PadLeft(parts[^1].Length, '0');
         return prefix + string.Join('.', parts);
     }
 
@@ -2901,9 +3027,9 @@ static class CodeMenu
 
     /// <summary>
     /// Tag's question: what goes with the tag, the tag's name, offered as the one after the
-    /// latest, and, where anything is uncommitted, whether to commit it first, and with what
-    /// message. Tag can't be pressed where every repository has diverged from origin, as none
-    /// would be tagged.
+    /// latest, and, where anything is uncommitted that can be committed first, whether to, and
+    /// with what message. Tag can't be pressed where every repository has diverged from origin,
+    /// as none would be tagged.
     /// </summary>
     internal class TagForm : Form
     {
@@ -3007,7 +3133,7 @@ static class CodeMenu
             AcceptButton = accept;
             CancelButton = cancel;
 
-            var blocked = reads.All(_ => Diverged(_.State));
+            var blocked = reads.All(_ => _.Refused);
 
             void UpdateAccept() =>
                 accept.Enabled = !blocked &&
@@ -3037,7 +3163,9 @@ static class CodeMenu
                 UpdateAccept();
             }
 
-            if (reads.Any(_ => _.State is {Changes: > 0}))
+            // Only where some repository's changes can be: offered to one behind origin's branch,
+            // the commit was made, and then refused the tag.
+            if (reads.Any(_ => _.State is {Changes: > 0} && _.CommitFirstRefused == null))
             {
                 commitFirst = new()
                 {

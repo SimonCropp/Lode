@@ -3588,6 +3588,84 @@ public class CodeCommandsTests
                 """);
     }
 
+    // What is uncommitted isn't committed first where the tag would then be refused, the branch
+    // behind origin's, or diverged from it, as last fetched: committed in all the same, it kept
+    // a commit pushed nowhere, and no tag.
+    [Test]
+    public async Task TagCommitsNothingWhereItWouldThenBeRefused()
+    {
+        using var code = new Scratch();
+        var behind = code.CreateRepo("Behind");
+        var diverged = code.CreateRepo("Diverged");
+        await File.WriteAllTextAsync(Path.Combine(diverged, "local.txt"), "local");
+        Scratch.Git(diverged, "add", ".");
+        Scratch.Git(diverged, "commit", "-m", "Local");
+        foreach (var name in new[]
+                 {
+                     "Behind",
+                     "Diverged"
+                 })
+        {
+            var other = code.Clone(name, $"{name}Other");
+            await File.WriteAllTextAsync(Path.Combine(other, "elsewhere.txt"), "from elsewhere");
+            Scratch.Git(other, "add", ".");
+            Scratch.Git(other, "commit", "-m", "Elsewhere");
+            Scratch.Git(other, "push", "origin");
+            var repo = code.At(name);
+            Scratch.Git(repo, "fetch");
+            await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "changed");
+        }
+
+        var behindBefore = Scratch.Git(behind, "rev-parse", "HEAD");
+        var divergedBefore = Scratch.Git(diverged, "rev-parse", "HEAD");
+
+        var results = await CodeCommands.Tag([behind, diverged], "v1.0", commitMessage: "Release");
+
+        await Assert.That(Scratch.Git(behind, "rev-parse", "HEAD")).IsEqualTo(behindBefore);
+        await Assert.That(Scratch.Git(diverged, "rev-parse", "HEAD")).IsEqualTo(divergedBefore);
+        await Verify(
+                new
+                {
+                    results,
+                    status = new
+                    {
+                        behind = Scratch.Git(behind, "status", "--porcelain"),
+                        diverged = Scratch.Git(diverged, "status", "--porcelain")
+                    },
+                    tags = new
+                    {
+                        behind = Scratch.Git(behind, "tag"),
+                        diverged = Scratch.Git(diverged, "tag")
+                    }
+                })
+            .ScrubLinesWithReplace(code.Scrub)
+            .Snapshot(
+                """
+                {
+                  results: [
+                    {
+                      Repo: {Code}\Behind,
+                      Succeeded: false,
+                      Output: main is behind origin's, so a commit made first couldn't be pushed with the tag: nothing was committed, tagged or pushed. Pull first.
+                    },
+                    {
+                      Repo: {Code}\Diverged,
+                      Succeeded: false,
+                      Output: main and origin's have each got commits the other hasn't, so nothing was tagged or pushed. Pull first.
+                    }
+                  ],
+                  status: {
+                    behind: M tracked.txt,
+                    diverged: M tracked.txt
+                  },
+                  tags: {
+                    behind: ,
+                    diverged:
+                  }
+                }
+                """);
+    }
+
     // A branch origin hasn't got goes with the tag, and tracks origin's from then on. Detached,
     // the tag goes alone.
     [Test]
@@ -3646,7 +3724,8 @@ public class CodeCommandsTests
     }
 
     // The tag offered is the one after the latest, where that is numbers and dots, and the same
-    // for every repository.
+    // for every repository. Its last part stays as wide as it was, where zeros made it so: a
+    // date's 05 is followed by 06, not 6.
     [Test]
     public async Task TheTagOffered()
     {
@@ -3659,7 +3738,7 @@ public class CodeCommandsTests
         await Verify(
                 new
                 {
-                    after = new[] { "2.0.0", "v1.9", "7", "133.0.88364-dev", "release" }.ToDictionary(_ => _, CodeMenu.NextTag),
+                    after = new[] { "2.0.0", "v1.9", "7", "133.0.88364-dev", "release", "2024.01.05", "2024.01.09", "1.007", "0.099", "v1.2.3", "1.2.3-beta.01" }.ToDictionary(_ => _, CodeMenu.NextTag),
                     afterNone = CodeMenu.NextTag(null),
                     same = CodeMenu.SuggestTag([Read("2.0.0"), Read("2.0.0")]),
                     differing = CodeMenu.SuggestTag([Read("2.0.0"), Read("1.0.0")]),
@@ -3669,10 +3748,16 @@ public class CodeCommandsTests
                 """
                 {
                   after: {
+                    0.099: 0.100,
+                    1.007: 1.008,
+                    1.2.3-beta.01: null,
                     133.0.88364-dev: null,
                     2.0.0: 2.0.1,
+                    2024.01.05: 2024.01.06,
+                    2024.01.09: 2024.01.10,
                     7: 8,
                     release: null,
+                    v1.2.3: v1.2.4,
                     v1.9: v1.10
                   },
                   same: 2.0.1,
@@ -3697,7 +3782,8 @@ public class CodeCommandsTests
     }
 
     // What Tag asks says what it tags, by short SHA and subject, what goes with the tag, and what
-    // doesn't.
+    // doesn't, each as what tags says it goes: alone, with the branch's commits, with a branch
+    // origin hasn't got, or not at all, the branch diverged from origin's.
     [Test]
     public async Task WhatTagAsks()
     {
@@ -3709,30 +3795,32 @@ public class CodeCommandsTests
         {
             Files = [new("tracked.txt", GitChange.Modified), new("new.txt", GitChange.Untracked)]
         };
+        var alone = new CodeCommands.WithTag(null, false, null, "main");
+        var refused = new CodeCommands.WithTag(null, false, new(@"C:\Code\Lode", false, "Pull first."), "main", 1);
 
         await Verify(
                 new
                 {
-                    clean = CodeMenu.TagQuestion([new(@"C:\Code\Lode", clean, [], "Release 2.0.1")]),
+                    clean = CodeMenu.TagQuestion([new(@"C:\Code\Lode", clean, [], "Release 2.0.1", alone)]),
                     ahead = CodeMenu.TagQuestion([
                         new(@"C:\Code\Lode", clean with
                         {
                             Ahead = 1
-                        }, ["2.0.0"])
+                        }, ["2.0.0"], Goes: new("HEAD:refs/heads/main", false, null, "main", 1))
                     ]),
                     diverged = CodeMenu.TagQuestion([
                         new(@"C:\Code\Lode", clean with
                         {
                             Ahead = 2,
                             Behind = 1
-                        }, [])
+                        }, [], Goes: refused)
                     ]),
                     newBranch = CodeMenu.TagQuestion([
                         new(@"C:\Code\Lode", clean with
                         {
                             Branch = "feature",
                             UpstreamName = null
-                        }, [])
+                        }, [], Goes: new("HEAD:refs/heads/feature", true, null, "feature"))
                     ]),
                     detached = CodeMenu.TagQuestion([
                         new(@"C:\Code\Lode", clean with
@@ -3741,19 +3829,19 @@ public class CodeCommandsTests
                             UpstreamName = null
                         }, [])
                     ]),
-                    changed = CodeMenu.TagQuestion([new(@"C:\Code\Lode", changed, [], "Fix the build")]),
+                    changed = CodeMenu.TagQuestion([new(@"C:\Code\Lode", changed, [], "Fix the build", alone)]),
                     several = CodeMenu.TagQuestion(
                     [
                         new(@"C:\Code\Argon", changed with
                         {
                             Ahead = 3
-                        }, []),
+                        }, [], Goes: new("HEAD:refs/heads/main", false, null, "main", 3)),
                         new(@"C:\Code\Lode", clean with
                         {
                             Ahead = 1,
                             Behind = 1
-                        }, []),
-                        new(@"C:\Code\Morph", changed, ["1.0"]),
+                        }, [], Goes: refused),
+                        new(@"C:\Code\Morph", changed, ["1.0"], Goes: alone),
                         new(@"C:\Code\Unread", null, [])
                     ])
                 })
