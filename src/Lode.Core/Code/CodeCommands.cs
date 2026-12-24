@@ -480,10 +480,37 @@ static class CodeCommands
     /// <summary>
     /// <paramref name="remote"/> alone fetched, as quietly as <see cref="FetchQuietly"/>, for
     /// switching branches, which fetches without being asked to. A branch deleted there goes
-    /// from here too, as with <see cref="Fetch"/>.
+    /// from here too, as with <see cref="Fetch"/>. Stopped once it has gone on
+    /// <paramref name="longest"/>, <see cref="FetchTurn.Longest"/> unless given, as the background
+    /// fetch is, saying so: on a connection that stalled, a remote that stopped answering part
+    /// way say, git waits for ever, and it had the repository's turn to fetch, and whatever
+    /// waited on it, for as long.
     /// </summary>
-    internal static RepoResult FetchRemoteQuietly(string repo, string remote, Cancel cancel) =>
-        InTurn(repo, cancel, () => AskingNothing(repo, ["fetch", "--prune", remote], cancel));
+    internal static RepoResult FetchRemoteQuietly(string repo, string remote, Cancel cancel, TimeSpan? longest = null)
+    {
+        using var tooLong = CancelSource.CreateLinkedTokenSource(cancel);
+        tooLong.CancelAfter(longest ?? FetchTurn.Longest);
+        var limit = tooLong.Token;
+        var fetched = InTurn(repo, limit, () => AskingNothing(repo, ["fetch", "--prune", remote], limit));
+        if (fetched.Succeeded ||
+            cancel.IsCancellationRequested ||
+            !limit.IsCancellationRequested)
+        {
+            return fetched;
+        }
+
+        // Stopped here, not cancelled by anyone, which is what git's run says of it.
+        var said = fetched.Output;
+        if (said.EndsWith(cancelled, StringComparison.Ordinal))
+        {
+            said = said[..^cancelled.Length];
+        }
+
+        return fetched with
+        {
+            Output = $"{said.TrimEnd()}\nStopped, as it had gone on too long: {remote} may have stopped answering.".Trim()
+        };
+    }
 
     static RepoResult AskingNothing(string repo, string[] fetch, Cancel cancel) =>
         Git(repo, cancel, network: true, null, ["-c", "credential.interactive=false", .. fetch], quietly);

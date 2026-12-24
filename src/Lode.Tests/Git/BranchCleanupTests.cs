@@ -545,7 +545,7 @@ public class BranchCleanupTests
         var results = await BranchCleanup.Delete([local], fromRemote: false, null, Cancel.None);
 
         await Assert.That(results.Single().Succeeded).IsTrue();
-        await Assert.That(Git(repo, "stash", "list", "--format=%gs")).IsEqualTo("On local: Lode kept:local");
+        await Assert.That(Git(repo, "stash", "list", "--format=%gs")).IsEqualTo("On local: Lode deleted:local");
     }
 
     // One pushed to on its remote since it was last fetched, by someone else say, stays there,

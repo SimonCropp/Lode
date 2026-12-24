@@ -22,8 +22,9 @@ static class GitStashes
 
         /// <summary>
         /// What the stash is, in words: its message, Lode's own as what they are, changes left on
-        /// a branch switched off, and one made without a message as work in progress on the
-        /// commit it was made on.
+        /// a branch switched off, those left on one since deleted apart from those a switch
+        /// couldn't stash, and one made without a message as work in progress on the commit it
+        /// was made on.
         /// </summary>
         public string Text
         {
@@ -33,6 +34,11 @@ static class GitStashes
                 if (message.StartsWith(GitBranches.ClashedMarker, StringComparison.Ordinal))
                 {
                     return $"Changes left on {message[GitBranches.ClashedMarker.Length..]} that clashed coming back";
+                }
+
+                if (message.StartsWith(GitBranches.DeletedMarker, StringComparison.Ordinal))
+                {
+                    return $"Changes left on {message[GitBranches.DeletedMarker.Length..]}, since deleted";
                 }
 
                 if (message.StartsWith(GitBranches.KeptMarker, StringComparison.Ordinal))

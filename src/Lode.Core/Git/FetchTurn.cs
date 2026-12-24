@@ -15,9 +15,19 @@ static class FetchTurn
     /// How long a fetch the user asked for waits its turn before it goes ahead without it. The
     /// background fetch has no end of its own, and one stalled, on a connection that dropped as
     /// the machine slept say, would otherwise hold every Pull of the repository after it,
-    /// each waiting with nothing said, for as long as it hung.
+    /// each waiting with nothing said, for as long as it hung. A switch waits as long, and no
+    /// longer, for the fetch made ahead of it: see <see cref="GitBranches.SwitchOnceFetched"/>.
     /// </summary>
     internal static readonly TimeSpan Patience = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// The longest a fetch nobody asked for goes on before it is stopped, the background
+    /// fetch's, and the one the status bar's branches or a switch makes: one on a connection
+    /// that stalled, which git can wait on for ever, had the repository's turn for as long as it
+    /// hung. Long enough for any fetch getting somewhere, and the user's own Fetch and Pull wait
+    /// for none this long: see <see cref="Patience"/>.
+    /// </summary>
+    internal static readonly TimeSpan Longest = TimeSpan.FromMinutes(10);
 
     /// <summary>
     /// Waits for the repository's turn, and holds it until disposed. Cancelled as it waits, it

@@ -82,6 +82,7 @@ A merge left part way by conflicts:
  * Right-click one to **Restore** it, its changes put back, new files too, and the stash dropped, or **Discard** it, having asked, as that can't be undone.
  * A stash that clashes with what is there now is kept, and its clashes are files in conflict, to settle as a merge's are, **Use the file from** the branch or the stash.
  * One git refuses to restore, over changes it would overwrite, changes nothing, and is kept too.
+ * Changes left on a branch that is then deleted stay, as left on a branch since deleted, and aren't put back on a branch made later with its name.
  * Neither stashing nor restoring is offered part way through a merge or rebase, or with conflicts left.
 
 

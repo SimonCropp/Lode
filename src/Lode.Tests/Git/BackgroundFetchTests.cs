@@ -347,6 +347,51 @@ public class BackgroundFetchTests
         await Assert.That(FetchTurn.Patience).IsEqualTo(TimeSpan.FromSeconds(30));
     }
 
+    // A fetch that has the repository's turn and never lets go of it, the one the status bar's
+    // branches make as they open, stalled, say, holds the background fetch only so long: how
+    // long a background fetch goes on counts from before it waits its turn. It isn't fetched
+    // beside whatever has the turn, and once it is due again, and the turn free, it is fetched.
+    // The wait had no end, and what stops a background fetch began only after it, so the
+    // repository was never fetched in the background again.
+    [Test]
+    public async Task WaitsItsTurnOnlySoLong()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        var clock = new Clock(DateTimeOffset.UtcNow);
+        var counting = new Counting();
+        var ended = new ConcurrentQueue<string>();
+        using var fetcher = new BackgroundFetch(
+            InCode(code),
+            () => [repo],
+            clock,
+            () => [],
+            _ =>
+            {
+                foreach (var fetched in _)
+                {
+                    ended.Enqueue(fetched);
+                }
+            },
+            counting.Fetch,
+            longest: TimeSpan.FromSeconds(1));
+
+        List<string> whileHeld;
+        using (FetchTurn.Take(repo, Cancel.None))
+        {
+            await fetcher.Tick().WaitAsync(TimeSpan.FromSeconds(20));
+            whileHeld = counting.Fetched.ToList();
+        }
+
+        var gaveUp = ended.ToList();
+        clock.Now += TimeSpan.FromHours(2);
+        await fetcher.Tick().WaitAsync(TimeSpan.FromSeconds(20));
+
+        await Assert.That(whileHeld).IsEmpty();
+        await Assert.That(gaveUp).IsEquivalentTo([repo]);
+        await Assert.That(counting.Fetched).IsEquivalentTo([repo]);
+    }
+
     // Not while the Actions panel runs anything on it, one of Lode's git actions say: on a
     // worktree of it, which shares its branches, or a folder inside it, or one holding it. Once
     // those have ended, it is. The Actions panel is every window's, so this takes turns with the

@@ -138,6 +138,94 @@ public class GitBranchesTests
         await Assert.That(remote.Other.Select(_ => _.Name)).IsEquivalentTo(["feature"]);
     }
 
+    // Origin's default branch renamed, master to main say, and the local branch still master,
+    // tracking it: master is the default, though not of its name. There was none: origin's main
+    // isn't listed, as master tracks it, and no local branch has its name.
+    [Test]
+    public Task TheDefaultIsTheLongLivedBranchTrackingOriginsThoughNamedOtherwise()
+    {
+        var refs = Lines(
+            Ref("refs/heads/feature", "refs/remotes/origin/feature", current: true),
+            Ref("refs/heads/master", "refs/remotes/origin/main"),
+            Ref("refs/remotes/origin/HEAD"),
+            Ref("refs/remotes/origin/feature"),
+            Ref("refs/remotes/origin/main"),
+            Ref("refs/remotes/origin/master"));
+        var reflog = Lines(
+            "checkout: moving from master to feature",
+            "checkout: moving from feature to master");
+
+        return Verify(Describe(GitBranches.Parse(refs, "main", reflog, "")))
+            .Snapshot(
+                """
+                {
+                  Current: feature,
+                  Default: master,
+                  LongLived: [
+                    origin/master (remote)
+                  ],
+                  Recent: [
+                    feature
+                  ],
+                  Other: []
+                }
+                """);
+    }
+
+    // A branch made from origin's default branch tracks it too, as git switch -c fix origin/main
+    // has it, and is no default branch, whichever comes first: with no local branch of the
+    // default, origin's is, listed though the fixes track it, to be switched to. There was none.
+    [Test]
+    public async Task ABranchMadeFromOriginsDefaultIsNotTheDefault()
+    {
+        var refs = Lines(
+            Ref("refs/heads/fix", "refs/remotes/origin/main", current: true),
+            Ref("refs/heads/other-fix", "refs/remotes/origin/main"),
+            Ref("refs/remotes/origin/HEAD"),
+            Ref("refs/remotes/origin/main"));
+
+        var listing = GitBranches.Parse(refs, "main", "", "");
+
+        await Verify(Describe(listing))
+            .Snapshot(
+                """
+                {
+                  Current: fix,
+                  Default: origin/main,
+                  LongLived: [],
+                  Recent: [],
+                  Other: [
+                    fix,
+                    other-fix
+                  ]
+                }
+                """);
+        await Assert.That(listing.All.Where(listing.IsKeptForGood).Select(_ => _.Name)).IsEquivalentTo(["origin/main"]);
+    }
+
+    // In a clone whose main was renamed master, still tracking origin's main: master is the
+    // default, and Clean up branches weighs the others against it, rather than say there is none.
+    [Test]
+    public async Task ReadsADefaultNamedOtherwiseThanOrigins()
+    {
+        using var code = new Scratch();
+        code.CreateRepo("Repo");
+        var clone = code.Clone("Repo", "Clone");
+        Scratch.Git(clone, "branch", "-m", "main", "master");
+        Scratch.Git(clone, "branch", "feature");
+
+        var listing = GitBranches.Read(clone, Cancel.None);
+        var feature = BranchCleanup.Read(clone, Cancel.None).Branches.Single();
+
+        await Assert.That(listing.Default).IsNotNull();
+        await Assert.That(listing.Default!.Name).IsEqualTo("master");
+        await Assert.That(listing.Default.Upstream).IsEqualTo("origin/main");
+        await Assert.That(listing.All.Select(Describe)).IsEquivalentTo(["master", "feature"], CollectionOrdering.Matching);
+        await Assert.That(feature.Name).IsEqualTo("feature");
+        await Assert.That(feature.Default).IsEqualTo("master");
+        await Assert.That(BranchCleanup.Difference(feature)).IsEqualTo("Merged");
+    }
+
     // Git-flow's: origin's HEAD is develop, and develop is checked out, so a branch dialog lists
     // master first, long-lived, before the fixes switched to recently. Switched to more recently
     // than them, it takes none of their five places.
@@ -409,6 +497,43 @@ public class GitBranchesTests
         await Assert.That(listing.IsEmpty).IsTrue();
     }
 
+    // With log.showSignature set, as it can be for every git log of the user's own, the
+    // branches are read without a signature checked: git ran gpg for each entry of HEAD's
+    // reflog whose commit is signed, a thousand of them at most, to find the branches switched
+    // to, and wrote what gpg said among them. A stand-in signs, as gpg would, and would check,
+    // here a script noting each time it is run.
+    [Test]
+    public async Task ReadingChecksNoSignature()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var ran = code.At("gpg.log");
+        var gpg = code.At("gpg.sh");
+        await File.WriteAllTextAsync(
+            gpg,
+            $"""
+                #!/bin/sh
+                echo "$*" >> '{ran.Replace('\\', '/')}'
+                cat > /dev/null
+                printf -- '-----BEGIN PGP SIGNATURE-----\nstand-in\n-----END PGP SIGNATURE-----\n'
+                printf '\n[GNUPG:] SIG_CREATED D 1 8 00 0 STAND-IN\n' >&2
+                """.ReplaceLineEndings("\n"));
+        Scratch.Git(repo, "config", "gpg.program", gpg.Replace('\\', '/'));
+        Scratch.Git(repo, "config", "log.showSignature", "true");
+        Scratch.Git(repo, "-c", "commit.gpgSign=true", "commit", "--allow-empty", "-m", "Signed");
+        Scratch.Git(repo, "switch", "-c", "feature");
+        Scratch.Git(repo, "switch", "main");
+        var signing = (await File.ReadAllLinesAsync(ran)).Length;
+
+        var listing = GitBranches.Read(repo, Cancel.None);
+
+        await Assert.That(Scratch.Git(repo, "cat-file", "commit", "HEAD")).Contains("gpgsig ");
+        await Assert.That(signing).IsEqualTo(1);
+        await Assert.That((await File.ReadAllLinesAsync(ran)).Length).IsEqualTo(1);
+        await Assert.That(listing.Error).IsNull();
+        await Assert.That(listing.Recent.Select(_ => _.Name)).IsEquivalentTo(["feature"]);
+    }
+
     static GitBranches.Branch Local(string name) =>
         new(name, false, null, false);
 
@@ -480,6 +605,8 @@ public class GitBranchesTests
 
     // The changes left on a branch deleted are kept, in Stashed changes, as no branch's: a
     // branch made later with the same name had them put back on it, on first coming to it.
+    // Stashed changes says what they are, changes left on a branch since deleted: marked as
+    // those a switch couldn't stash are, they were said to be those, of a switch never made.
     [Test]
     public async Task ChangesLeftOnABranchDeletedAreNoLaterBranchs()
     {
@@ -496,7 +623,8 @@ public class GitBranchesTests
         await Assert.That(deleted.Succeeded).IsTrue();
         await Assert.That(back.Succeeded).IsTrue();
         await Assert.That(Read(repo, "tracked.txt")).IsEqualTo("original");
-        await Assert.That(Stashes(repo)).IsEqualTo("On feature: Lode kept:feature");
+        await Assert.That(Stashes(repo)).IsEqualTo("On feature: Lode deleted:feature");
+        await Assert.That(GitStashes.Read(repo, Cancel.None).Single().Text).IsEqualTo("Changes left on feature, since deleted");
     }
 
     // Left, a change and a file git doesn't track are stashed, and the branch switched to has
@@ -874,6 +1002,143 @@ public class GitBranchesTests
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Output).StartsWith("Couldn't fetch origin first, so what origin has is as of its last fetch:");
         await Assert.That(Branch(repo)).IsEqualTo("main");
+    }
+
+    // The fetch the branches started as they opened, still going, on a connection that stalled
+    // say, holds the switch only so long: it switches all the same, with what origin had when
+    // last fetched, and says so, fetching nothing beside the one still going. It waited for as
+    // long as that fetch hung, which git can for ever.
+    [Test]
+    public async Task AFetchStillGoingHoldsTheSwitchOnlySoLong()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "work");
+        var stalled = new TaskCompletionSource<GitBranches.RemoteFetch?>();
+
+        var result = await GitBranches.SwitchOnceFetched(repo, "work", Tracking("main"), leave: false, stalled.Task, Cancel.None, TimeSpan.FromMilliseconds(500))
+            .WaitAsync(TimeSpan.FromSeconds(20));
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(result.Output).StartsWith("Couldn't fetch origin first, so what origin has is as of its last fetch:\norigin was still being fetched");
+        await Assert.That(Branch(repo)).IsEqualTo("main");
+        await Assert.That(File.Exists(Path.Combine(repo, ".git", "FETCH_HEAD"))).IsFalse();
+    }
+
+    // Cancelled while it waits for that fetch, nothing is switched: the wait ends at once, not
+    // once it has gone on long enough for the switch to go ahead.
+    [Test]
+    public async Task CancelledWaitingForTheFetchNothingIsSwitched()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "work");
+        var stalled = new TaskCompletionSource<GitBranches.RemoteFetch?>();
+        using var cancelling = new CancelSource(TimeSpan.FromMilliseconds(300));
+
+        var switching = GitBranches.SwitchOnceFetched(repo, "work", Tracking("main"), leave: false, stalled.Task, cancelling.Token, TimeSpan.FromSeconds(20));
+
+        await Assert.That(() => switching.WaitAsync(TimeSpan.FromSeconds(20))).Throws<OperationCanceledException>();
+        await Assert.That(Branch(repo)).IsEqualTo("work");
+    }
+
+    // The fetch a switch makes itself, of a remote that has stopped answering, holds it only so
+    // long too: Git switch branch…, across the repositories of a folder, waited on each for as
+    // long as it hung. The fetch goes on, until the remote lets go of it, or it is stopped.
+    [Test]
+    public async Task ItsOwnFetchStillGoingHoldsTheSwitchOnlySoLong()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "work");
+        using var silent = new Silent();
+        Scratch.Git(repo, "remote", "set-url", "origin", silent.Url);
+        Scratch.Git(repo, "config", "http.proxy", "");
+
+        var result = await Task.Run(() => GitBranches.FetchAndSwitch(repo, "work", Tracking("main"), leave: false, null, Cancel.None, TimeSpan.FromSeconds(2)))
+            .WaitAsync(TimeSpan.FromSeconds(30));
+        using (var stillFetching = FetchTurn.Take(repo, Cancel.None, TimeSpan.Zero))
+        {
+            await Assert.That(stillFetching.Has).IsFalse();
+        }
+
+        // Hung up on, the fetch ends, and lets go of the repository's turn.
+        silent.Dispose();
+        using var ended = FetchTurn.Take(repo, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(result.Output).StartsWith("Couldn't fetch origin first, so what origin has is as of its last fetch:\norigin was still being fetched");
+        await Assert.That(Branch(repo)).IsEqualTo("main");
+        await Assert.That(ended.Has).IsTrue();
+    }
+
+    // Cancelled while its own fetch is going, the fetch is stopped, letting go of the
+    // repository's turn, and nothing is switched, which the switch says.
+    [Test]
+    public async Task CancelledWhileItsOwnFetchIsGoingNothingIsSwitched()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "work");
+        using var silent = new Silent();
+        Scratch.Git(repo, "remote", "set-url", "origin", silent.Url);
+        Scratch.Git(repo, "config", "http.proxy", "");
+        using var cancelling = new CancelSource(TimeSpan.FromSeconds(1));
+
+        var result = await Task.Run(() => GitBranches.FetchAndSwitch(repo, "work", Tracking("main"), leave: false, null, cancelling.Token, TimeSpan.FromSeconds(20)))
+            .WaitAsync(TimeSpan.FromSeconds(30));
+        using var turn = FetchTurn.Take(repo, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsFalse();
+        await Assert.That(result.Output).IsEqualTo("Cancelled");
+        await Assert.That(Branch(repo)).IsEqualTo("work");
+        await Assert.That(turn.Has).IsTrue();
+    }
+
+    // The fetch the branches make as they open is stopped once it has gone on too long, on a
+    // remote that has stopped answering here, and says so, letting go of the repository's turn
+    // to fetch. Git waits on such a connection for ever, and it held the turn for as long: the
+    // background fetch of the repository waited for it, and never fetched again.
+    [Test]
+    public async Task TheFetchAsTheBranchesOpenIsStoppedOnceItHasGoneOnTooLong()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        using var silent = new Silent();
+        Scratch.Git(repo, "remote", "set-url", "origin", silent.Url);
+        Scratch.Git(repo, "config", "http.proxy", "");
+        var listing = GitBranches.Read(repo, Cancel.None);
+
+        var fetched = await GitBranches.FetchAsOpened(repo, Task.FromResult(listing), TimeSpan.FromSeconds(2))
+            .WaitAsync(TimeSpan.FromSeconds(30));
+        using var turn = FetchTurn.Take(repo, Cancel.None, TimeSpan.Zero);
+
+        await Assert.That(fetched!.Remote).IsEqualTo("origin");
+        await Assert.That(fetched.Result.Succeeded).IsFalse();
+        await Assert.That(fetched.Result.Output).EndsWith("Stopped, as it had gone on too long: origin may have stopped answering.");
+        await Assert.That(GitBranches.Brought(fetched)).IsFalse();
+        await Assert.That(turn.Has).IsTrue();
+    }
+
+    /// <summary>
+    /// Stands in for a remote that has stopped answering: git connects to it, on the loopback
+    /// address, so nothing leaves the machine, and is told nothing, so waits on it until it is
+    /// disposed, which hangs up.
+    /// </summary>
+    sealed class Silent : IDisposable
+    {
+        TcpListener listener = new(IPAddress.Loopback, 0);
+
+        public Silent()
+        {
+            listener.Start();
+            Url = $"http://127.0.0.1:{((IPEndPoint) listener.LocalEndpoint).Port}/octo/repo.git";
+        }
+
+        public string Url { get; }
+
+        public void Dispose() =>
+            listener.Stop();
     }
 
     // As the branches open: origin, which the branch checked out tracks, is fetched, and the

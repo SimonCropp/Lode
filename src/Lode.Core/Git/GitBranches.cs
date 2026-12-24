@@ -7,8 +7,9 @@ static class GitBranches
 {
     /// <summary>
     /// A branch to switch to: a local one, feature say, or one only on a remote, origin/feature,
-    /// that no local branch tracks. <paramref name="Committed"/> is when its last commit was
-    /// made. <paramref name="Stashed"/> when changes left on it are stashed, waiting for it.
+    /// that no local branch tracks, or that is origin's default branch, where no local branch
+    /// is the default. <paramref name="Committed"/> is when its last commit was made.
+    /// <paramref name="Stashed"/> when changes left on it are stashed, waiting for it.
     /// <paramref name="Upstream"/> is the remote branch a local one tracks, origin/feature say.
     /// <paramref name="Worktree"/> is the folder of another worktree of the repository that has
     /// it checked out, where one has: git won't check a branch out in two at once, so switching
@@ -107,7 +108,13 @@ static class GitBranches
 
     // How a stash is marked that git made for a switch but couldn't finish, whose changes
     // couldn't all be put back in the folder: not left on the branch, so not one to put back.
+    // The changes left on a branch since deleted were marked so too, until they had a mark of
+    // their own, and those kept then still are.
     internal const string KeptMarker = "Lode kept:";
+
+    // How the stash of the changes left on a branch is marked once the branch is deleted: no
+    // branch's, so not one to put back on a branch made later with the same name.
+    internal const string DeletedMarker = "Lode deleted:";
 
     /// <summary>
     /// The repository's branches, as git has them now, without going to origin: the list is
@@ -130,8 +137,9 @@ static class GitBranches
 
         // A repository with no commits yet has no reflog, one never stashed in no stashes, and
         // one git flow isn't set up in no config of it, and git fails for each: then there are
-        // none.
-        var reflog = CodeCommands.Git(repo, cancel, network: false, "log", "-g", "--format=%gs", "-n", "1000", "HEAD", "--");
+        // none. No signature is checked for the reflog, as log.showSignature would have gpg run
+        // for each of its entries whose commit is signed, and write what it said among them.
+        var reflog = CodeCommands.Git(repo, cancel, network: false, "log", "-g", "--no-show-signature", "--format=%gs", "-n", "1000", "HEAD", "--");
         var stashes = CodeCommands.Git(repo, cancel, network: false, "stash", "list", "--format=%gs");
         var gitFlow = CodeCommands.Git(repo, cancel, network: false, "config", "--get-regexp", @"^gitflow\.branch\.");
         return Parse(
@@ -234,9 +242,8 @@ static class GitBranches
         var localNames = locals.Select(_ => _.Name).ToHashSet(StringComparer.Ordinal);
         var remoteNames = remotes.Select(_ => _.Name).ToHashSet(StringComparer.Ordinal);
 
-        // A remote branch a local one tracks is that branch, so is listed once, as the local one.
         // One tracking a remote branch git no longer has has seen it deleted from the remote.
-        var branches = locals
+        var localBranches = locals
             .Select(_ => new Branch(
                 _.Name,
                 false,
@@ -245,13 +252,31 @@ static class GitBranches
                 _.Upstream,
                 _.Worktree,
                 _.Upstream != null && !remoteNames.Contains(_.Upstream)))
+            .ToList();
+        var defaultBranch = LocalDefaultOf(localBranches, recordedDefault);
+
+        // Origin's default branch is the default where no local branch is, origin's main with
+        // no main made here yet.
+        string? originDefault = null;
+        if (defaultBranch == null &&
+            recordedDefault != null)
+        {
+            originDefault = $"origin/{recordedDefault}";
+        }
+
+        // A remote branch a local one tracks is that branch, so is listed once, as the local one.
+        // But for origin's default branch where it is the default: a branch made from it, a fix
+        // say, tracks it too, and, left out for that, there was no default branch at all.
+        var branches = localBranches
             .Concat(
                 remotes
-                    .Where(_ => !tracked.Contains(_.Name))
+                    .Where(_ => _.Name == originDefault ||
+                                !tracked.Contains(_.Name))
                     .Select(_ => new Branch(_.Name, true, _.Committed, false)))
             .ToList();
 
-        var defaultBranch = DefaultOf(branches, localNames, recordedDefault);
+        defaultBranch ??= branches.FirstOrDefault(_ => _.Remote &&
+                                                       _.Name == originDefault);
         var longLived = LongLivedOf(branches, defaultBranch);
         var recent = new List<Branch>();
         foreach (var name in SwitchedTo(reflog))
@@ -377,27 +402,39 @@ static class GitBranches
         return null;
     }
 
-    // Origin's default branch as clone recorded it: the local branch of that name, or origin's
-    // where there is none yet. Recorded nowhere, a repository made by init say, main or master,
-    // whichever there is.
-    static Branch? DefaultOf(List<Branch> branches, HashSet<string> localNames, string? recordedDefault)
+    // The local branch that is the default. With origin's default branch recorded, as clone
+    // records it: the local branch of that name, otherwise one of a long-lived name that tracks
+    // it, master still, where origin has renamed its own main. With no branch of the name, and
+    // origin's left out as master tracks it, there was no default branch at all. Not any branch
+    // that tracks it: one made from it, by git switch -c fix origin/main say, tracks it too, and
+    // is no default branch. Recorded nowhere, a repository made by init say, main or master,
+    // whichever there is. Null with none, where origin's own is the default, if one is recorded.
+    static Branch? LocalDefaultOf(List<Branch> locals, string? recordedDefault)
     {
-        if (recordedDefault != null)
+        if (recordedDefault == null)
         {
-            if (localNames.Contains(recordedDefault))
+            foreach (var name in (string[]) ["main", "master"])
             {
-                return branches.First(_ => !_.Remote && _.Name == recordedDefault);
+                if (locals.FirstOrDefault(_ => _.Name == name) is { } branch)
+                {
+                    return branch;
+                }
             }
 
-            var remote = $"origin/{recordedDefault}";
-            return branches.FirstOrDefault(_ => _.Remote && _.Name == remote);
+            return null;
         }
 
-        foreach (var name in (string[]) ["main", "master"])
+        if (locals.FirstOrDefault(_ => _.Name == recordedDefault) is { } named)
         {
-            if (localNames.Contains(name))
+            return named;
+        }
+
+        var onOrigin = $"origin/{recordedDefault}";
+        foreach (var name in LongLivedNames)
+        {
+            if (locals.FirstOrDefault(_ => _.Name == name && _.Upstream == onOrigin) is { } tracking)
             {
-                return branches.First(_ => !_.Remote && _.Name == name);
+                return tracking;
             }
         }
 
@@ -532,9 +569,11 @@ static class GitBranches
     /// remote already: so a branch only on the remote gets its local branch at the commit the
     /// remote has now, and how far behind the remote a local one is counts from now. Should the
     /// fetch fail, offline say, or as it would have to ask for a sign-in, it switches all the
-    /// same, and says why what the remote has is as of its last fetch.
+    /// same, and says why what the remote has is as of its last fetch. As much should the fetch
+    /// still be going once <paramref name="patience"/> has passed, <see cref="FetchTurn.Patience"/>
+    /// unless given: see <see cref="FetchInTime"/>.
     /// </summary>
-    public static CodeCommands.RepoResult FetchAndSwitch(string repo, string? current, Branch target, bool leave, RemoteFetch? fetched, Cancel cancel)
+    public static CodeCommands.RepoResult FetchAndSwitch(string repo, string? current, Branch target, bool leave, RemoteFetch? fetched, Cancel cancel, TimeSpan? patience = null)
     {
         if (RemoteOf(target) is not { } remote)
         {
@@ -543,7 +582,7 @@ static class GitBranches
 
         if (fetched?.Remote != remote)
         {
-            fetched = FetchRemote(repo, remote, cancel);
+            fetched = FetchInTime(repo, remote, patience ?? FetchTurn.Patience, cancel);
         }
 
         // Cancelled while fetching, nothing is switched, and the switch says so.
@@ -570,26 +609,73 @@ static class GitBranches
     /// <see cref="FetchAndSwitch"/> once <paramref name="fetching"/>, the fetch the status bar's
     /// branches started as they opened, has ended, so the same remote isn't fetched twice, nor
     /// two fetches run at once, which would race to write the same refs. A local branch tracking
-    /// nothing has nothing to fetch, so doesn't wait for it.
+    /// nothing has nothing to fetch, so doesn't wait for it. That fetch is waited for only
+    /// <paramref name="patience"/>, <see cref="FetchTurn.Patience"/> unless given: git can wait
+    /// for ever on a connection that stalled, and the switch waited with it. Still going by
+    /// then, it switches all the same, fetching nothing beside it, and says so.
     /// </summary>
-    public static async Task<CodeCommands.RepoResult> SwitchOnceFetched(string repo, string? current, Branch target, bool leave, Task<RemoteFetch?> fetching, Cancel cancel)
+    public static async Task<CodeCommands.RepoResult> SwitchOnceFetched(string repo, string? current, Branch target, bool leave, Task<RemoteFetch?> fetching, Cancel cancel, TimeSpan? patience = null)
     {
+        var wait = patience ?? FetchTurn.Patience;
         RemoteFetch? fetched = null;
-        if (RemoteOf(target) != null)
+        if (RemoteOf(target) is { } remote)
         {
-            fetched = await fetching.WaitAsync(cancel);
+            try
+            {
+                fetched = await fetching.WaitAsync(wait, cancel);
+            }
+            catch (TimeoutException)
+            {
+                // Whichever remote is still being fetched, the branch's isn't fetched beside it.
+                fetched = StillFetching(repo, remote, wait);
+            }
         }
 
-        return await Task.Run(() => FetchAndSwitch(repo, current, target, leave, fetched, cancel), cancel);
+        return await Task.Run(() => FetchAndSwitch(repo, current, target, leave, fetched, cancel, wait), cancel);
     }
+
+    /// <summary>
+    /// <paramref name="remote"/> fetched, quietly, for a switch, which waits for it only
+    /// <paramref name="patience"/>: git can wait for ever on a connection that stalled, and the
+    /// switch, each repository's of Git switch branch… say, waited with it. Still going by then,
+    /// the fetch is left to go on, until it ends or is stopped as having gone on too long, and
+    /// what is given is a fetch that failed, saying so. Cancelled meanwhile, as much, and the
+    /// switch that follows isn't made.
+    /// </summary>
+    static RemoteFetch FetchInTime(string repo, string remote, TimeSpan patience, Cancel cancel)
+    {
+        var fetching = Task.Run(() => FetchRemote(repo, remote, cancel));
+        try
+        {
+            if (fetching.Wait(patience, cancel))
+            {
+                return fetching.Result;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // The fetch, given the same cancellation, is stopped where it is.
+        }
+
+        return StillFetching(repo, remote, patience);
+    }
+
+    // What stands for a fetch of the remote that a switch has waited on long enough: one that
+    // failed, saying it was still going, so the switch says why what the remote has is as of its
+    // last fetch.
+    static RemoteFetch StillFetching(string repo, string remote, TimeSpan waited) =>
+        new(remote, new(repo, false, $"{remote} was still being fetched after {GitState.CountOf((int) waited.TotalSeconds, "second")}, so it wasn't waited for."));
 
     /// <summary>
     /// For the status bar's branches as they open: once <paramref name="listing"/> is read, the
     /// remote the branch checked out tracks, otherwise origin, fetched, quietly, so the branches,
     /// and when each was last committed to, can be shown again as that remote has them now.
-    /// Null where there is no such remote, or the branches couldn't be read.
+    /// Null where there is no such remote, or the branches couldn't be read. The fetch is stopped
+    /// once it has gone on <paramref name="longest"/>, <see cref="FetchTurn.Longest"/> unless
+    /// given: nothing else stops it, and one that stalled had the repository's turn to fetch
+    /// for good, which the background fetch waited on.
     /// </summary>
-    public static async Task<RemoteFetch?> FetchAsOpened(string repo, Task<Listing> listing)
+    public static async Task<RemoteFetch?> FetchAsOpened(string repo, Task<Listing> listing, TimeSpan? longest = null)
     {
         var read = await listing;
         if (read.Error != null ||
@@ -598,7 +684,7 @@ static class GitBranches
             return null;
         }
 
-        return await Task.Run(() => FetchRemote(repo, remote, Cancel.None));
+        return await Task.Run(() => FetchRemote(repo, remote, Cancel.None, longest));
     }
 
     // The remote the branch checked out tracks, otherwise origin. With neither, a repository made
@@ -649,8 +735,8 @@ static class GitBranches
             }
         };
 
-    static RemoteFetch FetchRemote(string repo, string remote, Cancel cancel) =>
-        new(remote, CodeCommands.FetchRemoteQuietly(repo, remote, cancel));
+    static RemoteFetch FetchRemote(string repo, string remote, Cancel cancel, TimeSpan? longest = null) =>
+        new(remote, CodeCommands.FetchRemoteQuietly(repo, remote, cancel, longest));
 
     /// <summary>
     /// The remote <paramref name="branch"/> is on: origin for origin/feature, and for a local
@@ -1053,10 +1139,12 @@ static class GitBranches
     /// <summary>
     /// Keeps the changes left on each of <paramref name="deleted"/>, branches git has deleted, in
     /// Stashed changes, as no branch's: kept for a branch by its name, a branch made later with
-    /// the same name had them put back on it, on first coming to it.
+    /// the same name had them put back on it, on first coming to it. Marked as what they are,
+    /// <see cref="DeletedMarker"/>, for Stashed changes to say: marked as those a switch couldn't
+    /// stash, they were said to be those.
     /// </summary>
     internal static void KeepChangesLeftOn(string repo, IReadOnlyCollection<string> deleted) =>
-        Remark(repo, deleted, _ => $"On {_}: {KeptMarker}{_}");
+        Remark(repo, deleted, _ => $"On {_}: {DeletedMarker}{_}");
 
     // The changes left on each of branches, kept for it by its name in their stash's message,
     // stored again under another, as message has it for the branch: the branch's new name,

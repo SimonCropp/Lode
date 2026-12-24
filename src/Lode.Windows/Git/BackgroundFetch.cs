@@ -21,12 +21,14 @@ sealed class BackgroundFetch : IDisposable
     TimeSpan longest;
 
     /// <summary>
-    /// The longest a background fetch goes on before it is stopped: one on a connection that
-    /// stalled, which git can wait on for ever, kept the repository from being fetched again for
-    /// as long as it hung. Long enough for any fetch getting somewhere, and the user's own Fetch
-    /// and Pull wait for none this long: see <see cref="FetchTurn.Patience"/>.
+    /// The longest a background fetch goes on before it is stopped, the wait for its turn
+    /// included: one on a connection that stalled, which git can wait on for ever, kept the
+    /// repository from being fetched again for as long as it hung, as did one waiting on a turn
+    /// never let go of. Long enough for any fetch getting somewhere, and the user's own Fetch
+    /// and Pull wait for none this long: see <see cref="FetchTurn.Patience"/>. As long as any
+    /// fetch nobody asked for goes on: see <see cref="FetchTurn.Longest"/>.
     /// </summary>
-    internal static readonly TimeSpan Longest = TimeSpan.FromMinutes(10);
+    internal static readonly TimeSpan Longest = FetchTurn.Longest;
 
     // Whether it is time is looked at every minute: the interval is counted from each
     // repository's own last fetch, not from Lode starting.
@@ -59,8 +61,8 @@ sealed class BackgroundFetch : IDisposable
     /// fetch has ended, whether or not it went well.</param>
     /// <param name="fetch">Fetches a repository, on a thread of its own, stopped as its
     /// cancellation says, once it has gone on <paramref name="longest"/>.</param>
-    /// <param name="longest">How long a fetch goes on before it is stopped: <see cref="Longest"/>
-    /// unless a test says.</param>
+    /// <param name="longest">How long a fetch goes on, from when it begins to wait its turn,
+    /// before it is stopped: <see cref="Longest"/> unless a test says.</param>
     internal BackgroundFetch(
         Settings settings,
         Func<IReadOnlyList<string>> openFolders,
@@ -180,10 +182,21 @@ sealed class BackgroundFetch : IDisposable
             {
                 try
                 {
-                    // A Pull or Fetch begun since the tick asked what was running has its turn
-                    // first: see FetchTurn.
-                    using var turn = FetchTurn.Take(_.Repo, Cancel.None, Timeout.InfiniteTimeSpan);
+                    // Counted from before it waits its turn: whatever has the turn may never
+                    // let go of it, a fetch of the status bar's branches that stalled say, and
+                    // the wait, with no end of its own, held this for as long, the repository
+                    // fetched in the background no more.
                     using var tooLong = new CancelSource(longest);
+
+                    // A Pull or Fetch begun since the tick asked what was running has its turn
+                    // first: see FetchTurn. Not got in time, nothing is fetched beside whatever
+                    // has it, and the repository is tried again once due.
+                    using var turn = FetchTurn.Take(_.Repo, tooLong.Token, Timeout.InfiniteTimeSpan);
+                    if (!turn.Has)
+                    {
+                        return new CodeCommands.RepoResult(_.Repo, false, "Another fetch of it was still going.");
+                    }
+
                     return fetch(_.Repo, tooLong.Token);
                 }
                 finally

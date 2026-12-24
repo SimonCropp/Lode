@@ -25,7 +25,8 @@ public class GitStashesTests
 
     // Each stash as git names it, with its commit, when it was made, and the branch it was made
     // on; said as its message says it, Lode's own, left on a branch switched off, as what they
-    // are, and one made without a message as the commit it was made on.
+    // are, those left on a branch since deleted apart from those a switch couldn't stash, and
+    // one made without a message as the commit it was made on.
     [Test]
     public async Task Parse()
     {
@@ -37,11 +38,13 @@ public class GitStashesTests
             Line("stash@{3}", "d4", 1_700_000_300, "On fix/login: Lode clashed:fix/login"),
             Line("stash@{4}", "e5", 1_700_000_400, "On (no branch): detached: and more"),
             Line("stash@{5}", "f6", 1_700_000_500, "Created via \"git stash store\"."),
+            Line("stash@{6}", "g7", 1_700_000_600, "On spike: Lode deleted:spike"),
+            Line("stash@{7}", "h8", 1_700_000_700, "On feature: Lode kept:feature"),
             "");
 
         var stashes = GitStashes.Parse(output);
 
-        await Assert.That(stashes.Select(_ => _.Commit)).IsEquivalentTo(["a1", "b2", "c3", "d4", "e5", "f6"]);
+        await Assert.That(stashes.Select(_ => _.Commit)).IsEquivalentTo(["a1", "b2", "c3", "d4", "e5", "f6", "g7", "h8"]);
         await Assert.That(stashes[1].Made).IsEqualTo(DateTimeOffset.FromUnixTimeSeconds(1_700_000_100));
         await Verify(Describe(stashes))
             .Snapshot(
@@ -52,6 +55,8 @@ public class GitStashesTests
                 stash@{3} on fix/login: Changes left on fix/login that clashed coming back
                 stash@{4} on no branch: detached: and more
                 stash@{5} on no branch: Created via "git stash store".
+                stash@{6} on spike: Changes left on spike, since deleted
+                stash@{7} on feature: Changes on feature a switch couldn't stash, not all put back
                 """);
     }
 
