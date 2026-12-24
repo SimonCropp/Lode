@@ -558,6 +558,39 @@ public class GitWorktreesTests
         await Assert.That(Scratch.Git(repo, "branch", "--show-current")).IsEqualTo("gone");
     }
 
+    // One whose folder has gone still has its submodule's repository, kept by git in the main
+    // worktree's git folder, which git deletes as it forgets the worktree, unforced. With a
+    // commit no remote has it stays, saying where that is kept, till the commit is pushed from
+    // there.
+    [Test]
+    public async Task KeepsAMissingOneWhoseSubmoduleHasACommitNoRemoteHas()
+    {
+        using var code = new Scratch();
+        var folder = WithASubmodule(code, out var repo);
+        var submodule = Path.Combine(folder, "sub");
+        await File.WriteAllTextAsync(Path.Combine(submodule, "new.txt"), "new");
+        Scratch.Git(submodule, "add", "new.txt");
+        Scratch.Git(submodule, "commit", "-m", "Only here");
+        var commit = Scratch.Git(submodule, "rev-parse", "HEAD");
+        var kept = Scratch.Git(submodule, "rev-parse", "--absolute-git-dir");
+        Directory.Delete(folder, recursive: true);
+
+        var result = GitWorktrees.Remove(repo, folder, force: false, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsFalse();
+        await Assert.That(result.Output).Contains("Its submodule sub has commits, or a stash, that none of its remotes has");
+        await Assert.That(result.Output).Contains("as its folder has gone, then remove it.");
+        await Assert.That(GitWorktrees.Count(repo)).IsEqualTo(2);
+        await Assert.That(Scratch.Git(repo, "--git-dir", kept, "--work-tree", kept, "cat-file", "-t", commit)).IsEqualTo("commit");
+
+        Scratch.Git(repo, "--git-dir", kept, "--work-tree", kept, "push", "origin", $"{commit}:refs/heads/pushed");
+        var removed = GitWorktrees.Remove(repo, folder, force: false, Cancel.None);
+
+        await Assert.That(removed.Succeeded).IsTrue();
+        await Assert.That(GitWorktrees.Count(repo)).IsEqualTo(1);
+        await Assert.That(Scratch.Git(code.At("Other"), "cat-file", "-t", commit)).IsEqualTo("commit");
+    }
+
     // Both readers count them, the main one and the one added alike.
     [Test]
     public async Task TheStateCountsThem()

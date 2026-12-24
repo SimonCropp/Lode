@@ -302,7 +302,8 @@ static class GitWorktrees
     /// a submodule too, and that one is forced where it has nothing to lose. Forced or not, one
     /// with a submodule whose repository has a commit none of its remotes has stays, and says
     /// which: that repository is deleted with the worktree, and the commit with it. One whose
-    /// folder has gone is forgotten.
+    /// folder has gone is forgotten, but for one with such a submodule, whose repository git
+    /// still keeps.
     /// </summary>
     public static CodeCommands.RepoResult Remove(string main, string folder, bool force, Cancel cancel)
     {
@@ -310,6 +311,14 @@ static class GitWorktrees
         {
             return OnlyInASubmodule(main, folder, cancel) ??
                    CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--force", "--", folder);
+        }
+
+        // One whose folder has gone git forgets unforced, and deletes what it kept for it, its
+        // submodules' repositories among that, whatever only they have.
+        if (!Directory.Exists(folder) &&
+            OnlyInASubmodule(main, folder, cancel) is { } only)
+        {
+            return only;
         }
 
         var removed = CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--", folder);
@@ -336,10 +345,13 @@ static class GitWorktrees
     // that was nowhere any more.
     static CodeCommands.RepoResult? OnlyInASubmodule(string main, string folder, Cancel cancel)
     {
-        var submodules = SubmoduleRepositories(folder, cancel);
+        var submodules = SubmoduleRepositories(folder, cancel, main);
         foreach (var (name, repository) in submodules.Repositories)
         {
-            var only = CodeCommands.GitOutput(repository, cancel, ["rev-list", "-n", "1", "--all", "--not", "--remotes"]);
+            // Told which its git folder and worktree are: a submodule's repository names its
+            // worktree, and where that has gone with the worktree's folder, git, left to find
+            // it, stops at its not being there.
+            var only = CodeCommands.GitOutput(repository, cancel, ["--git-dir", repository, "--work-tree", repository, "rev-list", "-n", "1", "--all", "--not", "--remotes"]);
             if (only.Succeeded &&
                 only.Output.Trim().Length == 0)
             {
@@ -357,6 +369,13 @@ static class GitWorktrees
                 return new(main, false, $"Its submodule {name} couldn't be asked what it has that its remotes don't, so it wasn't deleted: {only.Error}");
             }
 
+            // Its folder gone, there is no submodule to push from, only the repository git
+            // keeps for it.
+            if (!Directory.Exists(folder))
+            {
+                return new(main, false, $"Its submodule {name} has commits, or a stash, that none of its remotes has, which would be lost with it. Git keeps them in {repository}: push them from there, with git's --git-dir and --work-tree naming it, as its folder has gone, then remove it.");
+            }
+
             return new(main, false, $"Its submodule {name} has commits, or a stash, that none of its remotes has, which would be lost with it. Push them from {name}, then delete it.");
         }
 
@@ -364,6 +383,37 @@ static class GitWorktrees
             !cancel.IsCancellationRequested)
         {
             return new(main, false, $"Its submodules couldn't be listed, so it wasn't deleted: {error}");
+        }
+
+        return null;
+    }
+
+    // The git folder the main worktree keeps for the worktree at folder, in its worktrees folder,
+    // found by the gitdir file in each, which names the worktree's own .git: for one whose
+    // folder has gone, which has no .git to say. Null with none.
+    static string? KeptFor(string main, string folder)
+    {
+        if (CodeCommands.GitDirectory(main) is not { } git)
+        {
+            return null;
+        }
+
+        var worktrees = Path.Combine(CodeCommands.CommonDirectory(git), "worktrees");
+        if (!Directory.Exists(worktrees))
+        {
+            return null;
+        }
+
+        var wanted = Normalize(folder);
+        foreach (var own in Directory.EnumerateDirectories(worktrees))
+        {
+            var named = Path.Combine(own, "gitdir");
+            if (File.Exists(named) &&
+                Path.GetDirectoryName(File.ReadAllText(named).Trim()) is { Length: > 0 } worktree &&
+                Normalize(worktree).Equals(wanted, StringComparison.OrdinalIgnoreCase))
+            {
+                return own;
+            }
         }
 
         return null;
@@ -380,10 +430,11 @@ static class GitWorktrees
     /// The repositories of the submodules of the worktree at <paramref name="folder"/> that are
     /// deleted with it, theirs in turn among them: those git keeps in the worktree's own git
     /// folder, checked out or not, as one deinitialized still is, and those kept in the
-    /// submodule's own folder, as one cloned there by hand is. None where the worktree's folder
-    /// has gone.
+    /// submodule's own folder, as one cloned there by hand is. Where the worktree's folder has
+    /// gone, those git keeps for it still, found from <paramref name="main"/>, the main
+    /// worktree, and none without it.
     /// </summary>
-    internal static Submodules SubmoduleRepositories(string folder, Cancel cancel)
+    internal static Submodules SubmoduleRepositories(string folder, Cancel cancel, string? main = null)
     {
         var found = new List<(string Name, string Repository)>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -392,6 +443,14 @@ static class GitWorktrees
         {
             if (!Path.Exists(Path.Combine(folder, ".git")))
             {
+                // Its folder gone, deleted by hand say, git still keeps its submodules'
+                // repositories, and deletes them as it forgets the worktree.
+                if (main != null &&
+                    KeptFor(main, folder) is { } kept)
+                {
+                    AddKept(Path.Combine(kept, "modules"), "");
+                }
+
                 return new(found);
             }
 
