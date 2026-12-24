@@ -152,18 +152,56 @@ static class CodeCommands
             }
 
             var head = File.ReadAllText(Path.Combine(git, "HEAD")).Trim();
-            return head.StartsWith(local, StringComparison.Ordinal) &&
-                   head[local.Length..] == defaultBranch;
+            if (!head.StartsWith(local, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            var current = head[local.Length..];
+            return current == defaultBranch ||
+                   current == StandingForDefault(repo, defaultBranch);
         }
         catch (Exception exception)
             when (
                 exception is
+                    GitFilesException or
                     IOException or
                     UnauthorizedAccessException or
                     ArgumentException)
         {
             return false;
         }
+    }
+
+    /// <summary>
+    /// The local branch that stands for origin's default branch where none has its name: one of
+    /// a long-lived name still tracking it, master where origin has renamed its own main, as
+    /// the branches list has it for the default. Null with a branch of the name, or none
+    /// tracking it. Read from the files git keeps. Gone by the name alone, a repository on such
+    /// a master was said not to be on the default branch, and switching to it made a main
+    /// beside the master.
+    /// </summary>
+    internal static string? StandingForDefault(string repo, string defaultBranch)
+    {
+        using var repository = GitRepository.Open(repo);
+        if (repository == null ||
+            repository.Resolve($"refs/heads/{defaultBranch}") != null)
+        {
+            return null;
+        }
+
+        var merge = $"refs/heads/{defaultBranch}";
+        foreach (var name in GitBranches.LongLivedNames)
+        {
+            if (repository.Config.Get($"branch.{name}.remote") == "origin" &&
+                repository.Config.Get($"branch.{name}.merge") == merge &&
+                repository.Resolve($"refs/heads/{name}") != null)
+            {
+                return name;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -842,10 +880,27 @@ static class CodeCommands
                     return branch;
                 }
 
+                // A branch of another name that stands for it, master still tracking origin's
+                // main, is the one switched to, rather than a main made beside it.
+                var name = branch.Output;
+                try
+                {
+                    name = StandingForDefault(repo, name) ?? name;
+                }
+                catch (Exception exception)
+                    when (
+                        exception is
+                            GitFilesException or
+                            IOException or
+                            UnauthorizedAccessException or
+                            ArgumentException)
+                {
+                }
+
                 // Where there is no local branch of that name yet, git makes one tracking
                 // origin's: told that origin's is the one, as in a fork upstream has a branch
                 // of the name too, and git, finding it on two remotes, makes none.
-                return GitSubmodules.KeepingInStep(repo, cancel, () => GitToItsEnd(repo, cancel, "-c", "checkout.defaultRemote=origin", "switch", branch.Output));
+                return GitSubmodules.KeepingInStep(repo, cancel, () => GitToItsEnd(repo, cancel, "-c", "checkout.defaultRemote=origin", "switch", name));
             });
 
     const string originHead = "refs/remotes/origin/";
@@ -2541,9 +2596,12 @@ static class CodeCommands
             when (
                 exception is
                     InvalidOperationException or
-                    Win32Exception)
+                    Win32Exception or
+                    AggregateException)
         {
-            // Ended by itself meanwhile.
+            // Ended by itself meanwhile, or, with AggregateException, one of those it started
+            // couldn't be ended, another's by now say: this runs as a cancellation is
+            // signalled, where what it let out was thrown at whoever cancelled.
         }
     }
 

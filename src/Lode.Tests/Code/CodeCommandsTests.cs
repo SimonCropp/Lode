@@ -4254,6 +4254,35 @@ public class CodeCommandsTests
                 """);
     }
 
+    // Where origin has renamed its default branch main, and the branch here is master still,
+    // tracking it, master is the default branch, as the branches list has it: on it, the
+    // repository is on the default branch, and from another, master is what is switched to.
+    // Gone by the name alone, it was said not to be on it, and a main was made beside master.
+    [Test]
+    public async Task ABranchStillTrackingOriginsDefaultStandsForIt()
+    {
+        using var code = new Scratch();
+        code.CreateRepo("Repo");
+        var clone = code.Clone("Repo", "Clone");
+        Scratch.Git(clone, "branch", "-m", "main", "master");
+        var onMaster = CodeCommands.OnDefaultBranch(clone);
+        Scratch.Git(clone, "switch", "-c", "feature");
+        var onFeature = CodeCommands.OnDefaultBranch(clone);
+
+        var result = (await CodeCommands.SwitchToDefaultBranch([clone])).Single();
+
+        await Assert.That((onMaster, onFeature)).IsEqualTo((true, false));
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Scratch.Git(clone, "branch", "--show-current")).IsEqualTo("master");
+        await Assert.That(Scratch.Git(clone, "branch", "--format=%(refname:short)")).IsEqualTo("feature\nmaster");
+
+        // A branch made from origin's default tracks it too, and is no default branch.
+        Scratch.Git(clone, "branch", "-D", "feature");
+        Scratch.Git(clone, "switch", "-c", "fix", "--track", "origin/main");
+        Scratch.Git(clone, "branch", "-D", "master");
+        await Assert.That(CodeCommands.OnDefaultBranch(clone)).IsFalse();
+    }
+
     // A repository made by init, then given an origin, has no default branch recorded, so
     // origin is asked.
     [Test]

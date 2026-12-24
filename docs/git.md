@@ -75,7 +75,7 @@ A merge that would conflict is undone, and nothing is pushed, as is a branch tha
 
 ## Default branch
 
- * **Switch to default branch**, origin's, unless anything is uncommitted. Not offered when already on it.
+ * **Switch to default branch**, origin's, unless anything is uncommitted: the local branch of its name, or one of a long-lived name still tracking it, `master` where origin has renamed its own `main` say. Not offered when already on it.
  * **Update from default branch**, as GitHub Desktop's: fetches, and merges origin's default branch into the branch checked out, or in a fork, upstream's. Nothing is pushed. Not offered when already on the default branch, which Pull brings up to date.
 
 
