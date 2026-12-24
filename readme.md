@@ -1187,20 +1187,20 @@ What it has:
 
 What it doesn't have yet: Changes, History and the diff, the folder tree, the search box and Find in Files, copying and moving, drag and drop, undo, clone, branches and worktrees, the package updates, the actions panel, Options, and updating itself, which `dotnet tool update -g Lode` does.
 
-| Keys                              | Action                        |
-|-----------------------------------|-------------------------------|
-| ⌘T, ⌘W                            | New tab, close tab            |
-| ⇧⌘], ⇧⌘[                          | Next tab, previous tab        |
-| ⌘[, ⌘], ⌘↑                        | Back, forward, enclosing folder |
-| ⌘↓, Return                        | Open                          |
-| ⇧⌘H, ⇧⌘G                          | Home, go to a folder          |
-| ⇧⌘N                               | New folder                    |
-| ⌘⌫                                | Move to the Trash             |
-| ⌥⌘R, ⌥⌘C                          | Reveal in Finder, copy the path |
-| ⌘R                                | Refresh                       |
-| ⇧⌘.                               | Show or hide hidden files     |
-| ⇧⌘F, ⇧⌘P, ⇧⌘U                     | Fetch, pull, push             |
-| ↑, ↓, Shift with either, typing   | Move, extend, pick by name    |
+| Keys                                  | Action                          |
+|---------------------------------------|---------------------------------|
+| Cmd+T, Cmd+W                          | New tab, close tab              |
+| Shift+Cmd+], Shift+Cmd+[              | Next tab, previous tab          |
+| Cmd+[, Cmd+], Cmd+Up                  | Back, forward, enclosing folder |
+| Cmd+Down, Return                      | Open                            |
+| Shift+Cmd+H, Shift+Cmd+G              | Home, go to a folder            |
+| Shift+Cmd+N                           | New folder                      |
+| Cmd+Delete                            | Move to the Trash               |
+| Option+Cmd+R, Option+Cmd+C            | Reveal in Finder, copy the path |
+| Cmd+R                                 | Refresh                         |
+| Shift+Cmd+.                           | Show or hide hidden files       |
+| Shift+Cmd+F, Shift+Cmd+P, Shift+Cmd+U | Fetch, pull, push               |
+| Up, Down, Shift with either, typing   | Move, extend, pick by name      |
 
 
 ## Contributing
