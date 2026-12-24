@@ -97,6 +97,24 @@ public class GitMergeIntoTests
         await Assert.That(Git(repo, "status", "--porcelain")).IsEqualTo("");
     }
 
+    // The file that would conflict is named as it is, letters beyond ASCII too: git, left to
+    // itself, writes such a name in quotes, each of its bytes in octal.
+    [Test]
+    public async Task AFileThatWouldConflictIsNamedAsItIs()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await OnDevelop(code, "été.txt");
+        Git(repo, "switch", "main");
+        await Commit(repo, "été.txt", "main");
+        Git(repo, "switch", "develop");
+
+        var preview = Preview(repo, "main");
+        var result = GitMerging.Into(repo, "develop", "main", push: false, Cancel.None);
+
+        await Assert.That(preview.Text).EndsWith("merge develop into it there.\nété.txt");
+        await Assert.That(result.Output).EndsWith("In conflict:\nété.txt");
+    }
+
     // A branch checked out in another worktree is left to be merged into there, as moving it
     // would leave that folder out of step with it.
     [Test]

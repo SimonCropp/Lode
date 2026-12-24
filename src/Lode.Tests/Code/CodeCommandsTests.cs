@@ -207,6 +207,32 @@ public class CodeCommandsTests
                 """);
     }
 
+    // What git says it removed is named as it is, letters beyond ASCII too, which git otherwise
+    // writes in quotes, each of their bytes in octal: here the folder left once its file has
+    // gone to the Recycle Bin, in a repository discarded whole, and in a folder of one.
+    [Test]
+    public async Task DiscardNamesWhatItRemovesAsItIs()
+    {
+        using var code = new Scratch();
+        var whole = code.CreateRepo("Whole");
+        var part = code.CreateRepo("Part");
+        Directory.CreateDirectory(Path.Combine(whole, "été"));
+        await File.WriteAllTextAsync(Path.Combine(whole, "été", "untracked.txt"), "new");
+        var inside = Path.Combine(part, "inside");
+        Directory.CreateDirectory(Path.Combine(inside, "été"));
+        await File.WriteAllTextAsync(Path.Combine(inside, "kept.txt"), "original");
+        Scratch.Git(part, "add", ".");
+        Scratch.Git(part, "commit", "-m", "Inside");
+        await File.WriteAllTextAsync(Path.Combine(inside, "été", "untracked.txt"), "new");
+        var bin = new Bin(code);
+
+        var results = await CodeCommands.Discard(CodeCommands.DiscardTargets([whole, inside], code.Root), bin.Recycle);
+
+        await Assert.That(results.Select(_ => _.Succeeded)).IsEquivalentTo([true, true]);
+        await Assert.That(results.Single(_ => _.Repo == whole).Output).EndsWith("Removing été/");
+        await Assert.That(results.Single(_ => _.Repo == part).Output).EndsWith("Removing été/");
+    }
+
     // A folder whose every file is new, and staged, is gone once they are put back, as git
     // leaves no empty folder: there is nothing left in it to clean, and no folder to run git
     // in. Git was run there all the same, which can't start in a folder that isn't there, so
@@ -653,6 +679,43 @@ public class CodeCommandsTests
         GC.Collect();
         using var process = Process.GetCurrentProcess();
         return process.HandleCount;
+    }
+
+    // Git given a long list to answer a line at a time, as cat-file is here, is read while it is
+    // written to: written whole first, git stopped reading once what it had written filled its
+    // pipe, with no one reading it, and the writing waited on it for good. Stopped after a
+    // while, so that such a wait fails rather than never ends.
+    [Test]
+    public async Task AGitAnsweringALongListIsReadAsItIsWrittenTo()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var head = Scratch.Git(repo, "rev-parse", "HEAD");
+        var input = string.Concat(Enumerable.Repeat($"{head}\n", 5000));
+        using var cancel = new CancelSource(TimeSpan.FromSeconds(30));
+
+        var read = await Task.Run(() => CodeCommands.GitOutput(repo, cancel.Token, ["cat-file", "--batch-check"], input));
+
+        await Assert.That(read.Succeeded).IsTrue();
+        await Assert.That(read.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length).IsEqualTo(5000);
+    }
+
+    // A git that gives up before it has read all it is given, at a line it can't do here, is
+    // read as any that failed: what it wrote until then, and why it ended. It was said to have
+    // written nothing, with the pipe to it closing given as why.
+    [Test]
+    public async Task AGitThatGivesUpBeforeReadingItAllIsReadAsFarAsItWrote()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var input = $"HEAD HEAD\nHEAD missing\n{string.Concat(Enumerable.Repeat("HEAD HEAD\n", 20_000))}";
+
+        var read = await Task.Run(() => CodeCommands.GitOutput(repo, Cancel.None, ["merge-tree", "--write-tree", "--no-messages", "--name-only", "--stdin"], input));
+
+        await Assert.That(read.Succeeded).IsFalse();
+        await Assert.That(read.ExitCode).IsNotEqualTo(0);
+        await Assert.That(read.Error).Contains("missing");
+        await Assert.That(BranchCleanup.ParseMerged(read.Output).Count).IsEqualTo(1);
     }
 
     // Git writing more than is to be read of it, as git show of a file of 200 KB with room for
@@ -1620,6 +1683,31 @@ public class CodeCommandsTests
         await Assert.That(conflict.Redo).IsEqualTo("git pull");
         await Assert.That(conflict.Unfinished).IsEqualTo(unfinished);
         await Assert.That(conflict.Files).IsEquivalentTo(["tracked.txt"]);
+    }
+
+    // A file in conflict whose name has letters beyond ASCII is named as it is, in what is said
+    // and in what an AI app is asked to settle: git, left to itself, writes such a name in
+    // quotes, each of its bytes in octal, "\303\251t\303\251.txt" for été.txt.
+    [Test]
+    public async Task AFileInConflictIsNamedAsItIsWhateverItsLetters()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var other = code.Clone("Repo", "Other");
+        await File.WriteAllTextAsync(Path.Combine(other, "été.txt"), "theirs");
+        Scratch.Git(other, "add", ".");
+        Scratch.Git(other, "commit", "-m", "Theirs");
+        Scratch.Git(other, "push");
+        await File.WriteAllTextAsync(Path.Combine(repo, "été.txt"), "ours");
+        Scratch.Git(repo, "add", ".");
+        Scratch.Git(repo, "commit", "-m", "Ours");
+        Scratch.Git(repo, "config", "pull.rebase", "false");
+
+        var result = (await CodeCommands.Pull([repo])).Single();
+
+        await Assert.That(result.Output).EndsWith("In conflict:\nété.txt");
+        await Assert.That(result.Conflict!.Files).IsEquivalentTo(["été.txt"]);
+        await Assert.That(CodeCommands.ResolvePrompt(repo, result.Conflict)).Contains("resolve the conflicts in été.txt,");
     }
 
     // A pull that would conflict offers to open the AI app Options picks, the first found by
@@ -2910,6 +2998,65 @@ public class CodeCommandsTests
         var tag = Scratch.Git(repo, "cat-file", "tag", "v1.0");
         await Assert.That(tag).Contains("\n\nv1.0\n-----BEGIN PGP SIGNATURE-----\nstand-in\n");
         await Assert.That(Scratch.Git(code.Origin("Repo"), "cat-file", "tag", "v1.0")).IsEqualTo(tag);
+    }
+
+    // A git that had ended, having done what it was asked, is not failed by a cancel that came
+    // after: a push that had reached origin was said to have failed, and the tag it pushed was
+    // then taken off here, though origin had it. Git here ends at once, saying it is done, while
+    // what it started holds its output open a while longer, so the cancel comes after it has
+    // ended and before that is seen.
+    [Test]
+    public async Task AGitThatHadEndedIsNotFailedByACancelAfter()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        using var cancel = new CancelSource();
+
+        var result = CodeCommands.Git(
+            repo,
+            cancel.Token,
+            network: false,
+            _ =>
+            {
+                if (_ == "done")
+                {
+                    Thread.Sleep(TimeSpan.FromSeconds(2));
+                    cancel.Cancel();
+                }
+            },
+            ["-c", "alias.ends=!sleep 5 & echo done >&2", "ends"]);
+
+        await Assert.That(cancel.IsCancellationRequested).IsTrue();
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(result.Output).IsEqualTo("done");
+    }
+
+    // A push stopped part way, cancelled, may have reached origin all the same. Here it has:
+    // origin has the tag, and is slow to say so, a hook of its saying when it is there. The tag
+    // is kept, and said to be, rather than taken off as one that didn't reach origin is, which
+    // left a release tagged on origin and nothing here to show for it.
+    [Test]
+    public async Task ATagWhosePushIsStoppedPartWayIsKept()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var reached = code.At("reached");
+        var hooks = Directory.CreateDirectory(Path.Combine(code.Origin("Repo"), "hooks")).FullName;
+
+        // The shell is the sleep, rather than its parent, so stopping git stops it too.
+        await File.WriteAllTextAsync(Path.Combine(hooks, "post-receive"), $"#!/bin/sh\ntouch '{ForShell(reached)}'\nexec sleep 60\n");
+        using var cancel = new CancelSource();
+
+        var tagging = CodeCommands.Tag([repo], "v1.0", cancel: cancel.Token);
+        await Until(() => File.Exists(reached));
+        await cancel.CancelAsync();
+        var result = (await tagging.WaitAsync(TimeSpan.FromSeconds(30), Cancel.None)).Single();
+
+        await Assert.That(result.Succeeded).IsFalse();
+        await Assert.That(result.Output).Contains("Cancelled");
+        await Assert.That(result.Output).EndsWith("The tag was kept, as its push was stopped part way, so it may have reached origin. To tag again, delete it in History first, which deletes it from origin too.");
+        await Assert.That(Scratch.Git(code.Origin("Repo"), "tag")).IsEqualTo("v1.0");
+        await Assert.That(Scratch.Git(repo, "tag")).IsEqualTo("v1.0");
     }
 
     static GitCommit Commit(string repo, string sha)
@@ -4206,6 +4353,22 @@ public class CodeCommandsTests
                   }
                 }
                 """);
+    }
+
+    // The files in the way are named as they are, letters beyond ASCII too, which git otherwise
+    // writes in quotes, each of their bytes in octal.
+    [Test]
+    public async Task SwitchNamesWhatIsUncommittedAsItIs()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "switch", "-c", "feature");
+        await File.WriteAllTextAsync(Path.Combine(repo, "été.txt"), "new");
+
+        var result = (await CodeCommands.SwitchToDefaultBranch([repo])).Single();
+
+        await Assert.That(result.Succeeded).IsFalse();
+        await Assert.That(result.Output).IsEqualTo("Uncommitted changes, so not switched:\n?? été.txt");
     }
 
     // A repository with no origin has no default branch to go to.

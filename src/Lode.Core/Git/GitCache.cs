@@ -1187,6 +1187,15 @@ static class GitCache
                     Gone(path);
                 }
 
+                // In its own .git, and not its index, it may have moved the commit it is at, which
+                // a repository this one is in has it at.
+                if (inGit &&
+                    ofHistory &&
+                    Locations.IsWithin(Beneath(path, current), ".git"))
+                {
+                    MarkEnclosing(current, codeFolder, now);
+                }
+
                 return;
             }
 
@@ -1333,6 +1342,28 @@ static class GitCache
             foreach (var worktree in worktrees)
             {
                 Mark(worktree, inGit: true, ofHistory: false, now);
+            }
+        }
+    }
+
+    // A repository in another, nested, with a .git folder of its own, has had its HEAD or a branch
+    // written, or something else in its .git that may move the commit it is at. The repository
+    // it is in, the nearest known, has it at a commit where it is a submodule of it, cloned by an
+    // older git or added as it was, so that one is changed too, as it is by a submodule whose git
+    // folder is in its .git. Left unchanged, it went on showing the nested one as it had been
+    // until something of its own changed. Its history is as it was. Whether it has the nested
+    // one at a commit at all isn't known here, so one that doesn't, with a clone in a folder it
+    // ignores say, is read again too, once for all that changes until they stop, as for any
+    // change. Under the gate.
+    static void MarkEnclosing(CharSpan nested, string codeFolder, long now)
+    {
+        var repos = known.GetAlternateLookup<CharSpan>();
+        for (var current = Path.GetDirectoryName(nested); !current.IsEmpty && Locations.IsWithin(current, codeFolder); current = Path.GetDirectoryName(current))
+        {
+            if (repos.TryGetValue(current, out var repo, out var entry))
+            {
+                Mark(repo, entry, inGit: true, ofHistory: false, now);
+                return;
             }
         }
     }

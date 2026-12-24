@@ -220,6 +220,26 @@ public class GitMergingTests
                 """);
     }
 
+    // A file that would conflict is named as it is, letters beyond ASCII too, before merging
+    // and after: git, left to itself, writes such a name in quotes, each of its bytes in octal,
+    // "\303\251t\303\251.txt" for été.txt.
+    [Test]
+    public async Task AFileThatWouldConflictIsNamedAsItIs()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        await Branch(repo, file: "été.txt", text: "feature");
+        await Commit(repo, "été.txt", "main");
+
+        var preview = Preview(repo, "main", "feature", GitMerging.Kind.Merge);
+        var squashed = GitMerging.Merge(repo, "feature", squash: true, Cancel.None);
+        var merged = GitMerging.Merge(repo, "feature", squash: false, Cancel.None);
+
+        await Assert.That(preview.Text).EndsWith("to settle in Changes before committing the merge.\nété.txt");
+        await Assert.That(squashed.Output).EndsWith("In conflict:\nété.txt");
+        await Assert.That(merged.Output).EndsWith("In conflict:\nété.txt");
+    }
+
     // Part way through a merge already, its conflicts settled, another would be refused by git,
     // and that one undone with it: it says what to do with the one under way instead.
     [Test]

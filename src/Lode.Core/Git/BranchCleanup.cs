@@ -66,7 +66,7 @@ static class BranchCleanup
     /// </summary>
     /// <param name="weighRemote">Whether to weigh those remote branches. Not, they are only
     /// counted, in <see cref="Listing.RemoteLeftOut"/>: a remote can have hundreds no local branch
-    /// tracks, others' say, each weighed by git run twice over, which, over a code folder, was
+    /// tracks, others' say, each for git to merge to weigh it, which, over a code folder, was
     /// most of the wait for an assistant that hadn't asked for them.</param>
     /// <param name="weighMerging">Whether to find what merging each into the default branch
     /// would change, <see cref="Branch.Files"/>, by git merge-tree for each one ahead of it. Not,
@@ -141,17 +141,36 @@ static class BranchCleanup
 
         var counts = ParseRefs(refs.Output);
         var remoteCounts = ParseRefs(refs.Output, "refs/remotes/");
+
+        // What merging each one ahead of the default branch would change, found for them all
+        // together, by its ref.
+        var files = new Dictionary<string, int?>(StringComparer.Ordinal);
+        if (weighMerging &&
+            defaultRefs != null)
+        {
+            List<string> ahead =
+            [
+                .. locals
+                    .Where(_ => AheadOf(counts.GetValueOrDefault(_.Name)) > 0)
+                    .Select(_ => $"refs/heads/{_.Name}"),
+                .. remotes
+                    .Where(_ => AheadOf(remoteCounts.GetValueOrDefault(_.Name)) > 0)
+                    .Select(_ => $"refs/remotes/{_.Name}")
+            ];
+            files = FilesMergingEachWouldChange(repo, ahead, defaultRefs, cancel);
+        }
+
         var branches = new List<Branch>();
         foreach (var local in locals)
         {
             counts.TryGetValue(local.Name, out var count);
-            branches.Add(Weigh(repo, local, count, defaultRefs, weighMerging, cancel));
+            branches.Add(Weigh(repo, local, count, defaultRefs, files.GetValueOrDefault($"refs/heads/{local.Name}")));
         }
 
         foreach (var remote in remotes)
         {
             remoteCounts.TryGetValue(remote.Name, out var count);
-            branches.Add(WeighRemote(repo, remote, count, defaultRefs, weighMerging, cancel));
+            branches.Add(WeighRemote(repo, remote, count, defaultRefs, files.GetValueOrDefault($"refs/remotes/{remote.Name}")));
         }
 
         var listed = branches
@@ -208,7 +227,14 @@ static class BranchCleanup
         }
 
         ParseRefs(refs.Output).TryGetValue(current, out var count);
-        return Weigh(repo, local, count, defaultRefs, true, cancel);
+        int? files = null;
+        if (defaultRefs != null &&
+            AheadOf(count) > 0)
+        {
+            files = FilesMergingWouldChange(repo, $"refs/heads/{current}", defaultRefs, cancel);
+        }
+
+        return Weigh(repo, local, count, defaultRefs, files);
     }
 
     // What for-each-ref is asked of each ref, as ParseRefs reads it: the ref, how it stands with
@@ -365,29 +391,27 @@ static class BranchCleanup
         return null;
     }
 
+    // How many of a branch's commits the default branch hasn't: none where it, or the local one,
+    // has every one, which is a branch merged.
+    static int? AheadOf(Counts counts)
+    {
+        if (counts.LocalAhead == 0)
+        {
+            return 0;
+        }
+
+        return counts.Ahead;
+    }
+
     // The branch as it is weighed: one the default branch, or the local one, has every commit of
-    // is merged; for another, what merging it in would change is found as git would merge it,
-    // without touching the folder.
-    static Branch Weigh(string repo, GitBranches.Branch local, Counts counts, DefaultRefs? defaultRefs, bool weighMerging, Cancel cancel)
+    // is merged; for another, files is what merging it in would change, found as git would merge
+    // it, without touching the folder, null where it wasn't asked for, or git can't say.
+    static Branch Weigh(string repo, GitBranches.Branch local, Counts counts, DefaultRefs? defaultRefs, int? files)
     {
         var unpushed = 0;
         if (local.Upstream != null)
         {
             unpushed = UnpushedOf(counts.Track ?? "");
-        }
-
-        var ahead = counts.Ahead;
-        if (counts.LocalAhead == 0)
-        {
-            ahead = 0;
-        }
-
-        int? files = null;
-        if (weighMerging &&
-            defaultRefs != null &&
-            ahead > 0)
-        {
-            files = FilesMergingWouldChange(repo, $"refs/heads/{local.Name}", defaultRefs, cancel);
         }
 
         return new(
@@ -398,31 +422,16 @@ static class BranchCleanup
             local.Gone,
             unpushed,
             defaultRefs?.Name,
-            ahead,
+            AheadOf(counts),
             files,
             local.Stashed);
     }
 
     // A remote branch no local branch tracks, as it is weighed: its name its upstream too, as
     // deleting it from the remote deletes that, merged where the default branch, or the local
-    // one, has every commit, otherwise what merging it in would change found as for a local one.
-    static Branch WeighRemote(string repo, GitBranches.Branch remote, Counts counts, DefaultRefs? defaultRefs, bool weighMerging, Cancel cancel)
-    {
-        var ahead = counts.Ahead;
-        if (counts.LocalAhead == 0)
-        {
-            ahead = 0;
-        }
-
-        int? files = null;
-        if (weighMerging &&
-            defaultRefs != null &&
-            ahead > 0)
-        {
-            files = FilesMergingWouldChange(repo, $"refs/remotes/{remote.Name}", defaultRefs, cancel);
-        }
-
-        return new(
+    // one, has every commit, otherwise with what merging it in would change, as for a local one.
+    static Branch WeighRemote(string repo, GitBranches.Branch remote, Counts counts, DefaultRefs? defaultRefs, int? files) =>
+        new(
             repo,
             remote.Name,
             remote.Committed,
@@ -430,10 +439,207 @@ static class BranchCleanup
             false,
             0,
             defaultRefs?.Name,
-            ahead,
+            AheadOf(counts),
             files,
             false,
             OnlyRemote: true);
+
+    // How many files merging each of the refs into the default branch would change, by ref, as
+    // FilesMergingWouldChange finds it for one, but with git run once to merge them all and once
+    // to say what each merge changed, rather than twice for each one after another: a repository
+    // with hundreds of branches not merged, others' on its remote say, was a minute or more of
+    // git starting. One git doesn't answer for among the rest, having given up at it or before
+    // it, is asked of alone, so each is as it would be alone.
+    static Dictionary<string, int?> FilesMergingEachWouldChange(string repo, IReadOnlyList<string> references, DefaultRefs defaultRefs, Cancel cancel)
+    {
+        var files = new Dictionary<string, int?>(StringComparer.Ordinal);
+        if (references.Count == 0)
+        {
+            return files;
+        }
+
+        var trees = MergedTrees(repo, references, defaultRefs, cancel);
+        var changed = ChangedIn(repo, trees.Values, defaultRefs, cancel);
+        foreach (var reference in references)
+        {
+            if (trees.TryGetValue(reference, out var tree))
+            {
+                if (tree == defaultRefs.Tree)
+                {
+                    files[reference] = 0;
+                    continue;
+                }
+
+                if (changed.TryGetValue(tree, out var count))
+                {
+                    files[reference] = count;
+                    continue;
+                }
+            }
+
+            files[reference] = FilesMergingWouldChange(repo, reference, defaultRefs, cancel);
+        }
+
+        return files;
+    }
+
+    // The tree merging each ref into the default branch would make, by ref, those git made one
+    // for: it is given them a line each, and answers each in turn. It gives up at the first it
+    // can't merge, one with no history in common with the default branch say, as a branch of a
+    // site's pages has, having answered for those before it: that one is left out, and git run
+    // again for those after it. Not once it has twice running answered for none, as it would for
+    // each where none of them can be merged, run once more for each to no end.
+    static Dictionary<string, string> MergedTrees(string repo, IReadOnlyList<string> references, DefaultRefs defaultRefs, Cancel cancel)
+    {
+        var trees = new Dictionary<string, string>(StringComparer.Ordinal);
+        var from = 0;
+        var unanswered = 0;
+        while (from < references.Count &&
+               unanswered < 2 &&
+               !cancel.IsCancellationRequested)
+        {
+            var asked = references.Count - from;
+            var input = new StringBuilder();
+            for (var i = 0; i < asked; i++)
+            {
+                input.Append($"{defaultRefs.Against} {references[from + i]}\n");
+            }
+
+            var merged = CodeCommands.GitOutput(repo, cancel, ["merge-tree", "--write-tree", "--no-messages", "--name-only", "--stdin"], input.ToString());
+            var made = ParseMerged(merged.Output);
+            var answered = Math.Min(made.Count, asked);
+            for (var i = 0; i < answered; i++)
+            {
+                trees[references[from + i]] = made[i];
+            }
+
+            // The one after those answered is the one it gave up at.
+            from += answered + 1;
+            if (answered == 0)
+            {
+                unanswered++;
+            }
+            else
+            {
+                unanswered = 0;
+            }
+        }
+
+        return trees;
+    }
+
+    /// <summary>
+    /// The tree of each merge git merge-tree --stdin made, in the order it was given them, from
+    /// what it wrote: for each, 1 where it merged cleanly or 0 where it would conflict, the tree,
+    /// then the files in conflict, each ended by a NUL, and a NUL more to end the merge. Only
+    /// those written whole: git stopped, or giving up at a merge, may leave part of one, and what
+    /// isn't as this says is read no further.
+    /// </summary>
+    internal static List<string> ParseMerged(string output)
+    {
+        var trees = new List<string>();
+        var fields = output.Split('\0');
+
+        // What is after the last NUL is no field, but one cut short, or nothing.
+        var count = fields.Length - 1;
+        var at = 0;
+        while (at + 1 < count &&
+               fields[at] is "0" or "1" &&
+               fields[at + 1].Length > 0)
+        {
+            var end = at + 2;
+            while (end < count &&
+                   fields[end].Length > 0)
+            {
+                end++;
+            }
+
+            if (end == count)
+            {
+                break;
+            }
+
+            trees.Add(fields[at + 1]);
+            at = end + 1;
+        }
+
+        return trees;
+    }
+
+    // How many files each of the trees has changed from the default branch's, by tree, found
+    // with git run once for them all. None for one git said nothing of, nor any where it failed.
+    static Dictionary<string, int> ChangedIn(string repo, IEnumerable<string> trees, DefaultRefs defaultRefs, Cancel cancel)
+    {
+        var asked = trees
+            .Where(_ => _ != defaultRefs.Tree)
+            .ToHashSet(StringComparer.Ordinal);
+        if (asked.Count == 0)
+        {
+            return [];
+        }
+
+        var input = new StringBuilder();
+        foreach (var tree in asked)
+        {
+            input.Append($"{defaultRefs.Tree} {tree}\n");
+        }
+
+        var changed = CodeCommands.GitOutput(repo, cancel, ["diff-tree", "--stdin", "-r", "--name-only", "-z"], input.ToString());
+        if (!changed.Succeeded)
+        {
+            return [];
+        }
+
+        return ParseChanged(changed.Output, defaultRefs.Tree, asked);
+    }
+
+    /// <summary>
+    /// How many files git diff-tree --stdin listed for each of <paramref name="trees"/>, each
+    /// compared with <paramref name="defaultTree"/>, from what it wrote: for each pair, a line of
+    /// the two trees, then each file changed, ended by a NUL. A tree git couldn't read has no
+    /// line, and so no count. Nor has one whose files were cut short, by git stopped.
+    /// </summary>
+    internal static Dictionary<string, int> ParseChanged(string output, string defaultTree, IReadOnlySet<string> trees)
+    {
+        var counts = new Dictionary<string, int>(StringComparer.Ordinal);
+        var header = defaultTree.Length * 2 + 2;
+        string? current = null;
+        var at = 0;
+        while (at < output.Length)
+        {
+            // The line of a pair: the default branch's tree, a space, and one of those asked of.
+            if (at + header <= output.Length &&
+                output[at + header - 1] == '\n' &&
+                output[at + defaultTree.Length] == ' ' &&
+                string.CompareOrdinal(output, at, defaultTree, 0, defaultTree.Length) == 0 &&
+                output.Substring(at + defaultTree.Length + 1, defaultTree.Length) is var tree &&
+                trees.Contains(tree))
+            {
+                current = tree;
+                counts[tree] = 0;
+                at += header;
+                continue;
+            }
+
+            var end = output.IndexOf('\0', at);
+            if (current == null ||
+                end < 0)
+            {
+                // A file with no pair it is of, or one cut short: what was being counted isn't
+                // known whole.
+                if (current != null)
+                {
+                    counts.Remove(current);
+                }
+
+                break;
+            }
+
+            counts[current]++;
+            at = end + 1;
+        }
+
+        return counts;
     }
 
     // How many files merging the branch into the default branch would change: none where what it

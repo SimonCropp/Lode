@@ -82,7 +82,7 @@ static class GitMerging
             return RebasePreview(repo, current, branch, ahead, behind, cancel);
         }
 
-        var tree = CodeCommands.GitOutput(repo, cancel, ["merge-tree", "--write-tree", "--name-only", "--no-messages", "HEAD", named]);
+        var tree = MergeTree(repo, "HEAD", named, cancel);
         if (tree.ExitCode == 1)
         {
             // The tree it would make, then each file in conflict.
@@ -347,7 +347,7 @@ static class GitMerging
             return new(IntoKind.FastForward, new($"This will fast-forward {target.Name} by {GitState.CountOf(currentOnly, "commit")} to match {current}, leaving {current} checked out.{made}", true));
         }
 
-        var tree = CodeCommands.GitOutput(repo, cancel, ["merge-tree", "--write-tree", "--name-only", "--no-messages", target.Tip, "HEAD"]);
+        var tree = MergeTree(repo, target.Tip, "HEAD", cancel);
         if (tree.ExitCode == 1)
         {
             var conflicted = Conflicted(tree.Output);
@@ -361,6 +361,12 @@ static class GitMerging
 
         return new(IntoKind.Merge, new($"This will merge {GitState.CountOf(currentOnly, "commit")} from {current} into {target.Name}, with a merge commit, leaving {current} checked out.{made}", true));
     }
+
+    // What merging theirs into ours would make, found as git would merge them, without touching
+    // the folder: the tree, then each file in conflict, one a line, exiting with 1 where there
+    // are any. Each is named as it is, for the dialog to show: see CodeCommands.NamedAsTheyAre.
+    static CodeCommands.GitRead MergeTree(string repo, string ours, string theirs, Cancel cancel) =>
+        CodeCommands.GitOutput(repo, cancel, [.. CodeCommands.NamedAsTheyAre, "merge-tree", "--write-tree", "--name-only", "--no-messages", ours, theirs]);
 
     // The files merge-tree says are in conflict: after the tree it would make, one a line.
     static List<string> Conflicted(string output) =>
@@ -414,7 +420,7 @@ static class GitMerging
         }
         else
         {
-            var tree = CodeCommands.GitOutput(repo, cancel, ["merge-tree", "--write-tree", "--name-only", "--no-messages", target.Tip, head]);
+            var tree = MergeTree(repo, target.Tip, head, cancel);
             if (tree.ExitCode == 1)
             {
                 return new(repo, false, $"Merging {current} into {target.Name} would conflict, so nothing was merged: switch to {target.Name}, and merge {current} into it there.\nIn conflict:\n{string.Join('\n', Conflicted(tree.Output))}");

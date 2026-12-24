@@ -347,4 +347,77 @@ public class GitCacheTests
         await Assert.That(GitCache.IsNoise(@"C:\Code\Repo\logs\today.log")).IsFalse();
         await Assert.That(GitCache.IsNoise(@"C:\Code\Repo\yarn.lock")).IsFalse();
     }
+
+    // Which of two repositories a change at path is a change to, as the cache counts their
+    // changes.
+    static (bool, bool) ChangeAt(string path, string first, string second)
+    {
+        var firstBefore = GitCache.Changes(first);
+        var secondBefore = GitCache.Changes(second);
+        GitCache.ChangedAt(path);
+        return (GitCache.Changes(first) != firstBefore, GitCache.Changes(second) != secondBefore);
+    }
+
+    // A repository in another, with a .git folder of its own, as a submodule cloned by an older
+    // git has, or a clone the one it is in has added as one: a commit there, moving its branch or
+    // its HEAD, is a change to it, and to the one it is in, which has it at a commit, as a
+    // submodule's whose git folder is in that one's .git is. Known as a repository of its own,
+    // its commit was a change to it alone, and the one it is in went on showing it as it had been.
+    // What it stages, its objects and its files are its own, and no change to the one it is in.
+    // The folders aren't there, so nothing is heard of them but what is said here.
+    [Test]
+    public async Task ACommitInARepositoryInAnotherIsAChangeToBoth()
+    {
+        var code = Unreal();
+        var outer = Path.Combine(code, "Outer");
+        var inner = Path.Combine(outer, "libs", "inner");
+        var git = Path.Combine(inner, ".git");
+        GitCache.Watch(code);
+        try
+        {
+            var itsBranch = ChangeAt(Path.Combine(git, "refs", "heads", "main"), outer, inner);
+            var itsHead = ChangeAt(Path.Combine(git, "HEAD"), outer, inner);
+            var itsPackedRefs = ChangeAt(Path.Combine(git, "packed-refs"), outer, inner);
+            var itsIndex = ChangeAt(Path.Combine(git, "index"), outer, inner);
+            var itsObjects = ChangeAt(Path.Combine(git, "objects", "3f", "9a8b"), outer, inner);
+            var itsFile = ChangeAt(Path.Combine(inner, "src", "Thing.cs"), outer, inner);
+            var theOutersBranch = ChangeAt(Path.Combine(outer, ".git", "refs", "heads", "main"), outer, inner);
+
+            await Assert.That(itsBranch).IsEqualTo((true, true));
+            await Assert.That(itsHead).IsEqualTo((true, true));
+            await Assert.That(itsPackedRefs).IsEqualTo((true, true));
+            await Assert.That(itsIndex).IsEqualTo((false, true));
+            await Assert.That(itsObjects).IsEqualTo((false, false));
+            await Assert.That(itsFile).IsEqualTo((false, true));
+            await Assert.That(theOutersBranch).IsEqualTo((true, false));
+        }
+        finally
+        {
+            GitCache.LetGo(code);
+        }
+    }
+
+    // The commit of a repository in another is a change to the one it is in alone, the nearest
+    // known, not to one that one is in, whose commit for it is as it was.
+    [Test]
+    public async Task ACommitInARepositoryInAnotherIsNoChangeToOneFurtherOut()
+    {
+        var code = Unreal();
+        var outermost = Path.Combine(code, "Outermost");
+        var outer = Path.Combine(outermost, "outer");
+        var inner = Path.Combine(outer, "inner");
+        GitCache.Watch(code);
+        try
+        {
+            GitCache.Changes(outer);
+
+            var itsBranch = ChangeAt(Path.Combine(inner, ".git", "refs", "heads", "main"), outermost, inner);
+
+            await Assert.That(itsBranch).IsEqualTo((false, true));
+        }
+        finally
+        {
+            GitCache.LetGo(code);
+        }
+    }
 }

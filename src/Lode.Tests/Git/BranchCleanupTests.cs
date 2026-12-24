@@ -130,6 +130,170 @@ public class BranchCleanupTests
             CollectionOrdering.Matching);
     }
 
+    // What merging the ref into origin's main would change, as git says of it alone, run twice
+    // for it: the tree merge-tree makes of the two, then the files diff-tree finds between
+    // origin's main's tree and that. Null where git won't merge them.
+    static int? FilesByGitAlone(string repo, string reference)
+    {
+        var merged = CodeCommands.GitOutput(repo, Cancel.None, ["merge-tree", "--write-tree", "--no-messages", "refs/remotes/origin/main", reference]);
+        if (merged.ExitCode is not (0 or 1))
+        {
+            return null;
+        }
+
+        var tree = merged.Output.Split('\n')[0].Trim();
+        var mainTree = Git(repo, "rev-parse", "refs/remotes/origin/main^{tree}");
+        if (tree == mainTree)
+        {
+            return 0;
+        }
+
+        return Git(repo, "diff-tree", "-r", "--name-only", mainTree, tree)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Length;
+    }
+
+    // A thousand branches, half here and half only on origin, are each weighed as git weighs one
+    // alone, though git is run for them all at once rather than twice for each, which took
+    // minutes: those with a file of their own to bring, one squashed into main already, one of
+    // two commits, one that would conflict with main, and, part way down each half, one of a
+    // history of its own, which git won't merge, and gives up at, the rest still to be weighed
+    // after it. More of them than a pipe holds, either way, so git is read as it is written to.
+    [Test]
+    public async Task ManyBranchesAreEachWeighedAsOneAlone()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = await Repo(code);
+        var first = Git(repo, "rev-list", "--max-parents=0", "main");
+        Git(repo, "switch", "-c", "conflicting", first);
+        await File.WriteAllTextAsync(Path.Combine(repo, "squashed.txt"), "another");
+        Git(repo, "add", "squashed.txt");
+        Git(repo, "commit", "-m", "Conflicting");
+        Git(repo, "switch", "--orphan", "unrelated");
+        await Commit(repo, "unrelated.txt");
+        Git(repo, "switch", "current");
+        string[] kinds = ["local", "squashed", "ahead", "conflicting"];
+        var alone = kinds
+            .Append("unrelated")
+            .ToDictionary(_ => _, _ => FilesByGitAlone(repo, $"refs/heads/{_}"));
+        var commits = alone.Keys.ToDictionary(_ => _, _ => Git(repo, "rev-parse", $"refs/heads/{_}"));
+
+        // Each a ref written as git writes one, rather than by git run a thousand times.
+        const int each = 500;
+        var kindOf = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (folder, prefix) in new[]
+                 {
+                     (Path.Combine(repo, ".git", "refs", "heads", "bulk"), "bulk/"),
+                     (Path.Combine(repo, ".git", "refs", "remotes", "origin", "bulk"), "origin/bulk/")
+                 })
+        {
+            Directory.CreateDirectory(folder);
+            for (var i = 0; i < each; i++)
+            {
+                var kind = kinds[i % kinds.Length];
+                if (i == each / 2)
+                {
+                    kind = "unrelated";
+                }
+
+                var name = $"{i:000}-{kind}";
+                await File.WriteAllTextAsync(Path.Combine(folder, name), $"{commits[kind]}\n");
+                kindOf[prefix + name] = kind;
+            }
+        }
+
+        var listing = await Task.Run(() => BranchCleanup.Read(repo, Cancel.None)).WaitAsync(TimeSpan.FromMinutes(5));
+
+        var bulk = listing.Branches
+            .Where(_ => kindOf.ContainsKey(_.Name))
+            .ToList();
+        var wrong = bulk
+            .Where(_ => _.Files != alone[kindOf[_.Name]])
+            .Select(Describe)
+            .ToList();
+        await Assert.That(listing.Error).IsNull();
+        await Assert.That(alone.Select(_ => $"{_.Key}: {Text(_.Value)}")).IsEquivalentTo(["local: 1", "squashed: 0", "ahead: 2", "conflicting: 1", "unrelated: unknown"]);
+        await Assert.That(bulk.Count).IsEqualTo(2 * each);
+        await Assert.That(bulk.Count(_ => _.OnlyRemote)).IsEqualTo(each);
+        await Assert.That(wrong).IsEmpty();
+        await Assert.That(listing.Branches.Where(_ => alone.ContainsKey(_.Name)).Select(_ => $"{_.Name}: {Text(_.Files)}").Order(StringComparer.Ordinal))
+            .IsEquivalentTo(["ahead: 2", "conflicting: 1", "local: 1", "squashed: 0", "unrelated: unknown"], CollectionOrdering.Matching);
+    }
+
+    // Branches git won't merge, of a history of their own, one after another: git gives up at
+    // each, and is given no more to merge at once after giving up twice running with none
+    // merged. Those after them are weighed all the same, each alone, as they are.
+    [Test]
+    public async Task BranchesAfterThoseGitGivesUpAtAreWeighedAllTheSame()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = code.CreateRepo("Repo");
+        await Branch(repo, "feature");
+        var feature = Git(repo, "rev-parse", "feature");
+        Git(repo, "switch", "--orphan", "unrelated");
+        await Commit(repo, "unrelated.txt");
+        var unrelated = Git(repo, "rev-parse", "unrelated");
+        Git(repo, "switch", "main");
+        foreach (var name in (string[]) ["a1", "a2", "a3"])
+        {
+            Git(repo, "branch", name, unrelated);
+        }
+
+        foreach (var name in (string[]) ["b1", "b2"])
+        {
+            Git(repo, "branch", name, feature);
+        }
+
+        var listing = BranchCleanup.Read(repo, Cancel.None);
+
+        await Assert.That(listing.Branches.Select(_ => $"{_.Name}: {Text(_.Files)}").Order(StringComparer.Ordinal)).IsEquivalentTo(
+            ["a1: unknown", "a2: unknown", "a3: unknown", "b1: 1", "b2: 1", "feature: 1", "unrelated: unknown"],
+            CollectionOrdering.Matching);
+    }
+
+    // What merge-tree wrote of the merges it was given: whether each is clean, its tree, and the
+    // files in conflict, each after a NUL, and a NUL more ending the merge. One cut short, git
+    // having stopped part way through writing it, is no merge, nor is anything after what isn't
+    // a merge.
+    [Test]
+    public async Task ParsesTheTreeOfEachMergeWrittenWhole()
+    {
+        const string clean = "1\02514f3cf8560c2cf389ba40865d0261d5c119c92\0\0";
+        const string conflicted = "0\059145aa4820e2c164d4f318853206439b6a45ea3\0a.txt\0b c.txt\0\0";
+
+        await Assert.That(BranchCleanup.ParseMerged("")).IsEmpty();
+        await Assert.That(BranchCleanup.ParseMerged(clean + conflicted + clean)).IsEquivalentTo(
+            ["2514f3cf8560c2cf389ba40865d0261d5c119c92", "59145aa4820e2c164d4f318853206439b6a45ea3", "2514f3cf8560c2cf389ba40865d0261d5c119c92"],
+            CollectionOrdering.Matching);
+        await Assert.That(BranchCleanup.ParseMerged(clean + "0\059145aa4820e2c164d4f318853206439b6a45ea3\0a.txt\0b c")).IsEquivalentTo(["2514f3cf8560c2cf389ba40865d0261d5c119c92"]);
+        await Assert.That(BranchCleanup.ParseMerged(clean + "0\059145aa4820e2c164d4f318853206439b6a45ea3\0a.txt\0")).IsEquivalentTo(["2514f3cf8560c2cf389ba40865d0261d5c119c92"]);
+        await Assert.That(BranchCleanup.ParseMerged(clean + "1\059145aa4820e2c1")).IsEquivalentTo(["2514f3cf8560c2cf389ba40865d0261d5c119c92"]);
+        await Assert.That(BranchCleanup.ParseMerged(clean + "-1\059145aa4820e2c164d4f318853206439b6a45ea3\0\0" + clean)).IsEquivalentTo(["2514f3cf8560c2cf389ba40865d0261d5c119c92"]);
+    }
+
+    // What diff-tree wrote of the trees it was given, each against the default branch's: a line
+    // of the two, then each file changed, ended by a NUL, one of two lines among them. A tree
+    // with no file changed has its line alone. One it wasn't asked of, or that it said nothing
+    // of, has no count, nor has one whose files were cut short.
+    [Test]
+    public async Task ParsesTheFilesChangedInEachTree()
+    {
+        const string main = "c859284c4ae94d3dc578133e0013135d8ab5cf1c";
+        const string one = "2514f3cf8560c2cf389ba40865d0261d5c119c92";
+        const string two = "59145aa4820e2c164d4f318853206439b6a45ea3";
+        const string none = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+        const string unread = "1111111111111111111111111111111111111111";
+        HashSet<string> trees = [one, two, none, unread];
+
+        var counts = BranchCleanup.ParseChanged($"{main} {one}\nb.txt\0{main} {none}\n{main} {two}\na.txt\0two\nlines.txt\0é c.txt\0", main, trees);
+        var cutShort = BranchCleanup.ParseChanged($"{main} {one}\nb.txt\0{main} {two}\na.txt\0é c", main, trees);
+        var unasked = BranchCleanup.ParseChanged($"{main} {main}\na.txt\0", main, trees);
+
+        await Assert.That(counts.OrderBy(_ => _.Value).Select(_ => $"{_.Key}: {_.Value}")).IsEquivalentTo([$"{none}: 0", $"{one}: 1", $"{two}: 3"], CollectionOrdering.Matching);
+        await Assert.That(cutShort.Select(_ => $"{_.Key}: {_.Value}")).IsEquivalentTo([$"{one}: 1"]);
+        await Assert.That(unasked).IsEmpty();
+    }
+
     // A branch merged here, into main not yet pushed, is merged all the same, though origin's main
     // hasn't it.
     [Test]

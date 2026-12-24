@@ -821,7 +821,7 @@ static class CodeCommands
             cancel,
             repo =>
             {
-                var status = Listed(repo, cancel, "status", "--porcelain");
+                var status = Listed(repo, cancel, [.. NamedAsTheyAre, "status", "--porcelain"]);
                 if (!status.Succeeded)
                 {
                     return status;
@@ -931,7 +931,8 @@ static class CodeCommands
     /// origin's from then on. Detached, the tag goes alone. A branch that has diverged from
     /// origin's, as of the last fetch, is left untagged, to be pulled first, and a push that
     /// fails takes the tag off again, so tagging once it is put right finds no tag in the way.
-    /// One that has a tag of that name already fails, and keeps the tag it has.
+    /// A push stopped part way, cancelled, keeps the tag, as it may have reached origin. One
+    /// that has a tag of that name already fails, and keeps the tag it has.
     /// </summary>
     public static Task<List<RepoResult>> Tag(IReadOnlyList<string> repos, string name, IProgress<string>? progress = null, Cancel cancel = default, string? commitMessage = null) =>
         ForEach(repos, progress, cancel, repo => TagAndPush(repo, name, "HEAD", commitMessage, cancel));
@@ -993,9 +994,23 @@ static class CodeCommands
             }
         }
 
-        var push = Git(repo, cancel, network: true, [.. arguments]);
+        var push = Git(repo, cancel, progress: null, [.. arguments], environment: null, out var exitCode);
         if (!push.Succeeded)
         {
+            // Stopped part way, cancelled, the push may have reached origin all the same, which
+            // was yet to say so: the tag is kept, and said to be, rather than taken off here
+            // while origin has it. Not one git gave up by itself, as the cancel came or not,
+            // which it ends with 1, origin having refused it, or 128, origin not reached say:
+            // git says of that one that it didn't get there.
+            if (cancel.IsCancellationRequested &&
+                exitCode is not (null or 1 or 128))
+            {
+                return push with
+                {
+                    Output = $"{committed}\n{push.Output}\nThe tag was kept, as its push was stopped part way, so it may have reached origin. To tag again, delete it in History first, which deletes it from origin too.".Trim()
+                };
+            }
+
             // Not cancellable: a tag left behind would be in the way of tagging again.
             GitToItsEnd(repo, Cancel.None, "tag", "-d", name);
             return push with
@@ -1739,7 +1754,7 @@ static class CodeCommands
                 return new(repo, false, Lines(output));
             }
 
-            var clean = Git(repo, "clean", "-f", "-d");
+            var clean = Git(repo, [.. NamedAsTheyAre, "clean", "-f", "-d"]);
             output.Add(clean.Output);
             return new(repo, clean.Succeeded, Lines(output));
         }
@@ -1764,7 +1779,7 @@ static class CodeCommands
                 continue;
             }
 
-            var clean = Git(folder, "clean", "-f", "-d");
+            var clean = Git(folder, [.. NamedAsTheyAre, "clean", "-f", "-d"]);
             output.Add(clean.Output);
             if (!clean.Succeeded)
             {
@@ -1932,8 +1947,15 @@ static class CodeCommands
 
     /// <param name="progress">Each line git writes as it goes, clone's "Receiving objects:  45%"
     /// with --progress say, as it writes it.</param>
-    internal static RepoResult Git(string repo, Cancel cancel, bool network, Action<string>? progress, string[] arguments, IReadOnlyDictionary<string, string>? environment = null)
+    internal static RepoResult Git(string repo, Cancel cancel, bool network, Action<string>? progress, string[] arguments, IReadOnlyDictionary<string, string>? environment = null) =>
+        Git(repo, cancel, progress, arguments, environment, out _);
+
+    /// <param name="exitCode">What git ended with, 1 from a push origin refused say, for a
+    /// caller to tell git ending by itself from git stopped where it was. Null where it was
+    /// never started, cancelled before it could be say.</param>
+    static RepoResult Git(string repo, Cancel cancel, Action<string>? progress, string[] arguments, IReadOnlyDictionary<string, string>? environment, out int? exitCode)
     {
+        exitCode = null;
         if (cancel.IsCancellationRequested)
         {
             return new(repo, false, cancelled);
@@ -1969,7 +1991,13 @@ static class CodeCommands
             using var outputReader = process.StandardOutput;
             var output = outputReader.ReadToEnd();
             process.WaitForExit();
-            if (cancel.IsCancellationRequested)
+            exitCode = process.ExitCode;
+
+            // A git that ended well did what it was asked, though the cancel came as it ended,
+            // too late to stop it, so it isn't said to have failed: a push that had reached
+            // origin was, and had its tag taken off here, as one that never got there has.
+            if (cancel.IsCancellationRequested &&
+                process.ExitCode != 0)
             {
                 return new(repo, false, $"{output}\n{error.Result}\n{cancelled}".Trim());
             }
@@ -2105,10 +2133,15 @@ static class CodeCommands
             using var process = Process.Start(startInfo)!;
             using var stopping = cancel.Register(() => Stop(process));
             var error = RedirectedOutput.ReadToEndAndClose(process.StandardError);
+
+            // Written while what git writes is read, not before: given a long list to answer a
+            // line at a time, branches to merge say, git stops reading once what it has written
+            // fills its pipe, and so would the writing here, each waiting on the other for good.
+            var written = Task.CompletedTask;
             if (input != null)
             {
-                process.StandardInput.Write(input);
-                process.StandardInput.Close();
+                var writer = process.StandardInput;
+                written = Task.Run(() => Write(writer, input));
             }
 
             using var outputReader = process.StandardOutput;
@@ -2116,10 +2149,12 @@ static class CodeCommands
             {
                 Stop(process);
                 process.WaitForExit();
+                written.Wait();
                 return new(false, "", error.Result.Trim(), process.ExitCode, TooLong: true);
             }
 
             process.WaitForExit();
+            written.Wait();
             if (cancel.IsCancellationRequested)
             {
                 return new(false, output, cancelled, process.ExitCode);
@@ -2130,6 +2165,24 @@ static class CodeCommands
         catch (Exception exception)
         {
             return new(false, "", exception.Message);
+        }
+    }
+
+    // What git is to read, written to it, then closed, which tells it there is no more. A git
+    // that ended before reading it all, giving up at a line it couldn't do or stopped, has closed
+    // its end: what it wrote until then is still read, and it says why by how it ended.
+    static void Write(StreamWriter writer, string input)
+    {
+        try
+        {
+            using (writer)
+            {
+                writer.Write(input);
+            }
+        }
+        catch (Exception exception)
+            when (exception is IOException or ObjectDisposedException)
+        {
         }
     }
 
@@ -2183,10 +2236,18 @@ static class CodeCommands
     /// <summary>
     /// The files in conflict, one a line, as diff --name-only lists them: its output alone, as
     /// what it warns of on its error stream, a file whose line endings git would change say, is
-    /// no file in conflict.
+    /// no file in conflict. Each is named as it is, as <see cref="NamedAsTheyAre"/> has it,
+    /// for what is said of them, and for an AI app asked to settle them to find.
     /// </summary>
     internal static string ConflictedFiles(string repo) =>
-        GitOutput(repo, Cancel.None, ["diff", "--name-only", "--diff-filter=U"]).Output.Trim();
+        GitOutput(repo, Cancel.None, [.. NamedAsTheyAre, "diff", "--name-only", "--diff-filter=U"]).Output.Trim();
+
+    /// <summary>
+    /// What git is given, before a command whose list of files is shown, to name each as it is.
+    /// Left to itself, it writes a name with letters beyond ASCII in quotes, each of its bytes
+    /// in octal, "\303\251t\303\251.txt" for été.txt.
+    /// </summary>
+    internal static readonly string[] NamedAsTheyAre = ["-c", "core.quotePath=false"];
 
     /// <summary>
     /// Runs git writing what it outputs, byte for byte, to <paramref name="path"/>: a file as a

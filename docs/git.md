@@ -125,6 +125,7 @@ A branch right-clicked in the status bar's branches:
  * Commits not yet pushed go with it, in the one push, so origin's branch has the commit tagged, and a branch origin hasn't got goes too; both go or neither does.
  * Uncommitted changes aren't in the tag unless **Commit the changes first** is ticked, with a message, as Push commits them. On a branch behind origin's they can't be committed first, as the commit would leave it diverged from origin's: it says so, to pull first, and where another repository's are committed, that one is left as it is, nothing committed or tagged.
  * A branch diverged from origin's is left, to be pulled first. Detached, or on a branch tracking another remote's, a fork's upstream say, the tag goes alone.
+ * A push origin refuses, or that doesn't reach it, takes the tag off again, to tag once that is put right. One cancelled part way may have reached origin all the same, so its tag is kept, and it says so.
  * Offered only for repositories, not a folder holding them. Deleting a tag is History's.
 
 
