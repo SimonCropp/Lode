@@ -153,6 +153,20 @@ public class NpmUpdateTests
     // depends on is never asked of the registry. Any lockfile above it was taken as the one it
     // installs by, and its versions were raised. The workspace's own packages still are.
     [Test]
+    public async Task APackageFileThatIsNoObjectHasNoBuildScript()
+    {
+        using var folder = new Folder();
+        folder.Write(@"list\package.json", "[]");
+        folder.Write(@"built\package.json", """{"scripts": {"build": "tsc"}}""");
+        folder.Write(@"plain\package.json", """{"scripts": "none"}""");
+
+        // Asked for its scripts, a list threw, which ended the update part way.
+        await Assert.That(NpmUpdate.HasBuildScript(Path.Combine(folder.Root, "list"))).IsFalse();
+        await Assert.That(NpmUpdate.HasBuildScript(Path.Combine(folder.Root, "built"))).IsTrue();
+        await Assert.That(NpmUpdate.HasBuildScript(Path.Combine(folder.Root, "plain"))).IsFalse();
+    }
+
+    [Test]
     public async Task AFixtureUnderAWorkspacesLockfileIsLeft()
     {
         using var folder = new Folder();

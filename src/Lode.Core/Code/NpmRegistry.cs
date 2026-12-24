@@ -107,7 +107,10 @@ static class NpmRegistry
 
     internal static string? Latest(JsonDocument document)
     {
-        if (document.RootElement.TryGetProperty("dist-tags", out var tags) &&
+        // A registry, or what stands in front of one, can answer with something else, a list or
+        // a string: asked for a property, that throws.
+        if (document.RootElement.ValueKind == JsonValueKind.Object &&
+            document.RootElement.TryGetProperty("dist-tags", out var tags) &&
             tags.ValueKind == JsonValueKind.Object &&
             tags.TryGetProperty("latest", out var latest) &&
             latest.ValueKind == JsonValueKind.String)

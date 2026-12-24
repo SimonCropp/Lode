@@ -213,7 +213,12 @@ public class NpmCacheTests
     {
         using var document = JsonDocument.Parse("""{"name": "react", "dist-tags": {"latest": "19.1.0", "next": "19.2.0-canary.1"}}""");
         using var none = JsonDocument.Parse("""{"name": "react"}""");
+        using var list = JsonDocument.Parse("""["not", "a", "package"]""");
         string[] packages = ["@types/node", "react"];
+
+        // What answers for a registry may send something that is no package's document: asked
+        // for its dist-tags, a list threw.
+        await Assert.That(NpmRegistry.Latest(list)).IsNull();
 
         await Verify(
                 new

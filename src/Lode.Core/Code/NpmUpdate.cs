@@ -706,12 +706,13 @@ static partial class NpmUpdate
             });
     }
 
-    static bool HasBuildScript(string root)
+    internal static bool HasBuildScript(string root)
     {
         try
         {
             using var document = Document(root);
-            return document.RootElement.TryGetProperty("scripts", out var scripts) &&
+            return document.RootElement.ValueKind == JsonValueKind.Object &&
+                   document.RootElement.TryGetProperty("scripts", out var scripts) &&
                    scripts.ValueKind == JsonValueKind.Object &&
                    scripts.TryGetProperty("build", out _);
         }
