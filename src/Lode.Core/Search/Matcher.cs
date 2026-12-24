@@ -8,8 +8,9 @@
 /// </summary>
 sealed class Matcher
 {
-    // How long a regular expression may take over one file before it is let go of, as one that
-    // backtracks without end would never finish.
+    // How long a regular expression may take to find each match in a file before it is let go
+    // of, as one that backtracks without end would never finish. Each, not the file: .NET
+    // counts it afresh for every match.
     static TimeSpan regexTimeout = TimeSpan.FromSeconds(2);
 
     string find;

@@ -278,6 +278,7 @@ static class ReplaceInFiles
         if (matcher.Regex is { } regex)
         {
             var escaped = Escaped(replacement, text);
+            var readable = Readable(regex, escaped);
             var last = 0;
             foreach (Match match in regex.Matches(text))
             {
@@ -294,7 +295,8 @@ static class ReplaceInFiles
 
                 // Cut short, what replaces it is of what is left of it.
                 string value;
-                if (length == match.Length)
+                if (length == match.Length &&
+                    readable)
                 {
                     value = match.Result(escaped);
                 }
@@ -354,6 +356,22 @@ static class ReplaceInFiles
     /// match only as it was found, and put the carriage return in with each, before the one
     /// left in the file: ,(\s) made ;$1 ended a line with two.
     /// </summary>
+    // Whether .NET can read what replaces. It throws at a $ followed by more digits than a
+    // number can have, $99999999999, which names no group and so is as typed, as $5 is with no
+    // fifth group: what replaces is then worked out here, which has it so.
+    static bool Readable(Regex regex, string replacement)
+    {
+        try
+        {
+            regex.Replace("", replacement, 0);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
     internal static string Expanded(Regex regex, Match match, string replacement, string text, int end)
     {
         var found = match.Index + match.Length;

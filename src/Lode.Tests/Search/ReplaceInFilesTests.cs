@@ -158,6 +158,16 @@ public class ReplaceInFilesTests
         await Assert.That(different).IsEmpty();
     }
 
+    // A $ followed by more digits than any number of a group has names no group, and is as
+    // typed, as $5 is with no fifth group. .NET throws at it instead, which stopped the replace.
+    [Test]
+    public async Task ADollarBeforeTooManyDigitsIsAsTyped()
+    {
+        var replaced = ReplaceInFiles.Replace("one two", Matcher.Create(new(@"(\w+) ", "", Regex: true), out _)!, "$99999999999[$1]", false).Text;
+
+        await Assert.That(replaced).IsEqualTo("$99999999999[one]two");
+    }
+
     // What replaces each line's start or end goes there and nowhere else, and what is found of a
     // line is all of it: a form feed, a line separator and a next line are each within their
     // line. Each ended one: ^ replaced, to start each line with something, put it after each,
