@@ -1,6 +1,9 @@
 /// <summary>
 /// How the package manager is started, with a script standing in for it: nothing is installed.
+/// In the npm lane, as the other npm tests replace what runs it: beside one of them the script
+/// would not be run, and would be counted among what that test started.
 /// </summary>
+[NotInParallel("npm")]
 public class NpmTests
 {
     // npm, pnpm and yarn are .cmd scripts, which Windows runs with cmd, and cmd can't have a

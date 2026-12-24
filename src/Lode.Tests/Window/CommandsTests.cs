@@ -299,8 +299,12 @@ public class CommandsTests
     }
 
     // Open NuGet cache, and Open npm cache, open a tab on the cache, or say it isn't there. Purge
-    // npm cache runs in the Actions panel, failing here for there being no npm to run.
+    // npm cache runs in the Actions panel, failing here for there being no npm to run. In the npm
+    // lane as well as the windows one, as how npm is found and run is replaced for every test at
+    // once: beside the npm tests, this purge found the npm of theirs and cleared, while an update
+    // of theirs found none, as here, and installed nothing.
     [Test]
+    [NotInParallel(["windows", "npm"])]
     public async Task TheCaches()
     {
         using var fixture = Fixture.Create();

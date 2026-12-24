@@ -1398,9 +1398,11 @@ public class CodeMenuActionsTests
 
     // Picked with others, it can be left out, and only they are updated. npm has no preview to
     // offer. A folder only holding it doesn't ask, nor does previewing it, as that updates nothing.
+    // In the npm lane as well as the windows one: the update holds, while it runs, the gate a
+    // purge waits at, which a test of the purge checks is free again.
     [Test]
     [WindowThread]
-    [NotInParallel("windows")]
+    [NotInParallel(["windows", "npm"])]
     public async Task AnExcludedRepositoryPickedWithOthersCanBeLeftOut()
     {
         using var code = new Scratch();
