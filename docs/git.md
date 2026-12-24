@@ -223,7 +223,7 @@ Click it for the repository's worktrees: the main one, then those added, each wi
 ![The worktrees](../src/Lode.Tests/Menus/MenuTests.WorktreePickerTest.verified.png)
 
  * **New worktree** asks for the branch, one there is or a new one made at the commit checked out, and the folder, beside the main worktree unless changed, then makes it and goes there.
- * Right-click one to open it in a new tab, copy its name or folder, **Rename…** its folder, or **Delete…** it, its folder with it. Its branch stays. Delete says how many changes it has not committed, which are lost with it. Going from the worktree shown, the tab goes to the main worktree first. The main worktree is neither renamed nor deleted, nor is one git has locked.
+ * Right-click one to open it in a new tab, copy its name or folder, **Rename…** its folder, or **Delete…** it, its folder with it. Its branch stays. Delete says how many changes it has not committed, which are lost with it. One with a submodule that has commits, or a stash, none of its remotes has isn't deleted, and says which: git keeps them in the worktree, so they would go with it. Going from the worktree shown, the tab goes to the main worktree first. The main worktree is neither renamed nor deleted, nor is one git has locked.
  * Right-click the worktree in the status bar for **New worktree…** and the same.
  * **Switch worktree** and **New worktree…** are in the command palette.
 

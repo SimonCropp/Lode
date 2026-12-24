@@ -299,29 +299,187 @@ static class GitWorktrees
     /// left, with git run in the main worktree, <paramref name="main"/>, as Move is. Git
     /// refuses one with changes not committed, or files it doesn't track, unless
     /// <paramref name="force"/>, which loses them. It refuses any worktree of a repository with
-    /// a submodule too, and that one is forced where it has nothing to lose. One whose folder
-    /// has gone is forgotten.
+    /// a submodule too, and that one is forced where it has nothing to lose. Forced or not, one
+    /// with a submodule whose repository has a commit none of its remotes has stays, and says
+    /// which: that repository is deleted with the worktree, and the commit with it. One whose
+    /// folder has gone is forgotten.
     /// </summary>
     public static CodeCommands.RepoResult Remove(string main, string folder, bool force, Cancel cancel)
     {
         if (force)
         {
-            return CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--force", "--", folder);
+            return OnlyInASubmodule(main, folder, cancel) ??
+                   CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--force", "--", folder);
         }
 
         var removed = CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--", folder);
 
         // Git refuses every worktree of a repository with a submodule unless forced, whatever
-        // is in it. With nothing uncommitted there, and no file git doesn't track, forcing it
-        // loses nothing.
+        // is in it. With nothing uncommitted there or in a submodule, whatever the config says
+        // of leaving submodules out, no file git doesn't track, and no commit only a
+        // submodule's repository has, forcing it loses nothing.
         if (!removed.Succeeded &&
             removed.Output.Contains("containing submodules", StringComparison.Ordinal) &&
-            CodeCommands.Listed(folder, cancel, "status", "--porcelain") is {Succeeded: true, Output.Length: 0})
+            CodeCommands.Listed(folder, cancel, "status", "--porcelain", "--ignore-submodules=none") is {Succeeded: true, Output.Length: 0})
         {
-            return CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--force", "--", folder);
+            return OnlyInASubmodule(main, folder, cancel) ??
+                   CodeCommands.GitToItsEnd(main, cancel, "worktree", "remove", "--force", "--", folder);
         }
 
         return removed;
+    }
+
+    // Why the worktree at folder stays, where a submodule of it has a commit none of its remotes
+    // has, a stash among them, or can't be asked: null where none has. A worktree's submodules
+    // keep their repositories in its own git folder, which goes with it, forced, though the
+    // worktree's status is clean: its branch stayed, at a commit naming one of the submodule's
+    // that was nowhere any more.
+    static CodeCommands.RepoResult? OnlyInASubmodule(string main, string folder, Cancel cancel)
+    {
+        var submodules = SubmoduleRepositories(folder, cancel);
+        foreach (var (name, repository) in submodules.Repositories)
+        {
+            var only = CodeCommands.GitOutput(repository, cancel, ["rev-list", "-n", "1", "--all", "--not", "--remotes"]);
+            if (only.Succeeded &&
+                only.Output.Trim().Length == 0)
+            {
+                continue;
+            }
+
+            // Cancelled, the removal says so itself.
+            if (cancel.IsCancellationRequested)
+            {
+                return null;
+            }
+
+            if (!only.Succeeded)
+            {
+                return new(main, false, $"Its submodule {name} couldn't be asked what it has that its remotes don't, so it wasn't deleted: {only.Error}");
+            }
+
+            return new(main, false, $"Its submodule {name} has commits, or a stash, that none of its remotes has, which would be lost with it. Push them from {name}, then delete it.");
+        }
+
+        if (submodules.Error is { } error &&
+            !cancel.IsCancellationRequested)
+        {
+            return new(main, false, $"Its submodules couldn't be listed, so it wasn't deleted: {error}");
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The repositories of a worktree's submodules, each with the submodule's name.
+    /// <paramref name="Error"/> says why they may not be all of them, where they couldn't be
+    /// listed.
+    /// </summary>
+    internal sealed record Submodules(IReadOnlyList<(string Name, string Repository)> Repositories, string? Error = null);
+
+    /// <summary>
+    /// The repositories of the submodules of the worktree at <paramref name="folder"/> that are
+    /// deleted with it, theirs in turn among them: those git keeps in the worktree's own git
+    /// folder, checked out or not, as one deinitialized still is, and those kept in the
+    /// submodule's own folder, as one cloned there by hand is. None where the worktree's folder
+    /// has gone.
+    /// </summary>
+    internal static Submodules SubmoduleRepositories(string folder, Cancel cancel)
+    {
+        var found = new List<(string Name, string Repository)>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? error = null;
+        try
+        {
+            if (!Path.Exists(Path.Combine(folder, ".git")))
+            {
+                return new(found);
+            }
+
+            if (CodeCommands.GitDirectory(folder) is { } git)
+            {
+                AddKept(Path.Combine(git, "modules"), "");
+            }
+
+            AddCheckedOut(folder, "");
+        }
+        catch (Exception exception)
+            when (exception is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            error = exception.Message;
+        }
+
+        return new(found, error);
+
+        void Add(string name, string repository)
+        {
+            if (seen.Add(Normalize(repository)))
+            {
+                found.Add((name, repository));
+            }
+        }
+
+        // Every repository under a modules folder: one for each submodule, in a folder named as
+        // the submodule is, feature/lib say, with its own submodules' in a modules folder of its
+        // own.
+        void AddKept(string modules, string prefix)
+        {
+            if (!Directory.Exists(modules))
+            {
+                return;
+            }
+
+            foreach (var child in Directory.EnumerateDirectories(modules))
+            {
+                var name = prefix + Path.GetFileName(child);
+                if (File.Exists(Path.Combine(child, "HEAD")))
+                {
+                    Add(name, child);
+                    AddKept(Path.Combine(child, "modules"), $"{name}/");
+                    continue;
+                }
+
+                AddKept(child, $"{name}/");
+            }
+        }
+
+        // The submodules checked out in a worktree, by the commits its index has in place of
+        // files, as git itself counts them, so one .gitmodules doesn't name is found too.
+        void AddCheckedOut(string worktree, string prefix)
+        {
+            var staged = CodeCommands.GitOutput(worktree, cancel, ["ls-files", "--stage", "-z"]);
+            if (!staged.Succeeded)
+            {
+                error ??= staged.Error;
+                return;
+            }
+
+            foreach (var entry in staged.Output.Split('\0', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var tab = entry.IndexOf('\t');
+                if (tab < 0 ||
+                    !entry.StartsWith("160000 ", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var path = entry[(tab + 1)..];
+                var submodule = Path.Combine(worktree, path);
+                if (!Path.Exists(Path.Combine(submodule, ".git")) ||
+                    CodeCommands.GitDirectory(submodule) is not { } repository)
+                {
+                    continue;
+                }
+
+                // One kept in the worktree's git folder is found there, and one kept anywhere
+                // else stays when the worktree goes.
+                if (Locations.IsWithin(Normalize(repository), Normalize(folder)))
+                {
+                    Add(prefix + path, repository);
+                }
+
+                AddCheckedOut(submodule, $"{prefix}{path}/");
+            }
+        }
     }
 
     /// <summary>

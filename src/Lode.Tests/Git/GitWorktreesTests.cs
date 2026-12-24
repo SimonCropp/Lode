@@ -323,6 +323,149 @@ public class GitWorktreesTests
         await Assert.That(File.Exists(Path.Combine(changed, "new.txt"))).IsTrue();
     }
 
+    // A worktree, its submodule checked out, in a repository with one: the submodule's
+    // repository is in the worktree's own git folder, Repo\.git\worktrees\Feature\modules\sub,
+    // which is deleted with the worktree.
+    static string WithASubmodule(Scratch code, out string repo)
+    {
+        var other = code.CreateRepo("Other");
+        repo = code.CreateRepo("Repo");
+        Scratch.Git(repo, "-c", "protocol.file.allow=always", "submodule", "add", other, "sub");
+        Scratch.Git(repo, "commit", "-m", "Submodule");
+        var folder = code.At("Feature");
+        Scratch.Git(repo, "worktree", "add", "-b", "feature", folder);
+        Scratch.Git(folder, "-c", "protocol.file.allow=always", "submodule", "update", "--init");
+        Scratch.Identify(Path.Combine(folder, "sub"));
+        return folder;
+    }
+
+    static string OnlyIn(string name) =>
+        $"Its submodule {name} has commits, or a stash, that none of its remotes has, which would be lost with it. Push them from {name}, then delete it.";
+
+    // A commit made in a worktree's submodule, and recorded in the worktree, leaves its status
+    // clean, so it was forced, the submodule's repository going with it: the branch stayed, at a
+    // commit naming one of the submodule's that was nowhere any more. It stays, forced or not,
+    // and says why, till the submodule's commit is pushed.
+    [Test]
+    public async Task KeepsOneWhoseSubmoduleHasACommitNoRemoteHas()
+    {
+        using var code = new Scratch();
+        var folder = WithASubmodule(code, out var repo);
+        var submodule = Path.Combine(folder, "sub");
+        await File.WriteAllTextAsync(Path.Combine(submodule, "new.txt"), "new");
+        Scratch.Git(submodule, "add", "new.txt");
+        Scratch.Git(submodule, "commit", "-m", "Only here");
+        var commit = Scratch.Git(submodule, "rev-parse", "HEAD");
+        Scratch.Git(folder, "commit", "-am", "The submodule's commit");
+        await Assert.That(Scratch.Git(folder, "status", "--porcelain")).IsEmpty();
+
+        var kept = GitWorktrees.Remove(repo, folder, force: false, Cancel.None);
+        var keptForced = GitWorktrees.Remove(repo, folder, force: true, Cancel.None);
+
+        await Assert.That((kept.Succeeded, kept.Output)).IsEqualTo((false, OnlyIn("sub")));
+        await Assert.That((keptForced.Succeeded, keptForced.Output)).IsEqualTo((false, OnlyIn("sub")));
+        await Assert.That(Scratch.Git(submodule, "cat-file", "-t", commit)).IsEqualTo("commit");
+
+        Scratch.Git(submodule, "push", "origin", "HEAD:refs/heads/pushed");
+        var removed = GitWorktrees.Remove(repo, folder, force: false, Cancel.None);
+
+        await Assert.That(removed.Succeeded).IsTrue();
+        await Assert.That(Directory.Exists(folder)).IsFalse();
+        await Assert.That(Scratch.Git(code.At("Other"), "cat-file", "-t", commit)).IsEqualTo("commit");
+    }
+
+    // So does one whose submodule has a stash, which no remote has, and which the worktree's
+    // status says nothing of.
+    [Test]
+    public async Task KeepsOneWhoseSubmoduleHasAStash()
+    {
+        using var code = new Scratch();
+        var folder = WithASubmodule(code, out var repo);
+        var submodule = Path.Combine(folder, "sub");
+        await File.WriteAllTextAsync(Path.Combine(submodule, "tracked.txt"), "changed");
+        Scratch.Git(submodule, "stash");
+        await Assert.That(Scratch.Git(folder, "status", "--porcelain")).IsEmpty();
+
+        var kept = GitWorktrees.Remove(repo, folder, force: false, Cancel.None);
+
+        await Assert.That((kept.Succeeded, kept.Output)).IsEqualTo((false, OnlyIn("sub")));
+        await Assert.That(Scratch.Git(submodule, "stash", "list")).IsNotEmpty();
+    }
+
+    // And one whose submodule isn't checked out any more, deinitialized: its repository, and the
+    // commit made in it, are still in the worktree's git folder.
+    [Test]
+    public async Task KeepsOneWhoseSubmoduleIsNotCheckedOutButHasACommitNoRemoteHas()
+    {
+        using var code = new Scratch();
+        var folder = WithASubmodule(code, out var repo);
+        var submodule = Path.Combine(folder, "sub");
+        await File.WriteAllTextAsync(Path.Combine(submodule, "new.txt"), "new");
+        Scratch.Git(submodule, "add", "new.txt");
+        Scratch.Git(submodule, "commit", "-m", "Only here");
+        Scratch.Git(folder, "commit", "-am", "The submodule's commit");
+        Scratch.Git(folder, "submodule", "deinit", "--force", "sub");
+        await Assert.That(Scratch.Git(folder, "status", "--porcelain")).IsEmpty();
+
+        var kept = GitWorktrees.Remove(repo, folder, force: false, Cancel.None);
+
+        await Assert.That((kept.Succeeded, kept.Output)).IsEqualTo((false, OnlyIn("sub")));
+        await Assert.That(Directory.Exists(folder)).IsTrue();
+    }
+
+    // A change in a submodule keeps its worktree, though the config says to leave submodules
+    // out of a status, which then says the worktree has nothing to commit.
+    [Test]
+    public async Task KeepsOneWhoseSubmoduleHasAChangeTheConfigLeavesOutOfStatus()
+    {
+        using var code = new Scratch();
+        var folder = WithASubmodule(code, out var repo);
+        Scratch.Git(repo, "config", "diff.ignoreSubmodules", "all");
+        var changed = Path.Combine(folder, "sub", "tracked.txt");
+        await File.WriteAllTextAsync(changed, "changed");
+        await Assert.That(Scratch.Git(folder, "status", "--porcelain")).IsEmpty();
+
+        var kept = GitWorktrees.Remove(repo, folder, force: false, Cancel.None);
+
+        await Assert.That(kept.Succeeded).IsFalse();
+        await Assert.That(await File.ReadAllTextAsync(changed)).IsEqualTo("changed");
+    }
+
+    // The repositories that go with a worktree: its submodule's, in the worktree's git folder,
+    // and one cloned by hand into a folder of the worktree and committed as a submodule is,
+    // which keeps its own. One of those with a commit no remote has keeps the worktree too.
+    [Test]
+    public async Task ARepositoryClonedIntoAWorktreeIsOneOfItsSubmodules()
+    {
+        using var code = new Scratch();
+        var folder = WithASubmodule(code, out var repo);
+        var cloned = Path.Combine(folder, "lib");
+        Scratch.Git(folder, "clone", code.At("Other"), cloned);
+        Scratch.Identify(cloned);
+        Scratch.Git(folder, "add", "lib");
+        Scratch.Git(folder, "commit", "-m", "A repository cloned here");
+
+        var submodules = GitWorktrees.SubmoduleRepositories(folder, Cancel.None);
+
+        await Assert.That(submodules.Error).IsNull();
+        await Assert.That(submodules.Repositories.Select(_ => (_.Name, code.Relative(_.Repository))))
+            .IsEquivalentTo<IEnumerable<(string, string)>, (string, string)>(
+                [
+                    ("sub", "Repo/.git/worktrees/Feature/modules/sub"),
+                    ("lib", "Feature/lib/.git")
+                ],
+                CollectionOrdering.Matching);
+
+        await File.WriteAllTextAsync(Path.Combine(cloned, "new.txt"), "new");
+        Scratch.Git(cloned, "add", "new.txt");
+        Scratch.Git(cloned, "commit", "-m", "Only here");
+        Scratch.Git(folder, "commit", "-am", "The cloned repository's commit");
+
+        var kept = GitWorktrees.Remove(repo, folder, force: false, Cancel.None);
+
+        await Assert.That((kept.Succeeded, kept.Output)).IsEqualTo((false, OnlyIn("lib")));
+    }
+
     // Renamed to its own name in another case, Feature to feature: the folder there already
     // is itself, which git would move it into, and can't, "failed to move ... Invalid
     // argument". It goes by way of a name nothing has.
