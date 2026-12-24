@@ -460,7 +460,7 @@ public class NugetPreviewTests
             ("not said, exempt, 7 days picked", exemptUnknown, 168)
         ];
 
-        return Verify(published.ToDictionary(_ => _.Published, _ => NugetPreviewForm.HasReachedMinPublishAge(_.Change, _.Hours, now)))
+        return Verify(published.ToDictionary(_ => _.Published, _ => NugetTarget.HasReachedMinPublishAge(_.Change, _.Hours, now)))
             .DontSortDictionaries()
             .Snapshot(
                 """

@@ -1,0 +1,84 @@
+/// <summary>
+/// One tab: a folder, what it lists, and what is picked out of it.
+/// </summary>
+sealed class BrowserTab(string folder)
+{
+    public string Folder { get; set; } = folder;
+
+    public List<string> Back { get; } = [];
+
+    public List<string> Forward { get; } = [];
+
+    /// <summary>
+    /// Everything the folder holds, as it was read.
+    /// </summary>
+    public List<FileEntry> Listed { get; set; } = [];
+
+    /// <summary>
+    /// What of <see cref="Listed"/> is shown, in the order shown.
+    /// </summary>
+    public List<FileEntry> Entries { get; set; } = [];
+
+    /// <summary>
+    /// The paths picked out. By path rather than by row, so they stay picked through a sort and
+    /// through the folder being read again.
+    /// </summary>
+    public HashSet<string> Selected { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The path the keyboard is on, which the arrows move from.
+    /// </summary>
+    public string? Focus { get; set; }
+
+    /// <summary>
+    /// The path Shift and a click or an arrow picks a run from.
+    /// </summary>
+    public string? Anchor { get; set; }
+
+    /// <summary>
+    /// How far down the rows are scrolled, in points.
+    /// </summary>
+    public float Scroll { get; set; }
+
+    public GitReading Git { get; set; } = GitReading.None;
+
+    /// <summary>
+    /// Why the folder couldn't be read, shown in place of its rows.
+    /// </summary>
+    public string? Problem { get; set; }
+
+    /// <summary>
+    /// Whether the folder has been read since it was gone to, so one still being read isn't
+    /// called empty.
+    /// </summary>
+    public bool IsRead { get; set; }
+
+    /// <summary>
+    /// Counts the reads asked for, so what one found is dropped where another was asked for
+    /// since: the folder was left, or changed again, while it was being read.
+    /// </summary>
+    public int Asked { get; set; }
+
+    /// <summary>
+    /// A path to pick out once the folder is read: the file Lode was opened on, the folder just
+    /// made, the folder come up out of.
+    /// </summary>
+    public string? SelectWhenRead { get; set; }
+
+    /// <summary>
+    /// When something in the folder last changed with the rows not yet read again, so a burst of
+    /// changes, a build's or a clone's, is read once it settles rather than at every file.
+    /// </summary>
+    public DateTime? ChangedAt { get; set; }
+
+    public string Title => NameOf(Folder);
+
+    /// <summary>
+    /// What a folder is called: its name, or for the top of a volume, which has none, its path.
+    /// </summary>
+    public static string NameOf(string folder) =>
+        Path.GetFileName(Path.TrimEndingDirectorySeparator(folder)) is { Length: > 0 } name ? name : folder;
+
+    public int IndexOf(string? path) =>
+        path == null ? -1 : Entries.FindIndex(_ => _.FullPath == path);
+}

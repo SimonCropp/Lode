@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!--
+    net11.0 rather than net11.0-windows, with the Windows Forms framework referenced directly. The
+    whole head is Windows only, but the launcher publishes it for each Windows runtime identifier
+    from a package for every system, and that publish must not be locked to one. From when Lode
+    was itself the tool: the SDK refuses to pack one for a platform specific target framework
+    (NETSDK1146), and UseWindowsForms insists on one.
+    -->
+    <TargetFramework>net11.0</TargetFramework>
+    <!-- So the macOS job of the build can still publish the win-x64 and win-arm64 heads. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <!--
+    Every head makes the same program, Lode, Lode.exe here, which the launcher finds by the folder
+    of the runtime identifier it is under, and which is what a process list and the Dock name.
+    -->
+    <AssemblyName>Lode</AssemblyName>
+    <!-- The launcher is the package: this goes in it, under heads. ProjectDefaults packs every
+    Release project not named as tests or a sample. -->
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <RollForward>LatestMajor</RollForward>
+    <!--
+    LibraryImport generates unsafe marshalling code.
+    -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Long path support. Copied into the apphost. -->
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <InternalsVisibleTo Include="Lode.Tests" />
+    <InternalsVisibleTo Include="Lode.Benchmarks" />
+    <ProjectReference Include="..\Lode.Core\Lode.Core.csproj" />
+    <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
+    <PackageReference Include="PlatformHeads.WindowsForms" />
+  </ItemGroup>
+</Project>

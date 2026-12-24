@@ -9,7 +9,9 @@
     <PackageVersion Include="ModelContextProtocol" Version="2.5.0" />
     <PackageVersion Include="ProjectDefaults" Version="1.0.195" />
     <PackageVersion Include="PackageUpdateLib" Version="7.0.1" />
-    <PackageVersion Include="PlatformHeads.WindowsForms" Version="0.22.0" />
+    <PackageVersion Include="PlatformHeads" Version="0.23.0" />
+    <PackageVersion Include="PlatformHeads.Core" Version="0.23.0" />
+    <PackageVersion Include="PlatformHeads.WindowsForms" Version="0.23.0" />
     <PackageVersion Include="TUnit" Version="1.95.10" />
     <PackageVersion Include="Verify" Version="33.9.4" />
     <PackageVersion Include="Verify.TUnit" Version="33.9.4" />

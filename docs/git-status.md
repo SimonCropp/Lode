@@ -6,11 +6,11 @@ The short version: each repository is read once and cached. One watch on the cod
 
 | Part | File | What it does |
 | --- | --- | --- |
-| `GitState` | [src/Lode/Git/GitState.cs](../src/Lode/Git/GitState.cs) | What is known of a repository, and the reader that runs `git status` |
-| `InProcessState` | [src/Lode/Git/InProcessState.cs](../src/Lode/Git/InProcessState.cs) | The in-process reader, and which folders git ignores |
-| `GitFiles` | [src/Lode/GitFiles](../src/Lode/GitFiles) | Reading the files git keeps: config, refs, objects, the commit graph, the index, ignore and attribute rules |
-| `GitCache` | [src/Lode/Git/GitCache.cs](../src/Lode/Git/GitCache.cs) | The cache, the watch on the code folder, and when a repository is read again |
-| `FolderView` | [src/Lode/FolderList/FolderView.cs](../src/Lode/FolderList/FolderView.cs) | Decides which repositories it shows, reads them, and draws the result |
+| `GitState` | [src/Lode.Core/Git/GitState.cs](../src/Lode.Core/Git/GitState.cs) | What is known of a repository, and the reader that runs `git status` |
+| `InProcessState` | [src/Lode.Core/Git/InProcessState.cs](../src/Lode.Core/Git/InProcessState.cs) | The in-process reader, and which folders git ignores |
+| `GitFiles` | [src/Lode.Core/GitFiles](../src/Lode.Core/GitFiles) | Reading the files git keeps: config, refs, objects, the commit graph, the index, ignore and attribute rules |
+| `GitCache` | [src/Lode.Core/Git/GitCache.cs](../src/Lode.Core/Git/GitCache.cs) | The cache, the watch on the code folder, and when a repository is read again |
+| `FolderView` | [src/Lode.Windows/FolderList/FolderView.cs](../src/Lode.Windows/FolderList/FolderView.cs) | Decides which repositories it shows, reads them, and draws the result |
 
 
 ## Overview
@@ -61,7 +61,7 @@ For each repository wanted, `ShowCached` asks `GitCache.TryGet`. Whatever is cac
 
 ## Reading a repository
 
-`InProcessState.FromFaster` reads a repository in Lode's own process, from the files git keeps, with the code in [src/Lode/GitFiles](../src/Lode/GitFiles). Where the repository has what isn't read there as git would read it, it runs `git status` instead.
+`InProcessState.FromFaster` reads a repository in Lode's own process, from the files git keeps, with the code in [src/Lode.Core/GitFiles](../src/Lode.Core/GitFiles). Where the repository has what isn't read there as git would read it, it runs `git status` instead.
 
 ```mermaid
 flowchart TD

@@ -6,7 +6,7 @@
     <!-- SYSLIB5002: SystemColors.UseAlternativeColorSet, for captures in dark. -->
     <NoWarn>$(NoWarn);CA1416;WFO1000;SYSLIB5002</NoWarn>
     <!-- The app's manifest, so long path tests run with the long path support Lode has. -->
-    <ApplicationManifest>../Lode/app.manifest</ApplicationManifest>
+    <ApplicationManifest>../Lode.Windows/app.manifest</ApplicationManifest>
     <!-- LibraryImport generates unsafe marshalling code. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
@@ -15,7 +15,7 @@
     <PackageReference Include="Verify" />
     <PackageReference Include="Verify.TUnit" />
     <PackageReference Include="Verify.WinForms" />
-    <ProjectReference Include="..\Lode\Lode.csproj" />
+    <ProjectReference Include="..\Lode.Windows\Lode.Windows.csproj" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
   </ItemGroup>
 </Project>

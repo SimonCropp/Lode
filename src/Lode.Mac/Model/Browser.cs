@@ -1,0 +1,442 @@
+/// <summary>
+/// The window: its tabs, the folder each is in, what is picked, and what a click or a key does.
+/// It draws itself to a <see cref="Canvas"/> and is told what happened as
+/// <see cref="InputEvent"/>s, so nothing in it is AppKit's, and all of it runs, and is tested,
+/// on any platform. The rest of this class is in Browser.Draw.cs and Browser.Input.cs.
+/// </summary>
+sealed partial class Browser
+{
+    IHead head;
+    Work work;
+    Settings settings;
+    GitState.Reader reader;
+    Func<DateTime> now;
+    IReadOnlyList<Place> places;
+    string home;
+
+    // How long a folder's changes are left to settle before it is read again.
+    static readonly TimeSpan settle = TimeSpan.FromMilliseconds(300);
+
+    public Browser(
+        IHead head,
+        Work work,
+        Settings settings,
+        IReadOnlyList<Place>? places = null,
+        string? home = null,
+        GitState.Reader? reader = null,
+        Func<DateTime>? now = null)
+    {
+        this.head = head;
+        this.work = work;
+        this.settings = settings;
+        this.places = places ?? Places.Read();
+        this.home = home ?? Locations.Home;
+        this.reader = reader ?? InProcessState.FromFaster;
+        this.now = now ?? (static () => DateTime.UtcNow);
+    }
+
+    public List<BrowserTab> Tabs { get; } = [];
+
+    public int Active { get; private set; }
+
+    public BrowserTab Tab => Tabs[Active];
+
+    /// <summary>
+    /// Whether the window has been closed, or Lode quit, which ends the loop it is drawn from.
+    /// </summary>
+    public bool Closed { get; private set; }
+
+    /// <summary>
+    /// Whether anything shown has changed since it was last drawn.
+    /// </summary>
+    public bool Dirty { get; set; } = true;
+
+    public SizeF Size
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                Dirty = true;
+            }
+        }
+    } = new(1100, 700);
+
+    /// <summary>
+    /// Where the pointer is, which what it rests on is lit for, or null while it is elsewhere.
+    /// </summary>
+    public PointF? Pointer
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                Dirty = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether macOS is in its dark appearance, which the window follows unless Options says
+    /// which it is to be.
+    /// </summary>
+    public bool SystemDark
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                Dirty = true;
+            }
+        }
+    }
+
+    public SortColumn SortedBy { get; private set; } = SortColumn.Name;
+
+    public bool Ascending { get; private set; } = true;
+
+    /// <summary>
+    /// Called with each folder a tab goes to and each it leaves, for whatever watches a folder
+    /// for changes to do so: nothing in a test, where the folder is read when the test says.
+    /// </summary>
+    public Action<BrowserTab>? Went { get; set; }
+
+    public Action<BrowserTab>? Left { get; set; }
+
+    bool Dark =>
+        settings.Theme switch
+        {
+            Theme.Dark => true,
+            Theme.Light => false,
+            _ => SystemDark
+        };
+
+    Palette Palette => Dark ? Palette.Dark : Palette.Light;
+
+    /// <summary>
+    /// Opens each path in a tab of its own, a file as its folder with the file picked. With
+    /// none, the tabs of last time, or the home folder the first time.
+    /// </summary>
+    public void Open(IReadOnlyList<string> paths)
+    {
+        var opened = false;
+        foreach (var path in paths)
+        {
+            opened |= OpenPath(path);
+        }
+
+        if (opened)
+        {
+            return;
+        }
+
+        if (Tabs.Count > 0)
+        {
+            return;
+        }
+
+        foreach (var folder in settings.Tabs.Where(Directory.Exists))
+        {
+            AddTab(folder);
+        }
+
+        if (Tabs.Count == 0)
+        {
+            AddTab(home);
+        }
+
+        Show(Math.Clamp(settings.ActiveTab, 0, Tabs.Count - 1));
+    }
+
+    bool OpenPath(string path)
+    {
+        string full;
+        try
+        {
+            full = Path.GetFullPath(path);
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or NotSupportedException)
+        {
+            return false;
+        }
+
+        if (Directory.Exists(full))
+        {
+            Show(AddTab(Path.TrimEndingDirectorySeparator(full) is { Length: > 0 } trimmed ? trimmed : full));
+            return true;
+        }
+
+        if (File.Exists(full) &&
+            Path.GetDirectoryName(full) is { } folder)
+        {
+            Show(AddTab(folder, select: full));
+            return true;
+        }
+
+        return false;
+    }
+
+    int AddTab(string folder, string? select = null)
+    {
+        var tab = new BrowserTab(folder)
+        {
+            SelectWhenRead = select
+        };
+        Tabs.Add(tab);
+        Went?.Invoke(tab);
+        Load(tab);
+        return Tabs.Count - 1;
+    }
+
+    void Show(int index)
+    {
+        Active = index;
+        Dirty = true;
+    }
+
+    void CloseTab(int index)
+    {
+        // The last tab's close is the window's.
+        if (Tabs.Count == 1)
+        {
+            Closed = true;
+            return;
+        }
+
+        Left?.Invoke(Tabs[index]);
+        Tabs.RemoveAt(index);
+        if (Active > index ||
+            Active == Tabs.Count)
+        {
+            Active--;
+        }
+
+        Dirty = true;
+    }
+
+    /// <summary>
+    /// Takes the tab to a folder, remembering where it was for Back.
+    /// </summary>
+    public void Navigate(string folder, string? select = null)
+    {
+        var tab = Tab;
+        if (folder == tab.Folder)
+        {
+            if (select != null)
+            {
+                Select(tab, select);
+            }
+
+            return;
+        }
+
+        tab.Back.Add(tab.Folder);
+        tab.Forward.Clear();
+        Go(tab, folder, select);
+    }
+
+    void Go(BrowserTab tab, string folder, string? select)
+    {
+        Left?.Invoke(tab);
+        tab.Folder = folder;
+        tab.Listed = [];
+        tab.Entries = [];
+        tab.Selected.Clear();
+        tab.Focus = null;
+        tab.Anchor = null;
+        tab.Scroll = 0;
+        tab.Problem = null;
+        tab.IsRead = false;
+        tab.Git = GitReading.None;
+        tab.SelectWhenRead = select;
+        Went?.Invoke(tab);
+        Load(tab);
+        Dirty = true;
+    }
+
+    void GoBack()
+    {
+        var tab = Tab;
+        if (tab.Back.Count == 0)
+        {
+            return;
+        }
+
+        var folder = tab.Back[^1];
+        tab.Back.RemoveAt(tab.Back.Count - 1);
+        tab.Forward.Add(tab.Folder);
+        Go(tab, folder, tab.Folder);
+    }
+
+    void GoForward()
+    {
+        var tab = Tab;
+        if (tab.Forward.Count == 0)
+        {
+            return;
+        }
+
+        var folder = tab.Forward[^1];
+        tab.Forward.RemoveAt(tab.Forward.Count - 1);
+        tab.Back.Add(tab.Folder);
+        Go(tab, folder, null);
+    }
+
+    // Up, with the folder come out of picked, so going up then down again is two keys.
+    void GoUp()
+    {
+        if (Path.GetDirectoryName(Tab.Folder) is { Length: > 0 } parent)
+        {
+            Navigate(parent, Tab.Folder);
+        }
+    }
+
+    /// <summary>
+    /// Reads the tab's folder, and what git says of it, off the main thread. What is picked
+    /// stays picked where it is still there.
+    /// </summary>
+    void Load(BrowserTab tab)
+    {
+        var asked = ++tab.Asked;
+        var folder = tab.Folder;
+        tab.ChangedAt = null;
+        work.Run(
+            () => FolderListing.Read(folder),
+            _ =>
+            {
+                if (tab.Asked == asked)
+                {
+                    Listed(tab, _);
+                }
+            });
+        work.Run(
+            () => GitReading.Read(folder, reader),
+            _ =>
+            {
+                if (tab.Asked != asked)
+                {
+                    return;
+                }
+
+                tab.Git = _;
+                // The Git column's text is among what the rows are sorted by.
+                if (SortedBy == SortColumn.Git)
+                {
+                    Arrange(tab);
+                }
+
+                Dirty = true;
+            });
+    }
+
+    void Listed(BrowserTab tab, FolderListing listing)
+    {
+        tab.Listed = listing.Entries;
+        tab.Problem = listing.Problem;
+        tab.IsRead = true;
+        Arrange(tab);
+        if (tab.SelectWhenRead is { } select)
+        {
+            tab.SelectWhenRead = null;
+            Select(tab, select);
+        }
+
+        Dirty = true;
+    }
+
+    /// <summary>
+    /// What is shown of what was read, in order: without the hidden files unless they are asked
+    /// for, and with what was picked let go where it is no longer listed.
+    /// </summary>
+    void Arrange(BrowserTab tab)
+    {
+        var entries = tab.Listed
+            .Where(_ => settings.ShowHidden || !_.IsHidden)
+            .ToList();
+        entries.Sort(FolderListing.Order(SortedBy, Ascending, tab.Git.Cells));
+        tab.Entries = entries;
+
+        var paths = entries.Select(_ => _.FullPath).ToHashSet(StringComparer.Ordinal);
+        tab.Selected.IntersectWith(paths);
+        if (tab.Focus != null &&
+            !paths.Contains(tab.Focus))
+        {
+            tab.Focus = null;
+        }
+
+        if (tab.Anchor != null &&
+            !paths.Contains(tab.Anchor))
+        {
+            tab.Anchor = null;
+        }
+
+        ClampScroll(tab);
+    }
+
+    void Select(BrowserTab tab, string path)
+    {
+        if (tab.IndexOf(path) < 0)
+        {
+            return;
+        }
+
+        tab.Selected.Clear();
+        tab.Selected.Add(path);
+        tab.Focus = path;
+        tab.Anchor = path;
+        Reveal(tab, path);
+        Dirty = true;
+    }
+
+    /// <summary>
+    /// Told that something in a tab's folder changed, on the main thread. Read again by
+    /// <see cref="Tick"/>, once the changes have settled.
+    /// </summary>
+    public void Changed(BrowserTab tab) =>
+        tab.ChangedAt ??= now();
+
+    /// <summary>
+    /// Called each turn of the loop, for what waits on the clock rather than on the user.
+    /// </summary>
+    public void Tick()
+    {
+        var time = now();
+        foreach (var tab in Tabs)
+        {
+            if (tab.ChangedAt is { } changed &&
+                time - changed >= settle)
+            {
+                Load(tab);
+            }
+        }
+    }
+
+    void Refresh()
+    {
+        Load(Tab);
+        Dirty = true;
+    }
+
+    /// <summary>
+    /// Puts the tabs, and where the window is if that is known, in the settings, for next time.
+    /// The caller saves them.
+    /// </summary>
+    public void Remember(Rectangle? placement)
+    {
+        settings.Tabs = Tabs.Select(_ => _.Folder).ToList();
+        settings.ActiveTab = Active;
+        if (placement is { } bounds)
+        {
+            settings.Left = bounds.X;
+            settings.Top = bounds.Y;
+            settings.Width = bounds.Width;
+            settings.Height = bounds.Height;
+        }
+    }
+}

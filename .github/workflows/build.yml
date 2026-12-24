@@ -65,7 +65,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: received
+          name: received-windows
           path: '**/*.received.*'
           if-no-files-found: ignore
           retention-days: 14
@@ -79,6 +79,145 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+  # The macOS head, on the one system that can build its renderer. The Windows job above runs
+  # Lode.Mac.Tests too, since the Mac window is laid out in C# and drawn to an SVG there; this is
+  # where the Swift is compiled and tested, the same tests meet macOS itself, its sockets, its
+  # descriptors and its git, and the window is drawn by AppKit.
+  #
+  # On a named image, not the latest. The screenshots the readme shows are verified here, and
+  # they are of this macOS's fonts, symbols and icons: on the next one they would fail for what
+  # Apple had redrawn, on the day GitHub moved the label, in whatever pull request was open.
+  # Moving to a newer image is a change to this line and to those pictures, made together.
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('global.json', '**/Directory.Packages.props', '**/Directory.Build.props', '**/*.csproj', '**/*.fsproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      # Built here and not taken from the committed binaries, so the job tests the renderer as
+      # native/ has it. Over both macOS RIDs, not just this runner's: NativeResolver goes on to
+      # the next when one will not load, and the committed osx-x64 binary is universal, so left
+      # in place it would answer on an arm64 runner in place of the one just built.
+      - name: Build the renderer
+        id: renderer
+        run: |
+          swift build -c release --package-path native/swift
+          built="$(swift build -c release --package-path native/swift --show-bin-path)/liblode_ui.dylib"
+          for rid in osx-arm64 osx-x64; do
+            mkdir -p "src/Lode.Mac/runtimes/$rid/native"
+            cp "$built" "src/Lode.Mac/runtimes/$rid/native/"
+          done
+
+      # The test project and what it references, the head and the core. Not the solution, most
+      # of which is WinForms.
+      - name: Build
+        run: dotnet build src/Lode.Mac.Tests --configuration Release
+
+      # With the screenshots, which are skipped anywhere that does not ask for them: they need
+      # the renderer just built, and are of this image's macOS.
+      - name: Test
+        env:
+          LODE_SCREENSHOTS: 'true'
+        run: dotnet test --project src/Lode.Mac.Tests/Lode.Mac.Tests.csproj --configuration Release --no-build --no-restore
+
+      # The renderer's own tests, of what it decides without the managed side. Whatever the tests
+      # above made of it, so one run says everything that is broken, and after them, so a picture
+      # that changed is there to be looked at even when these fail. In a build folder of their
+      # own, as PlatformHeads' workflow has them: a test build is for this runner's architecture
+      # alone, and is not one to mistake for the renderer.
+      - name: Test the renderer
+        if: ${{ !cancelled() && steps.renderer.outcome == 'success' }}
+        run: swift test --package-path native/swift --scratch-path native/swift/.build-tests
+
+      # The window as AppKit draws it, of this repository's own folder, kept with the run to be
+      # looked at: the tests' SVG says where everything is, and nothing of how a Mac renders it.
+      # An empty file is a renderer that loaded and drew nothing.
+      - name: Draw the window
+        run: |
+          mkdir -p captures
+          dotnet src/Lode.Mac/bin/Release/net11.0/Lode.dll --capture captures/window.png "$GITHUB_WORKSPACE"
+          test -s captures/window.png
+
+      - name: Upload the window
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: mac-window
+          path: captures/
+          retention-days: 14
+
+      - name: Upload received on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: received-mac
+          path: '**/*.received.*'
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The job above never loads a committed binary: it builds the renderer from native/, to test
+  # what the source has. This one loads the binaries as they are committed, which is what ships,
+  # and what catches a file a text mode checkout corrupted, a missing slice, or a renderer of
+  # another version of the ABI than the head beside it. Before the first is committed there is
+  # nothing to load, and every step after the look is skipped.
+  renderer:
+    name: committed renderer
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Look for the renderer
+        id: look
+        run: |
+          if [ -f src/Lode.Mac/runtimes/osx-arm64/native/liblode_ui.dylib ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up .NET
+        if: steps.look.outputs.found == 'true'
+        uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Loading it below only exercises the arm64 slice. osx-x64 ships the identical file, and
+      # GitHub's Intel macOS runners are retired, so nothing in CI can load that one.
+      - name: Check both are universal
+        if: steps.look.outputs.found == 'true'
+        run: |
+          for rid in osx-arm64 osx-x64; do
+            dylib="src/Lode.Mac/runtimes/$rid/native/liblode_ui.dylib"
+            archs=$(lipo -archs "$dylib")
+            echo "$rid: $archs"
+            for arch in x86_64 arm64; do
+              case " $archs " in
+                *" $arch "*) ;;
+                *) echo "::error::$dylib is missing the $arch slice"; exit 1 ;;
+              esac
+            done
+          done
+
+      - name: Draw the window
+        if: steps.look.outputs.found == 'true'
+        run: |
+          dotnet build src/Lode.Mac --configuration Release
+          dotnet src/Lode.Mac/bin/Release/net11.0/Lode.dll --capture window.png "$GITHUB_WORKSPACE"
+          test -s window.png
+
   # Trusted publishing: no stored API key. nuget.org validates GitHub's OIDC token against the
   # policy naming this repository, this workflow file and the nuget environment, and returns a
   # key good for an hour.
@@ -88,7 +227,7 @@ jobs:
   # Environments), and a tag ruleset lets only repository admins create, move or delete tags
   # (Settings > Rules > Rulesets).
   publish:
-    needs: build
+    needs: [build, mac, renderer]
     environment: nuget
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest

@@ -78,7 +78,7 @@ public class ActionOptionsFormTests
     }
 #endif
 
-    sealed class QuietForm(Settings settings, LodeActions.Definition action) :
+    sealed class QuietForm(Settings settings, ActionDefinition action) :
         ActionOptionsForm(settings, action)
     {
         protected override bool ShowWithoutActivation => true;

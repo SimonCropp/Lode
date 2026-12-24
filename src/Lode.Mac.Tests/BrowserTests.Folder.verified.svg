@@ -1,0 +1,74 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="700" viewBox="0 0 1100 700" font-family="-apple-system, 'Segoe UI', sans-serif">
+  <title>BrowserTests.Folder</title>
+  <rect width="1100" height="700" fill="#FFFFFF"/>
+  <rect x="205.5" y="103.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs"/>
+  <text x="226" y="110" font-size="13" dominant-baseline="central" fill="#1D1D1F">docs</text>
+  <text x="858" y="110" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <rect x="205.5" y="127.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/repo"/>
+  <text x="226" y="134" font-size="13" dominant-baseline="central" fill="#1D1D1F">repo</text>
+  <text x="598" y="134" font-size="13" dominant-baseline="central" fill="#6E6E73">main · 3 changes · 1 ahead · 2 be…</text>
+  <text x="858" y="134" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <rect x="205.5" y="151.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" opacity="0.5" data-icon="{root}/.hidden"/>
+  <text x="226" y="158" font-size="13" dominant-baseline="central" fill="#6E6E73">.hidden</text>
+  <text x="858" y="158" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="1092" y="158" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">10 bytes</text>
+  <rect x="205.5" y="175.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/build.sh"/>
+  <text x="226" y="182" font-size="13" dominant-baseline="central" fill="#1D1D1F">build.sh</text>
+  <text x="858" y="182" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="1092" y="182" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">512 bytes</text>
+  <rect x="196" y="194" width="898" height="24" rx="5" fill="#0A64D8"/>
+  <rect x="205.5" y="199.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/notes.txt"/>
+  <text x="226" y="206" font-size="13" dominant-baseline="central" fill="#FFFFFF">notes.txt</text>
+  <text x="858" y="206" font-size="13" dominant-baseline="central" fill="#FFFFFF">03/14/2025 09:26am</text>
+  <text x="1092" y="206" font-size="13" text-anchor="end" dominant-baseline="central" fill="#FFFFFF">1.50 KB</text>
+  <rect x="205.5" y="223.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/photo 2.png"/>
+  <text x="226" y="230" font-size="13" dominant-baseline="central" fill="#1D1D1F">photo 2.png</text>
+  <text x="858" y="230" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="1092" y="230" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">244 KB</text>
+  <rect x="205.5" y="247.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/photo 10.png"/>
+  <text x="226" y="254" font-size="13" dominant-baseline="central" fill="#1D1D1F">photo 10.png</text>
+  <text x="858" y="254" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="1092" y="254" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">1.19 MB</text>
+  <rect x="190" y="74" width="910" height="24" fill="#FFFFFF"/>
+  <rect x="190" y="97" width="910" height="1" fill="#DCDCDC"/>
+  <text x="226" y="86" font-size="11" dominant-baseline="central" fill="#6E6E73">Name</text>
+  <text x="577" y="86" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="chevron.up">▴</text>
+  <text x="598" y="86" font-size="11" dominant-baseline="central" fill="#6E6E73">Git</text>
+  <text x="858" y="86" font-size="11" dominant-baseline="central" fill="#6E6E73">Date Modified</text>
+  <text x="1088" y="86" font-size="11" text-anchor="end" dominant-baseline="central" fill="#6E6E73">Size</text>
+  <rect x="0" y="74" width="190" height="602" fill="#F3F3F3"/>
+  <rect x="189" y="74" width="1" height="602" fill="#DCDCDC"/>
+  <text x="14" y="94" font-size="11" dominant-baseline="central" fill="#6E6E73">Favourites</text>
+  <rect x="6" y="106" width="177" height="24" rx="5" fill="#000000" fill-opacity="0.12"/>
+  <text x="22" y="118" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#0A64D8" data-symbol="house">⌂</text>
+  <text x="38" y="118" font-size="13" dominant-baseline="central" fill="#1D1D1F">Home</text>
+  <text x="22" y="142" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#0A64D8" data-symbol="doc">▯</text>
+  <text x="38" y="142" font-size="13" dominant-baseline="central" fill="#1D1D1F">docs</text>
+  <text x="14" y="168" font-size="11" dominant-baseline="central" fill="#6E6E73">Locations</text>
+  <text x="22" y="192" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#0A64D8" data-symbol="externaldrive">▤</text>
+  <text x="38" y="192" font-size="13" dominant-baseline="central" fill="#1D1D1F">repo</text>
+  <rect x="0" y="34" width="1100" height="40" fill="#FFFFFF"/>
+  <rect x="0" y="73" width="1100" height="1" fill="#DCDCDC"/>
+  <text x="22" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#DCDCDC" data-symbol="chevron.left">‹</text>
+  <text x="52" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#DCDCDC" data-symbol="chevron.right">›</text>
+  <text x="82" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="arrow.up">↑</text>
+  <text x="114" y="54" font-size="13" font-weight="bold" dominant-baseline="central" fill="#1D1D1F">Home</text>
+  <rect x="0" y="0" width="1100" height="34" fill="#F3F3F3"/>
+  <rect x="0" y="33" width="1100" height="1" fill="#DCDCDC"/>
+  <rect x="3" y="4" width="214" height="30" rx="6" fill="#FFFFFF"/>
+  <rect x="3" y="26" width="214" height="8" fill="#FFFFFF"/>
+  <text x="14" y="19" font-size="13" dominant-baseline="central" fill="#1D1D1F">BrowserTests.Folder</text>
+  <text x="238" y="17" font-size="14" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="plus">+</text>
+  <rect x="0" y="676" width="1100" height="24" fill="#F3F3F3"/>
+  <rect x="0" y="676" width="1100" height="1" fill="#DCDCDC"/>
+  <text x="14" y="688" font-size="11" dominant-baseline="central" fill="#6E6E73">7 items, 1 selected</text>
+  <!-- tip x="6" y="106" width="177" height="24": {root} -->
+  <!-- tip x="6" y="130" width="177" height="24": {root}/docs -->
+  <!-- tip x="6" y="180" width="177" height="24": {root}/repo -->
+  <!-- tip x="8" y="40" width="28" height="28": Back -->
+  <!-- tip x="38" y="40" width="28" height="28": Forward -->
+  <!-- tip x="68" y="40" width="28" height="28": Enclosing folder -->
+  <!-- tip x="106" y="41" width="46" height="26": {root} -->
+  <!-- tip x="14" y="2" width="196" height="34": {root} -->
+  <!-- tip x="224" y="4" width="28" height="26": New tab -->
+</svg>

@@ -1,0 +1,54 @@
+name: Build native
+
+# Produces liblode_ui.dylib, the macOS head's renderer, committed under
+# src/Lode.Mac/runtimes/{rid}/native, in the head that loads it. There is no Windows equivalent:
+# that head draws with WinForms.
+#
+# It is committed rather than built during a normal build so that a plain
+# `dotnet build src --configuration Release`, on Windows, produces a package that runs on a Mac,
+# and nobody needs Xcode to work on Lode. Run this whenever native/ changes. Until the first
+# pull request it opens is merged the package has no macOS heads in it: src/Lode/Lode.csproj
+# lists them only once the dylib is there.
+#
+# The work is PlatformHeads' build-native workflow, which BuildMonitor's renderers and
+# DiffEngine's viewer are built by too: the universal dylib, and the pull request with the
+# binaries. Lode has no Linux head, so linux-runtimes is left out, which that workflow takes
+# from 0.23.0 on. The tag is the one native/swift/Package.swift fetches and
+# Directory.Packages.props names.
+on:
+  push:
+    paths:
+      - 'native/**'
+      - '.github/workflows/build-native.yml'
+  pull_request:
+    paths:
+      - 'native/**'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Open a PR with the rebuilt binaries'
+        type: boolean
+        default: true
+
+concurrency:
+  group: build-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native:
+    uses: SimonCropp/PlatformHeads/.github/workflows/build-native.yml@0.23.0
+    permissions:
+      contents: write
+      pull-requests: write
+    with:
+      library: lode_ui
+      swift-package: native/swift
+      mac-runtimes: src/Lode.Mac/runtimes
+      # native/swift/Tests, before the binaries are collected: a renderer that fails them is
+      # not one to propose.
+      swift-test: true
+      # Also on push, not just manual dispatch. workflow_dispatch does not appear in the Actions
+      # UI until the workflow is on the default branch, so on a feature branch a push is the only
+      # way to trigger this.
+      propose: ${{ github.event_name != 'workflow_dispatch' || inputs.commit }}
+      pull-request-title: Rebuild the macOS renderer

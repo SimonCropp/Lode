@@ -1,35 +1,89 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
     <!--
-    net11.0 rather than net11.0-windows, with the Windows Forms framework referenced directly. The
-    SDK refuses to pack a tool for a platform specific target framework (NETSDK1146), and
-    UseWindowsForms insists on one.
+    WinExe rather than Exe. The shim dotnet tool install makes takes its subsystem from the entry
+    assembly, and the shim is what Windows starts for every folder opened with Lode in Explorer's
+    place, and what a taskbar pin starts: a console program would open a console window for each.
+    On macOS WinExe is an Exe.
     -->
+    <OutputType>WinExe</OutputType>
     <TargetFramework>net11.0</TargetFramework>
+    <!--
+    The launcher: the lode command, which draws nothing, and starts the head for the system it is
+    on. Named apart from Lode, which is what every head is, the program with the windows.
+    -->
+    <AssemblyName>Lode.Launcher</AssemblyName>
+    <!-- What a process list shows, where the assembly's name would say nothing of what it is for:
+    one of these is left for each AI assistant session that started the MCP server. -->
+    <AssemblyTitle>Lode launcher and MCP server</AssemblyTitle>
+    <PackageId>Lode</PackageId>
     <ToolCommandName>lode</ToolCommandName>
     <PackAsTool>True</PackAsTool>
-    <Description>Alternative to Windows Explorer with a built in Git client and package manager.</Description>
-    <PackageTags>file-manager;explorer;windows;winforms;dotnet-tool</PackageTags>
+    <Description>Alternative to Windows Explorer with a built in Git client and package manager. On a Mac, a tabbed file manager that says where each repository stands.</Description>
+    <PackageTags>file-manager;explorer;finder;windows;macos;git;dotnet-tool</PackageTags>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <RollForward>LatestMajor</RollForward>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!--
-    LibraryImport generates unsafe marshalling code, and git's packs and commit graphs are read
-    through pointers into maps of them.
+    One package for every system, with a head for each inside it. RuntimeIdentifiers is left
+    unset: with PackAsTool it empties the tools/net11.0/any payload.
     -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <!-- Long path support. Copied into the apphost, and the tool shim dotnet tool install makes. -->
-    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <CreateRidSpecificToolPackages>false</CreateRidSpecificToolPackages>
+    <!-- Long path support. Copied into the apphost, and the tool shim dotnet tool install makes,
+    which hands a launch's folders to the Lode running. -->
+    <ApplicationManifest>..\Lode.Windows\app.manifest</ApplicationManifest>
   </PropertyGroup>
   <ItemGroup>
-    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
     <InternalsVisibleTo Include="Lode.Tests" />
-    <InternalsVisibleTo Include="Lode.Benchmarks" />
+    <ProjectReference Include="..\Lode.Core\Lode.Core.csproj" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
-    <PackageReference Include="PackageUpdateLib" />
-    <!-- The MCP server for AI assistants. See McpHost. -->
-    <PackageReference Include="ModelContextProtocol" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" />
-    <PackageReference Include="PlatformHeads.WindowsForms" />
+    <!--
+    Ordering only. PlatformHeads shells out to dotnet publish for the heads, so without these a
+    solution build can have two processes building a head at once. Every piece of metadata is
+    load bearing: a plain reference would copy the head's output into this package.
+    -->
+    <ProjectReference Include="..\Lode.Windows\Lode.Windows.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      ExcludeAssets="all" />
   </ItemGroup>
+
+  <!--
+  A head for each runtime identifier, bundled by PlatformHeads' targets: one framework dependent
+  publish for each, which gives a real apphost, staged and then packed beside the launcher under
+  heads/{rid}, where HeadLocator looks.
+  -->
+  <ItemGroup>
+    <PackageReference Include="PlatformHeads" PrivateAssets="all" />
+    <PlatformHead Include="win-x64" Project="..\Lode.Windows\Lode.Windows.csproj" Apphost="Lode.exe" />
+    <PlatformHead Include="win-arm64" Project="..\Lode.Windows\Lode.Windows.csproj" Apphost="Lode.exe" />
+  </ItemGroup>
+
+  <!--
+  The macOS heads join the package once their renderer is there: liblode_ui.dylib, which the
+  Build native workflow makes from native/swift and proposes in a pull request, since nothing but
+  a Mac can build it. Listed without it, each would be a head that starts and has no window to
+  open, in a package that says it runs on a Mac. One of the two missing is still PH0001, and a
+  failed build: the workflow commits the same universal binary for both.
+  -->
+  <ItemGroup Condition="Exists('..\Lode.Mac\runtimes\osx-arm64\native\liblode_ui.dylib')">
+    <PlatformHead Include="osx-arm64" Project="..\Lode.Mac\Lode.Mac.csproj" Apphost="Lode" Native="true" />
+    <PlatformHead Include="osx-x64" Project="..\Lode.Mac\Lode.Mac.csproj" Apphost="Lode" Native="true" />
+    <ProjectReference Include="..\Lode.Mac\Lode.Mac.csproj"
+                      ReferenceOutputAssembly="false"
+                      Private="false"
+                      ExcludeAssets="all" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <!-- PackAsTool packs the publish directory into tools/$(TargetFramework)/any, so the heads
+    go beside it, each under its runtime identifier. -->
+    <PlatformHeadsPackagePath>tools\$(TargetFramework)\any\heads</PlatformHeadsPackagePath>
+    <!--
+    Also into bin, so a Release build run from bin finds a head as an installed tool does. Only
+    for a build that packs, which a Release build is: a Debug build and a test run do not pay for
+    the publishes. Set Lode_Head to a head's path to run the launcher from a Debug build.
+    -->
+    <PlatformHeadsOutputPath Condition="'$(GeneratePackageOnBuild)' == 'true'">heads</PlatformHeadsOutputPath>
+  </PropertyGroup>
 </Project>

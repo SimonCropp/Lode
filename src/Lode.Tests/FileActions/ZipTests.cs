@@ -203,7 +203,7 @@ public class ZipTests
     [Test]
     public async Task EntryNamesThatDoNotSayHowTheyAreWritten()
     {
-        var unsaid = CodePagesEncodingProvider.Instance.GetEncoding((int) NativeMethods.GetOEMCP());
+        var unsaid = CodePagesEncodingProvider.Instance.GetEncoding((int) CoreNativeMethods.GetOEMCP());
         using var fixture = Fixture.Create();
         Directory.CreateDirectory(fixture.At("Target"));
         var asUtf8 = fixture.At("utf8.zip");
