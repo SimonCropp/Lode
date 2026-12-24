@@ -1142,6 +1142,152 @@ public partial class DiffPlacementTests
         await Assert.That(form.GitPanes.Repo).IsEqualTo(fixture.Root);
     }
 
+    // With no room for Changes beside the list, it slides back to the strip once a file is picked,
+    // and the Diff tab still follows the file: changed again, its diff is read again, and
+    // discarded, the tab closes. Changes was read only while it could be seen, and the diff, and
+    // whether its tab had anything left to show, only as Changes was, so the tab stayed as it was
+    // till Changes slid out again. Changes is read for the tab only while the tab shows: left for
+    // a folder's, what changes is read once it is back, and the tab closed, no more till Changes
+    // shows.
+    [Test]
+    public async Task TheTabFollowsWithChangesSlidBack()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+
+        // Another state each time, as one the same as the last has the cache hold off telling of
+        // the repository's next change for seconds.
+        var ahead = 0;
+        FolderView.ReadGit = (_, _) => State(Interlocked.Increment(ref ahead));
+        var changesRead = 0;
+        var files = PaneStubs.Files;
+        ChangesPane.Read = (_, _) =>
+        {
+            Interlocked.Increment(ref changesRead);
+            return new("main", true, false, files);
+        };
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Tab;
+        using var form = await Show(fixture.Root, settings, narrow);
+        var panes = form.GitPanes;
+        var pane = panes.ChangesPane;
+        var host = form.DiffHost;
+        panes.Float(GitPane.Changes, focus: false);
+        await PaneStubs.Settled(form);
+        await Pick(form, 3);
+        await Pump.Until(() => host.TabShowing);
+        var view = host.TabView!;
+        await Pump.Until(() => view.Reading.IsCompleted);
+        panes.Retract(animate: false);
+        await Assert.That(panes.Floating).IsNull();
+        await Assert.That((panes.Layout, pane.Showing)).IsEqualTo((PaneLayout.Narrow, false));
+
+        var diffsRead = 0;
+        var readDiff = DiffView.Read;
+        DiffView.Read = (source, hideWhitespace, evenIfLarge, cancel) =>
+        {
+            Interlocked.Increment(ref diffsRead);
+            return readDiff(source, hideWhitespace, evenIfLarge, cancel);
+        };
+        var changed = fixture.At("Source", "Deep", "leaf.aleph");
+        var shown = Volatile.Read(ref changesRead);
+        (int Changes, int Diffs) Read() =>
+            (Volatile.Read(ref changesRead) - shown, Volatile.Read(ref diffsRead));
+
+        try
+        {
+            await PaneStubs.Change(fixture.Root, changed);
+            await Pump.Until(() => Read() == (1, 1));
+            await Pump.Until(() => pane.Reading.IsCompleted && view.Reading.IsCompleted);
+            await Assert.That(host.TabShowing).IsTrue();
+
+            form.Tabs.SelectedIndex = 0;
+            await PaneStubs.Settled(form);
+            await PaneStubs.Change(fixture.Root, changed);
+            await Pump.For(TimeSpan.FromMilliseconds(100));
+            var behindAFolder = Read();
+            form.Tabs.SelectedTab = host.Page;
+            await Pump.Until(() => Read() == (2, 2));
+            await Pump.Until(() => pane.Reading.IsCompleted && view.Reading.IsCompleted);
+
+            files = [.. PaneStubs.Files.Where(_ => _ != PaneStubs.Files[3])];
+            await PaneStubs.Change(fixture.Root, changed);
+            await Pump.Until(() => host.Page == null);
+            await PaneStubs.Settled(form);
+            var closed = Read();
+            await PaneStubs.Change(fixture.Root, changed);
+            await Pump.For(TimeSpan.FromMilliseconds(100));
+
+            await Assert.That(behindAFolder).IsEqualTo((1, 1));
+            await Assert.That(closed).IsEqualTo((3, 2));
+            await Assert.That(Read()).IsEqualTo((3, 2));
+            await Assert.That(pane.Showing).IsFalse();
+        }
+        finally
+        {
+            DiffView.Read = readDiff;
+        }
+    }
+
+    // The diff window is no part of the window it was opened from: that one minimized, where
+    // nobody can see its panes, the diff window still shows, and still follows its file, Changes
+    // read for it. Minimized too, nothing is read, till it is back, when what changed meanwhile
+    // is.
+    [Test]
+    public async Task TheWindowFollowsWithItsOwnerMinimized()
+    {
+        using var stubs = new PaneStubs();
+        using var diff = DiffSample.Stub();
+        using var fixture = Fixture.Create();
+        var settings = PaneStubs.InRepository(fixture);
+        settings.DiffPlacement = DiffPlacement.Window;
+        using var form = await Show(fixture.Root, settings);
+        var host = form.DiffHost;
+        var pane = form.GitPanes.ChangesPane;
+        var source = new DiffSource(fixture.Root, PaneStubs.Files[3]);
+        host.Request(new(fixture.Root, source, PaneStubs.Files, null, [source.File], Open: true));
+        var window = host.Window!;
+        var view = window.View;
+        var readDiff = DiffView.Read;
+        try
+        {
+            await Pump.Until(() =>
+                view is
+                {
+                    Source: not null,
+                    Reading.IsCompleted: true
+                });
+            var diffsRead = 0;
+            DiffView.Read = (asked, hideWhitespace, evenIfLarge, cancel) =>
+            {
+                Interlocked.Increment(ref diffsRead);
+                return readDiff(asked, hideWhitespace, evenIfLarge, cancel);
+            };
+            var changed = fixture.At("Source", "Deep", "leaf.aleph");
+
+            form.WindowState = FormWindowState.Minimized;
+            await PaneStubs.Change(fixture.Root, changed);
+            await Pump.Until(() => Volatile.Read(ref diffsRead) == 1);
+            await Pump.Until(() => pane.Reading.IsCompleted && view.Reading.IsCompleted);
+
+            window.WindowState = FormWindowState.Minimized;
+            await PaneStubs.Change(fixture.Root, changed);
+            await Pump.For(TimeSpan.FromMilliseconds(100));
+            var whileMinimized = Volatile.Read(ref diffsRead);
+
+            window.WindowState = FormWindowState.Normal;
+            await Pump.Until(() => Volatile.Read(ref diffsRead) == 2);
+
+            await Assert.That(whileMinimized).IsEqualTo(1);
+        }
+        finally
+        {
+            DiffView.Read = readDiff;
+            window.Close();
+        }
+    }
+
     // The files uncommitted now, read by the Changes pane, and all that follows from it posted.
     static async Task ReadAgain(MainForm form, IEnumerable<Change> files)
     {
@@ -1165,7 +1311,12 @@ public partial class DiffPlacementTests
         return Pump.For(TimeSpan.FromMilliseconds(30));
     }
 
-    static async Task<QuietForm> Show(string folder, Settings settings)
+    // How wide the window is, at 100% scale, with room for one pane beside the list, and for
+    // neither.
+    const int medium = 1200;
+    const int narrow = 900;
+
+    static async Task<QuietForm> Show(string folder, Settings settings, int width = medium)
     {
         var places = new Places([folder], [], ShowComputer: false, _ => "");
         var form = new QuietForm([folder], settings, places)
@@ -1177,7 +1328,7 @@ public partial class DiffPlacementTests
             // its own: WindowSize has it so. Then the size it opens at.
             MaximumSize = new(10_000, 10_000)
         };
-        WindowSize.Set(form, form.LogicalToDeviceUnits(1200), form.LogicalToDeviceUnits(700));
+        WindowSize.Set(form, form.LogicalToDeviceUnits(width), form.LogicalToDeviceUnits(700));
         form.Show();
         await PaneStubs.Settled(form);
         return form;

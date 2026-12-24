@@ -475,7 +475,8 @@ sealed class HistoryPane : UserControl
     }
 
     /// <summary>
-    /// Whether the pane can be seen, beside the list or slid out. Only then is it read.
+    /// Whether the pane can be seen, beside the list or slid out, in a window that can be. Only
+    /// then is it read.
     /// </summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Showing

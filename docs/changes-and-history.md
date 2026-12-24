@@ -55,7 +55,7 @@ With nothing uncommitted, it says so in place of the files, and suggests what to
 
 Where git can't read what is uncommitted, refusing a repository owned by another user say, as it does one on exFAT or a share until it is a `safe.directory`, what git said shows there instead, with nothing to commit. The files read last, and their ticks, are kept for when it can again.
 
-Ticks and what is typed are kept for each repository while Lode runs.
+Ticks and what is typed are kept for each repository while Lode runs, the same in every window on it.
 
 
 ## Conflicts

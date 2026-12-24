@@ -103,6 +103,50 @@ sealed class DiffHost : IDisposable
     /// </summary>
     public bool Overlaid => overlay is { Parent: not null };
 
+    /// <summary>
+    /// The diff window is back from being minimized, where it followed nothing, for what changed
+    /// in its repository meanwhile to be read.
+    /// </summary>
+    public event Action? WindowRestored;
+
+    // Whether the diff window was minimized when it was last resized.
+    bool windowMinimized;
+
+    /// <summary>
+    /// Whether a diff of a file uncommitted in <paramref name="repo"/> can be seen, for the
+    /// Changes pane to be read for it. In the Diff tab, while that is the tab showing, or over
+    /// the folder list, only while the window they are in can be, as
+    /// <paramref name="ownerShowing"/> says. The diff window is a window of its own, which stays
+    /// when that one is minimized or goes to the tray, so it is seen unless minimized itself.
+    /// </summary>
+    public bool ShowsUncommitted(string repo, bool ownerShowing)
+    {
+        if (window is { IsDisposed: false, Visible: true, WindowState: not FormWindowState.Minimized } &&
+            IsUncommitted(window.View, repo))
+        {
+            return true;
+        }
+
+        if (!ownerShowing)
+        {
+            return false;
+        }
+
+        if (TabShowing &&
+            uncommitted is { } shown &&
+            Locations.Same(shown.Repo, repo))
+        {
+            return true;
+        }
+
+        return Overlaid &&
+               IsUncommitted(overlay, repo);
+    }
+
+    static bool IsUncommitted(DiffView? view, string repo) =>
+        view?.Source is { IsUncommitted: true } source &&
+        Locations.Same(source.Repo, repo);
+
     public void Request(DiffRequest request)
     {
         switch (settings.DiffPlacement)
@@ -313,6 +357,8 @@ sealed class DiffHost : IDisposable
         {
             window = new(settings);
             window.FormClosed += (_, _) => window = null;
+            window.Resize += (_, _) => OnWindowResized();
+            windowMinimized = false;
             window.Icon = owner.Icon;
             window.Location = new(
                 owner.Left + Math.Max(0, (owner.Width - window.Width) / 2),
@@ -336,6 +382,21 @@ sealed class DiffHost : IDisposable
             }
 
             window.Activate();
+        }
+    }
+
+    void OnWindowResized()
+    {
+        var minimized = window?.WindowState == FormWindowState.Minimized;
+        if (minimized == windowMinimized)
+        {
+            return;
+        }
+
+        windowMinimized = minimized;
+        if (!minimized)
+        {
+            WindowRestored?.Invoke();
         }
     }
 

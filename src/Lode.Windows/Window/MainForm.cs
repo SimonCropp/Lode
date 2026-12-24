@@ -213,6 +213,8 @@ class MainForm : Form
         GitPanes.DiffRequested += DiffHost.Request;
         GitPanes.FilesListed += DiffHost.FilesListed;
         GitPanes.ChangesRead += DiffHost.ChangesRead;
+        GitPanes.DiffShowing = _ => DiffHost.ShowsUncommitted(_, WindowShowing);
+        DiffHost.WindowRestored += GitPanes.DiffShown;
         FindHost.PreviewRequested += DiffHost.Preview;
         GitPanes.StripLabelsChanged += ApplyStripLabelsInAllWindows;
         GitPanes.AgesSwitched += ApplyAgesInAllWindows;
@@ -1433,9 +1435,15 @@ class MainForm : Form
         places.ReadAgainIfStale();
     }
 
+    // Whether anybody can see the window: not in the tray, nor minimized.
+    bool WindowShowing =>
+        !hidden &&
+        !minimized;
+
     // Only the tab showing, in a window that is, reads its folder and follows the changes to
     // it. The rest read theirs when they are shown: a tab in the background, when it is picked;
-    // a window in the tray or minimized, when it comes back.
+    // a window in the tray or minimized, when it comes back. And so the Changes and History
+    // panes, which are the window's.
     void UpdateShowing()
     {
         // A window on its way out has nothing left to show, and its tabs may already be gone.
@@ -1444,8 +1452,7 @@ class MainForm : Form
             return;
         }
 
-        var windowShowing = !hidden &&
-                            !minimized;
+        var windowShowing = WindowShowing;
         var active = ActiveView;
         var now = Time.GetUtcNow();
         foreach (var view in Views)
@@ -1471,6 +1478,7 @@ class MainForm : Form
 
         DiffTabRepo.Follow(diffRepo);
         Tree.Showing = windowShowing;
+        GitPanes.WindowShowing = windowShowing;
     }
 
     // Shown and then hidden, to the tray, rather than not shown yet: a window being built reads

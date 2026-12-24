@@ -302,6 +302,7 @@ sealed class ChangesPane : UserControl
         list.SelectedIndexChanged += (_, _) => PickedChanged();
         list.VirtualItemsSelectionRangeChanged += (_, _) => PickedChanged();
         CommitDrafts.PicksChanged += OnPicksChanged;
+        CommitDrafts.MessageChanged += OnMessageChanged;
         DiffView.LinesDiscarded += OnLinesDiscarded;
         rowTip = new(list, _ => ChangeRows.TipAt(list, _, shown));
         list.ShowItemToolTips = false;
@@ -989,7 +990,7 @@ sealed class ChangesPane : UserControl
 
     /// <summary>
     /// The repository the pane is about, or null outside one. A new one is read once the pane
-    /// shows.
+    /// shows, or a diff of one of its files does.
     /// </summary>
     public void Bind(string? repo)
     {
@@ -998,7 +999,6 @@ sealed class ChangesPane : UserControl
             return;
         }
 
-        KeepDraft();
         this.repo = repo;
         version++;
         readYet = false;
@@ -1020,11 +1020,7 @@ sealed class ChangesPane : UserControl
         filterFrame.Box.Text = "";
         ShowRows();
         PickedChanged();
-        stale = true;
-        if (showing)
-        {
-            Reload();
-        }
+        Reload();
     }
 
     internal static bool SameRepo(string? first, string? second)
@@ -1069,11 +1065,78 @@ sealed class ChangesPane : UserControl
         Committed?.Invoke();
     }
 
+    // What is typed goes in the repository's draft as it is typed, and no other time. Put there
+    // again as the pane left the repository, or closed, typed in or not, the boxes of a second
+    // window on the repository, left empty, blanked what was typed in the first, and ones still
+    // holding a message put it back once the first had committed it.
     void KeepDraft()
     {
-        draft.Summary = summaryFrame.Box.Text;
-        draft.Description = descriptionFrame.Box.Text;
-        draft.CoAuthors = coAuthorsFrame.Box.Text;
+        var summary = summaryFrame.Box.Text;
+        var description = descriptionFrame.Box.Text;
+        var coAuthors = coAuthorsFrame.Box.Text;
+        if (repo == null)
+        {
+            draft.Summary = summary;
+            draft.Description = description;
+            draft.CoAuthors = coAuthors;
+            return;
+        }
+
+        SetMessage(repo, summary, description, coAuthors);
+    }
+
+    // Whether this pane is the one telling what is typed, which it shows already.
+    bool tellingMessage;
+
+    // Notes what is typed for the commit in a repository, for the Changes pane of every other
+    // window on it to show.
+    void SetMessage(string messageRepo, string summary, string description, string coAuthors)
+    {
+        tellingMessage = true;
+        try
+        {
+            CommitDrafts.SetMessage(messageRepo, summary, description, coAuthors);
+        }
+        finally
+        {
+            tellingMessage = false;
+        }
+    }
+
+    // What is typed for the commit in the repository was set from another window's pane on it:
+    // typed there, taken from a commit to amend, or cleared as its commit went in. Shown here
+    // too, the one draft being both's, a description or co-authors it emptied put away, as the
+    // commit puts them away where it was made.
+    void OnMessageChanged(string typedIn)
+    {
+        if (tellingMessage ||
+            IsDisposed ||
+            !SameRepo(repo, typedIn))
+        {
+            return;
+        }
+
+        var described = descriptionFrame.Box.TextLength > 0;
+        var coAuthored = coAuthorsFrame.Box.TextLength > 0;
+        loadingDraft = true;
+        summaryFrame.Box.Text = draft.Summary;
+        descriptionFrame.Box.Text = draft.Description;
+        coAuthorsFrame.Box.Text = draft.CoAuthors;
+        loadingDraft = false;
+        if (described &&
+            descriptionFrame.Box.TextLength == 0)
+        {
+            ShowDescription(false);
+        }
+
+        if (coAuthored &&
+            coAuthorsFrame.Box.TextLength == 0)
+        {
+            ShowCoAuthors(false);
+        }
+
+        ShowAmending();
+        ShowCommitButton();
     }
 
     void OnTyped()
@@ -1109,7 +1172,8 @@ sealed class ChangesPane : UserControl
     }
 
     /// <summary>
-    /// Whether the pane can be seen, beside the list or slid out. Only then is it read.
+    /// Whether the pane can be seen, beside the list or slid out, in a window that can be. Only
+    /// then is it read, or while <see cref="DiffShowing"/>.
     /// </summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Showing
@@ -1127,13 +1191,23 @@ sealed class ChangesPane : UserControl
     }
 
     /// <summary>
-    /// Reads the repository again, once it shows: something in it changed.
+    /// Whether a diff of a file uncommitted in the repository given can be seen, in the Diff tab,
+    /// over the folder list or in the diff window. The pane is read for it, though it can't be
+    /// seen itself, slid back to the strip, or behind History's tab: the diff is read again, and
+    /// the Diff tab closed once its file is uncommitted no longer, only as the pane is read.
+    /// </summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public Func<string, bool> DiffShowing { get; set; } = _ => false;
+
+    /// <summary>
+    /// Reads the repository again, once it shows, or a diff of one of its files does: something
+    /// in it changed.
     /// </summary>
     public void Reload()
     {
         stale = true;
-        if (!showing ||
-            repo == null)
+        if (repo == null ||
+            (!showing && !DiffShowing(repo)))
         {
             return;
         }
@@ -1145,6 +1219,18 @@ sealed class ChangesPane : UserControl
         }
 
         Reading = ReadAsync();
+    }
+
+    /// <summary>
+    /// Reads the repository if something in it changed while neither the pane nor a diff of its
+    /// files could be seen: one of them may be again, the window back, or the diff's tab picked.
+    /// </summary>
+    public void ReadIfStale()
+    {
+        if (stale)
+        {
+            Reload();
+        }
     }
 
     async Task ReadAsync()
@@ -1631,11 +1717,8 @@ sealed class ChangesPane : UserControl
         // With the line ends the box breaks at, as it has for what is typed in it: git's own
         // are no line end to it, and a description of several lines ran on as one.
         description = description.ReplaceLineEndings("\r\n");
-        var taking = DraftOf(messageRepo);
-        taking.Summary = summary;
-        taking.Description = description;
-        taking.CoAuthors = coAuthors;
-        taking.Amending = amending;
+        DraftOf(messageRepo).Amending = amending;
+        SetMessage(messageRepo, summary, description, coAuthors);
         if (!SameRepo(repo, messageRepo))
         {
             return;
@@ -1795,6 +1878,10 @@ sealed class ChangesPane : UserControl
                 }
 
                 committed.Amending = null;
+
+                // Another window's pane on the repository clears what went in too, rather than
+                // go on holding a message that is committed.
+                SetMessage(committingIn, committed.Summary, committed.Description, committed.CoAuthors);
                 foreach (var (file, _) in picked)
                 {
                     CommitDrafts.ForgetPicks(committingIn, file.Path);
@@ -2731,8 +2818,8 @@ sealed class ChangesPane : UserControl
     {
         if (disposing)
         {
-            KeepDraft();
             CommitDrafts.PicksChanged -= OnPicksChanged;
+            CommitDrafts.MessageChanged -= OnMessageChanged;
             DiffView.LinesDiscarded -= OnLinesDiscarded;
             tip.Dispose();
             rowTip.Dispose();

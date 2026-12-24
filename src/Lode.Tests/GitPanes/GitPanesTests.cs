@@ -1493,6 +1493,57 @@ public partial class GitPanesTests
         await Assert.That((committed, branched, tagged, packed, checkedOut, fetched, mailmap)).IsEqualTo((true, true, true, true, true, true, true));
     }
 
+    // A window minimized reads neither pane, as it reads no folder: nobody can see them. What
+    // changed meanwhile is read once, when the window is back. Placed beside the list, they were
+    // read at every change still, a status of the whole repository each time a build's output
+    // settled, for a window on the taskbar.
+    [Test]
+    public async Task MinimizedThePanesAreNotRead()
+    {
+        using var stubs = new PaneStubs();
+        var changesRead = 0;
+        var historyRead = 0;
+        ChangesPane.Read = (_, _) =>
+        {
+            Interlocked.Increment(ref changesRead);
+            return new("main", true, false, PaneStubs.Files);
+        };
+        HistoryPane.ReadCommits = (_, skip, count, _, _) =>
+        {
+            Interlocked.Increment(ref historyRead);
+            return PaneStubs.History.Skip(skip).Take(count).ToList();
+        };
+        using var fixture = Repositories();
+        var repo = fixture.At("Docs");
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        using var form = await Show(repo, settings, wide);
+        await PaneStubs.Settled(form);
+        var panes = form.GitPanes;
+        (int Changes, int History) Read() =>
+            (Volatile.Read(ref changesRead), Volatile.Read(ref historyRead));
+
+        var shown = Read();
+
+        form.WindowState = FormWindowState.Minimized;
+        await PaneStubs.Change(repo, Path.Combine(repo, ".git", "HEAD"));
+        await Pump.For(TimeSpan.FromMilliseconds(100));
+        var minimized = Read();
+        var showing = (panes.ChangesPane.Showing, panes.HistoryPane.Showing);
+
+        form.WindowState = FormWindowState.Normal;
+        await Pump.Until(() => Read() != shown);
+        await PaneStubs.Settled(form);
+        await Pump.For(TimeSpan.FromMilliseconds(100));
+
+        await Assert.That(minimized).IsEqualTo(shown);
+        await Assert.That(showing).IsEqualTo((false, false));
+        await Assert.That(Read()).IsEqualTo((shown.Changes + 1, shown.History + 1));
+        await Assert.That((panes.ChangesPane.Showing, panes.HistoryPane.Showing)).IsEqualTo((true, true));
+    }
+
     // The next page, read as the list nears the end of those read, goes on from where the first
     // stopped, with its walk, rather than from HEAD past every commit listed. Read again from the
     // top, after a commit say, the commits are walked afresh, as HEAD may be another.
@@ -2314,6 +2365,63 @@ public partial class GitPanesTests
             held.Set();
             ChangesPane.MakeCommit = makeCommit;
             pane.SummaryBox.Text = "";
+            ActionLog.Reset();
+        }
+    }
+
+    // Two windows on one repository have its one draft between them: what is typed in the one's
+    // Changes shows in the other's, and what a commit made from the one clears is cleared in the
+    // other. Each kept its own, and put it in the draft as it left the repository or closed, typed
+    // in or not: one left empty blanked what was typed in the other, and one still holding a
+    // message put it back once the other had committed it.
+    [Test]
+    public async Task TwoPanesOnARepositoryShareWhatIsTyped()
+    {
+        using var stubs = new PaneStubs();
+        using var fixture = Repositories();
+        var docs = fixture.At("Docs");
+        var source = fixture.At("Source");
+        var draft = CommitDrafts.Of(docs);
+        var makeCommit = ChangesPane.MakeCommit;
+        ChangesPane.MakeCommit = (repo, _, _, _, _, _, _, _) => (new(repo, true, ""), null);
+        using var typing = new ChangesPane(new());
+        using var leaving = new ChangesPane(new());
+        using var closing = new ChangesPane(new());
+        try
+        {
+            typing.Bind(docs);
+            leaving.Bind(docs);
+            closing.Bind(docs);
+
+            typing.SummaryBox.Text = "Typed in the first";
+            typing.DescriptionBox.Text = "Why.";
+            leaving.Bind(source);
+            var left = (draft.Summary, draft.Description);
+            closing.Dispose();
+            var closed = (draft.Summary, draft.Description);
+            leaving.Bind(docs);
+            typing.SummaryBox.Text = "Typed on";
+            var shown = (leaving.SummaryBox.Text, leaving.DescriptionBox.Text, leaving.Describing);
+
+            typing.Showing = true;
+            await Pump.Until(() => typing.Reading.IsCompleted);
+            typing.Commit();
+            await Pump.Until(() => typing.Committing.IsCompleted);
+            var committed = (typing.SummaryBox.Text, leaving.SummaryBox.Text, leaving.DescriptionBox.Text, leaving.Describing);
+            leaving.Bind(source);
+            var leftAgain = (draft.Summary, draft.Description);
+
+            await Assert.That(left).IsEqualTo(("Typed in the first", "Why."));
+            await Assert.That(closed).IsEqualTo(("Typed in the first", "Why."));
+            await Assert.That(shown).IsEqualTo(("Typed on", "Why.", true));
+            await Assert.That(committed).IsEqualTo(("", "", "", false));
+            await Assert.That(leftAgain).IsEqualTo(("", ""));
+        }
+        finally
+        {
+            ChangesPane.MakeCommit = makeCommit;
+            typing.SummaryBox.Text = "";
+            typing.DescriptionBox.Text = "";
             ActionLog.Reset();
         }
     }

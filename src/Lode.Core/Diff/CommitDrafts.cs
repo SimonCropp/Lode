@@ -107,6 +107,26 @@ static class CommitDrafts
     }
 
     /// <summary>
+    /// What is typed for the commit in a repository was set, its summary, description and
+    /// co-authors: typed, taken from a commit to amend or make again, or cleared as it went in.
+    /// For the Changes pane of every window on the repository to show it, as the one draft is
+    /// all of theirs.
+    /// </summary>
+    public static event Action<string>? MessageChanged;
+
+    /// <summary>
+    /// Notes what is typed for the commit in <paramref name="repo"/>, and tells whatever shows it.
+    /// </summary>
+    public static void SetMessage(string repo, string summary, string description, string coAuthors)
+    {
+        var draft = Of(repo);
+        draft.Summary = summary;
+        draft.Description = description;
+        draft.CoAuthors = coAuthors;
+        MessageChanged?.Invoke(repo);
+    }
+
+    /// <summary>
     /// The lines picked of files changed, by their repository and paths, for whatever shows their
     /// ticks or their lines to draw them again: told once for the files ticked or unticked
     /// together. Told once a file, each telling had the Changes pane count the ticked files

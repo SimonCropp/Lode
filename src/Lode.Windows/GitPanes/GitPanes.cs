@@ -37,6 +37,7 @@ sealed class GitPanes : IDisposable
     bool arranging;
     GitPane? floating;
     GitPane? hovering;
+    bool windowShowing = true;
     bool disposed;
 
     Timer hoverTimer = new();
@@ -136,6 +137,42 @@ sealed class GitPanes : IDisposable
     /// The repository's state as last read, which the strip says how many files have changed of.
     /// </summary>
     public GitState? State => state;
+
+    /// <summary>
+    /// Whether anybody can see the window, which nobody can while it is minimized or in the tray.
+    /// Its panes are read only while they can, as its folders are, and what changed meanwhile is
+    /// read once, when it is back. Read at every change still, a build's output settling cost a
+    /// status of the whole repository each time, for a window nobody could see.
+    /// </summary>
+    public bool WindowShowing
+    {
+        get => windowShowing;
+        set
+        {
+            windowShowing = value;
+            UpdateShowing();
+
+            // Called as another tab is picked too, which may be the Diff tab's.
+            changes.ReadIfStale();
+        }
+    }
+
+    /// <summary>
+    /// Whether a diff of a file uncommitted in the repository given can be seen, wherever diffs
+    /// show: Changes is read for it then, seen or not. See <see cref="ChangesPane.DiffShowing"/>.
+    /// </summary>
+    public Func<string, bool> DiffShowing
+    {
+        get => changes.DiffShowing;
+        set => changes.DiffShowing = value;
+    }
+
+    /// <summary>
+    /// A diff can be seen again: what changed in its repository while neither it nor Changes
+    /// could be is read.
+    /// </summary>
+    public void DiffShown() =>
+        changes.ReadIfStale();
 
     public GitPanes(Form window, Settings settings)
     {
@@ -757,9 +794,19 @@ sealed class GitPanes : IDisposable
 
         stripShown = inRepo && layout == PaneLayout.Narrow;
         Strip.Visible = stripShown;
-        changes.Showing = changesBeside || (inRepo && floating == GitPane.Changes);
-        history.Showing = historyBeside || (inRepo && floating == GitPane.History);
+        UpdateShowing();
     }
+
+    // A pane shows while it is beside the list or slid out, in a window anybody can see.
+    void UpdateShowing()
+    {
+        changes.Showing = windowShowing && Placed(GitPane.Changes);
+        history.Showing = windowShowing && Placed(GitPane.History);
+    }
+
+    bool Placed(GitPane pane) =>
+        IsBeside(pane) ||
+        (repo != null && floating == pane);
 
     // In the column, filling its part, or over the list, hidden until slid out.
     void Place(Control control, GitPane pane, bool beside, Control column)
