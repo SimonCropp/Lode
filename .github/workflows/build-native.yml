@@ -13,8 +13,8 @@ name: Build native
 # The work is PlatformHeads' build-native workflow, which BuildMonitor's renderers and
 # DiffEngine's viewer are built by too: the universal dylib, and the pull request with the
 # binaries. Lode has no Linux head, so linux-runtimes is left out, which that workflow takes
-# from the release after 0.22.0. At main until that release, then the tag
-# native/swift/Package.swift fetches and Directory.Packages.props names.
+# from 0.23.0 on. The tag is the one native/swift/Package.swift fetches and
+# Directory.Packages.props names.
 on:
   push:
     paths:
@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   native:
-    uses: SimonCropp/PlatformHeads/.github/workflows/build-native.yml@main
+    uses: SimonCropp/PlatformHeads/.github/workflows/build-native.yml@0.23.0
     permissions:
       contents: write
       pull-requests: write

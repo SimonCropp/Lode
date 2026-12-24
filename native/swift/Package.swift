@@ -13,7 +13,7 @@ let package = Package(
         // What every AppKit head does underneath its drawing: the window, the event pump, the
         // scrollbars and the placement. A pin, moved with the PlatformHeads packages the managed
         // side references.
-        .package(url: "https://github.com/SimonCropp/PlatformHeads", exact: "0.22.0")
+        .package(url: "https://github.com/SimonCropp/PlatformHeads", exact: "0.23.0")
     ],
     targets: [
         // Exists only to import the ABI. Swift does not guarantee struct layout, so the structs
