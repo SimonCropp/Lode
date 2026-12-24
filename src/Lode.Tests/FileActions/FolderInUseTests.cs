@@ -15,6 +15,7 @@ public class FolderInUseTests
 
     static readonly ShellFileOperation.Outcome notDone = new(false, []);
     static readonly ShellFileOperation.Outcome allDone = new(true, []);
+    static readonly ShellFileOperation.Outcome stopped = new(false, []) { Cancelled = true };
 
     // Done first time, nothing is looked into, so nothing waits on the looking.
     [Test]
@@ -43,6 +44,66 @@ public class FolderInUseTests
         await Assert.That(succeeded).IsFalse();
         await Assert.That(runs).IsEqualTo(1);
         await Assert.That(stood.Asked).IsEmpty();
+    }
+
+    // Stopped by the user, No to Windows asking whether to delete or its progress cancelled, it
+    // is left at that, whatever has the folder open. It was asked about as in use, where
+    // something had it open, ending what a build left, or trying again, offered first: an Enter
+    // away from deleting what was just declined.
+    [Test]
+    public async Task StoppedByTheUserIsNotLookedInto()
+    {
+        using var fixture = Fixture.Create();
+        using var stood = new StandIn(fixture.At("Docs"), [[editor, msBuild], []], FileOperations.InUseAnswer.End);
+        var runs = 0;
+
+        var succeeded = FileOperations.Report(
+            IntPtr.Zero,
+            ShellFileOperation.Kind.Delete,
+            () =>
+            {
+                if (runs++ == 0)
+                {
+                    return stopped;
+                }
+
+                // Run again, it is deleted, as Windows deletes it once nothing has it open.
+                Directory.Delete(fixture.At("Docs"), true);
+                return allDone;
+            },
+            _ => { },
+            [fixture.At("Docs")]);
+
+        await Assert.That(succeeded).IsFalse();
+        await Assert.That(runs).IsEqualTo(1);
+        await Assert.That(stood.Looked).IsEqualTo(0);
+        await Assert.That(stood.Asked).IsEmpty();
+        await Assert.That(stood.Ended).IsEmpty();
+        await Assert.That(Directory.Exists(fixture.At("Docs"))).IsTrue();
+    }
+
+    // What Windows fails with says the user stopped it only where nothing was in its way. No to
+    // its asking whether to delete, and Cancel on its Folder In Use, fail alike, but only the
+    // second has an item reported as not done, and that one is still looked into. Cancelled
+    // from its progress, it fails with a result of its own.
+    [Test]
+    public async Task WhatWindowsFailsWithWhenStopped()
+    {
+        const int userCancelled = unchecked((int) 0x80270000);
+        const int progressCancelled = unchecked((int) 0x800704C7);
+        const int accessDenied = unchecked((int) 0x80070005);
+        var sink = new ShellFileOperation.ProgressSink([]);
+        sink.PostDeleteItem(0, null, 0, null);
+        var refusedOnceDone = sink.Refused;
+        sink.PostDeleteItem(0, null, userCancelled, null);
+
+        await Assert.That(refusedOnceDone).IsFalse();
+        await Assert.That(sink.Refused).IsTrue();
+        await Assert.That(ShellFileOperation.IsCancelled(userCancelled, refused: false)).IsTrue();
+        await Assert.That(ShellFileOperation.IsCancelled(userCancelled, refused: true)).IsFalse();
+        await Assert.That(ShellFileOperation.IsCancelled(progressCancelled, refused: false)).IsTrue();
+        await Assert.That(ShellFileOperation.IsCancelled(progressCancelled, refused: true)).IsTrue();
+        await Assert.That(ShellFileOperation.IsCancelled(accessDenied, refused: false)).IsFalse();
     }
 
     // Left alone, it is not run again.

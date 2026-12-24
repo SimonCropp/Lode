@@ -464,19 +464,55 @@ sealed class ClosableTabControl : TabControl
         return -1;
     }
 
-    // The tab across from a point along the row, or the first or last beyond them all. Tabs
-    // scrolled off to the left are left of every point.
-    int TabAlong(int x)
+    /// <summary>
+    /// Where the tab at <paramref name="dragged"/> goes among <paramref name="tabs"/>, the
+    /// bounds of each, with the pointer dragging it <paramref name="pointer"/> pixels along the
+    /// row: past the tabs the pointer has crossed, and past the one it is over once the tab,
+    /// put there, would be under the pointer, first or last beyond them all. Each tab is as
+    /// wide as its name, so a narrow one put past a wide one as the pointer comes onto it lands
+    /// beyond the pointer, the wide one under the pointer in its place, and the next move puts
+    /// it back: the two swapped at every move across the wide one. Tabs scrolled off to the
+    /// left are left of every point.
+    /// </summary>
+    internal static int DragIndex(IReadOnlyList<Rectangle> tabs, int dragged, int pointer)
     {
-        for (var index = 0; index < TabCount; index++)
+        var over = tabs.Count - 1;
+        for (var index = 0; index < tabs.Count; index++)
         {
-            if (x < GetTabRect(index).Right)
+            if (pointer < tabs[index].Right)
             {
-                return index;
+                over = index;
+                break;
             }
         }
 
-        return TabCount - 1;
+        // Put where the tab the pointer is over is, the tab ends where that one ends, coming
+        // from before it, and starts where that one starts, coming from after it.
+        var width = tabs[dragged].Width;
+        if (over > dragged &&
+            pointer < tabs[over].Right - width)
+        {
+            return over - 1;
+        }
+
+        if (over < dragged &&
+            pointer >= tabs[over].Left + width)
+        {
+            return over + 1;
+        }
+
+        return over;
+    }
+
+    List<Rectangle> TabBounds()
+    {
+        var bounds = new List<Rectangle>(TabCount);
+        for (var index = 0; index < TabCount; index++)
+        {
+            bounds.Add(GetTabRect(index));
+        }
+
+        return bounds;
     }
 
     /// <summary>
@@ -898,11 +934,17 @@ sealed class ClosableTabControl : TabControl
                 return;
             }
 
-            // Along the row, the tab goes where the pointer is, past the tabs it crosses. They
-            // are all as wide, so it is then under the pointer, and stays put until it moves on.
+            // Along the row, the tab goes where the pointer is, past the tabs it crosses, once
+            // it would be under the pointer there, and so stays put until the pointer moves on.
+            // One closed meanwhile is no longer among the tabs, and goes nowhere.
             Cursor = Cursors.Default;
             TabDraggingOff?.Invoke(null);
-            MoveTab(pressedTab, TabAlong(args.X));
+            var from = TabPages.IndexOf(pressedTab);
+            if (from >= 0)
+            {
+                MoveTab(pressedTab, DragIndex(TabBounds(), from, args.X));
+            }
+
             return;
         }
 

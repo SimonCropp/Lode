@@ -1379,7 +1379,7 @@ sealed partial class ShellContextMenu : NativeWindow, IDisposable
         }
     }
 
-    static bool InOneFolder(IReadOnlyList<string> paths) =>
+    internal static bool InOneFolder(IReadOnlyList<string> paths) =>
         !paths
             .Select(_ => Path.GetDirectoryName(_) ?? "")
             .Distinct(StringComparer.OrdinalIgnoreCase)

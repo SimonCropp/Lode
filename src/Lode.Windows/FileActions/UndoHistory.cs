@@ -249,13 +249,27 @@ sealed class UndoHistory(UndoHistory.IFileActions actions)
     // What was made, less what is inside a folder among it: a folder copied into one the same
     // copy made, another of its name, is copied item by item, each inside that one. Undone,
     // the folder goes to the Recycle Bin and takes those with it, and they could not then be
-    // sent after it, the copy undone whole said to be undone in part.
-    static List<string> Outermost(IReadOnlyList<string> created)
+    // sent after it, the copy undone whole said to be undone in part. Each folder above an
+    // item is looked for among what was made, rather than everything made asked whether it is
+    // one, which of the ten thousand items of an archive extracted is a hundred million
+    // askings.
+    internal static List<string> Outermost(IReadOnlyList<string> created)
     {
-        bool IsInside(string path) =>
-            created.Any(_ => path.Length > _.Length &&
-                             path[_.Length] == Path.DirectorySeparatorChar &&
-                             path.StartsWith(_, StringComparison.OrdinalIgnoreCase));
+        var made = new HashSet<string>(created, StringComparer.OrdinalIgnoreCase).GetAlternateLookup<CharSpan>();
+
+        bool IsInside(string path)
+        {
+            for (var index = 0; index < path.Length; index++)
+            {
+                if (path[index] == Path.DirectorySeparatorChar &&
+                    made.Contains(path.AsSpan(0, index)))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         return created
             .Where(_ => !IsInside(_))

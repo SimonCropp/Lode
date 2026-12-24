@@ -127,7 +127,7 @@ static partial class OpenWith
                     continue;
                 }
 
-                var dataObject = ShellContextMenu.CreateDataObject(owner, paths);
+                var dataObject = DataObject(owner, paths);
                 if (dataObject == IntPtr.Zero)
                 {
                     return "Windows could not find the files to open.";
@@ -155,6 +155,23 @@ static partial class OpenWith
         }
 
         return $"Windows no longer offers {app.Name} for these files.";
+    }
+
+    /// <summary>
+    /// What an app is handed the files in. Files of one folder are that folder's to hand over,
+    /// as dragging them carries them. Those of more than one, as a search finds, have no folder
+    /// to ask, which left nothing to hand an app, so they are each named in full, as their
+    /// properties are shown. Zero when the shell knows none of them; otherwise the caller
+    /// releases it.
+    /// </summary>
+    internal static IntPtr DataObject(IntPtr owner, IReadOnlyList<string> paths)
+    {
+        if (ShellContextMenu.InOneFolder(paths))
+        {
+            return ShellContextMenu.CreateDataObject(owner, paths);
+        }
+
+        return ShellContextMenu.CreateDataObjectAcrossFolders(paths);
     }
 
     /// <summary>

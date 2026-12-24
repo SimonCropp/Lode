@@ -1042,6 +1042,60 @@ public class ZipTests
         }
     }
 
+    // Items picked whose names start as another's does, a folder, one in it, that one again in
+    // another case, and a folder and a file beside it named from it, each come with what is
+    // theirs and no more: an entry goes to each item that is it, or a folder above it, by whole
+    // names in any case, whatever the order they were picked in.
+    [Test]
+    public async Task ItemsNamedAsAnotherStartsEachComeWithTheirOwn()
+    {
+        using var fixture = Fixture.Create();
+        var zip = MakeZip(
+            fixture,
+            "Starts.zip",
+            ("a/one.txt", "one"),
+            ("a/b/two.txt", "two"),
+            ("a/b/deep/three.txt", "three"),
+            ("a/b-c/four.txt", "four"),
+            ("a-b/five.txt", "five"),
+            ("a-b/b/six.txt", "six"),
+            ("ab.txt", "seven"));
+
+        var extracted = Zip.ExtractToTemp(
+            [
+                Path.Combine(zip, "a", "b"),
+                Path.Combine(zip, "a"),
+                Path.Combine(zip, "a-b"),
+                Path.Combine(zip, "A", "b"),
+                Path.Combine(zip, "ab.txt")
+            ]);
+
+        try
+        {
+            await Assert.That(Files(extracted[0])).IsEquivalentTo([@"deep\three.txt: three", "two.txt: two"], CollectionOrdering.Matching);
+            await Assert.That(Files(extracted[1])).IsEquivalentTo(
+                [@"b-c\four.txt: four", @"b\deep\three.txt: three", @"b\two.txt: two", "one.txt: one"],
+                CollectionOrdering.Matching);
+            await Assert.That(Files(extracted[2])).IsEquivalentTo([@"b\six.txt: six", "five.txt: five"], CollectionOrdering.Matching);
+            await Assert.That(extracted[3]).IsEqualTo(extracted[0]);
+            await Assert.That(await File.ReadAllTextAsync(extracted[4])).IsEqualTo("seven");
+        }
+        finally
+        {
+            foreach (var folder in extracted.Select(_ => Path.GetDirectoryName(_)!).Distinct())
+            {
+                Directory.Delete(folder, true);
+            }
+        }
+    }
+
+    // Each file beneath a folder, by its path in it, with what it holds.
+    static List<string> Files(string folder) =>
+        Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
+            .Select(_ => $"{Path.GetRelativePath(folder, _)}: {File.ReadAllText(_)}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
     // Told at once, on the thread reporting, as Progress, which posts, would not be.
     sealed class Reporting<T>(Action<T> report) : IProgress<T>
     {

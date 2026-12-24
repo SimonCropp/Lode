@@ -1887,19 +1887,61 @@ static class Zip
         return size;
     }
 
-    // The segments of the entry's name, where it is the item innerSegments names, or beneath it.
-    // Never a tar's link, nor what else in one is neither file nor folder.
-    static string[]? IsBeneath(ArchiveEntry entry, string[] innerSegments)
+    // The items picked, by the segments of their paths in the archive: each name, in any case,
+    // leads to those picked beneath it, and Items are those whose path the names so far are, by
+    // where they are among the items.
+    sealed class Picked
     {
-        if (entry.IsLeftOut ||
-            Segments(entry.Name) is not { } segments ||
-            segments.Length < innerSegments.Length ||
-            !innerSegments.AsSpan().SequenceEqual(segments.AsSpan(0, innerSegments.Length), StringComparer.OrdinalIgnoreCase))
+        public Dictionary<string, Picked> Beneath { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+        public List<int> Items { get; } = [];
+
+        public Picked(List<TempItem> items)
         {
-            return null;
+            for (var index = 0; index < items.Count; index++)
+            {
+                var folder = this;
+                foreach (var segment in items[index].Segments)
+                {
+                    if (!folder.Beneath.TryGetValue(segment, out var beneath))
+                    {
+                        beneath = new();
+                        folder.Beneath[segment] = beneath;
+                    }
+
+                    folder = beneath;
+                }
+
+                folder.Items.Add(index);
+            }
         }
 
-        return segments;
+        Picked()
+        {
+        }
+
+        // The items that an entry of these segments is, or is beneath, in the order they were
+        // picked: found by the entry's names, from the top, rather than by asking every item of
+        // every entry, splitting the entry's name each time, which was most of what copying
+        // many items out of a big archive took.
+        public void Holding(string[] segments, List<int> holding)
+        {
+            holding.Clear();
+            var folder = this;
+            holding.AddRange(folder.Items);
+            foreach (var segment in segments)
+            {
+                if (!folder.Beneath.TryGetValue(segment, out var beneath))
+                {
+                    break;
+                }
+
+                folder = beneath;
+                holding.AddRange(folder.Items);
+            }
+
+            holding.Sort();
+        }
     }
 
     // Takes away what an earlier extract left at target. False when it is in use, to be kept:
@@ -1941,18 +1983,24 @@ static class Zip
     static void ExtractItems(Reader reader, List<TempItem> items, byte[]? mark, Action<long> copied, Cancel cancel)
     {
         var any = new bool[items.Count];
+        var picked = new Picked(items);
+        var holding = new List<int>();
         foreach (var entry in reader.Entries())
         {
             cancel.ThrowIfCancellationRequested();
+
+            // Never a tar's link, nor what else in one is neither file nor folder.
+            if (entry.IsLeftOut ||
+                Segments(entry.Name) is not { } segments)
+            {
+                continue;
+            }
+
+            picked.Holding(segments, holding);
             string? first = null;
-            for (var index = 0; index < items.Count; index++)
+            foreach (var index in holding)
             {
                 var item = items[index];
-                if (IsBeneath(entry, item.Segments) is not { } segments)
-                {
-                    continue;
-                }
-
                 var target = item.Written;
                 var path = Path.Join([target, .. segments[item.Segments.Length..]]);
                 if (entry.IsFolder)

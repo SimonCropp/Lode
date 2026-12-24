@@ -298,9 +298,12 @@ static class FileOperations
     // Runs the operation and says what was not there, and why none of it was done when it
     // could not be. False then. Where it was not all done, and other programs have open the
     // folders it was to take away, they are asked about, and it is run again once they have
-    // let go. What every run did is given to done once, as one outcome, so it is undone as
-    // one: given each run's, what the run again did was a change of its own, which one Ctrl+Z
-    // undid apart from the rest, and items renamed together named only the last run's.
+    // let go. Not where the user stopped it, No to Windows asking whether to delete say, which
+    // is left at that: with a terminal open in the folder, it was asked about as in use, ending
+    // what has it open, or trying again, offered first, an Enter away from deleting what was
+    // just declined. What every run did is given to done once, as one outcome, so it is undone
+    // as one: given each run's, what the run again did was a change of its own, which one
+    // Ctrl+Z undid apart from the rest, and items renamed together named only the last run's.
     internal static bool Report(IntPtr owner, ShellFileOperation.Kind kind, Func<ShellFileOperation.Outcome> run, Action<ShellFileOperation.Outcome> done, IReadOnlyCollection<string>? taken = null)
     {
         ShellFileOperation.Outcome? all = null;
@@ -331,6 +334,7 @@ static class FileOperations
 
             all = Joined(all, outcome);
             if (outcome.Succeeded ||
+                outcome.Cancelled ||
                 taken == null ||
                 !LetGoByOthers(owner, kind, taken))
             {
@@ -349,7 +353,10 @@ static class FileOperations
             return outcome;
         }
 
-        return new(outcome.Succeeded, [.. before.Changes, .. outcome.Changes], [.. before.Merged, .. outcome.Merged], before.Missing);
+        return new(outcome.Succeeded, [.. before.Changes, .. outcome.Changes], [.. before.Merged, .. outcome.Merged], before.Missing)
+        {
+            Cancelled = outcome.Cancelled
+        };
     }
 
     /// <summary>

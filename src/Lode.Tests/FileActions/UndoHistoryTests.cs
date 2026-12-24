@@ -172,6 +172,57 @@ public class UndoHistoryTests
         await Assert.That(actions.Calls).IsEquivalentTo([@"recycle C:\Work\A, C:\Work\AB.txt"]);
     }
 
+    // What was made, less what is inside a folder among it, in the order it was made: inside by
+    // whole names, in any case, so a folder whose name another's starts with, A and AB, holds
+    // only what is in it, and what is two folders down, the one between not among them, is
+    // inside all the same. The same as asking, of each, whether any other is a folder above
+    // it, which for the ten thousand items of an archive extracted was a hundred million
+    // times.
+    [Test]
+    public async Task OutermostLeavesOutWhatIsInsideAFolderMade()
+    {
+        string[] created =
+        [
+            @"C:\Work\A\two.txt",
+            @"C:\Work\A",
+            @"C:\Work\AB",
+            @"C:\Work\AB\three.txt",
+            @"C:\Work\A\Sub",
+            @"C:\Work\a\sub\deep\four.txt",
+            @"C:\Work\ABC.txt",
+            @"C:\Work\B\C\five.txt",
+            @"C:\Work\B\C",
+            @"C:\Work\B\CD",
+            @"C:\Work\B\c\D\E",
+            @"C:\Work\A",
+            @"C:\Other\A\six.txt",
+            @"\\server\share\Folder",
+            @"\\server\share\Folder\seven.txt"
+        ];
+
+        // Whether any of them is a folder above the path, asked of each in turn.
+        bool IsInside(string path) =>
+            created.Any(_ => path.Length > _.Length &&
+                             path[_.Length] == Path.DirectorySeparatorChar &&
+                             path.StartsWith(_, StringComparison.OrdinalIgnoreCase));
+
+        var outermost = UndoHistory.Outermost(created);
+
+        await Assert.That(outermost).IsEquivalentTo(created.Where(_ => !IsInside(_)), CollectionOrdering.Matching);
+        await Assert.That(outermost).IsEquivalentTo(
+            [
+                @"C:\Work\A",
+                @"C:\Work\AB",
+                @"C:\Work\ABC.txt",
+                @"C:\Work\B\C",
+                @"C:\Work\B\CD",
+                @"C:\Work\A",
+                @"C:\Other\A\six.txt",
+                @"\\server\share\Folder"
+            ],
+            CollectionOrdering.Matching);
+    }
+
     // Something new clears what could be redone.
     [Test]
     public async Task SomethingNewClearsRedo()

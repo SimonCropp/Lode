@@ -85,4 +85,43 @@ public class OpenWithTests
 
         await Assert.That(created).IsTrue();
     }
+
+    // Files of one type picked from a search are in more than one folder, and are handed over
+    // all the same, each named in full. Asked of the one folder, as files of one folder are,
+    // there was nothing to hand over, and Open with said Windows could not find the files.
+    [Test]
+    public async Task DataObjectForFilesFromDifferentFolders()
+    {
+        using var fixture = Fixture.Create();
+        string[] together = [fixture.At("notes.aleph"), fixture.At("summary.gamma")];
+        string[] apart = [fixture.At("notes.aleph"), fixture.At("Docs", "guide.aleph")];
+
+        await Assert.That(Handed(together)).IsEquivalentTo(together);
+        await Assert.That(Handed(apart)).IsEquivalentTo(apart);
+    }
+
+    // The files in what an app is handed, none where there is nothing to hand it.
+    static string[] Handed(string[] paths)
+    {
+        var pointer = OpenWith.DataObject(IntPtr.Zero, paths);
+        if (pointer == IntPtr.Zero)
+        {
+            return [];
+        }
+
+        try
+        {
+            var dataObject = new DataObject(Marshal.GetObjectForIUnknown(pointer));
+            if (dataObject.TryGetData(DataFormats.FileDrop, out string[]? files))
+            {
+                return files ?? [];
+            }
+
+            return [];
+        }
+        finally
+        {
+            Marshal.Release(pointer);
+        }
+    }
 }

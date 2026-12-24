@@ -118,6 +118,141 @@ public partial class ClosableTabControlTests
         await Assert.That(tabs.SelectedTab!.Text).IsEqualTo("First");
     }
 
+    // A narrow tab dragged across a wide one moves past it once, when the pointer is far enough
+    // across to be over the narrow one where it is put, and back once on the way back. Moved as
+    // the pointer came onto the wide one, it was put beyond where the pointer was, the wide one
+    // under the pointer in its place, and the next pixel moved it back: the two swapped at
+    // every pixel across.
+    [Test]
+    public async Task DraggingANarrowTabAcrossAWideOneMovesItOnce()
+    {
+        using var tabs = Create(out _);
+        tabs.TabPages[1].Text = "Second, named at length";
+        Application.DoEvents();
+        var narrow = tabs.GetTabRect(0);
+        var wide = tabs.GetTabRect(1);
+        var middle = narrow.Top + narrow.Height / 2;
+        var orders = new List<string>();
+        void MoveTo(int left)
+        {
+            Send(tabs, mouseMove, left, middle);
+            var order = string.Join(", ", Texts(tabs));
+            if (orders.Count == 0 ||
+                orders[^1] != order)
+            {
+                orders.Add(order);
+            }
+        }
+
+        Send(tabs, leftButtonDown, narrow.Left + 10, middle);
+        for (var left = narrow.Left + 10; left < wide.Right; left++)
+        {
+            MoveTo(left);
+        }
+
+        for (var left = wide.Right - 1; left >= narrow.Left + 10; left--)
+        {
+            MoveTo(left);
+        }
+
+        Send(tabs, leftButtonUp, narrow.Left + 10, middle);
+
+        await Assert.That(wide.Width).IsGreaterThan(narrow.Width * 2);
+        await Assert.That(orders).IsEquivalentTo(
+            [
+                "First, Second, named at length, Third",
+                "Second, named at length, First, Third",
+                "First, Second, named at length, Third"
+            ],
+            CollectionOrdering.Matching);
+    }
+
+    // Where a tab dragged goes, a pixel at a time along a row of a narrow tab, 50 wide, a wide
+    // one and another, and back: past each tab once, at the pixel where, put past it, the narrow
+    // one is under the pointer, and nowhere else while the pointer stays where it is.
+    [Test]
+    public async Task ADraggedTabMovesOnceThePointerWouldBeOverIt()
+    {
+        List<int> widths = [50, 300, 80];
+        var dragged = 0;
+        var moves = new List<string>();
+        var movedAgain = new List<int>();
+        void MoveTo(int pointer)
+        {
+            var index = ClosableTabControl.DragIndex(Row(widths), dragged, pointer);
+            if (index != dragged)
+            {
+                widths.RemoveAt(dragged);
+                widths.Insert(index, 50);
+                dragged = index;
+                moves.Add($"{pointer}: {string.Join(' ', widths)}");
+            }
+
+            if (ClosableTabControl.DragIndex(Row(widths), dragged, pointer) != dragged)
+            {
+                movedAgain.Add(pointer);
+            }
+        }
+
+        for (var pointer = 25; pointer < 430; pointer++)
+        {
+            MoveTo(pointer);
+        }
+
+        for (var pointer = 429; pointer >= 0; pointer--)
+        {
+            MoveTo(pointer);
+        }
+
+        await Assert.That(movedAgain).IsEmpty();
+        await Assert.That(moves).IsEquivalentTo(
+            [
+                "300: 300 50 80",
+                "380: 300 80 50",
+                "349: 300 50 80",
+                "49: 50 300 80"
+            ],
+            CollectionOrdering.Matching);
+    }
+
+    // A pointer that jumps, as a quick one does, takes the tab past every tab it has crossed,
+    // but past the one it lands on only where the tab would then be under it; beyond them all,
+    // the tab goes last, or first. A wide tab is under the pointer as soon as it comes onto a
+    // narrower one.
+    [Test]
+    public async Task WhereADraggedTabGoes()
+    {
+        var row = Row([50, 300, 80]);
+
+        await Assert.That(ClosableTabControl.DragIndex(row, 0, 49)).IsEqualTo(0);
+        await Assert.That(ClosableTabControl.DragIndex(row, 0, 299)).IsEqualTo(0);
+        await Assert.That(ClosableTabControl.DragIndex(row, 0, 300)).IsEqualTo(1);
+        await Assert.That(ClosableTabControl.DragIndex(row, 0, 360)).IsEqualTo(1);
+        await Assert.That(ClosableTabControl.DragIndex(row, 0, 380)).IsEqualTo(2);
+        await Assert.That(ClosableTabControl.DragIndex(row, 0, 1000)).IsEqualTo(2);
+        await Assert.That(ClosableTabControl.DragIndex(row, 2, 130)).IsEqualTo(2);
+        await Assert.That(ClosableTabControl.DragIndex(row, 2, 129)).IsEqualTo(1);
+        await Assert.That(ClosableTabControl.DragIndex(row, 2, 60)).IsEqualTo(1);
+        await Assert.That(ClosableTabControl.DragIndex(row, 2, 49)).IsEqualTo(0);
+        await Assert.That(ClosableTabControl.DragIndex(row, 2, -5)).IsEqualTo(0);
+        await Assert.That(ClosableTabControl.DragIndex(row, 1, 49)).IsEqualTo(0);
+        await Assert.That(ClosableTabControl.DragIndex(row, 1, 350)).IsEqualTo(2);
+    }
+
+    // The bounds of tabs side by side from the start of the row, each as wide as given.
+    static List<Rectangle> Row(IEnumerable<int> widths)
+    {
+        var row = new List<Rectangle>();
+        var left = 0;
+        foreach (var width in widths)
+        {
+            row.Add(new(left, 0, width, 24));
+            left += width;
+        }
+
+        return row;
+    }
+
     // Painted while the selected tab, the last, is being taken out, dragged to another window
     // say: Windows Forms counts it gone before the window is told, so the window still has it
     // selected, past the tabs counted. Here the paint comes just as the window is told.

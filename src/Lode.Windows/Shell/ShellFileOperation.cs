@@ -51,7 +51,32 @@ static class ShellFileOperation
             this(succeeded, changes, [], [])
         {
         }
+
+        /// <summary>
+        /// Whether it was not all done because the user stopped it, with nothing in its way:
+        /// No to Windows asking whether to delete, or its progress cancelled. Not so where what
+        /// was cancelled is Windows' dialog about an item it could not take, a folder in use
+        /// say: that item was refused, which is a failure (see <see cref="IsCancelled"/>).
+        /// </summary>
+        public bool Cancelled { get; init; }
     }
+
+    // What PerformOperations fails with once the user has stopped it: ERROR_CANCELLED from its
+    // progress, and COPYENGINE_E_USER_CANCELLED at a question or a dialog of Windows' own.
+    const int progressCancelled = unchecked((int)0x800704C7);
+    const int userCancelled = unchecked((int)0x80270000);
+
+    /// <summary>
+    /// Whether PerformOperations failing with <paramref name="result"/> is the user having
+    /// stopped it with nothing in its way, rather than its having failed. Windows fails with
+    /// the one result for No to its asking whether to delete, before it has started on any
+    /// item, and for Cancel on its dialog about an item it could not take, Folder In Use say.
+    /// They are told apart by <paramref name="refused"/>, whether it reported an item as not
+    /// done, as it does that one.
+    /// </summary>
+    internal static bool IsCancelled(int result, bool refused) =>
+        result == progressCancelled ||
+        (result == userCancelled && !refused);
 
     /// <summary>
     /// What a move or a rename took from where to where, for a tab showing a folder that went,
@@ -138,7 +163,7 @@ static class ShellFileOperation
 
             // Fails when the user cancels, which is not an error worth an exception. What was
             // done before then still went where it went.
-            var performed = operation.PerformOperations() >= 0;
+            var result = operation.PerformOperations();
             if (kind is Kind.Move or Kind.Rename)
             {
                 // A folder merged went too, for a tab showing it to follow.
@@ -150,9 +175,12 @@ static class ShellFileOperation
                 TellGone([.. sink.Merged, .. sink.Changes]);
             }
 
-            if (!performed)
+            if (result < 0)
             {
-                return new(false, sink.Changes, sink.Merged, missing);
+                return new(false, sink.Changes, sink.Merged, missing)
+                {
+                    Cancelled = IsCancelled(result, sink.Refused)
+                };
             }
 
             operation.GetAnyOperationsAborted(out var aborted);
@@ -400,7 +428,7 @@ static class ShellFileOperation
 
     // Hears each item finish, on the thread running the operation.
     [ComVisible(true)]
-    sealed class ProgressSink(HashSet<string> merging) : IFileOperationProgressSink
+    internal sealed class ProgressSink(HashSet<string> merging) : IFileOperationProgressSink
     {
         List<Change> changes = [];
 
@@ -431,10 +459,21 @@ static class ShellFileOperation
             Path.GetDirectoryName(change.Source) is { } folder &&
             merging.Contains(folder);
 
+        /// <summary>
+        /// Whether an item was reported as not done: one Windows could not take, whatever was
+        /// then answered to its dialog about it.
+        /// </summary>
+        public bool Refused { get; private set; }
+
         void Record(IShellItem? item, int result, IShellItem? newlyCreated)
         {
-            if (result < 0 ||
-                PathOf(item) is not { } source)
+            if (result < 0)
+            {
+                Refused = true;
+                return;
+            }
+
+            if (PathOf(item) is not { } source)
             {
                 return;
             }
