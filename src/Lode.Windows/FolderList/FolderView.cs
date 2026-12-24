@@ -3582,6 +3582,18 @@ sealed class FolderView : UserControl
         // states arriving, would otherwise sort a folder of a hundred thousand on the UI thread,
         // which sorting off it is there to spare it.
         var sortedElsewhere = sortingTo == (sortColumn, sortAscending);
+
+        // A large folder in another order than the list's is sorted off the UI thread from
+        // here too, whatever gave the list its rows: a search started sorts by Folder, and one
+        // cleared as the folder is sorted, and sorted here, a folder of a hundred thousand had
+        // the window not answering as the first letter was typed, and as the last was deleted.
+        if (!sortedElsewhere &&
+            SortsOffThread())
+        {
+            _ = SortThenPopulate();
+            sortedElsewhere = true;
+        }
+
         if (entriesSort == (sortColumn, !sortAscending) &&
             sortColumn != folderColumn)
         {
@@ -5000,8 +5012,7 @@ sealed class FolderView : UserControl
             settings.SetSort(CurrentPath, columnDefinitions[column].Key, sortAscending);
         }
 
-        if (entries.Count + found.Count >= SortOffThreadFrom &&
-            entriesSort != (sortColumn, !sortAscending))
+        if (SortsOffThread())
         {
             scrollWhenSorted = true;
             _ = SortThenPopulate();
@@ -5089,11 +5100,40 @@ sealed class FolderView : UserControl
         IsThisPC;
 
     // From this many items a sort by another column is done off the UI thread, as is sorting
-    // again by Git, Tag or Version as the states change: of a hundred thousand it is over a million
+    // again by Git, Tag or Version as the states change, and by Folder as a search starts, or as
+    // the folder is sorted as it ends: of a hundred thousand it is over a million
     // comparisons, each a call into Windows, and by Type two lookups besides, with the window
     // not answering for all of it. Fewer are sorted before anyone could tell, and the other way
     // by the same column is only turned round.
     internal static int SortOffThreadFrom { get; set; } = 20_000;
+
+    // Whether the entries and what was found are sorted off the UI thread to be in the list's
+    // order: either is to be sorted again, and of those that are there are that many.
+    bool SortsOffThread()
+    {
+        var sortEntries = SortsAgain(entriesSort);
+        var sortFound = SortsAgain(foundSort);
+        var count = 0;
+        if (sortEntries)
+        {
+            count += entries.Count;
+        }
+
+        if (sortFound)
+        {
+            count += found.Count;
+        }
+
+        return (sortEntries || sortFound) &&
+               count >= SortOffThreadFrom;
+    }
+
+    // Whether what is in an order is sorted again to be in the list's: in neither that order
+    // already nor, by a column other than Folder, the same backwards, which is only turned round.
+    bool SortsAgain((int Column, bool Ascending) sorted) =>
+        sorted != (sortColumn, sortAscending) &&
+        (sortColumn == folderColumn ||
+         sorted != (sortColumn, !sortAscending));
 
     // The order the list is being sorted to off the UI thread, by the sort asked for last, which
     // sortGeneration counts, or (-1, false) for none. Until it is done, the list is given its
@@ -5135,7 +5175,11 @@ sealed class FolderView : UserControl
                 var beforeEdits = entryEdits;
                 var sortedEntries = sortEntries ? [.. entries] : entries;
                 var sortedFound = sortFound ? [.. found] : found;
-                await Task.Run(() =>
+
+                // Gone on from later, even if the sort is done by now, which an await alone goes
+                // straight on from: started as the list is given its rows, that gave it them
+                // again, sorted, in the middle of the first giving.
+                var sorting = Task.Run(() =>
                 {
                     if (sortEntries)
                     {
@@ -5147,6 +5191,7 @@ sealed class FolderView : UserControl
                         SortEntries(sortedFound, column, ascending, cells);
                     }
                 });
+                await sorting.ConfigureAwait(ConfigureAwaitOptions.ContinueOnCapturedContext | ConfigureAwaitOptions.ForceYielding);
                 if (IsDisposed ||
                     generation != sortGeneration)
                 {
@@ -5403,7 +5448,10 @@ sealed class FolderView : UserControl
     }
 
     // What a search found is not watched, as the folder's own items are. So what is deleted from
-    // the list leaves it once the deletion is done, with all that was found inside it.
+    // the list leaves it once the deletion is done, with all that was found inside it. Whether
+    // each is gone, and which of what was found were among them or inside one, are looked for
+    // off the UI thread: on the network asking after a file is a wait, and thousands deleted
+    // from what was found there had the window not answering for all of them.
     async Task DropDeletedFound(Task deleting, string[] paths)
     {
         await deleting;
@@ -5412,22 +5460,48 @@ sealed class FolderView : UserControl
             return;
         }
 
-        var gone = paths
-            .Where(_ => !Path.Exists(_))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var gone = await Task.Run(
+            () => paths
+                .Where(_ =>
+                {
+                    LookingForDeleted?.Invoke(_);
+                    return !Path.Exists(_);
+                })
+                .ToHashSet(StringComparer.OrdinalIgnoreCase));
         if (gone.Count == 0)
         {
             return;
         }
 
-        // A new list, not the one a merge may be reading.
-        var kept = found.Where(_ => !IsWithin(_.FullPath, gone)).ToList();
-        if (kept.Count < found.Count)
+        while (!IsDisposed)
         {
-            found = kept;
-            ShowFound();
+            // A new list, not the one a merge may be reading.
+            var before = found;
+            var kept = await Task.Run(() => before.Where(_ => !IsWithin(_.FullPath, gone)).ToList());
+
+            // Replaced meanwhile, by more found, a sort, or another search: those are gone from
+            // what was found as it now is.
+            if (!ReferenceEquals(found, before))
+            {
+                continue;
+            }
+
+            if (!IsDisposed &&
+                kept.Count < before.Count)
+            {
+                found = kept;
+                ShowFound();
+            }
+
+            return;
         }
     }
+
+    /// <summary>
+    /// Told of each item deleted from what a search found as whether it is gone is looked for,
+    /// on the thread that is done on. For tests.
+    /// </summary>
+    internal static Action<string>? LookingForDeleted;
 
     // Whether a path is one of these, or inside one.
     static bool IsWithin(string path, HashSet<string> paths)

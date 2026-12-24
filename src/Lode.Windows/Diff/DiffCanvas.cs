@@ -660,6 +660,50 @@ sealed class DiffCanvas : Control
         return null;
     }
 
+    // The line the top row shows, for it to be at the top again once the same diff's rows are
+    // laid out another way, side by side or expanded: the row's own, on the old side where it
+    // has both, or, at a hunk's heading, the first below it, or, with none below, above. Not the
+    // first with a number in the last commit, as LineAtTop has it for a file that changed: from
+    // an added line that is rows down, and as many rows down no longer once the rows between
+    // are side by side, or the lines between two hunks show.
+    TopLine? LineOfTopRow()
+    {
+        var top = TopRow;
+        for (var index = top; index < rows.Count; index++)
+        {
+            if (TopLineOf(rows[index], index - top) is { } line)
+            {
+                return line;
+            }
+        }
+
+        for (var index = Math.Min(top, rows.Count) - 1; index >= 0; index--)
+        {
+            if (TopLineOf(rows[index], index - top) is { } line)
+            {
+                return line;
+            }
+        }
+
+        return null;
+    }
+
+    // A row's line, that many rows down from the top: none for a hunk's heading.
+    static TopLine? TopLineOf(DiffRow row, int below)
+    {
+        if (row.Before?.OldNumber is { } old)
+        {
+            return new(old, true, below);
+        }
+
+        if (row.After?.NewNumber is { } added)
+        {
+            return new(added, false, below);
+        }
+
+        return null;
+    }
+
     // The top row that puts the line where it was: the first row of it, or, no longer shown, of
     // the line after it; past the last, the end.
     int? TopFor(TopLine? topLine)
@@ -681,7 +725,9 @@ sealed class DiffCanvas : Control
     }
 
     /// <summary>
-    /// The old file beside the new, or one above the other, keeping the place.
+    /// The old file beside the new, or one above the other, keeping the place: the line at the
+    /// top, which is on another row where lines were deleted and added above it, each on a row
+    /// of its own one above the other, and side by side a deleted one beside an added.
     /// </summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public bool Split
@@ -695,9 +741,10 @@ sealed class DiffCanvas : Control
             }
 
             var top = TopRow;
+            var topLine = LineOfTopRow();
             split = value;
             UseRows(DiffRows.Build(hunks, split), widest);
-            TopRow = top;
+            TopRow = TopFor(topLine) ?? top;
         }
     }
 
@@ -1563,9 +1610,16 @@ sealed class DiffCanvas : Control
 
     Columns Current => ColumnsFor(TextWidth);
 
-    protected override void OnPaint(PaintEventArgs args)
+    protected override void OnPaint(PaintEventArgs args) =>
+        Draw(args.Graphics, args.ClipRectangle);
+
+    /// <summary>
+    /// Draws what of the diff is in <paramref name="clip"/>, the part of the control to be drawn
+    /// again, which is as far as <paramref name="graphics"/> draws: the rows any of it is in,
+    /// rather than every row showing. For the painting, and for tests.
+    /// </summary>
+    internal void Draw(Graphics graphics, Rectangle clip)
     {
-        var graphics = args.Graphics;
         using (var background = PaintWith.Brush(DiffStyle.Background))
         {
             graphics.FillRectangle(background, ClientRectangle);
@@ -1576,15 +1630,15 @@ sealed class DiffCanvas : Control
             return;
         }
 
-        // From the row the top line down is of, which, wrapped, can start above the top, each as
-        // tall as the lines down it takes.
+        // From the row the line down at the top of what is drawn is of, which, wrapped, can start
+        // above it, each as tall as the lines down it takes, to the last any of it is in.
         var columns = Current;
         var width = TextWidth;
         var textHeight = TextHeight;
         var top = vertical.Value;
-        var index = RowOfLine(top);
+        var index = RowOfLine(top + Math.Max(0, clip.Top) / rowHeight);
         var y = (FirstLineOf(index) - top) * rowHeight;
-        for (; index < rows.Count && y <= textHeight; index++)
+        for (; index < rows.Count && y <= textHeight && y < clip.Bottom; index++)
         {
             var height = LinesOf(index) * rowHeight;
             DrawRow(graphics, index, rows[index], new(0, y, width, height), columns);
@@ -2743,18 +2797,93 @@ sealed class DiffCanvas : Control
             return;
         }
 
-        if (index != hoverRow ||
-            part != hoverPart ||
-            right != hoverRight)
-        {
-            hoverRow = index;
-            hoverPart = part;
-            hoverRight = right;
-            Invalidate();
-        }
-
+        HoverOver(index, part, right);
         Cursor = CursorFor(index, part, right);
     }
+
+    // The pointer over another row, or another part of one. Only the rows it is drawn on, where
+    // it was and where it now is, are drawn again, and none where it is drawn the same, over one
+    // line's text and then another's say: all of them drawn again each time, the pointer moved
+    // down a tall diff had every row showing, its code coloured, drawn at each row it came to.
+    void HoverOver(int index, Part part, bool right)
+    {
+        if (index == hoverRow &&
+            part == hoverPart &&
+            right == hoverRight)
+        {
+            return;
+        }
+
+        var before = HoverDrawn();
+        hoverRow = index;
+        hoverPart = part;
+        hoverRight = right;
+        var after = HoverDrawn();
+        var redrawn = new List<Rectangle>();
+
+        void Redraw(int first, int last)
+        {
+            var bounds = BoundsOfRows(first, last);
+            if (bounds.IsEmpty ||
+                redrawn.Contains(bounds))
+            {
+                return;
+            }
+
+            redrawn.Add(bounds);
+            Invalidate(bounds);
+        }
+
+        if (before != after)
+        {
+            Redraw(before.First, before.Last);
+            Redraw(after.First, after.Last);
+        }
+
+        HoverRedrawn = redrawn;
+    }
+
+    // The rows the pointer is drawn on, where it is, and how: the row's own, for its numbers,
+    // lighter under it on the side it is over, and for an arrow of a hunk's heading; all of the
+    // run of changes, for the strip beside the numbers, the same wherever on the run it is. No
+    // rows, the last before the first, over text, which is drawn the same under it.
+    (int First, int Last, Part Part, bool Right) HoverDrawn()
+    {
+        switch (hoverPart)
+        {
+            case Part.Handle when hoverRow >= 0:
+                var (first, last) = HoveredRun();
+                return (first, last, Part.Handle, false);
+            case Part.Gutter:
+                return (hoverRow, hoverRow, Part.Gutter, split && hoverRight);
+            case Part.ExpandUp or Part.ExpandDown or Part.ExpandShort:
+                return (hoverRow, hoverRow, hoverPart, false);
+            default:
+                return (0, -1, Part.None, false);
+        }
+    }
+
+    // Where the rows from one to another are drawn, as much of them as shows: empty for none of
+    // them, or none showing.
+    Rectangle BoundsOfRows(int first, int last)
+    {
+        first = Math.Max(first, 0);
+        last = Math.Min(last, rows.Count - 1);
+        if (first > last)
+        {
+            return Rectangle.Empty;
+        }
+
+        var top = (FirstLineOf(first) - vertical.Value) * rowHeight;
+        var bottom = (FirstLineOf(last + 1) - vertical.Value) * rowHeight;
+        return Rectangle.Intersect(Rectangle.FromLTRB(0, top, TextWidth, bottom), new(0, 0, TextWidth, TextHeight));
+    }
+
+    /// <summary>
+    /// What was drawn again as the pointer last went to another row, or another part of one:
+    /// the rows it was drawn on and those it now is, rather than all of them. For tests.
+    /// </summary>
+    internal IReadOnlyList<Rectangle> HoverRedrawn { get; private set; } = [];
 
     Cursor CursorFor(int index, Part part, bool right)
     {
@@ -2949,12 +3078,7 @@ sealed class DiffCanvas : Control
     protected override void OnMouseLeave(EventArgs args)
     {
         base.OnMouseLeave(args);
-        if (hoverRow >= 0)
-        {
-            hoverRow = -1;
-            hoverPart = Part.None;
-            Invalidate();
-        }
+        HoverOver(-1, Part.None, hoverRight);
     }
 
     protected override void OnMouseDown(MouseEventArgs args)
@@ -3172,10 +3296,15 @@ sealed class DiffCanvas : Control
             expanded = null;
         }
 
-        Expanded(expanded);
+        Expanded(expanded, keepLine: false);
     }
 
-    void Expanded(IReadOnlyList<DiffHunk>? expanded)
+    // The hunks shown as they now are, expanded or not. An arrow's lines come at the heading
+    // clicked, the rows above it as they were, so the row at the top stays. The whole file
+    // shown, or only its hunks again, rows come or go above the top too, so the line at the
+    // top is kept there instead: kept by row, another line took its place, as many lines up
+    // or down the file as rows came or went.
+    void Expanded(IReadOnlyList<DiffHunk>? expanded, bool keepLine)
     {
         if (expanded == null)
         {
@@ -3183,9 +3312,15 @@ sealed class DiffCanvas : Control
         }
 
         var top = TopRow;
+        TopLine? topLine = null;
+        if (keepLine)
+        {
+            topLine = LineOfTopRow();
+        }
+
         hunks = expanded;
         BuildRows();
-        TopRow = top;
+        TopRow = TopFor(topLine) ?? top;
     }
 
     internal bool CanExpand =>
@@ -3198,12 +3333,12 @@ sealed class DiffCanvas : Control
     {
         if (newLines != null)
         {
-            Expanded(DiffExpansion.ExpandWhole(hunks, newLines));
+            Expanded(DiffExpansion.ExpandWhole(hunks, newLines), keepLine: true);
         }
     }
 
     internal void Collapse() =>
-        Expanded(unexpanded);
+        Expanded(unexpanded, keepLine: true);
 
     void ShowMenu(Point location)
     {

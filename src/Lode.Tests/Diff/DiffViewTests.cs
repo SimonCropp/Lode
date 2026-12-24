@@ -298,6 +298,90 @@ public class DiffViewTests
         }
     }
 
+    // The pointer moved from one line's numbers to the next's has only those two rows drawn
+    // again, rather than all that shows, and drawing them draws their text alone, as all of it
+    // drawn has it there. Moved from one line's text to another's, which is drawn the same under
+    // it, nothing is drawn again; nor along the strip beside the numbers while it stays on a run
+    // of changes, which is drawn again, all of it, as the pointer comes to it and as it leaves.
+    [Test]
+    public async Task ThePointerMovedDrawsOnlyTheRowsItIsDrawnOnAgain()
+    {
+        using var stub = DiffSample.Stub();
+        using var view = await Shown(new(Unique(), DiffSample.File));
+        view.Height = 1200;
+        var canvas = view.Canvas;
+        var deleted = canvas.Rows.ToList().FindIndex(_ => _.Kind == DiffRowKind.Deleted);
+        var context = Row(canvas, "        await document.Queue(AfterScript).ConfigureAwait(false);");
+        var rowHeight = canvas.StripPointOf(1).Y - canvas.StripPointOf(0).Y;
+
+        // Where rows are drawn, from the top of the first to the bottom of the last.
+        (int Top, int Bottom) Span(int first, int last)
+        {
+            var top = canvas.StripPointOf(first).Y - rowHeight / 2;
+            return (top, top + (last - first + 1) * rowHeight);
+        }
+
+        // What the pointer moved to a point has drawn again. Each is moved before anything is
+        // waited for, which would let Windows say the pointer, not really there, had left.
+        List<Rectangle> Moved(Point point)
+        {
+            Press(canvas, mouseMove, point, held: false);
+            return canvas.HoverRedrawn.ToList();
+        }
+
+        Moved(Numbers(canvas, deleted));
+        var numbers = Moved(Numbers(canvas, deleted + 1));
+
+        // How many characters drawing a part of it draws, and what it draws there.
+        using var whole = new Bitmap(canvas.Width, canvas.Height);
+        using var part = new Bitmap(canvas.Width, canvas.Height);
+        long Drawn(Bitmap bitmap, Rectangle clip)
+        {
+            using var graphics = Graphics.FromImage(bitmap);
+            graphics.SetClip(clip);
+            var before = canvas.CharactersMeasured;
+            canvas.Draw(graphics, clip);
+            return canvas.CharactersMeasured - before;
+        }
+
+        bool SameIn(Rectangle bounds)
+        {
+            for (var y = bounds.Top; y < bounds.Bottom; y++)
+            {
+                for (var x = bounds.Left; x < bounds.Right; x++)
+                {
+                    if (part.GetPixel(x, y).ToArgb() != whole.GetPixel(x, y).ToArgb())
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        var all = Drawn(whole, canvas.ClientRectangle);
+        var two = numbers.Sum(_ => Drawn(part, _));
+        var same = numbers.All(SameIn);
+
+        var toText = Moved(canvas.PointOf(new(deleted + 1, 2), right: false));
+        var alongText = Moved(canvas.PointOf(new(deleted + 2, 2), right: false));
+        var toStrip = Moved(canvas.StripPointOf(deleted + 2));
+        var alongStrip = Moved(canvas.StripPointOf(deleted + 4));
+        var offStrip = Moved(canvas.StripPointOf(context));
+
+        await Assert.That(numbers.Select(_ => (_.Top, _.Bottom))).IsEquivalentTo([Span(deleted, deleted), Span(deleted + 1, deleted + 1)], CollectionOrdering.Matching);
+        await Assert.That(numbers.All(_ => _.Left == 0 && _.Width > canvas.Width / 2)).IsTrue();
+        await Assert.That(two).IsGreaterThan(0);
+        await Assert.That(two * 4).IsLessThan(all);
+        await Assert.That(same).IsTrue();
+        await Assert.That(toText.Select(_ => (_.Top, _.Bottom))).IsEquivalentTo([Span(deleted + 1, deleted + 1)], CollectionOrdering.Matching);
+        await Assert.That(alongText).IsEmpty();
+        await Assert.That(toStrip.Select(_ => (_.Top, _.Bottom))).IsEquivalentTo([Span(deleted, context - 1)], CollectionOrdering.Matching);
+        await Assert.That(alongStrip).IsEmpty();
+        await Assert.That(offStrip.Select(_ => (_.Top, _.Bottom))).IsEquivalentTo([Span(deleted, context - 1)], CollectionOrdering.Matching);
+    }
+
     // The rows whose strip is drawn lighter, as the run the pointer is over is.
     static List<int> Lit(DiffCanvas canvas)
     {
@@ -1144,6 +1228,95 @@ public class DiffViewTests
 
         view.SetWrap(false);
         await Assert.That(canvas.TopRow).IsEqualTo(50);
+    }
+
+    // Scrolled into a diff with lines deleted and added above the top, then shown side by side,
+    // one above the other again, expanded whole and collapsed: the line that was at the top still
+    // is, though the rows above it are fewer or more, rather than whichever line is now as many
+    // rows down as it was.
+    [Test]
+    public async Task ShownAnotherWayTheLineAtTheTopStays()
+    {
+        string[] patch =
+        [
+            "--- a/long.txt",
+            "+++ b/long.txt",
+            "@@ -7,12 +7,8 @@",
+            " line 7",
+            " line 8",
+            " line 9",
+            "-line 10",
+            "-line 11",
+            "-line 12",
+            "-line 13",
+            "-line 14",
+            "-line 15",
+            "+line ten",
+            "+line eleven",
+            " line 16",
+            " line 17",
+            " line 18",
+            "@@ -37,7 +33,7 @@",
+            " line 37",
+            " line 38",
+            " line 39",
+            "-line 40",
+            "+line forty",
+            " line 41",
+            " line 42",
+            " line 43",
+            ""
+        ];
+        string[] lines =
+        [
+            .. Enumerable.Range(1, 9).Select(_ => $"line {_}"),
+            "line ten",
+            "line eleven",
+            .. Enumerable.Range(16, 24).Select(_ => $"line {_}"),
+            "line forty",
+            .. Enumerable.Range(41, 40).Select(_ => $"line {_}")
+        ];
+        using var stub = DiffSample.Stub((TextDiff) DiffParser.Parse(string.Join('\n', patch)), lines);
+        using var view = await Shown(new(Unique(), new("long.txt", null, GitChange.Modified)));
+        view.Height = 120;
+        var canvas = view.Canvas;
+
+        DiffRow Top() =>
+            canvas.Rows[canvas.TopRow];
+
+        // Under six lines deleted and the two added in their place, which side by side are four
+        // rows fewer.
+        var row = OldRow(canvas, 16);
+        canvas.TopRow = row;
+        await Assert.That(canvas.TopRow).IsEqualTo(row);
+        view.SetSplit(true);
+        await Assert.That(Top().Before?.OldNumber).IsEqualTo(16);
+        view.SetSplit(false);
+        await Assert.That(canvas.TopRow).IsEqualTo(row);
+
+        // An added line, which side by side is beside a deleted one, rows further up.
+        canvas.TopRow = Row(canvas, "line eleven");
+        view.SetSplit(true);
+        await Assert.That(Top().After?.Content).IsEqualTo("line eleven");
+        view.SetSplit(false);
+        await Assert.That(Top().Before?.OldNumber).IsEqualTo(11);
+
+        // In the second hunk: expanded whole, the lines above the first and between the two come
+        // above it, and go again.
+        row = OldRow(canvas, 39);
+        canvas.TopRow = row;
+        await Assert.That(canvas.TopRow).IsEqualTo(row);
+        canvas.ExpandWhole();
+        await Assert.That(canvas.Rows.Count).IsEqualTo(84);
+        await Assert.That(Top().Before?.OldNumber).IsEqualTo(39);
+        canvas.Collapse();
+        await Assert.That(canvas.TopRow).IsEqualTo(row);
+
+        // A line only the whole file shows: collapsed, the first shown after it.
+        canvas.ExpandWhole();
+        canvas.TopRow = OldRow(canvas, 30);
+        canvas.Collapse();
+        await Assert.That(Top().Before?.OldNumber).IsEqualTo(37);
     }
 
     // Wrapped, a match on a line down far into a long line is scrolled to, that line down

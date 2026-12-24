@@ -10,6 +10,10 @@ sealed class GutterMarquee : IDisposable
 {
     const int listViewScroll = 0x1014;
 
+    // LVM_GETITEMSTATE, and LVIS_SELECTED, the state it is asked for.
+    const int listViewGetItemState = 0x102C;
+    const int listViewItemSelected = 0x0002;
+
     Control host;
     ListView list;
     Timer scrollTimer = new()
@@ -210,7 +214,7 @@ sealed class GutterMarquee : IDisposable
             var covered = index >= first &&
                           index <= last;
             var selected = toggle ? initial.Contains(index) != covered : covered;
-            if (selection.Contains(index) == selected)
+            if (IsSelected(index) == selected)
             {
                 continue;
             }
@@ -225,6 +229,13 @@ sealed class GutterMarquee : IDisposable
             }
         }
     }
+
+    // Whether a row is selected, asked of the list itself. Its selected indices, asked, have a
+    // list that holds no rows of its own make the row first, to ask the row: every row covered,
+    // twice, at each move of the mouse, so a drag over ten thousand rows had twenty thousand
+    // made each time.
+    bool IsSelected(int index) =>
+        (SendMessage(list.Handle, listViewGetItemState, index, listViewItemSelected) & listViewItemSelected) != 0;
 
     // Drawn as a translucent window over the list, clipped to the margin and the rows below
     // the header. Only for a view on screen.

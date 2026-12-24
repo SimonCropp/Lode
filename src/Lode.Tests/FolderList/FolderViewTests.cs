@@ -510,9 +510,10 @@ public class FolderViewTests
 
     // A folder of very many items is sorted by another column off the UI thread, the rows
     // changing once it is: the same order as one sorted where it is, and the other way from
-    // there only turned round. The sort is held until the rows have been read: eight items,
-    // sorted before the sort is awaited, have the rest of it run there and then, giving the list
-    // its rows before SortBy returns, as they once did in CI.
+    // there only turned round. The list is given its rows only after SortBy has returned, however
+    // soon the sort is done, which is held until they have been read all the same: eight items,
+    // sorted before the sort was awaited, once had the rest of it run there and then, giving the
+    // list its rows before SortBy returned, as they did in CI.
     [Test]
     public async Task ALargeFolderIsSortedOffTheUIThread()
     {
@@ -693,6 +694,61 @@ public class FolderViewTests
             await Pump.Until(() => Names(view).SequenceEqual(sortedHere));
 
             await Assert.That(whileSorting).IsEqualTo(0);
+            await Assert.That(sortedOnUIThread).IsEqualTo(0);
+        }
+        finally
+        {
+            release.Set();
+            FolderView.Sorting = null;
+            FolderView.SortOffThreadFrom = from;
+        }
+    }
+
+    // A search started in a large folder sorts it by Folder, and cleared, as the folder is
+    // sorted: off the UI thread both times, as a click on a column sorts it, rather than on it
+    // as the first letter is typed and as the last is deleted. The folder's own matches show at
+    // once, in the order they were in, and the list ends as one sorted where it is does.
+    [Test]
+    public async Task ALargeFolderIsSortedForASearchOffTheUIThread()
+    {
+        using var fixture = Fixture.Create();
+        using var here = await Open(fixture.Root);
+        here.SortBy(sizeColumn);
+        var bySize = Names(here);
+        here.Filter = "a";
+        await Pump.Loaded(here);
+        var searchedHere = Names(here);
+        using var view = await Open(fixture.Root);
+        view.SortBy(sizeColumn);
+        var uiThread = Environment.CurrentManagedThreadId;
+        var sortedOnUIThread = 0;
+        using var release = new ManualResetEventSlim();
+        var from = FolderView.SortOffThreadFrom;
+        FolderView.SortOffThreadFrom = 0;
+        FolderView.Sorting = (_, _) =>
+        {
+            if (Environment.CurrentManagedThreadId == uiThread)
+            {
+                sortedOnUIThread++;
+                return;
+            }
+
+            release.Wait(TimeSpan.FromSeconds(10));
+        };
+        try
+        {
+            view.Filter = "a";
+            var atOnce = Names(view);
+            release.Set();
+            await Pump.Loaded(view);
+            await Pump.Until(() => Names(view).SequenceEqual(searchedHere));
+            view.Filter = "";
+            var cleared = Names(view);
+            await Pump.Until(() => Names(view).SequenceEqual(bySize));
+
+            await Assert.That(atOnce).IsEquivalentTo(bySize.Where(_ => _.Contains('a', StringComparison.OrdinalIgnoreCase)), CollectionOrdering.Matching);
+            await Assert.That(atOnce).IsNotEquivalentTo(searchedHere.Where(atOnce.Contains), CollectionOrdering.Matching);
+            await Assert.That(cleared).IsEquivalentTo(bySize);
             await Assert.That(sortedOnUIThread).IsEqualTo(0);
         }
         finally
@@ -1384,6 +1440,74 @@ public class FolderViewTests
                   ]
                 }
                 """);
+    }
+
+    // Nor is what a search found watched for what is deleted: what Lode deletes among it leaves
+    // the list once the deletion is done, a folder with all that was found inside it, and what
+    // was not deleted after all, skipped say, stays. Whether each is gone is looked for off the
+    // UI thread, as on the network that is a wait for each.
+    [Test]
+    public async Task WhatIsDeletedLeavesWhatASearchFound()
+    {
+        using var fixture = Fixture.Create();
+        using var view = await Open(fixture.Root);
+        var skipped = fixture.At("Source", "main.aleph");
+        view.DeleteItems = (_, paths, _) =>
+        {
+            foreach (var path in paths)
+            {
+                if (path == skipped)
+                {
+                    continue;
+                }
+
+                if (Directory.Exists(path))
+                {
+                    Directory.Delete(path, true);
+                }
+                else
+                {
+                    File.Delete(path);
+                }
+            }
+
+            return Task.FromResult(true);
+        };
+        view.Filter = "e";
+        await Pump.Loaded(view);
+        var searched = Names(view);
+        string[] picked = [fixture.At("Source", "Deep"), fixture.At("Docs", "guide.aleph"), skipped];
+        for (var index = 0; index < view.Entries.Count; index++)
+        {
+            if (picked.Contains(view.Entries[index].FullPath))
+            {
+                view.List.SelectedIndices.Add(index);
+            }
+        }
+
+        var uiThread = Environment.CurrentManagedThreadId;
+        var looked = new List<(string Path, bool OnUIThread)>();
+        FolderView.LookingForDeleted = _ =>
+        {
+            lock (looked)
+            {
+                looked.Add((_, Environment.CurrentManagedThreadId == uiThread));
+            }
+        };
+        try
+        {
+            view.Delete(false);
+            await Pump.Until(() => !Names(view).Contains("Deep") && !Names(view).Contains("guide.aleph"));
+
+            await Assert.That(searched).Contains("leaf.aleph");
+            await Assert.That(Names(view).Order()).IsEquivalentTo(searched.Except(["Deep", "leaf.aleph", "guide.aleph"]).Order(), CollectionOrdering.Matching);
+            await Assert.That(looked.Select(_ => _.Path).Order()).IsEquivalentTo(picked.Order(), CollectionOrdering.Matching);
+            await Assert.That(looked.Select(_ => _.OnUIThread)).DoesNotContain(true);
+        }
+        finally
+        {
+            FolderView.LookingForDeleted = null;
+        }
     }
 
     // On This PC the box narrows the drives, rather than searching every one of them.
@@ -4636,6 +4760,31 @@ public class FolderViewTests
                   ]
                 }
                 """);
+    }
+
+    // A drag from the margin sees which rows are selected without having the list make them:
+    // moved on over the rows it covers already, which changes nothing, it has none made, where
+    // every row it covered was made twice at each move of the mouse. What it selects is the same.
+    [Test]
+    public async Task MarqueeHasNoRowsMadeToSeeWhichAreSelected()
+    {
+        using var fixture = Fixture.Create();
+        using var view = await Open(Many(fixture, 300));
+        var marquee = view.Marquee;
+        var made = 0;
+
+        marquee.Begin(new(-5, view.RowBounds(10).Top + 2), add: false);
+        marquee.Update(new(-5, view.RowBounds(250).Top + 2));
+        var dragged = view.List.SelectedIndices.Cast<int>().ToList();
+        view.List.RetrieveVirtualItem += (_, _) => made++;
+        marquee.Update(new(-5, view.RowBounds(250).Top + 3));
+        marquee.Update(new(40, view.RowBounds(250).Top + 4));
+        var madeWhileMoving = made;
+        marquee.End();
+
+        await Assert.That(dragged).IsEquivalentTo(Enumerable.Range(10, 241), CollectionOrdering.Matching);
+        await Assert.That(view.List.SelectedIndices.Cast<int>()).IsEquivalentTo(dragged, CollectionOrdering.Matching);
+        await Assert.That(madeWhileMoving).IsEqualTo(0);
     }
 
     // The rectangle's window is owned by the window the list is in, which disposes it as it
