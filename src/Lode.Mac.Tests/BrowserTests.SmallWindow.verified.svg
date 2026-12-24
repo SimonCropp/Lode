@@ -1,0 +1,93 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="560" height="360" viewBox="0 0 560 360" font-family="-apple-system, 'Segoe UI', sans-serif">
+  <title>another one below it</title>
+  <rect width="560" height="360" fill="#FFFFFF"/>
+  <rect x="196" y="98" width="343" height="24" rx="5" fill="#0A64D8"/>
+  <rect x="205.5" y="103.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 1.txt"/>
+  <text x="226" y="110" font-size="13" dominant-baseline="central" fill="#FFFFFF">file 1.txt</text>
+  <text x="338" y="110" font-size="13" dominant-baseline="central" fill="#FFFFFF">03/14/2025 09:26am</text>
+  <text x="572" y="110" font-size="13" text-anchor="end" dominant-baseline="central" fill="#FFFFFF">100 bytes</text>
+  <rect x="205.5" y="127.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 2.txt"/>
+  <text x="226" y="134" font-size="13" dominant-baseline="central" fill="#1D1D1F">file 2.txt</text>
+  <text x="338" y="134" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="572" y="134" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">200 bytes</text>
+  <rect x="205.5" y="151.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 3.txt"/>
+  <text x="226" y="158" font-size="13" dominant-baseline="central" fill="#1D1D1F">file 3.txt</text>
+  <text x="338" y="158" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="572" y="158" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">300 bytes</text>
+  <rect x="205.5" y="175.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 4.txt"/>
+  <text x="226" y="182" font-size="13" dominant-baseline="central" fill="#1D1D1F">file 4.txt</text>
+  <text x="338" y="182" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="572" y="182" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">400 bytes</text>
+  <rect x="205.5" y="199.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 5.txt"/>
+  <text x="226" y="206" font-size="13" dominant-baseline="central" fill="#1D1D1F">file 5.txt</text>
+  <text x="338" y="206" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="572" y="206" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">500 bytes</text>
+  <rect x="205.5" y="223.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 6.txt"/>
+  <text x="226" y="230" font-size="13" dominant-baseline="central" fill="#1D1D1F">file 6.txt</text>
+  <text x="338" y="230" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="572" y="230" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">600 bytes</text>
+  <rect x="205.5" y="247.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 7.txt"/>
+  <text x="226" y="254" font-size="13" dominant-baseline="central" fill="#1D1D1F">file 7.txt</text>
+  <text x="338" y="254" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="572" y="254" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">700 bytes</text>
+  <rect x="205.5" y="271.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 8.txt"/>
+  <text x="226" y="278" font-size="13" dominant-baseline="central" fill="#1D1D1F">file 8.txt</text>
+  <text x="338" y="278" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="572" y="278" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">800 bytes</text>
+  <rect x="205.5" y="295.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 9.txt"/>
+  <text x="226" y="302" font-size="13" dominant-baseline="central" fill="#1D1D1F">file 9.txt</text>
+  <text x="338" y="302" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="572" y="302" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">900 bytes</text>
+  <rect x="205.5" y="319.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/docs/a rather long folder name/another one below it/file 10.txt"/>
+  <text x="226" y="326" font-size="13" dominant-baseline="central" fill="#1D1D1F">file 10.txt</text>
+  <text x="338" y="326" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="572" y="326" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">1,000 bytes</text>
+  <rect x="190" y="74" width="370" height="24" fill="#FFFFFF"/>
+  <rect x="190" y="97" width="370" height="1" fill="#DCDCDC"/>
+  <text x="226" y="86" font-size="11" dominant-baseline="central" fill="#6E6E73">Name</text>
+  <text x="317" y="86" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="chevron.up">▴</text>
+  <text x="338" y="86" font-size="11" dominant-baseline="central" fill="#6E6E73">Date Modified</text>
+  <text x="568" y="86" font-size="11" text-anchor="end" dominant-baseline="central" fill="#6E6E73">Size</text>
+  <rect x="0" y="74" width="190" height="262" fill="#F3F3F3"/>
+  <rect x="189" y="74" width="1" height="262" fill="#DCDCDC"/>
+  <text x="14" y="94" font-size="11" dominant-baseline="central" fill="#6E6E73">Favourites</text>
+  <text x="22" y="118" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#0A64D8" data-symbol="house">⌂</text>
+  <text x="38" y="118" font-size="13" dominant-baseline="central" fill="#1D1D1F">Home</text>
+  <text x="22" y="142" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#0A64D8" data-symbol="doc">▯</text>
+  <text x="38" y="142" font-size="13" dominant-baseline="central" fill="#1D1D1F">docs</text>
+  <text x="14" y="168" font-size="11" dominant-baseline="central" fill="#6E6E73">Locations</text>
+  <text x="22" y="192" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#0A64D8" data-symbol="externaldrive">▤</text>
+  <text x="38" y="192" font-size="13" dominant-baseline="central" fill="#1D1D1F">repo</text>
+  <rect x="0" y="34" width="560" height="40" fill="#FFFFFF"/>
+  <rect x="0" y="73" width="560" height="1" fill="#DCDCDC"/>
+  <text x="22" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="chevron.left">‹</text>
+  <text x="52" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#DCDCDC" data-symbol="chevron.right">›</text>
+  <text x="82" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="arrow.up">↑</text>
+  <text x="106" y="54" font-size="13" dominant-baseline="central" fill="#6E6E73">…</text>
+  <text x="132" y="54" font-size="13" dominant-baseline="central" fill="#6E6E73">docs</text>
+  <text x="175" y="54" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="chevron.right">›</text>
+  <text x="190" y="54" font-size="13" dominant-baseline="central" fill="#6E6E73">a rather long folder name</text>
+  <text x="380" y="54" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="chevron.right">›</text>
+  <text x="395" y="54" font-size="13" font-weight="bold" dominant-baseline="central" fill="#1D1D1F">another one below …</text>
+  <rect x="0" y="0" width="560" height="34" fill="#F3F3F3"/>
+  <rect x="0" y="33" width="560" height="1" fill="#DCDCDC"/>
+  <rect x="3" y="4" width="214" height="30" rx="6" fill="#FFFFFF"/>
+  <rect x="3" y="26" width="214" height="8" fill="#FFFFFF"/>
+  <text x="14" y="19" font-size="13" dominant-baseline="central" fill="#1D1D1F">another one below it</text>
+  <text x="238" y="17" font-size="14" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="plus">+</text>
+  <rect x="0" y="336" width="560" height="24" fill="#F3F3F3"/>
+  <rect x="0" y="336" width="560" height="1" fill="#DCDCDC"/>
+  <text x="14" y="348" font-size="11" dominant-baseline="central" fill="#6E6E73">30 items, 1 selected</text>
+  <rect x="548" y="100" width="9" height="77.35" rx="4.5" fill="#000000" fill-opacity="0.35" data-scroller="1"/>
+  <!-- tip x="6" y="106" width="177" height="24": {root} -->
+  <!-- tip x="6" y="130" width="177" height="24": {root}/docs -->
+  <!-- tip x="6" y="180" width="177" height="24": {root}/repo -->
+  <!-- tip x="8" y="40" width="28" height="28": Back -->
+  <!-- tip x="38" y="40" width="28" height="28": Forward -->
+  <!-- tip x="68" y="40" width="28" height="28": Enclosing folder -->
+  <!-- tip x="124" y="41" width="44" height="26": {root}/docs -->
+  <!-- tip x="182" y="41" width="191" height="26": {root}/docs/a rather long folder name -->
+  <!-- tip x="387" y="41" width="165" height="26": {root}/docs/a rather long folder name/another one below it -->
+  <!-- tip x="14" y="2" width="196" height="34": {root}/docs/a rather long folder name/another one below it -->
+  <!-- tip x="224" y="4" width="28" height="26": New tab -->
+</svg>

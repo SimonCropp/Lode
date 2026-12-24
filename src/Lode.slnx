@@ -1,7 +1,11 @@
 <Solution>
   <Project Path="Lode/Lode.csproj" />
   <Project Path="Lode.Benchmarks/Lode.Benchmarks.csproj" />
+  <Project Path="Lode.Core/Lode.Core.csproj" />
+  <Project Path="Lode.Mac/Lode.Mac.csproj" />
+  <Project Path="Lode.Mac.Tests/Lode.Mac.Tests.csproj" />
   <Project Path="Lode.Tests/Lode.Tests.csproj" />
+  <Project Path="Lode.Windows/Lode.Windows.csproj" />
     <Folder Name="/Solution Items/">
         <File Path="../.gitignore" />
         <File Path="../readme.md" />

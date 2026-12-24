@@ -254,7 +254,7 @@ public class WorkingTreeTests
     static Microsoft.Win32.SafeHandles.SafeFileHandle HeldAlone(string folder)
     {
         const uint listDirectory = 0x0001;
-        var handle = NativeMethods.CreateFile(folder, listDirectory, 0, IntPtr.Zero, NativeMethods.OpenExisting, NativeMethods.FlagBackupSemantics, IntPtr.Zero);
+        var handle = CoreNativeMethods.CreateFile(folder, listDirectory, 0, IntPtr.Zero, CoreNativeMethods.OpenExisting, CoreNativeMethods.FlagBackupSemantics, IntPtr.Zero);
         if (handle.IsInvalid)
         {
             throw new System.ComponentModel.Win32Exception();

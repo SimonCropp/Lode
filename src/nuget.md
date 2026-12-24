@@ -1,13 +1,13 @@
 # Lode
 
-A tabbed file manager for Windows that keeps the classic right-click menu, shipped as a [dotnet tool](https://learn.microsoft.com/en-us/dotnet/core/tools/global-tools). It can also stand in for File Explorer.
+A tabbed file manager for Windows that keeps the classic right-click menu, with a built in Git client and package manager, shipped as a [dotnet tool](https://learn.microsoft.com/en-us/dotnet/core/tools/global-tools). It can also stand in for File Explorer. On a Mac it is a first version: tabs, a sidebar, and the list with where each repository stands.
 
 See the [full documentation](https://github.com/SimonCropp/Lode#readme) for more details.
 
 
 ## Installation
 
-Needs the [.NET Desktop Runtime](https://dotnet.microsoft.com/download) 11 or later.
+Needs the [.NET Desktop Runtime](https://dotnet.microsoft.com/download) 11 or later on Windows, and the .NET Runtime 11 or later on a Mac.
 
 ```
 dotnet tool install -g Lode
@@ -22,10 +22,14 @@ lode D:\Code
 lode D:\Code\readme.md
 ```
 
+On a Mac, `lode ~/Code`.
+
 With no arguments the tabs from last time are reopened. Each folder opens in a tab. A file opens its folder with the file selected.
 
 
 ## Replacing File Explorer
+
+On Windows.
 
 ```
 lode --replace-explorer

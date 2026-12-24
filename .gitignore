@@ -9,3 +9,4 @@ TestResults/
 nugets/
 BenchmarkDotNet.Artifacts/
 .claude/worktrees/
+native/swift/.build/

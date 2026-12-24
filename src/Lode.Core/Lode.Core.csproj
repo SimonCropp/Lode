@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!--
+    Everything that is not a renderer: git read in process and run, the code folder's commands,
+    search, archives, settings and the MCP server. The head of each platform and the launcher
+    reference it, and nothing packages it on its own. No Windows Forms and no System.Drawing.Common,
+    so it loads on macOS and Linux, and what it asks of Windows alone it asks behind
+    OperatingSystem.IsWindows, which CA1416 holds it to.
+    -->
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>Lode.Core</AssemblyName>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!--
+    LibraryImport generates unsafe marshalling code, and git's packs and commit graphs are read
+    through pointers into maps of them.
+    -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Lode is every head, the program with the windows, and Lode.Launcher the lode command. -->
+    <InternalsVisibleTo Include="Lode" />
+    <InternalsVisibleTo Include="Lode.Launcher" />
+    <InternalsVisibleTo Include="Lode.Tests" />
+    <InternalsVisibleTo Include="Lode.Mac.Tests" />
+    <InternalsVisibleTo Include="Lode.Benchmarks" />
+    <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
+    <PackageReference Include="PackageUpdateLib" />
+    <!-- The MCP server for AI assistants. See McpHost. -->
+    <PackageReference Include="ModelContextProtocol" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,196 @@
+import AppKit
+import CLode
+import PlatformHeadsMac
+
+/// The fonts a LodeFont names. The system's own, at the sizes Finder's lists use, so the window
+/// reads as a Mac app's rather than as a port's.
+enum Fonts {
+    private static let all: [NSFont] = [
+        NSFont.systemFont(ofSize: 13),
+        NSFont.boldSystemFont(ofSize: 13),
+        NSFont.systemFont(ofSize: 11)
+    ]
+
+    private static let heights: [CGFloat] = all.map {
+        NSLayoutManager().defaultLineHeight(for: $0).rounded(.up)
+    }
+
+    private static func index(_ role: Int32) -> Int {
+        let index = Int(role)
+        return all.indices.contains(index) ? index : 0
+    }
+
+    static func font(_ role: Int32) -> NSFont {
+        all[index(role)]
+    }
+
+    static func lineHeight(_ role: Int32) -> CGFloat {
+        heights[index(role)]
+    }
+
+    static func width(of text: String, _ role: Int32) -> CGFloat {
+        (text as NSString).size(withAttributes: [.font: font(role)]).width
+    }
+}
+
+/// Draws a frame's items, in the order listed. It holds nothing of the frame, so the window and a
+/// capture draw the same pixels from the same code.
+enum CanvasRenderer {
+    /// What Finder shows for a path, kept by path: asked for again at every draw, a folder of a
+    /// few thousand files spent each frame in Launch Services.
+    private static let icons: NSCache<NSString, NSImage> = {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = 4096
+        return cache
+    }()
+
+    /// A symbol in a colour at a size, kept because configuring one makes a new image.
+    private static var symbols: [String: NSImage] = [:]
+
+    /// - Parameter staticControls: Draws a scrollbar's knob itself. The window's are AppKit's
+    ///   own, views over the content, which a capture into a bitmap has none of.
+    static func draw(_ frame: Frame, in context: CGContext, size: CGSize, staticControls: Bool = false) {
+        context.setFillColor(frame.background.cgColor)
+        context.fill(CGRect(origin: .zero, size: size))
+
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: true)
+        for item in frame.items {
+            draw(item)
+        }
+
+        if staticControls {
+            for scroller in frame.scrollers {
+                drawKnob(scroller, dark: frame.dark)
+            }
+        }
+
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    private static func draw(_ item: Frame.Item) {
+        switch item.kind {
+        case Int32(LODE_ITEM_FILL.rawValue):
+            item.color.setFill()
+            path(item.rect, item.radius).fill()
+        case Int32(LODE_ITEM_STROKE.rawValue):
+            // Half a point in, so a line a point wide covers whole pixels rather than straddling two.
+            let edge = path(item.rect.insetBy(dx: 0.5, dy: 0.5), item.radius)
+            edge.lineWidth = 1
+            item.color.setStroke()
+            edge.stroke()
+        case Int32(LODE_ITEM_TEXT.rawValue):
+            drawText(item)
+        case Int32(LODE_ITEM_SYMBOL.rawValue):
+            drawSymbol(item)
+        case Int32(LODE_ITEM_FILE_ICON.rawValue):
+            drawIcon(item)
+        default:
+            break
+        }
+    }
+
+    private static func path(_ rect: CGRect, _ radius: CGFloat) -> NSBezierPath {
+        radius > 0 ? NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius) : NSBezierPath(rect: rect)
+    }
+
+    private static func drawText(_ item: Frame.Item) {
+        if item.text.isEmpty || item.rect.width <= 0 {
+            return
+        }
+
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = item.has(LODE_TEXT_TRUNCATE_MIDDLE) ? .byTruncatingMiddle : .byTruncatingTail
+        if item.has(LODE_TEXT_CENTER) {
+            paragraph.alignment = .center
+        } else if item.has(LODE_TEXT_RIGHT) {
+            paragraph.alignment = .right
+        }
+
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: Fonts.font(item.font),
+            .foregroundColor: item.color,
+            .paragraphStyle: paragraph
+        ]
+        let height = Fonts.lineHeight(item.font)
+        let rect = CGRect(
+            x: item.rect.minX,
+            y: (item.rect.midY - height / 2).rounded(),
+            width: item.rect.width,
+            height: height)
+        (item.text as NSString).draw(with: rect, options: [.usesLineFragmentOrigin], attributes: attributes)
+    }
+
+    private static func drawSymbol(_ item: Frame.Item) {
+        let side = min(item.rect.width, item.rect.height)
+        if side <= 0 {
+            return
+        }
+
+        let key = "\(item.text)|\(item.argb)|\(side)"
+        var image = symbols[key]
+        if image == nil {
+            let configuration = NSImage.SymbolConfiguration(pointSize: side * 0.8, weight: .regular)
+                .applying(NSImage.SymbolConfiguration(paletteColors: [item.color]))
+            image = NSImage(systemSymbolName: item.text, accessibilityDescription: nil)?
+                .withSymbolConfiguration(configuration)
+            symbols[key] = image
+        }
+
+        guard let image else {
+            return
+        }
+
+        // A symbol is as wide as its shape, so it is fitted and centred rather than stretched.
+        let size = image.size
+        if size.width <= 0 || size.height <= 0 {
+            return
+        }
+
+        let scale = min(item.rect.width / size.width, item.rect.height / size.height, 1)
+        let drawn = CGSize(width: size.width * scale, height: size.height * scale)
+        let rect = CGRect(
+            x: item.rect.midX - drawn.width / 2,
+            y: item.rect.midY - drawn.height / 2,
+            width: drawn.width,
+            height: drawn.height)
+        image.draw(in: rect, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+    }
+
+    private static func drawIcon(_ item: Frame.Item) {
+        if item.text.isEmpty {
+            return
+        }
+
+        let key = item.text as NSString
+        var image = icons.object(forKey: key)
+        if image == nil {
+            let loaded = NSWorkspace.shared.icon(forFile: item.text)
+            icons.setObject(loaded, forKey: key)
+            image = loaded
+        }
+
+        image?.draw(
+            in: item.rect,
+            from: .zero,
+            operation: .sourceOver,
+            fraction: item.has(LODE_ITEM_DIMMED) ? 0.5 : 1,
+            respectFlipped: true,
+            hints: nil)
+    }
+
+    /// Where the knob would be, as a rounded bar, so a capture shows how far down a list is.
+    private static func drawKnob(_ scroller: Frame.Scroller, dark: Bool) {
+        let travel = scroller.travel
+        if travel.total <= travel.visible || travel.total <= 0 {
+            return
+        }
+
+        let track = scroller.rect.insetBy(dx: 3, dy: 2)
+        let height = max(20, track.height * CGFloat(travel.visible) / CGFloat(travel.total))
+        let y = track.minY + (track.height - height) * CGFloat(travel.value)
+        (dark ? NSColor(white: 1, alpha: 0.4) : NSColor(white: 0, alpha: 0.35)).setFill()
+        let knob = CGRect(x: track.minX, y: y, width: track.width, height: height)
+        NSBezierPath(roundedRect: knob, xRadius: track.width / 2, yRadius: track.width / 2).fill()
+    }
+}

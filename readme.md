@@ -24,6 +24,7 @@ Alternative to Windows Explorer with a built in Git client and package manager.
  * [Undo and redo](#undo) of renames, moves, copies and deletes, across every window.
  * [Stands in for File Explorer](#replacing-file-explorer), so Win+E and folders other apps open land in Lode, and [opens repository links](#repository-links) from GitHub Desktop and Visual Studio.
  * [Installs as a dotnet tool](#install), and says when there is a newer version, which one click installs.
+ * [On a Mac](#macos), a first version: tabs, the sidebar, the list with its Git column, and fetch, pull and push.
 
 
 ## Why Lode
@@ -76,7 +77,7 @@ Part of the difference is what each is built on. Lode is WinForms, a thin layer 
 
 Lode may not suit you if:
 
- * You aren't on Windows. It is Windows only.
+ * You aren't on Windows. [On a Mac](#macos) Lode is a small part of what it is on Windows, and there is none for Linux.
  * You don't use git, or don't keep your repositories in one folder. Much of Lode is built around the [code folder](#code-folder).
  * You want a dual pane file manager, file previews, or a file manager that does everything. Lode is a file manager for working with code, not a replacement for every one of Explorer's corners: Control Panel, the Recycle Bin and libraries still open in Explorer, as do the taskbar's File Explorer button and apps that start `explorer.exe` themselves.
  * You want every git command. Lode does what is done day to day, across many repositories at once. An interactive rebase, say, is for a terminal or a full git client.
@@ -104,7 +105,7 @@ These are a file manager or a git client. Lode is both, for a folder of many rep
 
 ## Install
 
-Lode ships as a [dotnet tool](https://learn.microsoft.com/en-us/dotnet/core/tools/global-tools), [Lode](https://www.nuget.org/packages/Lode). It needs the .NET Desktop Runtime 11 or later.
+Lode ships as a [dotnet tool](https://learn.microsoft.com/en-us/dotnet/core/tools/global-tools), [Lode](https://www.nuget.org/packages/Lode). On Windows it needs the .NET Desktop Runtime 11 or later, and [on a Mac](#macos) the .NET Runtime 11 or later.
 
 ```
 dotnet tool install -g Lode
@@ -156,7 +157,7 @@ lode D:\Code\readme.md
 
 A folder opens it; a file opens its folder with it selected; nothing reopens the tabs from last time. `lode --help` lists the switches.
 
-From source: `dotnet run --project src/Lode`. Benchmarks: `dotnet run -c Release --project src/Lode.Benchmarks`, with `LodeBenchmarkCode` naming a code folder for the git state benchmark to read.
+From source: `dotnet run --project src/Lode.Windows`, the window itself, which `src/Lode`, the `lode` command, only starts. Benchmarks: `dotnet run -c Release --project src/Lode.Benchmarks`, with `LodeBenchmarkCode` naming a code folder for the git state benchmark to read.
 
 
 ## Replacing File Explorer
@@ -1168,6 +1169,70 @@ Settings are kept in `%AppData%\Lode\settings.json`: window size, tabs and optio
 ### Mouse
 
 Click a tab's cross or middle-click the tab to close it. Middle-click or Ctrl+click a folder in the tree or the address bar, or middle-click one in the list, to open it in a new tab, behind the one showing. Shift+click a folder in the tree or the address bar to open it in a new window. The mouse back and forward buttons work too.
+
+
+## macOS
+
+On a Mac Lode is a first version, with a small part of what the rest of this page describes: a tabbed file manager that says where each repository stands. It installs as it does on Windows, with `dotnet tool install -g Lode`, and needs the .NET Runtime 11 or later and macOS 12 or later, on Apple silicon or Intel.
+
+```
+lode
+lode ~/Code
+lode ~/Code/readme.md
+```
+
+A folder opens in a tab; a file opens its folder with it selected; nothing reopens the tabs from last time. A `lode` started while one is running hands it what it was given. [`lode --mcp`](#mcp-server) is the server it is on Windows.
+
+The window, as its tests draw it:
+
+![Lode's window on a Mac](src/Lode.Mac.Tests/BrowserTests.Folder.verified.svg)
+
+What it has:
+
+ * Tabs, each with its own folder, history and selection, reopened at the next start.
+ * A sidebar of the folders Finder starts with, and the volumes mounted.
+ * The path as a row of folders to click, with back, forward and the enclosing folder beside it.
+ * The list, sorted by a click on a column's header: name, date modified, size, and a Git column. In a folder of repositories it says where each stands, and in a repository what has changed in each file and folder, as the [Git column](#git-state) on Windows does. The list follows the folder as files in it change.
+ * Fetch, pull and push for the repository the folder is in, from the toolbar and the Git menu.
+ * A right-click menu: open, open in a new tab, reveal in Finder, open in Terminal, copy the path, rename, move to the Trash, and a new folder.
+ * Light and dark, as macOS has it.
+
+What it doesn't have yet: Changes, History and the diff, the folder tree, the search box and Find in Files, copying and moving, drag and drop, undo, clone, branches and worktrees, the package updates, the actions panel, Options, and updating itself, which `dotnet tool update -g Lode` does.
+
+| Keys                              | Action                        |
+|-----------------------------------|-------------------------------|
+| ⌘T, ⌘W                            | New tab, close tab            |
+| ⇧⌘], ⇧⌘[                          | Next tab, previous tab        |
+| ⌘[, ⌘], ⌘↑                        | Back, forward, enclosing folder |
+| ⌘↓, Return                        | Open                          |
+| ⇧⌘H, ⇧⌘G                          | Home, go to a folder          |
+| ⇧⌘N                               | New folder                    |
+| ⌘⌫                                | Move to the Trash             |
+| ⌥⌘R, ⌥⌘C                          | Reveal in Finder, copy the path |
+| ⌘R                                | Refresh                       |
+| ⇧⌘.                               | Show or hide hidden files     |
+| ⇧⌘F, ⇧⌘P, ⇧⌘U                     | Fetch, pull, push             |
+| ↑, ↓, Shift with either, typing   | Move, extend, pick by name    |
+
+
+### How it is made
+
+Lode is a head for each system over one core, as [BuildMonitor](https://github.com/SimonCropp/BuildMonitor) is, held together by [PlatformHeads](https://github.com/SimonCropp/PlatformHeads):
+
+ * [src/Lode.Core](src/Lode.Core) is everything that draws nothing: git, the files git keeps, the package updates, the settings, the MCP server.
+ * [src/Lode](src/Lode) is the `lode` command, a launcher. It runs the MCP server itself, hands folders to a Lode already running, and otherwise starts the head for the system it is on, one of which is in the package for each.
+ * [src/Lode.Windows](src/Lode.Windows) is the Windows head, in WinForms.
+ * [src/Lode.Mac](src/Lode.Mac) is the macOS head. It lays the window out, and answers the mouse and the keys, in C#, and hands what to draw to [native/swift](native/swift), a small AppKit renderer, through the C functions of [native/include/lode.h](native/include/lode.h).
+
+Since the Mac window is laid out in C#, [src/Lode.Mac.Tests](src/Lode.Mac.Tests) runs on Windows and Linux as it does on a Mac, drawing the window to an SVG in place of AppKit.
+
+The renderer, `liblode_ui.dylib`, is built by the [Build native](.github/workflows/build-native.yml) workflow whenever `native/` changes, and proposed in a pull request to `src/Lode.Mac/runtimes`, so that a build on Windows makes a package that runs on a Mac and nobody needs Xcode to work on Lode. The macOS heads are in the package once it is there. To build it by hand, on a Mac:
+
+```
+swift build -c release --package-path native/swift
+```
+
+and copy `liblode_ui.dylib` from the folder `--show-bin-path` names to `src/Lode.Mac/runtimes/osx-arm64/native` (`osx-x64` on an Intel Mac). Then `dotnet run --project src/Lode.Mac` runs it.
 
 
 ## Icon

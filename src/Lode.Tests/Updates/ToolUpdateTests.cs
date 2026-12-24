@@ -63,17 +63,19 @@ public class ToolUpdateTests
     }
 
     // Under a user name with a quote in it, so the quoting is pinned as well, along with the tool
-    // path the update is by, the signal named for it, and the store whose processes it stops.
+    // path the update is by, the signal named for it, and the store and the head's copy, whose
+    // processes it stops.
     [Test]
     public Task Script()
     {
         var update = new ToolUpdate(@"C:\Users\O'Brien\.dotnet\tools\lode.exe", @"C:\Users\O'Brien\AppData\Roaming\Lode\update-outcome.log")
         {
-            Dotnet = @"C:\Program Files\dotnet\dotnet.exe"
+            Dotnet = @"C:\Program Files\dotnet\dotnet.exe",
+            HeadDirectory = @"C:\Users\O'Brien\AppData\Local\Lode\Head\5629507F"
         };
 
         return Verify(update.Script(4242))
-            .Snapshot("""$security = [System.Security.AccessControl.EventWaitHandleSecurity]::new(); $security.AddAccessRule([System.Security.AccessControl.EventWaitHandleAccessRule]::new([System.Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'Allow')); $created = $false; $updating = [System.Threading.EventWaitHandle]::new($false, 'ManualReset', 'Local\Lode-Update-5629507FE0AF8DA57BA92EA447136EA8', [ref]$created, $security); try { $started = [System.Threading.EventWaitHandle]::OpenExisting('Local\Lode-Update-5629507FE0AF8DA57BA92EA447136EA8-Started'); $null = $started.Set(); $started.Dispose() } catch { }; Wait-Process -Id 4242 -Timeout 30 -ErrorAction SilentlyContinue; function Stop-Locking { $locking = @(Get-Process | Where-Object { $_.Path -and ($_.Path -eq 'C:\Users\O''Brien\.dotnet\tools\lode.exe' -or $_.Path.StartsWith('C:\Users\O''Brien\.dotnet\tools\.store\Lode\', 'OrdinalIgnoreCase')) }); $locking | Stop-Process -Force -ErrorAction SilentlyContinue; $locking | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue }; Stop-Locking; $update = { & 'C:\Program Files\dotnet\dotnet.exe' tool update Lode --tool-path 'C:\Users\O''Brien\.dotnet\tools' --prerelease 2>&1 | ForEach-Object { "$_" } }; $output = & $update; if ($LASTEXITCODE -ne 0 -and ($output -match 'denied|being used by another process')) { Stop-Locking; $output = & $update }; $status = if ($LASTEXITCODE -eq 0) { 'ok' } else { 'failed' }; Set-Content -LiteralPath 'C:\Users\O''Brien\AppData\Roaming\Lode\update-outcome.log' -Value (@($status) + $output) -Encoding UTF8; $null = $updating.Set(); & 'C:\Users\O''Brien\.dotnet\tools\lode.exe'""");
+            .Snapshot("""$security = [System.Security.AccessControl.EventWaitHandleSecurity]::new(); $security.AddAccessRule([System.Security.AccessControl.EventWaitHandleAccessRule]::new([System.Security.Principal.WindowsIdentity]::GetCurrent().User, 'FullControl', 'Allow')); $created = $false; $updating = [System.Threading.EventWaitHandle]::new($false, 'ManualReset', 'Local\Lode-Update-5629507FE0AF8DA57BA92EA447136EA8', [ref]$created, $security); try { $started = [System.Threading.EventWaitHandle]::OpenExisting('Local\Lode-Update-5629507FE0AF8DA57BA92EA447136EA8-Started'); $null = $started.Set(); $started.Dispose() } catch { }; Wait-Process -Id 4242 -Timeout 30 -ErrorAction SilentlyContinue; function Stop-Locking { $locking = @(Get-Process | Where-Object { $_.Path -and ($_.Path -eq 'C:\Users\O''Brien\.dotnet\tools\lode.exe' -or $_.Path.StartsWith('C:\Users\O''Brien\.dotnet\tools\.store\Lode\', 'OrdinalIgnoreCase') -or $_.Path.StartsWith('C:\Users\O''Brien\AppData\Local\Lode\Head\5629507F\', 'OrdinalIgnoreCase')) }); $locking | Stop-Process -Force -ErrorAction SilentlyContinue; $locking | Wait-Process -Timeout 5 -ErrorAction SilentlyContinue }; Stop-Locking; $update = { & 'C:\Program Files\dotnet\dotnet.exe' tool update Lode --tool-path 'C:\Users\O''Brien\.dotnet\tools' --prerelease 2>&1 | ForEach-Object { "$_" } }; $output = & $update; if ($LASTEXITCODE -ne 0 -and ($output -match 'denied|being used by another process')) { Stop-Locking; $output = & $update }; $status = if ($LASTEXITCODE -eq 0) { 'ok' } else { 'failed' }; Set-Content -LiteralPath 'C:\Users\O''Brien\AppData\Roaming\Lode\update-outcome.log' -Value (@($status) + $output) -Encoding UTF8; $null = $updating.Set(); & 'C:\Users\O''Brien\.dotnet\tools\lode.exe'""");
     }
 
     /// <summary>
@@ -221,7 +223,7 @@ public class ToolUpdateTests
 
         // Put off is a shell started, which the next test runs; none is here.
         bool PutOff(string[] arguments) =>
-            Program.PutOffForUpdate(CommandLine.Parse(arguments), arguments, update, instance);
+            Launch.PutOffForUpdate(CommandLine.Parse(arguments), arguments, update, instance);
     }
 
     /// <summary>
@@ -248,7 +250,7 @@ public class ToolUpdateTests
         try
         {
             using var updating = new EventWaitHandle(false, EventResetMode.ManualReset, update.SignalName);
-            await Assert.That(Program.PutOffForUpdate(CommandLine.Parse(arguments), arguments, update, instance)).IsTrue();
+            await Assert.That(Launch.PutOffForUpdate(CommandLine.Parse(arguments), arguments, update, instance)).IsTrue();
 
             // Only statements about what has not happened yet, which a slow machine cannot make
             // false.
