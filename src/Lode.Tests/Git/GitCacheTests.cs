@@ -312,6 +312,90 @@ public class GitCacheTests
         await Assert.That(found.State).IsEqualTo(Clean());
     }
 
+    // A read let go of is still stopping, and keeps what it had found for the next: one asked
+    // for meanwhile waits for it to stop, then reads, rather than read beside it, the same
+    // files hashed by both.
+    [Test]
+    public async Task AReadLetGoOfHasStoppedBeforeTheNextBegins()
+    {
+        var repo = Unreal();
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var cancel = new CancelSource();
+        var first = Task.Run(
+            () => GitCache.Read(
+                repo,
+                cancel.Token,
+                () =>
+                {
+                    started.Set();
+                    release.Wait(Cancel.None);
+                    return (null, null);
+                }),
+            Cancel.None);
+        started.Wait(Cancel.None);
+        await cancel.CancelAsync();
+        var begun = false;
+        var second = Task.Run(
+            () => GitCache.Read(
+                repo,
+                Cancel.None,
+                () =>
+                {
+                    begun = true;
+                    return (Clean(), null);
+                }),
+            Cancel.None);
+
+        await Task.Delay(300, Cancel.None);
+        var begunBeside = begun;
+        release.Set();
+        await first;
+        var found = await second;
+
+        await Assert.That(begunBeside).IsFalse();
+        await Assert.That(found.State).IsEqualTo(Clean());
+    }
+
+    // One that never stops holds the next only so long.
+    [Test]
+    public async Task AReadLetGoOfThatGoesOnHoldsTheNextOnlySoLong()
+    {
+        var repo = Unreal();
+        var patience = GitCache.LetGoPatience;
+        GitCache.LetGoPatience = TimeSpan.FromMilliseconds(100);
+        using var started = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        using var cancel = new CancelSource();
+        try
+        {
+            var first = Task.Run(
+                () => GitCache.Read(
+                    repo,
+                    cancel.Token,
+                    () =>
+                    {
+                        started.Set();
+                        release.Wait(Cancel.None);
+                        return (null, null);
+                    }),
+                Cancel.None);
+            started.Wait(Cancel.None);
+            await cancel.CancelAsync();
+
+            var found = await Task.Run(() => GitCache.Read(repo, Cancel.None, () => (Clean(), null)), Cancel.None).WaitAsync(TimeSpan.FromSeconds(30));
+
+            await Assert.That(found.State).IsEqualTo(Clean());
+            release.Set();
+            await first;
+        }
+        finally
+        {
+            release.Set();
+            GitCache.LetGoPatience = patience;
+        }
+    }
+
     [Test]
     public async Task WhatGitWritesForItselfIsNoise()
     {

@@ -688,6 +688,11 @@ static class GitCache
     static Dictionary<string, Reading> reading = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
+    /// How long a read waits for one let go of to stop before reading beside it.
+    /// </summary>
+    internal static TimeSpan LetGoPatience = TimeSpan.FromSeconds(2);
+
+    /// <summary>
     /// Reads <paramref name="repo"/> with <paramref name="read"/>, or waits for a read of it
     /// already under way and gives what that finds: two views showing the one repository, the
     /// code folder in two windows say, are both told of a change in it, and read it once
@@ -699,20 +704,51 @@ static class GitCache
     /// </summary>
     public static (GitState? State, RemoteSite? Site, int Changes) Read(string repo, Cancel cancel, Func<(GitState? State, RemoteSite? Site)> read)
     {
+        Reading? waitedFor = null;
         while (true)
         {
             var changes = Changes(repo);
             Reading? mine = null;
+            Reading? letGo = null;
             Reading? theirs;
             lock (gate)
             {
-                if (!reading.TryGetValue(repo, out theirs) ||
-                    theirs.Changes != changes ||
-                    theirs.Cancel.IsCancellationRequested)
+                if (reading.TryGetValue(repo, out theirs) &&
+                    theirs.Cancel.IsCancellationRequested &&
+                    theirs != waitedFor &&
+                    !theirs.Done.Task.IsCompleted)
+                {
+                    letGo = theirs;
+                }
+                else if (theirs == null ||
+                         theirs.Changes != changes ||
+                         theirs.Cancel.IsCancellationRequested)
                 {
                     mine = new(changes, cancel);
                     reading[repo] = mine;
                 }
+            }
+
+            // One let go of stops where it is, at the file it is hashing say, and keeps what it
+            // had found unchanged for the next. It is given that long to, rather than read
+            // beside: begun at once, this one hashed the same files as it, having nothing of
+            // its to go by. Not for ever, as one that never stops would hold every read after.
+            if (letGo != null)
+            {
+                try
+                {
+                    letGo.Done.Task.Wait(LetGoPatience, cancel);
+                }
+                catch (OperationCanceledException)
+                {
+                    return (null, null, changes);
+                }
+                catch (AggregateException)
+                {
+                }
+
+                waitedFor = letGo;
+                continue;
             }
 
             if (mine != null)
