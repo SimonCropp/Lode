@@ -53,6 +53,41 @@ public class FindInFilesWindowTests
         await Assert.That(itsWindowClosed).IsFalse();
     }
 
+    // Where with no folder in it is of the folder showing as Find is pressed, the strip left
+    // open from one tab to the next, and of that folder still when searched again from Find
+    // Results, which has none. It was of the folder the strip was opened on, whichever showed:
+    // Find Results was shown before the folder was asked for, and has none.
+    [Test]
+    public async Task WhereWithNoFolderIsOfTheFolderShowing()
+    {
+        using var fixture = Fixture.Create();
+        await File.WriteAllTextAsync(fixture.At("Docs", "notes.txt"), "alpha\n");
+        await File.WriteAllTextAsync(fixture.At("Archive", "old.txt"), "alpha\n");
+        using var form = await Show(fixture, new(), fixture.At("Docs"), fixture.At("Archive"));
+        var docs = form.Views.ElementAt(0);
+        var archive = form.Views.ElementAt(1);
+        await Pick(form, docs);
+        form.FindHost.Open();
+        form.FindHost.Panel.FindBox.Text = "alpha";
+        form.FindHost.Panel.WhereBox.Text = "*.txt";
+
+        async Task<List<string>> Found()
+        {
+            form.FindHost.Find();
+            await form.FindHost.ResultsView!.Searching;
+            return form.FindHost.ResultsView.Results.Files.Select(_ => Path.GetRelativePath(fixture.Root, _.Path)).ToList();
+        }
+
+        var fromDocs = await Found();
+        await Pick(form, archive);
+        var fromArchive = await Found();
+        var fromItsResults = await Found();
+
+        await Assert.That(fromDocs).IsEquivalentTo([@"Docs\notes.txt"]);
+        await Assert.That(fromArchive).IsEquivalentTo([@"Archive\old.txt"]);
+        await Assert.That(fromItsResults).IsEquivalentTo([@"Archive\old.txt"]);
+    }
+
     // Results go in a tab of their own, which isn't a folder's: it isn't saved with the tabs,
     // closed it isn't offered to reopen, and the tab before it is the one to open on.
     [Test]

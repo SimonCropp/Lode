@@ -13,8 +13,8 @@ sealed class FindHost
     Action<string> showInFolder;
     TabPage? page;
 
-    // The folder Find in Files was last opened on, which Where's folders not given in full are
-    // in while Find Results, which has none, shows.
+    // The folder Find in Files was last opened on, or searched from since, which Where's folders
+    // not given in full are in while Find Results, which has none, shows.
     string? folder;
 
     // What Find in Files lists, kept while the strip is open, as GitCache.KeepSearchable has it.
@@ -177,8 +177,13 @@ sealed class FindHost
     {
         var query = Panel.ReadQuery();
         Panel.Remember(replacing: false);
+
+        // The folder showing, asked for before Find Results shows in its place, and kept for
+        // searching again from there: Find Results has none, so asked for after, the search was
+        // of the folder the strip was opened on, whichever tab or folder showed since.
+        folder = SearchableFolder() ?? folder;
         var view = ShowResultsTab();
-        var where = SearchWhere.Parse(query.Where, SearchableFolder() ?? folder, OpenFolders(), out var error);
+        var where = SearchWhere.Parse(query.Where, folder, OpenFolders(), out var error);
         Matcher? matcher = null;
         if (where != null)
         {

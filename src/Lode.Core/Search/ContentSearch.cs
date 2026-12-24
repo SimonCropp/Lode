@@ -137,7 +137,11 @@ sealed class ContentSearch
                     {
                         for (var offset = 0; offset < files.Count; offset++)
                         {
-                            order.Done(first + offset, Search(files[offset].Path, matcher, query.ContextLines, matches, buffers, counts));
+                            // Stopped, no more of the files it was handed are read: a pattern
+                            // that takes too long over each would go on taking that long over
+                            // every one of them, on every worker.
+                            cancel.ThrowIfCancellationRequested();
+                            order.Done(first + offset, Search(files[offset].Path, matcher, query.ContextLines, matches, buffers, counts, cancel));
                         }
                     }
                 }))
@@ -162,13 +166,14 @@ sealed class ContentSearch
         Task.Factory.StartNew(work, Cancel.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
     /// <summary>
-    /// What one file holds of it, or null when nothing, or it couldn't be read.
+    /// What one file holds of it, or null when nothing, or it couldn't be read. Stopped part way
+    /// through one, it throws.
     /// </summary>
-    internal static FileResult? Search(string path, Matcher matcher, int context, List<(int Start, int Length)> matches, TextFile.Buffers buffers, Counts counts)
+    internal static FileResult? Search(string path, Matcher matcher, int context, List<(int Start, int Length)> matches, TextFile.Buffers buffers, Counts counts, Cancel cancel)
     {
         try
         {
-            return SearchIn(path, matcher, context, matches, buffers, counts);
+            return SearchIn(path, matcher, context, matches, buffers, counts, cancel);
         }
         finally
         {
@@ -176,7 +181,7 @@ sealed class ContentSearch
         }
     }
 
-    static FileResult? SearchIn(string path, Matcher matcher, int context, List<(int Start, int Length)> matches, TextFile.Buffers buffers, Counts counts)
+    static FileResult? SearchIn(string path, Matcher matcher, int context, List<(int Start, int Length)> matches, TextFile.Buffers buffers, Counts counts, Cancel cancel)
     {
         counts.Searching();
         var text = TextFile.Read(path, buffers, out var skip, matcher);
@@ -193,7 +198,7 @@ sealed class ContentSearch
         matches.Clear();
         try
         {
-            matcher.Find(text.Text, matches);
+            matcher.Find(text.Text, matches, cancel);
         }
         catch (RegexMatchTimeoutException)
         {

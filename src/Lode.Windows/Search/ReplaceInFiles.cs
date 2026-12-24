@@ -291,7 +291,18 @@ static class ReplaceInFiles
                 }
 
                 builder.Append(text, last, start - last);
-                var value = match.Result(escaped);
+
+                // Cut short, what replaces it is of what is left of it.
+                string value;
+                if (length == match.Length)
+                {
+                    value = match.Result(escaped);
+                }
+                else
+                {
+                    value = Expanded(regex, match, escaped, text, start + length);
+                }
+
                 if (preserveCase)
                 {
                     value = InCaseOf(match.Value, value);
@@ -332,6 +343,132 @@ static class ReplaceInFiles
 
         builder.Append(text, position, text.Length - position);
         return (builder.ToString(), ranges);
+    }
+
+    /// <summary>
+    /// What replaces <paramref name="match"/>, as .NET makes it of
+    /// <paramref name="replacement"/>, $1, ${name}, $&amp; and the rest, but for a match that
+    /// ends at <paramref name="end"/>: one cut short of the carriage return of the line ending
+    /// it was found to end in, which stays in the file. The match goes in without it, as does a
+    /// group of it that found it, and what comes after the match starts with it. .NET knows the
+    /// match only as it was found, and put the carriage return in with each, before the one
+    /// left in the file: ,(\s) made ;$1 ended a line with two.
+    /// </summary>
+    internal static string Expanded(Regex regex, Match match, string replacement, string text, int end)
+    {
+        var found = match.Index + match.Length;
+        var builder = new StringBuilder(replacement.Length);
+
+        // What a group found: one that ends where the match was found to end, ends where the
+        // match now does.
+        void AppendGroup(int number)
+        {
+            var group = match.Groups[number];
+            var length = group.Length;
+            if (group.Index + length == found)
+            {
+                length = Math.Max(0, length - (found - end));
+            }
+
+            builder.Append(text, group.Index, length);
+        }
+
+        for (var index = 0; index < replacement.Length; index++)
+        {
+            var character = replacement[index];
+            if (character != '$' ||
+                index + 1 == replacement.Length)
+            {
+                builder.Append(character);
+                continue;
+            }
+
+            if (GroupAfter(regex, replacement.AsSpan(index + 1), out var named) is { } number)
+            {
+                AppendGroup(number);
+                index += named;
+                continue;
+            }
+
+            switch (replacement[index + 1])
+            {
+                case '$':
+                    builder.Append('$');
+                    break;
+                case '&':
+                    builder.Append(text, match.Index, end - match.Index);
+                    break;
+                case '`':
+                    builder.Append(text, 0, match.Index);
+                    break;
+                case '\'':
+                    builder.Append(text, end, text.Length - end);
+                    break;
+                case '_':
+                    builder.Append(text);
+                    break;
+                case '+':
+                    // The last of the pattern's groups, as .NET has it, whichever found anything.
+                    AppendGroup(regex.GetGroupNumbers()[^1]);
+                    break;
+                default:
+                    // Standing for nothing, it is as typed.
+                    builder.Append('$');
+                    continue;
+            }
+
+            index++;
+        }
+
+        return builder.ToString();
+    }
+
+    // The group a $ is followed by the number or name of, $1, ${1} or ${name}, and how many
+    // characters say so. Null where they name no group of the pattern's, and the $ is as typed.
+    static int? GroupAfter(Regex regex, CharSpan rest, out int length)
+    {
+        CharSpan name;
+        if (rest.Length > 1 &&
+            rest[0] == '{')
+        {
+            var close = rest.IndexOf('}');
+            if (close < 0)
+            {
+                length = 0;
+                return null;
+            }
+
+            name = rest[1..close];
+            length = close + 1;
+        }
+        else
+        {
+            length = rest.IndexOfAnyExceptInRange('0', '9');
+            if (length < 0)
+            {
+                length = rest.Length;
+            }
+
+            name = rest[..length];
+        }
+
+        int number;
+        if (name.ContainsAnyExceptInRange('0', '9'))
+        {
+            number = regex.GroupNumberFromName(name.ToString());
+        }
+        else if (!int.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out number))
+        {
+            return null;
+        }
+
+        if (number < 0 ||
+            regex.GroupNameFromNumber(number).Length == 0)
+        {
+            return null;
+        }
+
+        return number;
     }
 
     // Which lines the matches are on, counted on from the last as they come in order: a match

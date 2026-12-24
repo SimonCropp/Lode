@@ -1,9 +1,10 @@
 /// <summary>
 /// Finds what Find in Files looks for in a file's text: plain text, in any case unless asked
 /// otherwise, looked for with what the processor can do many characters of at once, or a .NET
-/// regular expression, with ^ and $ at each line's start and end, and \n either line ending,
-/// however the file ends its lines. Whole word wants neither a letter, a digit nor an underscore
-/// either side.
+/// regular expression, with ^ and $ at each line's start and end, . stopping at its end, and \n
+/// either line ending, however the file ends its lines: a line being what the results show as
+/// one, ended by a line feed, or the carriage return before one, and by nothing else. Whole word
+/// wants neither a letter, a digit nor an underscore either side.
 /// </summary>
 sealed class Matcher
 {
@@ -141,10 +142,7 @@ sealed class Matcher
             }
 
             // Compiled, as it is made once a search and run over every file searched, whole.
-            // AnyNewLine, as most files here end their lines as Windows does: without it $ is
-            // only before a line feed, so after the carriage return, where nothing typed ends,
-            // and . takes the carriage return, which Replace would then take from the line.
-            var options = RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.AnyNewLine | RegexOptions.Compiled;
+            var options = RegexOptions.Multiline | RegexOptions.CultureInvariant | RegexOptions.Compiled;
             if (!query.CaseSensitive)
             {
                 options |= RegexOptions.IgnoreCase;
@@ -156,7 +154,7 @@ sealed class Matcher
             }
             catch (ArgumentException exception)
             {
-                error = $"The pattern can't be read: {exception.Message}";
+                error = $"The pattern can't be read: {WhyUnread(query.Find, options) ?? exception.Message}";
                 return null;
             }
         }
@@ -170,25 +168,72 @@ sealed class Matcher
         return new(query.Find, query.WholeWord, anyCase, null);
     }
 
+    // What .NET says of a pattern it can't read, as typed: of the pattern as it is rewritten
+    // here it quotes that, which is longer, and says where in that it went wrong. Null for one
+    // it can read as typed.
+    static string? WhyUnread(string typed, RegexOptions options)
+    {
+        try
+        {
+            _ = new Regex(typed, options & ~RegexOptions.Compiled);
+            return null;
+        }
+        catch (ArgumentException exception)
+        {
+            return exception.Message;
+        }
+    }
+
+    // What $ is rewritten as: before the line ending of a line ended as Windows ends it, before
+    // a line feed with no carriage return before it, or at the end of the text. So never
+    // between a carriage return and its line feed, which is the middle of a line ending.
+    const string lineEnd = @"(?=\r\n|(?<!\r)\n|\z)";
+
+    // What \Z is rewritten as, and $ where (?-m) has it not be each line's: the end of the
+    // text, or before the line ending it ends with, ended either way.
+    const string textEnd = @"(?=\r\n\z|(?<!\r)\n\z|\z)";
+
+    // What . is rewritten as: any character but those of a line ending.
+    const string withinLine = @"[^\r\n]";
+
     /// <summary>
-    /// <paramref name="pattern"/> with each \n in it matching a line ended as Windows ends it as
-    /// well as one ended with a line feed alone, as VS Code's search does: \r?\n, so foo\nbar
-    /// finds foo at the end of one line and bar at the start of the next, however the file ends
-    /// its lines. In a class, [^\n] say, a carriage return goes beside it, so [^\n]* stops
-    /// before a Windows line ending rather than taking its carriage return. \\n is a backslash
-    /// and an n, and is left as it is.
+    /// <paramref name="pattern"/> with a line being what the results show as one, however the
+    /// file ends its lines: ended by a line feed, or by the carriage return and line feed
+    /// Windows ends one with, and by nothing else. As .NET reads a pattern, $ is only before a
+    /// line feed, so after the carriage return, where nothing typed ends, and . takes the
+    /// carriage return, which Replace would then take from the line. Its AnyNewLine has both
+    /// stop before the carriage return, but ends a line at a vertical tab, a form feed, a next
+    /// line, which the … of a file in Windows-1252 is read as, and a line or paragraph separator
+    /// too, each of which the results show within its line: Loading.*done didn't find
+    /// "Loading… done", and ^ replaced, to start each line with something, put it after a form
+    /// feed in the middle of one. So $ is rewritten as a line's end, never between a carriage
+    /// return and its line feed, and \Z as the same of the last line; and . as any character but
+    /// a carriage return or a line feed, which is one set of characters to look for, where any
+    /// but the carriage return of a line ending is not, and was many times slower. ^ is after a
+    /// line feed as it is. A carriage return with no line feed after it ends no line, so
+    /// neither ^ nor $ is at it, though . doesn't match it. What a pattern turns on and off is
+    /// followed, each to the end of the group it is in: (?s) has . be any character at all, and
+    /// (?-m) has $ be only the end of the text. In a class, after a backslash and in a comment,
+    /// each is left as it is.
+    /// <para>
+    /// Each \n in it matches a line ended as Windows ends it as well as one ended with a line
+    /// feed alone, as VS Code's search does: \r?\n, so foo\nbar finds foo at the end of one line
+    /// and bar at the start of the next, however the file ends its lines. In a class, [^\n] say,
+    /// a carriage return goes beside it, so [^\n]* stops before a Windows line ending rather
+    /// than taking its carriage return. \\n is a backslash and an n, and is left as it is.
+    /// </para>
     /// </summary>
     internal static string EitherLineEnding(string pattern)
     {
-        if (!pattern.Contains(@"\n", StringComparison.Ordinal))
-        {
-            return pattern;
-        }
-
         var builder = new StringBuilder(pattern.Length + 16);
 
         // How deep in classes it is: .NET's subtraction, [a-z-[aeiou]], puts one in another.
         var depth = 0;
+
+        // What is on where it has got to, and what was on outside each group it is in, to go
+        // back to as the group ends.
+        var options = RegexOptions.Multiline;
+        var outer = new Stack<RegexOptions>();
         for (var index = 0; index < pattern.Length; index++)
         {
             var character = pattern[index];
@@ -197,9 +242,22 @@ sealed class Matcher
             {
                 index++;
                 var escaped = pattern[index];
-                if (escaped != 'n')
+                if (escaped == 'Z' &&
+                    depth == 0)
+                {
+                    builder.Append(textEnd);
+                }
+                else if (escaped != 'n')
                 {
                     builder.Append(character).Append(escaped);
+
+                    // \c and the character after it are a control character: \c[ opens no class.
+                    if (escaped == 'c' &&
+                        index + 1 < pattern.Length)
+                    {
+                        index++;
+                        builder.Append(pattern[index]);
+                    }
                 }
                 else if (depth > 0)
                 {
@@ -212,6 +270,28 @@ sealed class Matcher
                 }
 
                 continue;
+            }
+
+            if (depth == 0)
+            {
+                switch (character)
+                {
+                    case '.' when (options & RegexOptions.Singleline) == 0:
+                        builder.Append(withinLine);
+                        continue;
+                    case '$' when (options & RegexOptions.Multiline) != 0:
+                        builder.Append(lineEnd);
+                        continue;
+                    case '$':
+                        builder.Append(textEnd);
+                        continue;
+                    case '(':
+                        index = GroupStart(pattern, index, builder, ref options, outer);
+                        continue;
+                    case ')' when outer.Count > 0:
+                        options = outer.Pop();
+                        break;
+                }
             }
 
             builder.Append(character);
@@ -245,6 +325,81 @@ sealed class Matcher
 
         return builder.ToString();
     }
+
+    // Writes the start of the group opening at index, as it is, and returns where its last
+    // character written is. A group keeps what is on outside it, to go back to as it ends:
+    // (?s:, turning on and off for itself, does so first. (?s) turns on and off for the rest of
+    // the group it is in, and opens none. A comment, (?# to the next bracket, is written whole.
+    static int GroupStart(string pattern, int index, StringBuilder builder, ref RegexOptions options, Stack<RegexOptions> outer)
+    {
+        var rest = pattern.AsSpan(index);
+        if (rest.StartsWith("(?#"))
+        {
+            var length = rest.IndexOf(')') + 1;
+            if (length == 0)
+            {
+                length = rest.Length;
+            }
+
+            builder.Append(rest[..length]);
+            return index + length - 1;
+        }
+
+        if (rest.StartsWith("(?"))
+        {
+            var read = options;
+            var on = true;
+            var at = 2;
+            for (; at < rest.Length; at++)
+            {
+                if (rest[at] is '-' or '+')
+                {
+                    on = rest[at] == '+';
+                }
+                else if (OptionOf(rest[at]) is not { } option)
+                {
+                    break;
+                }
+                else if (on)
+                {
+                    read |= option;
+                }
+                else
+                {
+                    read &= ~option;
+                }
+            }
+
+            if (at < rest.Length &&
+                rest[at] is ')' or ':')
+            {
+                if (rest[at] == ':')
+                {
+                    outer.Push(options);
+                }
+
+                options = read;
+                builder.Append(rest[..(at + 1)]);
+                return index + at;
+            }
+        }
+
+        outer.Push(options);
+        builder.Append('(');
+        return index;
+    }
+
+    // What a letter turns on or off in a pattern, in either case, as .NET reads them.
+    static RegexOptions? OptionOf(char letter) =>
+        char.ToLowerInvariant(letter) switch
+        {
+            'i' => RegexOptions.IgnoreCase,
+            'm' => RegexOptions.Multiline,
+            'n' => RegexOptions.ExplicitCapture,
+            's' => RegexOptions.Singleline,
+            'x' => RegexOptions.IgnorePatternWhitespace,
+            _ => null
+        };
 
     /// <summary>
     /// A pattern's match, as it stands in a file whose lines end as Windows ends them, where
@@ -309,14 +464,19 @@ sealed class Matcher
     /// <summary>
     /// Adds where each match is in <paramref name="text"/> to <paramref name="matches"/>, in
     /// order. A regular expression taking too long throws
-    /// <see cref="RegexMatchTimeoutException"/>.
+    /// <see cref="RegexMatchTimeoutException"/>, and a search stopped,
+    /// <see cref="OperationCanceledException"/>.
     /// </summary>
-    public void Find(CharSpan text, List<(int Start, int Length)> matches)
+    public void Find(CharSpan text, List<(int Start, int Length)> matches, Cancel cancel = default)
     {
         if (Regex != null)
         {
             foreach (var match in Regex.EnumerateMatches(text))
             {
+                // Between matches, as .NET lets a pattern take that long over each of them, not
+                // over the file: one slow to find each of many would otherwise go on to the
+                // last of them, long after the search was stopped.
+                cancel.ThrowIfCancellationRequested();
                 var start = match.Index;
                 var length = match.Length;
                 if (Whole(text, ref start, ref length))

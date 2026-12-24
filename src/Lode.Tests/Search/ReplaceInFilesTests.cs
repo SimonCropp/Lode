@@ -85,6 +85,96 @@ public class ReplaceInFilesTests
         await Assert.That(await File.ReadAllTextAsync(file)).IsEqualTo(expected);
     }
 
+    // A match cut short of the carriage return of the line ending it ends in is replaced as what
+    // is left of it: a group of it that found that carriage return is put in without it,
+    // wherever in what replaces it goes, as is the whole match, and what comes after the match
+    // starts with it. Each was put in as found: ,(\s) made ;$1 wrote the carriage return it
+    // found before the one left in the file, two to the one line feed. What replaces is
+    // otherwise as typed, a carriage return in it too, and a carriage return alone is still no
+    // match. The preview is of what is written, and the results then list each line as it is.
+    [Test]
+    [Arguments(@",(\s)", ";$1", "a, b,\r\n", "a; b;\r\n")]
+    [Arguments(@",(?<space>\s)", ";${space}", "a, b,\r\n", "a; b;\r\n")]
+    [Arguments(@"(,)(\s)", "$1;$+", "a, b,\r\n", "a,; b,;\r\n")]
+    [Arguments(@",\s", "[$&]", "a, b,\r\n", "a[, ]b[,]\r\n")]
+    [Arguments(@"(\w)(\s)", "$2$1", "a b\r\n", " ab\r\n")]
+    [Arguments(@",\s", "<$'>", "a,\r\nb", "a<\r\nb>\r\nb")]
+    [Arguments(@"(\s)", "[$1]", "a \r\n", "a[ ]\r\n")]
+    [Arguments(@",(\s)", @";\r", "a,\r\n", "a;\r\r\n")]
+    [Arguments(@",(\s)", "$$1$9;$1", "a, b,\r\n", "a$1$9; b$1$9;\r\n")]
+    public async Task AMatchCutShortIsReplacedAsWhatIsLeftOfIt(string pattern, string replacement, string text, string expected)
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var file = scratch.At("notes.txt");
+        await File.WriteAllTextAsync(file, text);
+        var results = await ContentSearchTests.Find(new(pattern, "", Regex: true), scratch.Root);
+        var preview = ReplaceInFiles.Plan(results.FileAt(0), Matcher.Create(results.Query, out _)!, replacement, false).After;
+
+        var outcome = Replace(results, replacement);
+
+        var written = await File.ReadAllTextAsync(file);
+        var lines = written.Split('\n');
+        await Assert.That(outcome.Failed).IsEmpty();
+        await Assert.That(written).IsEqualTo(expected);
+        await Assert.That(preview).IsEqualTo(expected);
+        await Assert.That(outcome.Changed.Single().Lines.Select(_ => _.Text))
+            .IsEquivalentTo(outcome.Changed.Single().Lines.Select(_ => lines[_.Number - 1].TrimEnd('\r')), CollectionOrdering.Matching);
+    }
+
+    // What replaces a match cut short is worked out here, as .NET works it out only of a match
+    // as it was found. Of one not cut short the two are the same, for each thing a $ can stand
+    // for in what replaces, and each it can't, which is left as typed.
+    [Test]
+    public async Task WhatReplacesIsAsDotNetWorksItOut()
+    {
+        string[] replacements =
+        [
+            "$1", "$2", "$3", "$4", "$5", "$01", "${01}", "${1}", "${word}", "${name}", "${nope}", "$+", "$&", "$`", "$'", "$_", "$$", "$",
+            "${word", "$word", "$1a", "${1a}", "${2}x", "$-", "$ 1", "${}", "${", "a$1b$$c${word}d$&e$"
+        ];
+        (string Pattern, string Text)[] found =
+        [
+            (@"(?<word>\w+)(\s)(x)?", "one two\r\n"),
+            (@"(\w+)(\s)", "one two"),
+            ("(?<5>a)(?<2>b)(?<name>c)", "xabcx"),
+            ("abc", "xabcx")
+        ];
+        var different = new List<string>();
+        foreach (var (pattern, text) in found)
+        {
+            var regex = new Regex(pattern, RegexOptions.Multiline);
+            var match = regex.Match(text);
+            foreach (var replacement in replacements)
+            {
+                var here = ReplaceInFiles.Expanded(regex, match, replacement, text, match.Index + match.Length);
+                var dotNet = match.Result(replacement);
+                if (here != dotNet)
+                {
+                    different.Add($"{pattern} with {replacement}: {here} for {dotNet}");
+                }
+            }
+        }
+
+        await Assert.That(different).IsEmpty();
+    }
+
+    // What replaces each line's start or end goes there and nowhere else, and what is found of a
+    // line is all of it: a form feed, a line separator and a next line are each within their
+    // line. Each ended one: ^ replaced, to start each line with something, put it after each,
+    // in the middle of the line.
+    [Test]
+    public async Task WhatReplacesALinesStartOrEndGoesNowhereElse()
+    {
+        const string text = "a\fb\r\nc\u2028d\ne\u0085f";
+
+        static string Replaced(string find, string replacement) =>
+            ReplaceInFiles.Replace(text, Matcher.Create(new(find, "", Regex: true), out _)!, replacement, false).Text;
+
+        await Assert.That(Replaced("^", "> ")).IsEqualTo("> a\fb\r\n> c\u2028d\n> e\u0085f");
+        await Assert.That(Replaced("$", ";")).IsEqualTo("a\fb;\r\nc\u2028d;\ne\u0085f;");
+        await Assert.That(Replaced("^(.*)$", "[$1]")).IsEqualTo("[a\fb]\r\n[c\u2028d]\n[e\u0085f]");
+    }
+
     // ^ and $ find nothing after the line break a file ends with, as well as on each line: it
     // was counted and replaced, on a line the results never listed, so ^ replaced, to comment
     // each line out, left a comment after the last, which couldn't be taken out of the results

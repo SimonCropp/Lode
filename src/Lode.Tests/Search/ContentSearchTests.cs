@@ -124,6 +124,161 @@ public class ContentSearchTests
         await Assert.That(Found("r.*")).IsEquivalentTo(["7:r foo"]);
     }
 
+    // A line is what the results show as one: it ends at a line feed, or at the carriage return
+    // before one, and at nothing else. A vertical tab, a form feed, as old C sources have
+    // between functions, a next line, a line separator, as pasted text has, and a paragraph
+    // separator are each within their line: . matches each, and neither ^ nor $ is at it. Each
+    // ended a line: ^ replaced, to start each line with something, put it in the middle of one.
+    [Test]
+    public Task ARegexEndsALineOnlyAtItsLineEnding()
+    {
+        static string Found(char within)
+        {
+            var text = $"one{within}two\r\nthree{within}four\nfive{within}six";
+
+            string Of(string pattern)
+            {
+                var matcher = Matcher.Create(new(pattern, "", Regex: true), out _)!;
+                var matches = new List<(int Start, int Length)>();
+                matcher.Find(text, matches);
+                return string.Join(", ", matches.Select(_ => $"{_.Start}:{text.Substring(_.Start, _.Length).Replace(within, '|')}"));
+            }
+
+            return $"^ {Of("^")}; $ {Of("$")}; ^.*$ {Of("^.*$")}; e.[tfs] {Of("e.[tfs]")}";
+        }
+
+        return Verify(
+            new Dictionary<string, string>
+            {
+                ["vertical tab"] = Found('\v'),
+                ["form feed"] = Found('\f'),
+                ["next line"] = Found('\u0085'),
+                ["line separator"] = Found('\u2028'),
+                ["paragraph separator"] = Found('\u2029')
+            })
+            .Snapshot(
+                """
+                {
+                  form feed: ^ 0:, 9:, 20:; $ 7:, 19:, 28:; ^.*$ 0:one|two, 9:three|four, 20:five|six; e.[tfs] 2:e|t, 13:e|f, 23:e|s,
+                  line separator: ^ 0:, 9:, 20:; $ 7:, 19:, 28:; ^.*$ 0:one|two, 9:three|four, 20:five|six; e.[tfs] 2:e|t, 13:e|f, 23:e|s,
+                  next line: ^ 0:, 9:, 20:; $ 7:, 19:, 28:; ^.*$ 0:one|two, 9:three|four, 20:five|six; e.[tfs] 2:e|t, 13:e|f, 23:e|s,
+                  paragraph separator: ^ 0:, 9:, 20:; $ 7:, 19:, 28:; ^.*$ 0:one|two, 9:three|four, 20:five|six; e.[tfs] 2:e|t, 13:e|f, 23:e|s,
+                  vertical tab: ^ 0:, 9:, 20:; $ 7:, 19:, 28:; ^.*$ 0:one|two, 9:three|four, 20:five|six; e.[tfs] 2:e|t, 13:e|f, 23:e|s
+                }
+                """);
+    }
+
+    // A file that isn't UTF-8 is read a byte a character, so the … of one in Windows-1252, the
+    // byte 85, is the next line character: Loading.*done finds "Loading… done" still, on the
+    // one line the results show it as.
+    [Test]
+    public async Task ARegexFindsAcrossAnEllipsisInAFileThatIsNotUtf8()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        await File.WriteAllBytesAsync(scratch.At("log.txt"), [.. "Loading"u8, 0x85, .. " done\r\nnext\r\n"u8]);
+
+        var results = await Find(new("Loading.*done$", "", Regex: true, ContextLines: 0), scratch.Root);
+
+        await Assert.That(results.Files.Count).IsEqualTo(1);
+        await Assert.That(results.FileAt(0).Lines.Select(_ => $"{_.Number}:{_.Text}")).IsEquivalentTo(["1:Loading\u0085 done"]);
+    }
+
+    // A carriage return with no line feed after it ends no line either, as the results show it
+    // within its line: neither ^ nor $ is at it. Nor does . match one, as it matches none.
+    [Test]
+    public async Task ACarriageReturnAloneEndsNoLine()
+    {
+        const string text = "one\rtwo\r\nthree";
+
+        static List<string> Found(string pattern)
+        {
+            var matcher = Matcher.Create(new(pattern, "", Regex: true), out _)!;
+            var matches = new List<(int Start, int Length)>();
+            matcher.Find(text, matches);
+            return matches
+                .Select(_ => $"{_.Start}:{text.Substring(_.Start, _.Length).Replace("\r", "<CR>")}")
+                .ToList();
+        }
+
+        await Assert.That(Found("^")).IsEquivalentTo(["0:", "9:"], CollectionOrdering.Matching);
+        await Assert.That(Found("$")).IsEquivalentTo(["7:", "14:"], CollectionOrdering.Matching);
+        await Assert.That(Found(".+")).IsEquivalentTo(["0:one", "4:two", "9:three"], CollectionOrdering.Matching);
+        await Assert.That(Found(@"e\st")).IsEquivalentTo(["2:e<CR>t"], CollectionOrdering.Matching);
+    }
+
+    // What turns each on and off in a pattern is followed: (?s) has . match any character at
+    // all, a line ending too, to the end of the group it is in, or of (?s:) itself; (?-m) has $
+    // only at the end of the text, where \Z is, each before the line ending the text ends with,
+    // however it is ended, and never between its carriage return and its line feed. In a
+    // class, and after a backslash, . and $ are themselves.
+    [Test]
+    public async Task ARegexFollowsWhatItsPatternTurnsOnAndOff()
+    {
+        const string text = "a.b$\r\nc\r\nd\r\n";
+
+        static List<string> Found(string pattern)
+        {
+            var matcher = Matcher.Create(new(pattern, "", Regex: true), out _)!;
+            var matches = new List<(int Start, int Length)>();
+            matcher.Find(text, matches);
+            return matches
+                .Select(_ => $"{_.Start}:{text.Substring(_.Start, _.Length).Replace("\r", "<CR>").Replace("\n", "<LF>")}")
+                .ToList();
+        }
+
+        await Assert.That(Found("(?s)b.*c")).IsEquivalentTo(["2:b$<CR><LF>c"]);
+        await Assert.That(Found("(?s:b.*c).")).IsEmpty();
+        await Assert.That(Found("(b(?s).*c).")).IsEmpty();
+        await Assert.That(Found("(?s)b.*(?-s)c.*")).IsEquivalentTo(["2:b$<CR><LF>c"]);
+        await Assert.That(Found("(?-m)$")).IsEquivalentTo(["10:", "12:"], CollectionOrdering.Matching);
+        await Assert.That(Found(@"\w\Z")).IsEquivalentTo(["9:d"]);
+        await Assert.That(Found(@"\w$")).IsEquivalentTo(["6:c", "9:d"], CollectionOrdering.Matching);
+        await Assert.That(Found(@"a\.b\$")).IsEquivalentTo(["0:a.b$"]);
+        await Assert.That(Found("[.$]+")).IsEquivalentTo(["1:.", "3:$"], CollectionOrdering.Matching);
+        await Assert.That(Found("a(?#.$)[.]b")).IsEquivalentTo(["0:a.b"]);
+        await Verify(
+            new Dictionary<string, string>
+            {
+                ["any character of a line"] = Matcher.EitherLineEnding("a.*b"),
+                ["a line's end"] = Matcher.EitherLineEnding("a$"),
+                ["the text's end"] = Matcher.EitherLineEnding(@"a\Z"),
+                ["not each line's end"] = Matcher.EitherLineEnding("(?-m)a$"),
+                ["any character at all"] = Matcher.EitherLineEnding("(?s)a.(?-s)b."),
+                ["to the end of its group"] = Matcher.EitherLineEnding("(a(?s).)."),
+                ["for a group of its own"] = Matcher.EitherLineEnding("(?is-m:a.$)b.$"),
+                ["after a backslash"] = Matcher.EitherLineEnding(@"a\.b\$"),
+                ["in a class"] = Matcher.EitherLineEnding("[.$]"),
+                ["in a comment"] = Matcher.EitherLineEnding("a(?#.$)b"),
+                ["a control character"] = Matcher.EitherLineEnding(@"\c[.")
+            })
+            .Snapshot(
+                """
+                {
+                  a control character: \c[[^\r\n],
+                  a line's end: a(?=\r\n|(?<!\r)\n|\z),
+                  after a backslash: a\.b\$,
+                  any character at all: (?s)a.(?-s)b[^\r\n],
+                  any character of a line: a[^\r\n]*b,
+                  for a group of its own: (?is-m:a.(?=\r\n\z|(?<!\r)\n\z|\z))b[^\r\n](?=\r\n|(?<!\r)\n|\z),
+                  in a class: [.$],
+                  in a comment: a(?#.$)b,
+                  not each line's end: (?-m)a(?=\r\n\z|(?<!\r)\n\z|\z),
+                  the text's end: a(?=\r\n\z|(?<!\r)\n\z|\z),
+                  to the end of its group: (a(?s).)[^\r\n]
+                }
+                """);
+    }
+
+    // A pattern .NET can't read says why of the pattern as typed, not of what it is rewritten
+    // as to find each line's end, which is longer, and wrong where it says it went wrong.
+    [Test]
+    public async Task APatternThatCantBeReadIsQuotedAsTyped()
+    {
+        Matcher.Create(new("a.*$(", "", Regex: true, WholeWord: true), out var error);
+
+        await Assert.That(error).IsEqualTo("The pattern can't be read: Invalid pattern 'a.*$(' at offset 5. Not enough )'s.");
+    }
+
     // \n in a pattern matches a line ended as Windows ends it too, as in VS Code: foo\nbar finds
     // foo at one line's end and bar at the next's start however the file ends its lines, and
     // [^\n]* stops before the carriage return. \\n is a backslash and an n.
@@ -567,6 +722,68 @@ public class ContentSearchTests
             other.Dispose();
             GitCache.LetGo(code.Root);
         }
+    }
+
+    // A repository's ignore rules are read the once, for every folder with nothing in it git
+    // lists that is asked about, a bin or an empty one in each project say, from however many
+    // threads at once: the repository was opened, and its rules read, again for each. What
+    // each is said to be is the same: ignored by a pattern at the top or one further down, or
+    // in a folder that is, and otherwise not.
+    [Test]
+    public async Task TheIgnoreRulesAreReadOnceForEveryFolderAskedAbout()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        var repo = scratch.At("repo");
+        Directory.CreateDirectory(repo);
+        CodeCommandsTests.Scratch.Git(repo, "init");
+        Write(repo, ".gitignore", "bin/\n");
+        Write(repo, @"src\.gitignore", "Out/\n!Project3/Out/\n");
+        Write(repo, @"src\Code.cs", "alpha");
+        var projects = Enumerable.Range(0, 40).Select(_ => Path.Combine(repo, "src", $"Project{_}")).ToList();
+        foreach (var project in projects)
+        {
+            Directory.CreateDirectory(Path.Combine(project, "bin", "Debug"));
+            Directory.CreateDirectory(Path.Combine(project, "Out"));
+            Directory.CreateDirectory(Path.Combine(project, "Empty"));
+        }
+
+        var scope = GitScope.List(repo, Cancel.None)!;
+        var opened = 0;
+        var open = GitScope.OpenRepository;
+
+        // Only this repository's: another test's search may be asking of its own meanwhile.
+        GitScope.OpenRepository = _ =>
+        {
+            if (_ == repo)
+            {
+                Interlocked.Increment(ref opened);
+            }
+
+            return open(_);
+        };
+        var allowed = new ConcurrentDictionary<string, bool>();
+        try
+        {
+            Parallel.ForEach(
+                projects,
+                _ =>
+                {
+                    foreach (var folder in new[] {"bin", @"bin\Debug", "Out", "Empty"})
+                    {
+                        var path = Path.Combine(_, folder);
+                        allowed[Path.GetRelativePath(Path.Combine(repo, "src"), path)] = scope.AllowsFolder(path);
+                    }
+                });
+        }
+        finally
+        {
+            GitScope.OpenRepository = open;
+        }
+
+        await Assert.That(opened).IsEqualTo(1);
+        await Assert.That(allowed.Count).IsEqualTo(160);
+        await Assert.That(allowed.Where(_ => _.Value).Select(_ => _.Key).Order(StringComparer.Ordinal))
+            .IsEquivalentTo(projects.Select(_ => $@"{Path.GetFileName(_)}\Empty").Append(@"Project3\Out").Order(StringComparer.Ordinal), CollectionOrdering.Matching);
     }
 
     // The set of files is made as large as all it can hold from the start, rather than grown as
@@ -1213,6 +1430,37 @@ public class ContentSearchTests
 
     internal static string Text(FindResults results, string root) =>
         results.ToText().Replace(root, "{root}");
+
+    // A search stopped reads no more files: not the rest of those its workers were handed, 64
+    // at once, each of which a worker went on through before it looked, a pattern that takes
+    // too long over each taking that long over them all. Here it takes too long over the first
+    // of them, and the search is stopped while it does.
+    [Test]
+    public async Task ASearchStoppedReadsNoMoreFiles()
+    {
+        using var scratch = new CodeCommandsTests.Scratch();
+        Write(scratch.Root, "a00.txt", new('x', 40));
+        for (var index = 1; index < 60; index++)
+        {
+            Write(scratch.Root, $"a{index:00}.txt", "x");
+        }
+
+        var query = new FindQuery("(x+x+)+y", "", Regex: true);
+        var where = SearchWhere.Parse("", scratch.Root, [], out _)!;
+        var counts = new ContentSearch.Counts();
+        using var cancel = new CancelSource();
+
+        var searching = ContentSearch.Run(query, where, Matcher.Create(query, out _)!, null, _ => null, new(), counts, new(), cancel.Token);
+        while (counts.Searched == 0)
+        {
+            await Task.Delay(10);
+        }
+
+        await cancel.CancelAsync();
+
+        await Assert.That(async () => await searching).Throws<OperationCanceledException>();
+        await Assert.That(counts.Searched).IsEqualTo(1);
+    }
 
     // A big file is read into buffers as big as it is, rather than borrowed from the shared
     // pool, which rounded each up to a power of two: made bigger as a bigger one is read, and

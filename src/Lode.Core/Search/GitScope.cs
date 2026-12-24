@@ -23,6 +23,7 @@ sealed class GitScope
         Top = top;
         this.files = files.GetAlternateLookup<CharSpan>();
         this.folders = folders.GetAlternateLookup<CharSpan>();
+        rules = new(ReadRules);
     }
 
     /// <summary>
@@ -73,28 +74,61 @@ sealed class GitScope
             return false;
         }
 
-        return unlisted.GetOrAdd(relative.ToString(), static (path, top) => !IsIgnored(top, path), Top);
+        return unlisted.GetOrAdd(relative.ToString(), static (path, scope) => !scope.IsIgnored(path), this);
     }
 
-    static bool IsIgnored(string top, string relative)
+    /// <summary>
+    /// Opens the repository whose ignore rules are read. Tests count it.
+    /// </summary>
+    internal static Func<string, GitRepository?> OpenRepository = GitRepository.Open;
+
+    // The repository's ignore rules, read the first time a folder with nothing in it git lists
+    // is asked about, by whichever thread asks first, the rest waiting for it, and kept for
+    // every one asked about after: a repository has such a folder for every bin, obj and
+    // node_modules in it, and for each the repository was opened, and its config and exclude
+    // files read, again. The repository is closed once they are read, as they keep nothing of
+    // it, and nothing in them changes after, so every thread asks the same ones. Null where
+    // they can't be read here.
+    readonly Lazy<IgnoreRules?> rules;
+
+    // The place in the rules of each folder that one asked about is in, by its path from the
+    // top, the top's own by "": each folder's .gitignore is read the once, where it was read
+    // again for every folder in it asked about. Nothing in one changes once it is made.
+    readonly ConcurrentDictionary<string, IgnoreRules.Folder> entered = new(StringComparer.Ordinal);
+
+    IgnoreRules? ReadRules()
     {
         try
         {
-            using var repository = GitRepository.Open(top);
+            using var repository = OpenRepository(Top);
             if (repository == null)
             {
-                return true;
+                return null;
             }
 
-            var rules = new IgnoreRules(repository, top);
-            var parts = relative.Split('\\');
-            var folder = rules.Top();
-            foreach (var part in parts[..^1])
-            {
-                folder = rules.Enter(folder, part);
-            }
+            return new(repository, Top);
+        }
+        catch (Exception exception)
+            when (exception is
+                      GitFilesException or
+                      IOException or
+                      UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
 
-            return rules.IsIgnored(folder, parts[^1], true);
+    bool IsIgnored(string relative)
+    {
+        if (rules.Value is not { } read)
+        {
+            return true;
+        }
+
+        try
+        {
+            var (parent, name) = Split(relative);
+            return read.IsIgnored(Entered(read, parent), name, true);
         }
         catch (Exception exception)
             when (exception is
@@ -104,6 +138,40 @@ sealed class GitScope
         {
             return true;
         }
+    }
+
+    // A folder's place in the rules, entered from the folder it is in, down from the top.
+    IgnoreRules.Folder Entered(IgnoreRules read, string relative)
+    {
+        if (entered.TryGetValue(relative, out var known))
+        {
+            return known;
+        }
+
+        IgnoreRules.Folder folder;
+        if (relative.Length == 0)
+        {
+            folder = read.Top();
+        }
+        else
+        {
+            var (parent, name) = Split(relative);
+            folder = read.Enter(Entered(read, parent), name);
+        }
+
+        return entered.GetOrAdd(relative, folder);
+    }
+
+    // A path from the top as the folder it is in, "" for the top, and its name there.
+    static (string Parent, string Name) Split(string relative)
+    {
+        var slash = relative.LastIndexOf('\\');
+        if (slash < 0)
+        {
+            return ("", relative);
+        }
+
+        return (relative[..slash], relative[(slash + 1)..]);
     }
 
     /// <summary>
