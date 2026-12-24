@@ -100,9 +100,12 @@ final class MenusTests: XCTestCase {
         XCTAssertEqual(titles(try item(bar, "File", "Sort By").submenu), ["Name", "Size"])
         XCTAssertEqual(try item(bar, "File", "Sort By", "Name").state, .on)
         XCTAssertEqual(try item(bar, "File", "Sort By", "Size").state, .off)
-        // A menu with no item of its own to pick is one AppKit would otherwise grey as a whole.
-        XCTAssertNil(try item(bar, "File").action)
-        XCTAssertNil(try item(bar, "File", "Sort By").action)
+        // An item that only holds a submenu is AppKit's to open, which it gives it an action of
+        // its own for, and not one the managed side hears of.
+        for holder in try [item(bar, "File"), item(bar, "File", "Sort By")] {
+            XCTAssertNotEqual(holder.action, #selector(ControlTarget.command(_:)), holder.title)
+            XCTAssertFalse(holder.target === Runtime.shared.target, holder.title)
+        }
     }
 
     /// AppKit asks who would answer each item and greys the ones nobody would, as in any app.
@@ -230,7 +233,8 @@ final class MenusTests: XCTestCase {
     }
 
     /// AppKit sends an item's action before the menu returns, so what was picked is there for
-    /// the call that showed it. An item that only holds a submenu has nothing to send.
+    /// the call that showed it. An item that only holds a submenu is AppKit's to open, and
+    /// leaves nothing.
     func testPickingFromAPoppedUpMenuLeavesItsIdForTheCallThatShowedIt() throws {
         var menu = TestMenu()
         menu.add(21, "Open")
@@ -241,7 +245,9 @@ final class MenusTests: XCTestCase {
         let name = try item(popup, "Sort By", "Name")
         XCTAssertEqual(name.action, #selector(ControlTarget.popupItem(_:)))
         XCTAssertTrue(name.target === Runtime.shared.target)
-        XCTAssertNil(try item(popup, "Sort By").action)
+        let holder = try item(popup, "Sort By")
+        XCTAssertNotEqual(holder.action, #selector(ControlTarget.popupItem(_:)))
+        XCTAssertFalse(holder.target === Runtime.shared.target)
 
         Runtime.shared.pickedMenuItem = 0
         choose(name)

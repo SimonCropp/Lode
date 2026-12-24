@@ -1183,9 +1183,11 @@ lode ~/Code/readme.md
 
 A folder opens in a tab; a file opens its folder with it selected; nothing reopens the tabs from last time. A `lode` started while one is running hands it what it was given. [`lode --mcp`](#mcp-server) is the server it is on Windows.
 
-The window, as its tests draw it:
+![Lode's window on a Mac](src/Lode.Mac.Tests/ScreenshotTests.Folder.verified.png)
 
-![Lode's window on a Mac](src/Lode.Mac.Tests/BrowserTests.Folder.verified.svg)
+And a repository, in dark:
+
+![A repository in Lode's window on a Mac, in dark](src/Lode.Mac.Tests/ScreenshotTests.RepositoryInDark.verified.png)
 
 What it has:
 
@@ -1224,7 +1226,11 @@ Lode is a head for each system over one core, as [BuildMonitor](https://github.c
  * [src/Lode.Windows](src/Lode.Windows) is the Windows head, in WinForms.
  * [src/Lode.Mac](src/Lode.Mac) is the macOS head. It lays the window out, and answers the mouse and the keys, in C#, and hands what to draw to [native/swift](native/swift), a small AppKit renderer, through the C functions of [native/include/lode.h](native/include/lode.h).
 
-Since the Mac window is laid out in C#, [src/Lode.Mac.Tests](src/Lode.Mac.Tests) runs on Windows and Linux as it does on a Mac, drawing the window to an SVG in place of AppKit.
+Since the Mac window is laid out in C#, [src/Lode.Mac.Tests](src/Lode.Mac.Tests) runs on Windows and Linux as it does on a Mac, drawing the window to an SVG in place of AppKit. The two pictures above are the exception: they are drawn by the renderer, in tests that run only where `LODE_SCREENSHOTS` is `true`, which is the `mac` job of the [Build](.github/workflows/build.yml) workflow, on the macOS they were made on. What the renderer decides by itself, how a screen is read out of the structs, what a menu's items do, what a press, a key and the wheel are reported as, has tests of its own in [native/swift/Tests](native/swift/Tests), run there and by Build native:
+
+```
+swift test --package-path native/swift
+```
 
 The renderer, `liblode_ui.dylib`, is built by the [Build native](.github/workflows/build-native.yml) workflow whenever `native/` changes, and proposed in a pull request to `src/Lode.Mac/runtimes`, so that a build on Windows makes a package that runs on a Mac and nobody needs Xcode to work on Lode. The macOS heads are in the package once it is there. To build it by hand, on a Mac:
 
