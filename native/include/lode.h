@@ -223,7 +223,11 @@ typedef enum LodeEventKind {
      * opens. text is each, with a zero byte between one and the next: a file or folder as its
      * path, anything else as the link it is. One handed over as the app starts is reported at
      * the first poll. Of no window. */
-    LODE_EVENT_OPEN = 17
+    LODE_EVENT_OPEN = 17,
+    /* amount is how far across, to the right positive, in points or in lines as
+     * LODE_EVENT_WHEEL's is. A wheel turned, or two fingers moved, is reported as going the one
+     * way: across where it went further across than down, and otherwise down. */
+    LODE_EVENT_WHEEL_ACROSS = 18
 } LodeEventKind;
 
 /* A key that a box has no use for is reported as LODE_EVENT_KEY, as it is from the content, with
@@ -351,6 +355,30 @@ typedef struct LodeMenuItem {
 typedef void (*LodeSessionEnd)(void);
 typedef void (*LodeResized)(int32_t window, float width, float height);
 
+/* What the calls below are asked for, by number. Declared with the types, and not among the
+ * calls, so the renderer, which takes this header for its types alone, has their names too. */
+typedef enum LodeClipboard {
+    /* The text copied. */
+    LODE_CLIPBOARD_TEXT = 0,
+    /* The files copied, in Finder say, as their paths with a zero byte between one and the
+     * next. Nothing where what was copied is not files. */
+    LODE_CLIPBOARD_FILES = 1
+} LodeClipboard;
+
+typedef enum LodeChoose {
+    /* A folder, which can be made there and then. */
+    LODE_CHOOSE_FOLDER = 0,
+    /* An app, starting in the Applications folder. */
+    LODE_CHOOSE_APP = 1
+} LodeChoose;
+
+typedef enum LodeOpens {
+    /* The links of a scheme, x-github-client say. */
+    LODE_OPENS_LINKS = 0,
+    /* Folders: what another app has open one in, and what it shows a file in. */
+    LODE_OPENS_FOLDERS = 1
+} LodeOpens;
+
 #ifndef LODE_TYPES_ONLY
 
 #ifdef __cplusplus
@@ -448,14 +476,6 @@ void lode_set_clipboard(const char* text);
  * and the next. */
 void lode_set_clipboard_files(const uint8_t* paths, int32_t length);
 
-typedef enum LodeClipboard {
-    /* The text copied. */
-    LODE_CLIPBOARD_TEXT = 0,
-    /* The files copied, in Finder say, as their paths with a zero byte between one and the
-     * next. Nothing where what was copied is not files. */
-    LODE_CLIPBOARD_FILES = 1
-} LodeClipboard;
-
 /* Reads the clipboard. How many bytes what it holds takes, as UTF-8 with no terminator, written
  * to buffer where that fits in buffer_length: a caller told of more than it had room for asks
  * again with a buffer that big. 0 for nothing of the kind asked for. */
@@ -465,13 +485,6 @@ int32_t lode_clipboard(int32_t what, uint8_t* buffer, int32_t buffer_length);
  * paths with a zero byte between one and the next. How many bytes they take, written to buffer
  * where that fits in buffer_length, as lode_clipboard writes what it holds. 0 for none. */
 int32_t lode_apps_for(const char* path, uint8_t* buffer, int32_t buffer_length);
-
-typedef enum LodeChoose {
-    /* A folder, which can be made there and then. */
-    LODE_CHOOSE_FOLDER = 0,
-    /* An app, starting in the Applications folder. */
-    LODE_CHOOSE_APP = 1
-} LodeChoose;
 
 /* Asks for a folder or an app in the system's own panel, opened at the folder start where one
  * is given, and waits for it. accept is its default button's title. The number of bytes written
@@ -484,13 +497,6 @@ int32_t lode_choose(
     const char* accept,
     uint8_t* buffer,
     int32_t buffer_length);
-
-typedef enum LodeOpens {
-    /* The links of a scheme, x-github-client say. */
-    LODE_OPENS_LINKS = 0,
-    /* Folders: what another app has open one in, and what it shows a file in. */
-    LODE_OPENS_FOLDERS = 1
-} LodeOpens;
 
 /* The app that opens the links of a scheme, or folders, by default, as its path. How many bytes
  * that takes, written to buffer where it fits in buffer_length, as lode_clipboard writes what it

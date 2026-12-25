@@ -3,9 +3,9 @@
   <rect width="1100" height="700" fill="#1E1E1E"/>
   <rect x="190" y="74" width="528" height="602" fill="#1E1E1E"/>
   <rect x="190" y="104" width="528" height="18" fill="#2A2A2C"/>
-  <text x="222" y="113" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" dominant-baseline="central" fill="#98989D">@@ -1,5 +1,5 @@</text>
   <rect x="196" y="107" width="12" height="12" rx="3" fill="#4C9AFF"/>
   <text x="202" y="113" font-size="6" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" data-symbol="checkmark">✓</text>
+  <text x="262" y="113" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" dominant-baseline="central" fill="#98989D">@@ -1,5 +1,5 @@</text>
   <text x="234.4" y="131" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" text-anchor="end" dominant-baseline="central" fill="#98989D">1</text>
   <text x="258.8" y="131" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" text-anchor="end" dominant-baseline="central" fill="#98989D">1</text>
   <rect x="264.8" y="122" width="1" height="18" fill="#3A3A3C"/>
@@ -39,9 +39,10 @@
   <rect x="264.8" y="212" width="1" height="18" fill="#3A3A3C"/>
   <text x="283.2" y="221" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" dominant-baseline="central" fill="#E6E6E6">line 5</text>
   <rect x="190" y="230" width="528" height="18" fill="#2A2A2C"/>
-  <text x="222" y="239" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" dominant-baseline="central" fill="#98989D">@@ -18,7 +18,6 @@ line 17</text>
   <rect x="196" y="233" width="12" height="12" rx="3" fill="#4C9AFF"/>
   <text x="202" y="239" font-size="6" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" data-symbol="checkmark">✓</text>
+  <text x="227" y="239" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#98989D" data-symbol="arrow.up.and.down">↕</text>
+  <text x="262" y="239" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" dominant-baseline="central" fill="#98989D">@@ -18,7 +18,6 @@ line 17</text>
   <text x="234.4" y="257" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" text-anchor="end" dominant-baseline="central" fill="#98989D">18</text>
   <text x="258.8" y="257" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" text-anchor="end" dominant-baseline="central" fill="#98989D">18</text>
   <rect x="264.8" y="248" width="1" height="18" fill="#3A3A3C"/>
@@ -74,9 +75,10 @@
   <rect x="264.8" y="356" width="1" height="18" fill="#3A3A3C"/>
   <text x="283.2" y="365" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" dominant-baseline="central" fill="#E6E6E6">line 24</text>
   <rect x="190" y="374" width="528" height="18" fill="#2A2A2C"/>
-  <text x="222" y="383" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" dominant-baseline="central" fill="#98989D">@@ -28,3 +27,5 @@ line 27</text>
   <rect x="196" y="377" width="12" height="12" rx="3" fill="#4C9AFF"/>
   <rect x="199" y="383" width="6" height="2" fill="#FFFFFF"/>
+  <text x="227" y="383" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#98989D" data-symbol="arrow.up.and.down">↕</text>
+  <text x="262" y="383" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" dominant-baseline="central" fill="#98989D">@@ -28,3 +27,5 @@ line 27</text>
   <text x="234.4" y="401" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" text-anchor="end" dominant-baseline="central" fill="#98989D">28</text>
   <text x="258.8" y="401" font-size="12" font-family="ui-monospace, Menlo, Consolas, monospace" xml:space="preserve" text-anchor="end" dominant-baseline="central" fill="#98989D">27</text>
   <rect x="264.8" y="392" width="1" height="18" fill="#3A3A3C"/>
@@ -105,8 +107,9 @@
   <rect x="190" y="74" width="528" height="30" fill="#2A2A2C"/>
   <rect x="190" y="103" width="528" height="1" fill="#3A3A3C"/>
   <text x="700" y="89" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#98989D" data-symbol="xmark">×</text>
-  <text x="682" y="89" font-size="11" text-anchor="end" dominant-baseline="central" fill="#F85149">−2</text>
-  <text x="660" y="89" font-size="11" text-anchor="end" dominant-baseline="central" fill="#3FB950">+3</text>
+  <text x="672" y="89" font-size="14" text-anchor="middle" dominant-baseline="central" fill="#98989D" data-symbol="ellipsis.circle">⋯</text>
+  <text x="654" y="89" font-size="11" text-anchor="end" dominant-baseline="central" fill="#F85149">−2</text>
+  <text x="632" y="89" font-size="11" text-anchor="end" dominant-baseline="central" fill="#3FB950">+3</text>
   <text x="208" y="89" font-size="13" font-weight="bold" text-anchor="middle" dominant-baseline="central" fill="#D29922">M</text>
   <text x="222" y="89" font-size="13" font-weight="bold" dominant-baseline="central" fill="#E6E6E6">poem.txt</text>
   <rect x="718" y="74" width="382" height="602" fill="#1E1E1E"/>
@@ -121,10 +124,12 @@
   <text x="776" y="140" font-size="13" dominant-baseline="central" fill="#FFFFFF">poem.txt</text>
   <rect x="718" y="530" width="382" height="146" fill="#2A2A2C"/>
   <rect x="718" y="530" width="382" height="1" fill="#3A3A3C"/>
-  <rect x="728" y="539" width="362" height="26" rx="6" fill="#1E1E1E"/>
-  <rect x="728.5" y="539.5" width="361" height="25" rx="6" fill="none" stroke="#3A3A3C"/>
+  <rect x="728" y="539" width="330" height="26" rx="6" fill="#1E1E1E"/>
+  <rect x="728.5" y="539.5" width="329" height="25" rx="6" fill="none" stroke="#3A3A3C"/>
   <rect x="728" y="571" width="362" height="62" rx="6" fill="#1E1E1E"/>
   <rect x="728.5" y="571.5" width="361" height="61" rx="6" fill="none" stroke="#4C9AFF"/>
+  <rect x="1064.5" y="539.5" width="25" height="25" rx="6" fill="none" stroke="#3A3A3C"/>
+  <text x="1077" y="552" font-size="14" text-anchor="middle" dominant-baseline="central" fill="#98989D" data-symbol="person.badge.plus">☺</text>
   <rect x="728" y="640" width="362" height="27" rx="6" fill="#4C9AFF"/>
   <text x="909" y="653.5" font-size="13" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF">Commit to main</text>
   <rect x="718" y="74" width="382" height="30" fill="#2A2A2C"/>
@@ -191,7 +196,11 @@
   <text x="736" y="552" font-size="13" dominant-baseline="central" fill="#E6E6E6" data-field="5">Reword the second line</text>
   <text x="736" y="584.5" font-size="13" dominant-baseline="central" fill="#E6E6E6" data-field="6" data-focused="true">And drop the twenty first.</text>
   <text x="617" y="54" font-size="13" dominant-baseline="central" fill="#E6E6E6" data-field="1"></text>
+  <!-- tip x="218" y="231" width="18" height="16": Show the lines between -->
+  <!-- tip x="218" y="375" width="18" height="16": Show the lines between -->
   <!-- tip x="690" y="79" width="20" height="20": Back to the files (Esc) -->
+  <!-- tip x="662" y="79" width="20" height="20": How the diff is shown -->
+  <!-- tip x="1064" y="539" width="26" height="26": Add co-authors -->
   <!-- tip x="6" y="106" width="177" height="24": {root} -->
   <!-- tip x="6" y="130" width="177" height="24": {root}/docs -->
   <!-- tip x="6" y="154" width="177" height="24": {root}/origin.git -->

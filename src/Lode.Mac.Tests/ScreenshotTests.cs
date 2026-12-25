@@ -267,6 +267,22 @@ public class ScreenshotTests
         await VerifyFile(Capture(window));
     }
 
+    // Scrolled to the last of them, with closing the tabs nobody has looked at switched on.
+    [Test]
+    [Screenshot]
+    public async Task SettingsScrolledToTheLast()
+    {
+        using var window = Open();
+        window.Settings.CloseUnusedTabs = true;
+        window.Settings.UnusedTabHours = 8;
+        window.Run(Browser.Command.Options);
+        var page = window.Find("Code folder");
+
+        window.Browser.Handle(new(InputKind.Wheel, X: page.X, Y: page.Y + 60, Amount: 100));
+
+        await VerifyFile(Capture(window));
+    }
+
     // With no code folder, hidden files left out and the background fetch off: a switch that
     // is off, and the knob of one that is on, on a dark window.
     [Test]
@@ -563,6 +579,46 @@ public class ScreenshotTests
         await VerifyFile(Capture(window));
     }
 
+    // Co-authors, in the box the button beside the summary shows: those who have committed to
+    // the repository are suggested as a name is typed, over the description.
+    [Test]
+    [Screenshot]
+    public async Task ChangesWithCoAuthorsSuggested()
+    {
+        using var window = Open();
+        await InRepo(window, CoAuthoringTests.Authored);
+        window.Run(Browser.Command.ShowChanges);
+        window.Click("Summary (required)");
+        window.Type("Add notes");
+        window.Click("person.badge.plus");
+        window.Type("example");
+
+        await VerifyFile(Capture(window));
+    }
+
+    // Amend Commit, in History, puts the last commit's message back, its co-authors with it,
+    // and the commit then goes in its place.
+    [Test]
+    [Screenshot]
+    public async Task ChangesAmendingTheLastCommit()
+    {
+        using var window = Open();
+        await InRepo(
+            window,
+            async _ =>
+            {
+                var repo = await HistoryPaneTests.Committed(_);
+                await repo.Git("commit", "--quiet", "--amend", "-m", "Keep notes\n\nWhy they are kept.\n\nCo-authored-by: Grace Hopper <grace@example.com>");
+                await repo.Write("more.txt", "More");
+                return repo;
+            });
+        window.Run(Browser.Command.ShowHistory);
+        window.Head.MenuAnswers.Enqueue(6);
+        window.RightClickAt(window.Find("Keep notes"));
+
+        await VerifyFile(Capture(window));
+    }
+
     // In a window too narrow for the rows and the pane, the pane has the rows' place.
     [Test]
     [Screenshot]
@@ -741,6 +797,56 @@ public class ScreenshotTests
         await VerifyFile(Capture(window));
     }
 
+    // A repository's root with the files Settings names listed there from the folders just
+    // below it, each with an alias's arrow, and one with its folder after a name the root has.
+    [Test]
+    [Screenshot]
+    public async Task FilesPromotedToARepositorysRoot()
+    {
+        using var window = Open();
+        PromotedFileTests.Promoted(window);
+        window.Click("Lode.slnx");
+
+        await VerifyFile(Capture(window));
+    }
+
+    // A folder of repositories, with each one's most recent tag and its version beside what
+    // git says of it.
+    [Test]
+    [Screenshot]
+    public async Task TagAndVersionColumns()
+    {
+        using var window = Open();
+        window.Browser.Size = new(1240, 628);
+        TagColumnTests.Tag(window);
+
+        await VerifyFile(Capture(window));
+    }
+
+    // A file dragged in and held over a closed folder of the sidebar, which has opened for it:
+    // it has gone on to a folder inside, lit as where letting go would put it.
+    [Test]
+    [Screenshot]
+    public async Task ASidebarFolderOpenedUnderADrag()
+    {
+        using var window = Open();
+        var carried = Path.Combine(window.Root, "docs", "guide.md");
+        window.DragOver(carried, InSidebar(window, "repo"));
+        window.Clock += TimeSpan.FromSeconds(1);
+        window.Browser.Tick();
+
+        window.DragOver(carried, InSidebar(window, "src"));
+
+        await VerifyFile(Capture(window));
+    }
+
+    // Where a name is in the sidebar, which lists some of what the rows do.
+    static PointF InSidebar(TestWindow window, string name)
+    {
+        var item = window.Browser.Draw().Items.First(_ => _.Kind == ItemKind.Text && _.Text == name && _.Bounds.Right <= window.Browser.SidebarBounds.Right);
+        return new(item.Bounds.X + 4, item.Bounds.Y + item.Bounds.Height / 2);
+    }
+
     // The sidebar dragged wider by its edge, the rows starting past it.
     [Test]
     [Screenshot]
@@ -854,6 +960,36 @@ public class ScreenshotTests
         await VerifyFile(Capture(window));
     }
 
+    // A zip gone into as a folder: its path in the crumbs, and what it holds as rows, each with
+    // the icon of its kind.
+    [Test]
+    [Screenshot]
+    public async Task AZipGoneIntoAsAFolder()
+    {
+        using var window = Open();
+        ZipFolderTests.Pack(window);
+        window.Click("pack.zip", clicks: 2);
+        window.Click("src");
+
+        await VerifyFile(Capture(window));
+    }
+
+    // Preview Replace on a file found: the file as it is against what Replace would make of
+    // it, in the results' place, before anything is replaced.
+    [Test]
+    [Screenshot]
+    public async Task FindInFilesPreviewingAReplace()
+    {
+        using var window = Open();
+        await Found(window);
+        window.Click("What each match becomes");
+        window.Type("omega");
+        window.Click("alpha one");
+        window.Key(KeyCodes.Space);
+
+        await VerifyFile(Capture(window));
+    }
+
     // The diff of a file picked in Changes: three hunks, each line with its numbers, the part
     // of a line that changed lit, and a box to each line that can be left out of the commit.
     [Test]
@@ -880,6 +1016,70 @@ public class ScreenshotTests
         window.Click("poem.txt", last: true);
         window.ClickAt(DiffViewTests.Tick(window, "line 21"));
         window.Hover("xmark");
+
+        await VerifyFile(Capture(window));
+    }
+
+    // Code in the colours of its language, the old file beside the new: a line changed is one
+    // row, as it was and as it is, and one taken out or put in has nothing beside it.
+    [Test]
+    [Screenshot]
+    public async Task DiffSideBySide()
+    {
+        using var window = Open();
+        window.Settings.DiffSplit = true;
+        await InRepo(window, DiffShownTests.Program);
+        window.Run(Browser.Command.ShowChanges);
+        window.Click("Program.cs", last: true);
+
+        await VerifyFile(Capture(window));
+    }
+
+    // The lines between two hunks shown, which makes them one, and the pointer on the arrow
+    // that shows more of the file above.
+    [Test]
+    [Screenshot]
+    public async Task DiffWithMoreOfTheFileShownInDark()
+    {
+        using var window = Open();
+        window.Settings.Theme = Theme.Dark;
+        await InRepo(window, DiffShownTests.Program);
+        window.Run(Browser.Command.ShowChanges);
+        window.Click("Program.cs", last: true);
+        window.Click("arrow.up.and.down");
+        window.Hover("chevron.up");
+
+        await VerifyFile(Capture(window));
+    }
+
+    // Changes in whitespace alone left out: a loop put inside an if shows the if, and none
+    // of the loop's lines, which only moved in. No line has a box, and the diff says why.
+    [Test]
+    [Screenshot]
+    public async Task DiffWithWhitespaceChangesHidden()
+    {
+        using var window = Open();
+        window.Settings.DiffHideWhitespace = true;
+        await InRepo(window, DiffShownTests.Indented);
+        window.Run(Browser.Command.ShowChanges);
+        window.Click("Program.cs", last: true);
+
+        await VerifyFile(Capture(window));
+    }
+
+    // The find bar over the diff: every match of what is typed lit, the one gone to more, and
+    // which of how many it is.
+    [Test]
+    [Screenshot]
+    public async Task DiffWithItsFindBar()
+    {
+        using var window = Open();
+        await InRepo(window, DiffShownTests.Program);
+        window.Run(Browser.Command.ShowChanges);
+        window.Click("Program.cs", last: true);
+        window.Run(Browser.Command.Search);
+        window.Type("name");
+        window.Key(KeyCodes.Return);
 
         await VerifyFile(Capture(window));
     }
@@ -1097,6 +1297,21 @@ public class ScreenshotTests
         var tab = window.Find("docs", last: true);
         window.Browser.Handle(new(InputKind.MouseDown, X: tab.X, Y: tab.Y));
         window.Browser.Handle(new(InputKind.MouseDragged, X: 430, Y: 250));
+
+        await VerifyFile(Capture(window));
+    }
+
+    // A tab dragged over the sidebar, which is edged: let go there, its folder is pinned, and
+    // the tab stays where it was.
+    [Test]
+    [Screenshot]
+    public async Task DraggingATabOverTheSidebarToPinIt()
+    {
+        using var window = Open();
+        OpenTabs(window);
+        var tab = window.Find("docs", last: true);
+        window.Browser.Handle(new(InputKind.MouseDown, X: tab.X, Y: tab.Y));
+        window.Browser.Handle(new(InputKind.MouseDragged, X: 90, Y: 260));
 
         await VerifyFile(Capture(window));
     }

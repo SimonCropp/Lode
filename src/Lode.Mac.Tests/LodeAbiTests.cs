@@ -34,13 +34,14 @@ public class LodeAbiTests
             (int) InputKind.DragOver,
             (int) InputKind.DragEnded,
             (int) InputKind.Open,
+            (int) InputKind.WheelAcross,
             (int) InputModifiers.Command,
             (int) DropKind.Move,
             MenuEntry.Minimize,
             MenuEntry.Redo
         ];
 
-        await Assert.That(values).IsEquivalentTo([4, 6, 2, 8, 10, 13, 16, 17, 8, 2, -7, -9]);
+        await Assert.That(values).IsEquivalentTo([4, 6, 2, 8, 10, 13, 16, 17, 18, 8, 2, -7, -9]);
     }
 
     [Test]

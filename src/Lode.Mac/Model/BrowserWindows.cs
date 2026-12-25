@@ -113,7 +113,7 @@ sealed class BrowserWindows
                 place = new(saved.Left, saved.Top, saved.Width, saved.Height);
             }
 
-            Add(place).Restore(saved.Tabs, saved.ActiveTab);
+            Add(place).Restore(saved.Tabs, saved.ActiveTab, saved.TabsLastShown);
         }
     }
 

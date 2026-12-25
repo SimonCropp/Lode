@@ -1,13 +1,17 @@
 // Settings, which the Windows head calls Options: a page drawn over the folder's rows, opened by
-// Lode > Settings…, with a row for each setting that a click changes. There is no window of its
-// own for them yet, and a path or a number is asked for as Go to Folder asks for one, not typed
-// in a box on the page. Each change is saved as it is made. Where Lode has an app to make of
+// Lode > Settings…, with a row for each setting that a click changes, scrolled where there are
+// more than the window has room for. There is no window of its own for them yet, and a path or a
+// number is asked for as Go to Folder asks for one, not typed in a box on the page. Each change is saved as it is made. Where Lode has an app to make of
 // itself, there is a second page, macOS, for that and for what macOS hands it: Browser.App.cs.
 
 sealed partial class Browser
 {
     const float optionsHeading = 40;
     const float optionHeight = 44;
+    const int optionsScroller = 10;
+
+    // How far down the rows are scrolled.
+    float optionsScroll;
 
     /// <summary>
     /// Whether the settings are shown, in place of the folder's rows.
@@ -21,6 +25,10 @@ sealed partial class Browser
         HiddenFiles,
         FollowTree,
         RecentFolders,
+        TextEditor,
+        CloseUnusedTabs,
+        UnusedTabHours,
+        PromotedFiles,
         SearchIgnored,
         BackgroundFetch,
         FetchEvery,
@@ -51,6 +59,7 @@ sealed partial class Browser
     void ShowOptions(OptionsTab tab)
     {
         OptionsShown = tab;
+        optionsScroll = 0;
         if (tab == OptionsTab.MacOS)
         {
             ReadStanding();
@@ -68,6 +77,19 @@ sealed partial class Browser
     // The page: where the headers and the rows are, down to the Actions panel or the status line.
     RectangleF OptionsPage =>
         new(ListLeft, Top, Math.Max(0, Size.Width - ListLeft), Math.Max(0, Size.Height - Top - statusHeight - BottomHeight));
+
+    // Where the rows are: the page under its heading.
+    RectangleF OptionsRows
+    {
+        get
+        {
+            var page = OptionsPage;
+            return new(page.X, page.Y + optionsHeading, page.Width, Math.Max(0, page.Height - optionsHeading));
+        }
+    }
+
+    void ScrollOptions(float to) =>
+        optionsScroll = Math.Clamp(to, 0, Math.Max(0, OptionRows().Count * optionHeight - OptionsRows.Height));
 
     List<OptionRow> OptionRows()
     {
@@ -90,6 +112,10 @@ sealed partial class Browser
             new(Option.HiddenFiles, "Hidden files", "Shown, greyed, or left out and counted in the status line.", On: settings.ShowHidden),
             new(Option.FollowTree, "Sidebar follows the tab", "The sidebar’s folders open down to the folder the tab shows.", On: settings.ExpandToOpenFolder),
             new(Option.RecentFolders, "Recent folders", "The sidebar lists the folders lately gone to.", On: settings.ShowRecent),
+            new(Option.TextEditor, "Text editor", "Where Open in Editor opens text files, and Find Results a file at its line.", EditorText()),
+            new(Option.CloseUnusedTabs, "Close tabs not looked at", "Tabs no window has shown for a time are closed. Reopen Closed Tab brings one back.", On: settings.CloseUnusedTabs),
+            new(Option.UnusedTabHours, "Close them after", "How long a tab goes unlooked at before it is closed.", GitState.CountOf(Math.Max(1, settings.UnusedTabHours), "hour")),
+            new(Option.PromotedFiles, "Promoted files", "Files just below a repository’s root that are listed at the root too, src/Lode.slnx say.", PromotedText()),
             new(Option.SearchIgnored, "Search what git ignores", "The search box looks through what git ignores too, bin and node_modules say.", On: settings.SearchIgnored),
             new(Option.BackgroundFetch, "Fetch in the background", "What origin has, for the repository showing, where it is in the code folder.", On: settings.FetchInBackground),
             new(Option.FetchEvery, "Fetch every", "How long a repository goes between background fetches.", Minutes(BackgroundFetch.Interval(settings))),
@@ -131,14 +157,33 @@ sealed partial class Browser
         var palette = Palette;
         var page = OptionsPage;
         var heading = new RectangleF(page.X, page.Y, page.Width, optionsHeading);
+        var area = OptionsRows;
+        var options = OptionRows();
+        ScrollOptions(optionsScroll);
+        var total = options.Count * optionHeight;
+        var scroller = total > area.Height ? head.ScrollerWidth : 0;
 
         // The rows first, as the folder's are: one the window is too short for is drawn over by
-        // the Actions panel or the status line, and is clicked only where it shows.
-        var y = heading.Bottom;
-        foreach (var option in OptionRows())
+        // the heading, the Actions panel or the status line, and is clicked only where it shows.
+        var y = area.Y - optionsScroll;
+        foreach (var option in options)
         {
-            DrawOption(canvas, option, new(page.X, y, page.Width, optionHeight), page);
+            var row = new RectangleF(page.X, y, page.Width - scroller, optionHeight);
             y += optionHeight;
+            if (row.IntersectsWith(area))
+            {
+                DrawOption(canvas, option, row, area);
+            }
+        }
+
+        if (scroller > 0)
+        {
+            canvas.Scrollers.Add(new(
+                optionsScroller,
+                new(area.Right - scroller, area.Y, scroller, area.Height),
+                (int) optionsScroll,
+                (int) area.Height,
+                (int) total));
         }
 
         canvas.Fill(heading, palette.Background);
@@ -178,10 +223,10 @@ sealed partial class Browser
         }
     }
 
-    void DrawOption(Canvas canvas, OptionRow option, RectangleF row, RectangleF page)
+    void DrawOption(Canvas canvas, OptionRow option, RectangleF row, RectangleF area)
     {
         var palette = Palette;
-        var shown = RectangleF.Intersect(row, page);
+        var shown = RectangleF.Intersect(row, area);
         if (Hovered(shown))
         {
             canvas.Fill(RectangleF.Inflate(row, -6, -2), palette.Hover, 5);
@@ -244,6 +289,18 @@ sealed partial class Browser
             case Option.SearchIgnored:
                 settings.SearchIgnored = !settings.SearchIgnored;
                 break;
+            case Option.TextEditor:
+                ChooseEditor(input);
+                break;
+            case Option.CloseUnusedTabs:
+                settings.CloseUnusedTabs = !settings.CloseUnusedTabs;
+                break;
+            case Option.UnusedTabHours:
+                ChooseUnusedTabHours();
+                break;
+            case Option.PromotedFiles:
+                ChoosePromotedFiles();
+                break;
             case Option.FetchEvery:
                 ChooseFetchMinutes();
                 break;
@@ -284,6 +341,75 @@ sealed partial class Browser
             chosen <= ages.Count)
         {
             settings.NuGetMinPublishAgeHours = ages[chosen - 1];
+        }
+    }
+
+    // Asked for as a number of hours, and at least one.
+    void ChooseUnusedTabHours()
+    {
+        var answer = head.Prompt(
+            "Close Tabs Not Looked At",
+            "How many hours a tab goes without being the one a window shows before it is closed.",
+            Math.Max(1, settings.UnusedTabHours).ToString(CultureInfo.InvariantCulture),
+            "Set");
+        if (answer != null &&
+            int.TryParse(answer.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out var hours) &&
+            hours >= 1)
+        {
+            settings.UnusedTabHours = Math.Min(hours, 24 * 365);
+        }
+    }
+
+    string PromotedText()
+    {
+        if (settings.PromotedFiles.Count == 0)
+        {
+            return "None";
+        }
+
+        return string.Join(' ', settings.PromotedFiles);
+    }
+
+    /// <summary>
+    /// The files Settings names to list at a repository's root too, from the folders just below
+    /// it. Null where it names none.
+    /// </summary>
+    internal PromotedFiles? Promoted
+    {
+        get
+        {
+            if (settings.PromotedFiles.Count > 0 &&
+                PromotedFiles.Parse(settings.PromotedFiles) is {IsEmpty: false} patterns)
+            {
+                return patterns;
+            }
+
+            return null;
+        }
+    }
+
+    // Typed with spaces between, as they are shown. Empty promotes none. Every tab is read
+    // again, and watched again, for what is now promoted to it.
+    void ChoosePromotedFiles()
+    {
+        var answer = head.Prompt(
+            "Promoted Files",
+            "The files to list at a repository’s root too, from the folders just below it, with a space between. A whole name, or one with a * for the rest of it: *.slnx Directory.*.props",
+            string.Join(' ', settings.PromotedFiles),
+            "Set");
+        if (answer == null)
+        {
+            return;
+        }
+
+        settings.PromotedFiles = answer
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        foreach (var tab in Tabs.Where(_ => _.Found == null))
+        {
+            Went?.Invoke(tab);
+            Load(tab);
         }
     }
 

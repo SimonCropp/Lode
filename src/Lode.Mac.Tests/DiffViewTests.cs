@@ -20,7 +20,7 @@ public class DiffViewTests
         // taken up to the next column that is a multiple of four.
         await Assert.That(window.Diff()).IsEqualTo(
             """
-                  M  poem.txt  +3  −2  [xmark]
+                  M  poem.txt  +3  −2  [ellipsis.circle]  [xmark]
                   [checkmark]  @@ -1,5 +1,5 @@
                   1  1  line 1
                   [checkmark]  2  -  line 2
@@ -28,7 +28,7 @@ public class DiffViewTests
                   3  3  line 3
                   4  4  line 4
                   5  5  line 5
-                  [checkmark]  @@ -18,7 +18,6 @@ line 17
+                  [checkmark]  [arrow.up.and.down]  @@ -18,7 +18,6 @@ line 17
                   18  18  line 18
                   19  19  line 19
                   20  20  line 20
@@ -36,7 +36,7 @@ public class DiffViewTests
                   22  21  line 22
                   23  22  line 23
                   24  23  line 24
-                  [checkmark]  @@ -28,3 +27,5 @@ line 27
+                  [checkmark]  [arrow.up.and.down]  @@ -28,3 +27,5 @@ line 27
                   28  27  line 28
                   29  28  line 29
                   30  29  line 30
@@ -100,7 +100,7 @@ public class DiffViewTests
 
         window.ClickAt(Tick(window, "line 32"));
 
-        await Assert.That(window.Diff()).Contains("  [-]  @@ -28,3 +27,5 @@ line 27\n");
+        await Assert.That(window.Diff()).Contains("  [-]  [arrow.up.and.down]  @@ -28,3 +27,5 @@ line 27\n");
         await Assert.That(window.Diff()).Contains("  [checkmark]  30  +      line 31\n  [ ]  31  +  line 32");
         await Assert.That(window.Pane()).Contains("> [-]  M  poem.txt");
 
@@ -117,8 +117,8 @@ public class DiffViewTests
         await Assert.That(await repo.Git("status", "--porcelain")).IsEqualTo(" M poem.txt");
         await Assert.That(window.Diff()).IsEqualTo(
             """
-                  M  poem.txt  +1  −0  [xmark]
-                  [checkmark]  @@ -28,3 +28,4 @@ line 28
+                  M  poem.txt  +1  −0  [ellipsis.circle]  [xmark]
+                  [checkmark]  [chevron.up]  @@ -28,3 +28,4 @@ line 28
                   28  28  line 29
                   29  29  line 30
                   30  30      line 31
@@ -209,7 +209,7 @@ public class DiffViewTests
         await Assert.That(window.Head.Log[0]).IsEqualTo("menu: Discard Hunk…");
         await Assert.That(window.Head.Log[1]).IsEqualTo("ask: Discard the hunk in poem.txt?");
         await Assert.That(await repo.Read("poem.txt")).StartsWith("line 1\nline 2\nline 3\n");
-        await Assert.That(window.Diff()).StartsWith("  M  poem.txt  +2  −1  [xmark]\n  [checkmark]  @@ -18,7 +18,6 @@ line 17");
+        await Assert.That(window.Diff()).StartsWith("  M  poem.txt  +2  −1  [ellipsis.circle]  [xmark]\n  [checkmark]  [chevron.up]  @@ -18,7 +18,6 @@ line 17");
     }
 
     [Test]
@@ -260,7 +260,7 @@ public class DiffViewTests
 
         await Assert.That(window.Diff()).IsEqualTo(
             """
-                  U  new.txt  +2  −0  [xmark]
+                  U  new.txt  +2  −0  [ellipsis.circle]  [xmark]
                   [checkmark]  @@ -0,0 +1,2 @@
                   [checkmark]  1  +  one
                   [checkmark]  2  +  two
@@ -305,7 +305,7 @@ public class DiffViewTests
 
         var diff = window.Diff().Split('\n');
         await Assert.That(diff[0]).StartsWith("  A  poem.txt · ");
-        await Assert.That(diff[0]).EndsWith("  +30  −0  [xmark]");
+        await Assert.That(diff[0]).EndsWith("  +30  −0  [ellipsis.circle]  [xmark]");
         await Assert.That(diff[1]).IsEqualTo("  @@ -0,0 +1,30 @@");
         await Assert.That(diff[2]).IsEqualTo("  1  +  line 1");
         await Assert.That(window.Diff()).DoesNotContain("[checkmark]");
@@ -480,7 +480,7 @@ public class DiffViewTests
 
         await Assert.That(window.Diff()).IsEqualTo(
             """
-                  A  feature.txt  +1  −0  [xmark]
+                  A  feature.txt  +1  −0  [ellipsis.circle]  [xmark]
                   @@ -0,0 +1 @@
                   1  +  Feature
                 """.Replace("\r\n", "\n"));

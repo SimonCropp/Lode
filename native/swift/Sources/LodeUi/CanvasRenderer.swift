@@ -1,6 +1,7 @@
 import AppKit
 import CLode
 import PlatformHeadsMac
+import UniformTypeIdentifiers
 
 /// The fonts a LodeFont names. The system's own, at the sizes Finder's lists use, so the window
 /// reads as a Mac app's rather than as a port's, and the system's own for code, at the size
@@ -185,7 +186,7 @@ enum CanvasRenderer {
         let key = item.text as NSString
         var image = icons.object(forKey: key)
         if image == nil {
-            let loaded = NSWorkspace.shared.icon(forFile: item.text)
+            let loaded = fileIcon(at: item.text)
             icons.setObject(loaded, forKey: key)
             image = loaded
         }
@@ -197,6 +198,22 @@ enum CanvasRenderer {
             fraction: item.has(LODE_ITEM_DIMMED) ? 0.5 : 1,
             respectFlipped: true,
             hints: nil)
+    }
+
+    /// The icon of what is at a path. With nothing there, something in a zip say, which is no
+    /// file until it is taken out, the icon of its kind: a folder's for a path that ends in a
+    /// slash, and otherwise that of whatever has its extension.
+    private static func fileIcon(at path: String) -> NSImage {
+        if FileManager.default.fileExists(atPath: path) {
+            return NSWorkspace.shared.icon(forFile: path)
+        }
+
+        if path.hasSuffix("/") {
+            return NSWorkspace.shared.icon(for: UTType.folder)
+        }
+
+        let kind = UTType(filenameExtension: (path as NSString).pathExtension) ?? UTType.data
+        return NSWorkspace.shared.icon(for: kind)
     }
 
     /// What Quick Look shows of the file, fitted in the rectangle with its shape kept, and its

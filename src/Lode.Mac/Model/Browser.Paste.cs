@@ -13,7 +13,19 @@ sealed partial class Browser
             return;
         }
 
-        head.CopyFiles(picked.Select(_ => _.FullPath).ToList());
+        var paths = picked
+            .Select(_ => _.FullPath)
+            .ToList();
+
+        // What is in a zip is no file until it is taken out: the copies extracted are what go
+        // on the clipboard.
+        if (picked.Any(_ => _.InArchive))
+        {
+            FromZip(paths, head.CopyFiles);
+            return;
+        }
+
+        head.CopyFiles(paths);
     }
 
     // The files on the clipboard that are still there. With none, text that is nothing but

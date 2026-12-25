@@ -1,0 +1,110 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="700" viewBox="0 0 1100 700" font-family="-apple-system, 'Segoe UI', sans-serif">
+  <title>repo</title>
+  <rect width="1100" height="700" fill="#FFFFFF"/>
+  <rect x="205.5" y="103.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/repo/src"/>
+  <text x="226" y="110" font-size="13" dominant-baseline="central" fill="#9A6700">src</text>
+  <text x="478" y="110" font-size="13" dominant-baseline="central" fill="#9A6700">2 changes</text>
+  <text x="738" y="110" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="888" y="110" font-size="13" dominant-baseline="central" fill="#6E6E73">Folder</text>
+  <rect x="205.5" y="127.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/repo/tools"/>
+  <text x="226" y="134" font-size="13" dominant-baseline="central" fill="#1D1D1F">tools</text>
+  <text x="738" y="134" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="888" y="134" font-size="13" dominant-baseline="central" fill="#6E6E73">Folder</text>
+  <rect x="196" y="146" width="898" height="24" rx="5" fill="#0A64D8"/>
+  <rect x="205.5" y="151.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/repo/src/Lode.slnx"/>
+  <rect x="201" y="158" width="10" height="10" rx="3" fill="#0A64D8"/>
+  <text x="206" y="163" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#FFFFFF" data-symbol="arrow.up.forward">↗</text>
+  <text x="226" y="158" font-size="13" dominant-baseline="central" fill="#FFFFFF">Lode.slnx</text>
+  <text x="738" y="158" font-size="13" dominant-baseline="central" fill="#FFFFFF">03/14/2025 09:26am</text>
+  <text x="888" y="158" font-size="13" dominant-baseline="central" fill="#FFFFFF">SLNX file</text>
+  <text x="1092" y="158" font-size="13" text-anchor="end" dominant-baseline="central" fill="#FFFFFF">900 bytes</text>
+  <rect x="205.5" y="175.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/repo/notes.txt"/>
+  <text x="226" y="182" font-size="13" dominant-baseline="central" fill="#9A6700">notes.txt</text>
+  <text x="478" y="182" font-size="13" dominant-baseline="central" fill="#9A6700">Modified</text>
+  <text x="738" y="182" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="888" y="182" font-size="13" dominant-baseline="central" fill="#6E6E73">TXT file</text>
+  <text x="1092" y="182" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">120 bytes</text>
+  <rect x="205.5" y="199.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/repo/src/notes.txt"/>
+  <rect x="201" y="206" width="10" height="10" rx="3" fill="#FFFFFF"/>
+  <text x="206" y="211" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="arrow.up.forward">↗</text>
+  <text x="226" y="206" font-size="13" dominant-baseline="central" fill="#1D1D1F">notes.txt (src)</text>
+  <text x="738" y="206" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="888" y="206" font-size="13" dominant-baseline="central" fill="#6E6E73">TXT file</text>
+  <text x="1092" y="206" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">50 bytes</text>
+  <rect x="205.5" y="223.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/repo/readme.md"/>
+  <text x="226" y="230" font-size="13" dominant-baseline="central" fill="#1D1D1F">readme.md</text>
+  <text x="738" y="230" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="888" y="230" font-size="13" dominant-baseline="central" fill="#6E6E73">MD file</text>
+  <text x="1092" y="230" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">4.00 KB</text>
+  <rect x="205.5" y="247.5" width="13" height="13" rx="2" fill="#8AB4F8" stroke="#5F8DD3" data-icon="{root}/repo/tools/Site.slnx"/>
+  <rect x="201" y="254" width="10" height="10" rx="3" fill="#FFFFFF"/>
+  <text x="206" y="259" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="arrow.up.forward">↗</text>
+  <text x="226" y="254" font-size="13" dominant-baseline="central" fill="#1D1D1F">Site.slnx</text>
+  <text x="738" y="254" font-size="13" dominant-baseline="central" fill="#6E6E73">03/14/2025 09:26am</text>
+  <text x="888" y="254" font-size="13" dominant-baseline="central" fill="#6E6E73">SLNX file</text>
+  <text x="1092" y="254" font-size="13" text-anchor="end" dominant-baseline="central" fill="#6E6E73">10 bytes</text>
+  <rect x="190" y="74" width="910" height="24" fill="#FFFFFF"/>
+  <rect x="190" y="97" width="910" height="1" fill="#DCDCDC"/>
+  <text x="226" y="86" font-size="11" dominant-baseline="central" fill="#6E6E73">Name</text>
+  <text x="457" y="86" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="chevron.up">▴</text>
+  <text x="478" y="86" font-size="11" dominant-baseline="central" fill="#6E6E73">Git</text>
+  <text x="738" y="86" font-size="11" dominant-baseline="central" fill="#6E6E73">Date Modified</text>
+  <text x="888" y="86" font-size="11" dominant-baseline="central" fill="#6E6E73">Kind</text>
+  <text x="1088" y="86" font-size="11" text-anchor="end" dominant-baseline="central" fill="#6E6E73">Size</text>
+  <rect x="0" y="74" width="190" height="602" fill="#F3F3F3"/>
+  <rect x="189" y="74" width="1" height="602" fill="#DCDCDC"/>
+  <text x="14" y="94" font-size="11" dominant-baseline="central" fill="#6E6E73">Favourites</text>
+  <text x="14" y="118" font-size="8" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="chevron.forward">›</text>
+  <text x="32" y="118" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#0A64D8" data-symbol="house">⌂</text>
+  <text x="46" y="118" font-size="13" dominant-baseline="central" fill="#1D1D1F">Home</text>
+  <text x="14" y="142" font-size="8" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="chevron.forward">›</text>
+  <text x="32" y="142" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#0A64D8" data-symbol="doc">▯</text>
+  <text x="46" y="142" font-size="13" dominant-baseline="central" fill="#1D1D1F">docs</text>
+  <text x="14" y="168" font-size="11" dominant-baseline="central" fill="#6E6E73">Locations</text>
+  <rect x="6" y="180" width="177" height="24" rx="5" fill="#000000" fill-opacity="0.12"/>
+  <text x="14" y="192" font-size="8" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="chevron.forward">›</text>
+  <text x="32" y="192" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#0A64D8" data-symbol="externaldrive">▤</text>
+  <text x="46" y="192" font-size="13" dominant-baseline="central" fill="#1D1D1F">repo</text>
+  <rect x="0" y="34" width="1100" height="40" fill="#FFFFFF"/>
+  <rect x="0" y="73" width="1100" height="1" fill="#DCDCDC"/>
+  <text x="22" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="chevron.left">‹</text>
+  <text x="52" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#DCDCDC" data-symbol="chevron.right">›</text>
+  <text x="82" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="arrow.up">↑</text>
+  <text x="1078" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="arrow.up.to.line">⤒</text>
+  <text x="1048" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="arrow.down.to.line">⤓</text>
+  <text x="1018" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="arrow.triangle.2.circlepath">⟳</text>
+  <text x="735" y="54" font-size="13" dominant-baseline="central" fill="#6E6E73">main · 3 changes · 1 ahead · 2 behind</text>
+  <text x="721" y="54" font-size="16" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="arrow.triangle.branch">⑂</text>
+  <rect x="505" y="41" width="200" height="26" rx="6" fill="#FFFFFF"/>
+  <rect x="505.5" y="41.5" width="199" height="25" rx="6" fill="none" stroke="#DCDCDC"/>
+  <text x="519" y="54" font-size="14" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="magnifyingglass">⌕</text>
+  <text x="533" y="54" font-size="13" dominant-baseline="central" fill="#6E6E73">Search</text>
+  <text x="114" y="54" font-size="13" dominant-baseline="central" fill="#6E6E73">Home</text>
+  <text x="157" y="54" font-size="10" text-anchor="middle" dominant-baseline="central" fill="#6E6E73" data-symbol="chevron.right">›</text>
+  <text x="172" y="54" font-size="13" font-weight="bold" dominant-baseline="central" fill="#1D1D1F">repo</text>
+  <rect x="0" y="0" width="1100" height="34" fill="#F3F3F3"/>
+  <rect x="0" y="33" width="1100" height="1" fill="#DCDCDC"/>
+  <rect x="3" y="4" width="214" height="30" rx="6" fill="#FFFFFF"/>
+  <rect x="3" y="26" width="214" height="8" fill="#FFFFFF"/>
+  <text x="14" y="19" font-size="13" dominant-baseline="central" fill="#1D1D1F">repo</text>
+  <text x="238" y="17" font-size="14" text-anchor="middle" dominant-baseline="central" fill="#1D1D1F" data-symbol="plus">+</text>
+  <rect x="0" y="676" width="1100" height="24" fill="#F3F3F3"/>
+  <rect x="0" y="676" width="1100" height="1" fill="#DCDCDC"/>
+  <text x="14" y="688" font-size="11" dominant-baseline="central" fill="#6E6E73">7 items, 1 selected, 1 hidden</text>
+  <text x="533" y="54" font-size="13" dominant-baseline="central" fill="#1D1D1F" data-field="1"></text>
+  <!-- tip x="6" y="106" width="177" height="24": {root} -->
+  <!-- tip x="6" y="130" width="177" height="24": {root}/docs -->
+  <!-- tip x="6" y="180" width="177" height="24": {root}/repo -->
+  <!-- tip x="8" y="40" width="28" height="28": Back -->
+  <!-- tip x="38" y="40" width="28" height="28": Forward -->
+  <!-- tip x="68" y="40" width="28" height="28": Enclosing folder -->
+  <!-- tip x="1064" y="40" width="28" height="28": Push -->
+  <!-- tip x="1034" y="40" width="28" height="28": Pull -->
+  <!-- tip x="1004" y="40" width="28" height="28": Fetch -->
+  <!-- tip x="735" y="34" width="259" height="40": {root}/repo -->
+  <!-- tip x="505" y="41" width="200" height="26": Search this folder and every folder beneath it (⌘F). Option-Return looks inside their files -->
+  <!-- tip x="106" y="41" width="44" height="26": {root} -->
+  <!-- tip x="164" y="41" width="46" height="26": {root}/repo -->
+  <!-- tip x="14" y="2" width="196" height="34": {root}/repo -->
+  <!-- tip x="224" y="4" width="28" height="26": New tab -->
+</svg>

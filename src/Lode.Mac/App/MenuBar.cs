@@ -41,6 +41,7 @@ static class MenuBar
         Item(file, Browser.Command.Clone, "Clone a Repository…", "o", InputModifiers.Shift);
         Item(file, Browser.Command.Open, "Open", downArrow);
         Item(file, Browser.Command.OpenInTab, "Open in New Tab");
+        Item(file, Browser.Command.OpenInEditor, "Open in Editor", "e");
         Item(file, Browser.Command.CloseTab, "Close Tab", "w");
         Item(file, Browser.Command.CloseWindow, "Close Window", "w", InputModifiers.Shift);
         Item(file, Browser.Command.ReopenClosedTab, "Reopen Closed Tab", "t", InputModifiers.Shift);

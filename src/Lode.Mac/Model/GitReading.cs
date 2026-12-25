@@ -7,8 +7,23 @@ sealed record GitReading(string? Repo, GitState? State, GitCells Cells)
 {
     public static GitReading None { get; } = new(null, null, GitCells.None);
 
+    /// <summary>
+    /// Whether a repository the folder lists has a tag, and whether one has a version: what
+    /// the Tag and Version columns show for, as neither has anything to say otherwise.
+    /// </summary>
+    public bool Tagged { get; private init; }
+
+    public bool Versioned { get; private init; }
+
     public static GitReading Read(string folder, GitState.Reader reader)
     {
+        // A zip is no folder to git, wherever it is: one in a repository has none of the
+        // repository's commands.
+        if (Zip.IsArchivePath(folder))
+        {
+            return None;
+        }
+
         try
         {
             if (RepoOf(folder) is { } repo)
@@ -32,7 +47,16 @@ sealed record GitReading(string? Repo, GitState? State, GitCells Cells)
                         states[_] = state;
                     }
                 });
-            return states.IsEmpty ? None : new(null, null, new(states, null, null));
+            if (states.IsEmpty)
+            {
+                return None;
+            }
+
+            return new(null, null, new(states, null, null))
+            {
+                Tagged = states.Values.Any(_ => _.Tag != null),
+                Versioned = states.Values.Any(_ => _.Version != null)
+            };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {

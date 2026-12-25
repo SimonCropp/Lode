@@ -228,6 +228,104 @@ public class TabTests
         await Assert.That(window.Tree()).DoesNotContain("Pinned");
     }
 
+    // The button pressed on a tab and dragged to a point, with the button still held.
+    static void PressTab(TestWindow window, string tab, float x, float y)
+    {
+        var from = window.Find(tab, last: true);
+        window.Browser.Handle(new(InputKind.MouseDown, X: from.X, Y: from.Y));
+        window.Browser.Handle(new(InputKind.MouseDragged, X: x, Y: y));
+    }
+
+    [Test]
+    public async Task ATabLetGoOverTheSidebarPinsItsFolderAndStaysWhereItWas()
+    {
+        using var window = TestWindow.Open(name: "Home");
+        window.Browser.Open([Path.Combine(window.Root, "repo", "src"), Path.Combine(window.Root, "repo")]);
+
+        PressTab(window, "src", 60, 300);
+        window.Browser.Handle(new(InputKind.MouseUp, X: 60, Y: 300));
+
+        await Assert.That(string.Join(", ", window.Settings.PinnedFolders.Select(Path.GetFileName))).IsEqualTo("src");
+        await Assert.That(window.Tree()).Contains("  Pinned\n> [chevron.forward]  [pin]  src");
+        await Assert.That(window.Titles).IsEqualTo("Home, src, repo");
+
+        // In front, as any tab pressed is.
+        await Assert.That(window.Where).IsEqualTo("repo/src");
+    }
+
+    // Let go there a second time, it is pinned still: a drop is no toggle.
+    [Test]
+    public async Task ATabWhoseFolderIsPinnedAlreadyLeavesItPinned()
+    {
+        using var window = TestWindow.Open(name: "Home");
+        Three(window);
+        window.Settings.PinnedFolders.Add(Path.Combine(window.Root, "docs"));
+
+        PressTab(window, "docs", 60, 300);
+        window.Browser.Handle(new(InputKind.MouseUp, X: 60, Y: 300));
+
+        await Assert.That(string.Join(", ", window.Settings.PinnedFolders.Select(Path.GetFileName))).IsEqualTo("docs");
+    }
+
+    [Test]
+    public async Task ATabDraggedOverTheSidebarAndBackToTheRowPinsNothing()
+    {
+        using var window = TestWindow.Open(name: "Home");
+        Three(window);
+        var home = window.Find("Home", last: true);
+
+        PressTab(window, "repo", 60, 300);
+        window.Browser.Handle(new(InputKind.MouseDragged, X: home.X, Y: home.Y));
+        window.Browser.Handle(new(InputKind.MouseUp, X: home.X, Y: home.Y));
+
+        await Assert.That(window.Settings.PinnedFolders).IsEmpty();
+        await Assert.That(window.Titles).IsEqualTo("repo, Home, docs");
+    }
+
+    // With other windows to go to, the sidebar is still for pinning: the tab stays in its own.
+    [Test]
+    public async Task OverTheSidebarATabIsNotOnItsWayToAnotherWindow()
+    {
+        using var several = new TestWindows(TestWindow.Open(name: "Home"));
+        var first = several.First;
+        Three(first);
+
+        PressTab(first, "docs", 60, 300);
+        first.Browser.Handle(new(InputKind.MouseUp, X: 60, Y: 300));
+
+        await Assert.That(several.Opened.Count).IsEqualTo(1);
+        await Assert.That(first.Titles).IsEqualTo("Home, docs, repo");
+        await Assert.That(string.Join(", ", first.Settings.PinnedFolders.Select(Path.GetFileName))).IsEqualTo("docs");
+    }
+
+    // What Find in Files found is of no folder to pin.
+    [Test]
+    public async Task FindResultsDraggedOverTheSidebarPinsNothing()
+    {
+        using var window = TestWindow.Open(name: "Home");
+        window.Write("docs/one.txt", "alpha one\n");
+        window.Run(Browser.Command.FindInFiles);
+        window.Type("alpha");
+        window.Key(KeyCodes.Return);
+        await window.Searched();
+
+        PressTab(window, "Find Results", 60, 300);
+        window.Browser.Handle(new(InputKind.MouseUp, X: 60, Y: 300));
+
+        await Assert.That(window.Settings.PinnedFolders).IsEmpty();
+    }
+
+    [Test]
+    public async Task ATabDraggedOverTheSidebarEdgesItToSayItWouldBePinned()
+    {
+        using var window = TestWindow.Open(name: "Home");
+        Three(window);
+
+        PressTab(window, "docs", 90, 260);
+
+        await Verify(window.Svg(), "svg");
+    }
+
     // Home, docs and repo, each in a tab, the last in front.
     static void Three(TestWindow window) =>
         window.Browser.Open([Path.Combine(window.Root, "docs"), Path.Combine(window.Root, "repo")]);

@@ -76,13 +76,13 @@ final class CanvasViewTests: XCTestCase {
             keyCode: code))
     }
 
-    private func wheel(_ units: CGScrollEventUnit, _ amount: Int32) throws -> NSEvent {
+    private func wheel(_ units: CGScrollEventUnit, _ amount: Int32, across: Int32 = 0) throws -> NSEvent {
         let moved = try XCTUnwrap(CGEvent(
             scrollWheelEvent2Source: nil,
             units: units,
-            wheelCount: 1,
+            wheelCount: 2,
             wheel1: amount,
-            wheel2: 0,
+            wheel2: across,
             wheel3: 0))
         return try XCTUnwrap(NSEvent(cgEvent: moved))
     }
@@ -190,6 +190,26 @@ final class CanvasViewTests: XCTestCase {
         view.scrollWheel(with: try wheel(.pixel, 0))
 
         XCTAssertTrue(Polled().events.isEmpty)
+    }
+
+    /// Across is its own kind of event, to the right positive, where AppKit counts to the left.
+    /// One that went both ways is reported as going the way it went further.
+    func testAScrollAcrossIsReportedAsGoingAcrossWhereItWentFurtherThatWay() throws {
+        view.scrollWheel(with: try wheel(.pixel, 0, across: -12))
+        view.scrollWheel(with: try wheel(.pixel, 3, across: 12))
+        view.scrollWheel(with: try wheel(.pixel, -12, across: 3))
+
+        let polled = Polled()
+        XCTAssertEqual(
+            polled.kinds,
+            [raw(LODE_EVENT_WHEEL_ACROSS), raw(LODE_EVENT_WHEEL_ACROSS), raw(LODE_EVENT_WHEEL)])
+        guard polled.events.count == 3 else {
+            return
+        }
+
+        XCTAssertGreaterThan(polled.events[0].amount, 0)
+        XCTAssertLessThan(polled.events[1].amount, 0)
+        XCTAssertGreaterThan(polled.events[2].amount, 0)
     }
 
     /// Edit > Copy, Edit > Paste and Edit > Select All go to whatever has the keyboard, which

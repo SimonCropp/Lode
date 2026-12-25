@@ -361,7 +361,7 @@ public class FindInFilesTests
 
         window.RightClick("alpha one");
 
-        await Assert.That(window.Head.Log).IsEquivalentTo(["menu: Open | Show in Folder | Reveal in Finder | - | Copy Path | Copy Line | Copy All Results | - | Remove from Results"]);
+        await Assert.That(window.Head.Log).IsEquivalentTo(["menu: Open | Show in Folder | Reveal in Finder | - | Copy Path | Copy Line | Copy All Results | - | Preview Replace | Remove from Results"]);
         await Assert.That(window.Head.Copied).IsEqualTo("alpha one");
     }
 
@@ -375,7 +375,7 @@ public class FindInFilesTests
 
         window.RightClick(Path.Combine("docs", "one.txt"));
 
-        await Assert.That(window.Head.Log[0]).IsEqualTo("menu: Open | Show in Folder | Reveal in Finder | - | Copy Path | Copy All Results | - | Remove from Results");
+        await Assert.That(window.Head.Log[0]).IsEqualTo("menu: Open | Show in Folder | Reveal in Finder | - | Copy Path | Copy All Results | - | Preview Replace | Remove from Results");
         await Assert.That(window.Titles).IsEqualTo("Home, Find Results, docs");
         await Assert.That(window.Where).IsEqualTo("docs");
         await Assert.That(window.Selected).IsEqualTo("one.txt");

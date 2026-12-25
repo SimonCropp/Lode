@@ -75,6 +75,12 @@ interface IHead : ITextMeasure
     void OpenWith(string app, IReadOnlyList<string> paths);
 
     /// <summary>
+    /// Runs a program, each argument its own, without waiting for it: an editor's own tool,
+    /// which is how one is told the line to open a file at.
+    /// </summary>
+    void Run(string program, IReadOnlyList<string> arguments);
+
+    /// <summary>
     /// Asks for a folder in macOS's own panel, opened at <paramref name="start"/>, and waits.
     /// Null when cancelled.
     /// </summary>

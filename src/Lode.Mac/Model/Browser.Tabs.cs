@@ -27,6 +27,7 @@ sealed partial class Browser
         pressedAt = new(input.X, input.Y);
         draggingTab = false;
         tabOff = null;
+        tabPins = false;
     }
 
     // The tab pressed on goes where the pointer is, once it has been dragged a little: a click
@@ -55,6 +56,20 @@ sealed partial class Browser
         }
 
         draggingTab = true;
+
+        // Over the sidebar it is its folder that is carried, to be pinned there: in this window,
+        // so with no other for it to go to as well.
+        if (tab is {Found: null, InZip: false} &&
+            SidebarBounds.Contains(input.X, input.Y))
+        {
+            tabOff = new(input.X, input.Y);
+            tabPins = true;
+            Windows?.TabOver(this, null);
+            Dirty = true;
+            return;
+        }
+
+        tabPins = false;
         if (CanLeave(tab) &&
             OffRow(input.X, input.Y))
         {
@@ -105,7 +120,7 @@ sealed partial class Browser
     void Reopen(ClosedTab closed)
     {
         ClosedTabs.Take(closed);
-        if (!Directory.Exists(closed.Folder))
+        if (!IsFolder(closed.Folder))
         {
             head.Ask($"“{BrowserTab.NameOf(closed.Folder)}” is no longer there", closed.Folder, ["OK"], true);
             return;
@@ -175,6 +190,74 @@ sealed partial class Browser
 
         Left?.Invoke(tab);
         ClosedTabs.Add(tab.Folder);
+    }
+
+    // When the tabs were last looked over for those unused, and when the window was last
+    // pressed in or typed at.
+    DateTime unusedChecked;
+    DateTime lastInput;
+
+    // Looked over once a minute, which is close enough for what Settings counts in hours. Not
+    // within a minute of a press or a key: a tab closing moves those after it along, out from
+    // under the pointer. They close once the window has been left alone.
+    void TickUnusedTabs(DateTime time)
+    {
+        if (time - unusedChecked < TimeSpan.FromMinutes(1))
+        {
+            return;
+        }
+
+        unusedChecked = time;
+        if (time - lastInput >= TimeSpan.FromMinutes(1) &&
+            picker == null &&
+            pressedTab == null)
+        {
+            CloseUnusedTabs();
+        }
+    }
+
+    /// <summary>
+    /// With closing unused tabs on, in Settings, closes the tabs nobody has looked at for the
+    /// hours it gives: those that have not, for that long, been the tab the window shows. Never
+    /// the tab showing, so never the last one; with Find Results showing, never the folder's
+    /// tab looked at last before it. The tab looked at longest ago closes first, so Reopen
+    /// Closed Tab brings back the most recent first.
+    /// </summary>
+    internal void CloseUnusedTabs()
+    {
+        if (!settings.CloseUnusedTabs)
+        {
+            return;
+        }
+
+        // At least an hour, whatever the settings file says: none would close every tab the
+        // moment it stopped showing.
+        var limit = TimeSpan.FromHours(Math.Max(1, settings.UnusedTabHours));
+        var time = Now;
+        var showing = Tab;
+        showing.LastShown = time;
+
+        // Find Results has no folder, so the folder's tab the window would go back to stays:
+        // else, left showing for the hours given, every folder's tab would close.
+        var kept = showing;
+        if (showing.Found != null)
+        {
+            kept = Tabs
+                .Where(_ => _.Found == null)
+                .MaxBy(_ => _.LastShown);
+        }
+
+        var unused = Tabs
+            .Where(_ => _ != showing &&
+                        _ != kept &&
+                        _.Found == null &&
+                        time - _.LastShown >= limit)
+            .OrderBy(_ => _.LastShown)
+            .ToList();
+        foreach (var tab in unused)
+        {
+            CloseTab(Tabs.IndexOf(tab));
+        }
     }
 
     bool IsPinned(string folder) =>

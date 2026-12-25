@@ -3,8 +3,25 @@
 /// </summary>
 sealed record FolderListing(List<FileEntry> Entries, string? Problem)
 {
-    public static FolderListing Read(string folder)
+    /// <param name="promoted">
+    /// The files to list at a repository's root too, from the folders just below it, as
+    /// Settings names them. Null for none.
+    /// </param>
+    public static FolderListing Read(string folder, PromotedFiles? promoted = null)
     {
+        // A zip, or a folder in one, as the zip lists it.
+        if (Zip.Split(folder) is { } inZip)
+        {
+            try
+            {
+                return new(Zip.List(inZip, folder), null);
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException or NotSupportedException)
+            {
+                return new([], exception.Message);
+            }
+        }
+
         var entries = new List<FileEntry>();
         try
         {
@@ -19,7 +36,28 @@ sealed record FolderListing(List<FileEntry> Entries, string? Problem)
             return new([], exception.Message);
         }
 
+        // The hidden ones too: the rows leave those out, or not, as they do the root's own.
+        if (promoted != null &&
+            CodeCommands.IsRepo(folder))
+        {
+            entries.AddRange(promoted.Find(entries, true, null));
+        }
+
         return new(entries, null);
+    }
+
+    /// <summary>
+    /// An item's name as the rows have it: with its folder after it, for one promoted to a
+    /// repository's root that its name alone doesn't tell from another there.
+    /// </summary>
+    public static string NameOf(FileEntry entry)
+    {
+        if (entry.Ambiguous)
+        {
+            return $"{entry.Name} ({Path.GetFileName(entry.Folder)})";
+        }
+
+        return entry.Name;
     }
 
     // A link to a file that has gone is still listed, and has no length to ask for: asking threw,
@@ -95,6 +133,9 @@ sealed record FolderListing(List<FileEntry> Entries, string? Problem)
             var compared = column switch
             {
                 SortColumn.Git => string.Compare(cells.Text(first), cells.Text(second), StringComparison.OrdinalIgnoreCase),
+                // By their numbers as numbers: 1.10 after 1.9.
+                SortColumn.Tag => NaturalOrder.Compare(cells.Tag(first), cells.Tag(second)),
+                SortColumn.Version => NaturalOrder.Compare(cells.Version(first), cells.Version(second)),
                 SortColumn.Modified => first.Modified.CompareTo(second.Modified),
                 SortColumn.Size => first.Size.CompareTo(second.Size),
                 SortColumn.Folder => NaturalOrder.Compare(first.Folder, second.Folder),
@@ -106,6 +147,13 @@ sealed record FolderListing(List<FileEntry> Entries, string? Problem)
             if (compared == 0)
             {
                 compared = NaturalOrder.Compare(first.Name, second.Name);
+            }
+
+            // Two of one name, as a file promoted to a repository's root and one of the root's
+            // own are, and as a search finds them: by the folder each is in, the root's first.
+            if (compared == 0)
+            {
+                compared = NaturalOrder.Compare(first.Folder, second.Folder);
             }
 
             return ascending ? compared : -compared;
@@ -120,5 +168,7 @@ enum SortColumn
     Size,
     Folder,
     Age,
-    Kind
+    Kind,
+    Tag,
+    Version
 }

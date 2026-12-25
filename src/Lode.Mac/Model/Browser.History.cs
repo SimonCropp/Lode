@@ -11,6 +11,7 @@ sealed partial class Browser
     const int commitBranch = 3;
     const int commitCheckout = 4;
     const int commitView = 5;
+    const int commitAmend = 6;
 
     void ReadHistory(string repo)
     {
@@ -20,7 +21,7 @@ sealed partial class Browser
         // As many as were listed, so a list scrolled a long way down stays where it was.
         var count = Math.Max(GitHistory.Page, state.Commits.Count);
         Read(
-            () => (Commits: InProcessHistory.ReadFaster(repo, 0, count, Cancel.None), Unpushed: InProcessHistory.UnpushedFaster(repo, Cancel.None)),
+            () => (Commits: InProcessHistory.ReadFaster(repo, 0, count, Cancel.None), Unpushed: InProcessHistory.UnpushedFaster(repo, Cancel.None), NeverPushed: GitHistory.NeverPushed(repo, Cancel.None)),
             read =>
             {
                 if (state.Asked != asked)
@@ -31,6 +32,7 @@ sealed partial class Browser
                 state.Commits = read.Commits ?? [];
                 state.AllCommits = state.Commits.Count < count;
                 state.Unpushed = read.Unpushed;
+                state.NeverPushed = read.NeverPushed;
                 state.HistoryRead = true;
                 state.ReadingMore = false;
 
@@ -291,10 +293,20 @@ sealed partial class Browser
         {
             new(commitCopySha, "Copy SHA"),
             new(commitCopyMessage, "Copy Message"),
-            MenuEntry.Line(),
+            MenuEntry.Line()
+        };
+
+        // The last commit, while it isn't pushed, can be made again.
+        if (CanRewrite(state, commit))
+        {
+            items.Add(new(commitAmend, "Amend Commit…"));
+        }
+
+        items.AddRange(
+        [
             new(commitBranch, "Create Branch from Commit…"),
             new(commitCheckout, "Checkout Commit…")
-        };
+        ]);
         if (site != null)
         {
             items.Add(MenuEntry.Line());
@@ -311,6 +323,9 @@ sealed partial class Browser
                 Read(
                     () => GitHistory.Message(repo, commit.Sha) ?? commit.Subject,
                     head.CopyText);
+                break;
+            case commitAmend:
+                AmendCommit(repo, commit);
                 break;
             case commitBranch:
                 BranchAt(repo, commit);

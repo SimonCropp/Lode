@@ -9,6 +9,11 @@ sealed partial class Browser
 
     public void Handle(InputEvent input)
     {
+        if (input.Kind is InputKind.MouseDown or InputKind.RightDown or InputKind.MouseDragged or InputKind.Key or InputKind.Wheel or InputKind.WheelAcross)
+        {
+            lastInput = now();
+        }
+
         switch (input.Kind)
         {
             case InputKind.MouseDown:
@@ -58,9 +63,17 @@ sealed partial class Browser
             case InputKind.Key:
                 Key(input);
                 break;
+            case InputKind.WheelAcross:
+                // Only a diff goes across: its long lines are not wrapped.
+                if (picker == null)
+                {
+                    WheelDiffAcross(input);
+                }
+
+                break;
             case InputKind.Wheel:
-                // A wheel's lines are rows. Only over the rows, and the lines of the Actions
-                // panel: the sidebar and the bars don't scroll, nor do the settings. A picker's
+                // A wheel's lines are rows. Only over the rows, the settings shown in their
+                // place, and the lines of the Actions panel: the bars don't scroll. A picker's
                 // rows alone while one is up.
                 var lines = input.Precise ? input.Amount : input.Amount * rowHeight;
                 if (picker is { } wheeled)
@@ -89,8 +102,14 @@ sealed partial class Browser
                 else if (FindStrip.Contains(input.X, input.Y))
                 {
                 }
-                else if (!ShowingOptions &&
-                         Tab.Found is { } wheeledFound)
+                else if (ShowingOptions)
+                {
+                    if (OptionsRows.Contains(input.X, input.Y))
+                    {
+                        ScrollOptions(optionsScroll + lines);
+                    }
+                }
+                else if (Tab.Found is { } wheeledFound)
                 {
                     if (FoundArea.Contains(input.X, input.Y))
                     {
@@ -98,8 +117,7 @@ sealed partial class Browser
                         ClampFound(wheeledFound);
                     }
                 }
-                else if (!ShowingOptions &&
-                         Body.Contains(input.X, input.Y))
+                else if (Body.Contains(input.X, input.Y))
                 {
                     Tab.Scroll += lines;
                     ClampScroll(Tab);
@@ -113,6 +131,9 @@ sealed partial class Browser
             case InputKind.ScrollTo when input.Id == actionsScroller:
                 actionsScroll = input.Value;
                 ClampActionsScroll();
+                break;
+            case InputKind.ScrollTo when input.Id == optionsScroller:
+                ScrollOptions(input.Value);
                 break;
             case InputKind.ScrollTo when input.Id == treeScroller:
                 treeScroll = input.Value;
@@ -186,7 +207,7 @@ sealed partial class Browser
             return;
         }
 
-        if (hit.Kind is not (HitKind.FindStrip or HitKind.FindToggle or HitKind.FindRun or HitKind.FindReplace or HitKind.SearchClear))
+        if (hit.Kind is not (HitKind.FindStrip or HitKind.FindToggle or HitKind.FindRun or HitKind.FindReplace or HitKind.SearchClear or HitKind.DiffFindButton))
         {
             TypingIn = Typing.Rows;
         }
@@ -197,7 +218,7 @@ sealed partial class Browser
             return;
         }
 
-        if (hit.Kind is HitKind.DiffArea or HitKind.DiffClose or HitKind.DiffButton or HitKind.DiffTick or HitKind.DiffRow)
+        if (hit.Kind is HitKind.DiffArea or HitKind.DiffClose or HitKind.DiffButton or HitKind.DiffTick or HitKind.DiffRow or HitKind.DiffOptions or HitKind.DiffExpandUp or HitKind.DiffExpandDown or HitKind.DiffFindButton)
         {
             if (hit.Tab == Tab)
             {
@@ -423,8 +444,22 @@ sealed partial class Browser
     /// </summary>
     void OpenEntry(FileEntry entry)
     {
+        // In a zip an app is a folder like any other: there is nothing there to run.
         if (entry.IsDirectory &&
-            !IsBundle(entry.Name))
+            (entry.InArchive || !IsBundle(entry.Name)))
+        {
+            Navigate(entry.FullPath);
+            return;
+        }
+
+        if (entry.InArchive)
+        {
+            OpenFromZip(Tab, [entry]);
+            return;
+        }
+
+        // A zip is gone into as a folder, and so is a tar.
+        if (Zip.IsArchive(entry.Name))
         {
             Navigate(entry.FullPath);
             return;
@@ -462,15 +497,16 @@ sealed partial class Browser
             return;
         }
 
-        if (Tab.Found is { } found)
-        {
-            FoundKey(found, input);
-            return;
-        }
-
+        // A diff first: one can be over Find Results, of what Replace would make of a file.
         if (ShownDiff is { } diff)
         {
             DiffKey(diff, input);
+            return;
+        }
+
+        if (Tab.Found is { } found)
+        {
+            FoundKey(found, input);
             return;
         }
 
@@ -634,7 +670,8 @@ sealed partial class Browser
         ViewAsList,
         NewWindow,
         CloseWindow,
-        MoveTabToNewWindow
+        MoveTabToNewWindow,
+        OpenInEditor
     }
 
     static bool IsPane(HitKind kind) =>
@@ -670,6 +707,13 @@ sealed partial class Browser
         // the results', is run.
         if (tab.Found != null &&
             !ForResults(id))
+        {
+            return;
+        }
+
+        // A zip is shown, not changed, and is a folder to nothing but Lode.
+        if (tab.InZip &&
+            !ForZip(id))
         {
             return;
         }
@@ -735,17 +779,24 @@ sealed partial class Browser
                 TogglePin(tab.Folder);
                 break;
             case (int) Command.Search:
+                // Over a diff, the key finds in the diff: the folder's rows are under it.
                 ShowingOptions = false;
+                if (CanFindInDiff)
+                {
+                    OpenDiffFind();
+                    break;
+                }
+
                 TypingIn = Typing.Search;
                 break;
             case (int) Command.FindInFiles:
                 FindInFiles();
                 break;
             case (int) Command.FindNext:
-                NextMatch(true);
+                FindStep(true);
                 break;
             case (int) Command.FindPrevious:
-                NextMatch(false);
+                FindStep(false);
                 break;
             case (int) Command.NewTab:
                 Show(AddTab(tab.Folder));
@@ -775,6 +826,10 @@ sealed partial class Browser
                 {
                     OpenEntry(picked[0]);
                 }
+                else if (tab.InZip)
+                {
+                    OpenFromZip(tab, picked);
+                }
                 else
                 {
                     foreach (var entry in picked.Where(_ => !_.IsDirectory || IsBundle(_.Name)))
@@ -790,6 +845,9 @@ sealed partial class Browser
                     AddTab(entry.FullPath);
                 }
 
+                break;
+            case (int) Command.OpenInEditor:
+                EditPicked(picked);
                 break;
             case (int) Command.Back:
                 GoBack();
@@ -813,7 +871,7 @@ sealed partial class Browser
                 ShowHidden(!settings.ShowHidden);
                 break;
             case (int) Command.Reveal:
-                head.Reveal(picked.Count == 0 ? tab.Folder : picked[0].FullPath);
+                head.Reveal(Revealed(tab, picked));
                 break;
             case (int) Command.Terminal:
                 head.OpenTerminal(picked is [{ IsDirectory: true } folder] ? folder.FullPath : tab.Folder);
@@ -821,15 +879,21 @@ sealed partial class Browser
             case (int) Command.NewFolder:
                 NewFolder();
                 break;
+            // A file promoted to a repository's root is a shortcut to it there, which is not
+            // where to rename it or delete it, as its menu says by not offering to.
             case (int) Command.Rename:
-                if (picked.Count == 1)
+                if (picked is [{Promoted: false} renamed])
                 {
-                    Rename(picked[0]);
+                    Rename(renamed);
                 }
 
                 break;
             case (int) Command.Trash:
-                Trash(picked);
+                if (!picked.Any(_ => _.Promoted))
+                {
+                    Trash(picked);
+                }
+
                 break;
             case (int) Command.Compress:
                 Compress(tab, picked);
@@ -1013,7 +1077,7 @@ sealed partial class Browser
             case HitKind.DiffRow or HitKind.DiffTick when hit.Tab == tab:
                 DiffMenu(hit, input);
                 return;
-            case HitKind.DiffArea or HitKind.DiffClose or HitKind.DiffButton:
+            case HitKind.DiffArea or HitKind.DiffClose or HitKind.DiffButton or HitKind.DiffOptions or HitKind.DiffExpandUp or HitKind.DiffExpandDown or HitKind.DiffFindButton:
                 return;
         }
 
@@ -1043,33 +1107,55 @@ sealed partial class Browser
             [
                 new((int) Command.Open, "Open")
             ];
-            apps = AddOpenWithMenu(items, picked);
-            if (picked.Any(_ => _.IsDirectory))
+            if (tab.InZip)
             {
-                items.Add(new((int) Command.OpenInTab, "Open in New Tab"));
+                items = ZipRowMenu(picked);
             }
-
-            // Something the search box found is somewhere beneath: its folder is a click away.
-            if (tab.Filter.Length > 0 &&
-                single)
+            else
             {
-                items.Add(new(showInFolder, "Show in Enclosing Folder"));
-            }
+                apps = AddOpenWithMenu(items, picked);
 
-            items.Add(MenuEntry.Line());
-            items.Add(new((int) Command.Reveal, "Reveal in Finder"));
-            items.Add(new((int) Command.Terminal, "Open in Terminal"));
-            items.Add(new((int) Command.CopyPath, single ? "Copy Path" : "Copy Paths"));
-            if (picked is [{IsDirectory: true} folder])
-            {
-                items.Add(new(pinPicked, PinTitle(IsPinned(folder.FullPath))));
-            }
+                // Text files, in the editor of Settings, where there is one: with none it would
+                // do as Open does.
+                if (AllText(picked) &&
+                    Editors.Chosen(settings) is { } editor)
+                {
+                    items.Add(new((int) Command.OpenInEditor, $"Open in {editor.Name}"));
+                }
 
-            items.Add(MenuEntry.Line());
-            AddArchiveMenu(items, picked);
-            items.Add(MenuEntry.Line());
-            items.Add(new((int) Command.Rename, "Rename…", Disabled: !single));
-            items.Add(new((int) Command.Trash, "Move to Trash"));
+                if (picked.Any(_ => _.IsDirectory))
+                {
+                    items.Add(new((int) Command.OpenInTab, "Open in New Tab"));
+                }
+
+                // Something the search box found is somewhere beneath: its folder is a click away.
+                if (tab.Filter.Length > 0 &&
+                    single)
+                {
+                    items.Add(new(showInFolder, "Show in Enclosing Folder"));
+                }
+
+                items.Add(MenuEntry.Line());
+                items.Add(new((int) Command.Reveal, "Reveal in Finder"));
+                items.Add(new((int) Command.Terminal, "Open in Terminal"));
+                items.Add(new((int) Command.CopyPath, single ? "Copy Path" : "Copy Paths"));
+                if (picked is [{IsDirectory: true} folder])
+                {
+                    items.Add(new(pinPicked, PinTitle(IsPinned(folder.FullPath))));
+                }
+
+                items.Add(MenuEntry.Line());
+                AddArchiveMenu(items, picked);
+                items.Add(MenuEntry.Line());
+                var promoted = picked.Any(_ => _.Promoted);
+                items.Add(new((int) Command.Rename, "Rename…", Disabled: !single || promoted));
+                items.Add(new((int) Command.Trash, "Move to Trash", Disabled: promoted));
+            }
+        }
+        else if (hit.Kind == HitKind.List && tab.InZip)
+        {
+            tab.Selected.Clear();
+            items = ZipListMenu(tab);
         }
         else if (hit.Kind == HitKind.List)
         {
@@ -1158,6 +1244,20 @@ sealed partial class Browser
                  Path.GetDirectoryName(path) is { } folder)
         {
             Navigate(folder, path);
+        }
+        else if (Zip.Split(path) is {Inner.Length: > 0} inZip &&
+                 Zip.Find(inZip) is var kind and not Zip.Kind.Missing &&
+                 Path.GetDirectoryName(path) is { } within)
+        {
+            // Somewhere in a zip: a folder of it is gone into, and a file shown in its folder.
+            if (kind == Zip.Kind.Folder)
+            {
+                Navigate(Path.TrimEndingDirectorySeparator(path));
+            }
+            else
+            {
+                Navigate(within, path);
+            }
         }
         else
         {

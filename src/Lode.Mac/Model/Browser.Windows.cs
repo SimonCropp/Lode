@@ -43,6 +43,9 @@ sealed partial class Browser
     // Null while it is along the row.
     PointF? tabOff;
 
+    // Whether the tab dragged is over the sidebar, where letting go pins its folder.
+    bool tabPins;
+
     // How far from the row the pointer goes before the tab is off it.
     const float offRow = 24;
 
@@ -97,11 +100,39 @@ sealed partial class Browser
     /// Opens the tabs a window had, those whose folders are still there, with the one that
     /// showed in front, or the home folder where none is.
     /// </summary>
-    public void Restore(IReadOnlyList<string> folders, int active)
+    public void Restore(IReadOnlyList<string> folders, int active, IReadOnlyList<DateTimeOffset> lastShown)
     {
-        foreach (var folder in folders.Where(Directory.Exists))
+        // The tab that was in front is as many along as there are tabs before it still to open:
+        // one whose folder has gone since leaves those after it a place earlier.
+        var time = Now;
+        var front = 0;
+        var saved = lastShown.Count == folders.Count;
+        var shown = new List<DateTimeOffset>();
+        for (var index = 0; index < folders.Count; index++)
         {
-            AddTab(folder);
+            if (!IsFolder(folders[index]))
+            {
+                continue;
+            }
+
+            if (index < active)
+            {
+                front++;
+            }
+
+            AddTab(folders[index]);
+
+            // Not after now, which a clock put back would leave: the tab would stay until the
+            // clock caught up.
+            if (saved &&
+                lastShown[index] < time)
+            {
+                shown.Add(lastShown[index]);
+            }
+            else
+            {
+                shown.Add(time);
+            }
         }
 
         if (Tabs.Count == 0)
@@ -109,7 +140,25 @@ sealed partial class Browser
             AddTab(home);
         }
 
-        Show(Math.Clamp(active, 0, Tabs.Count - 1));
+        Show(Math.Clamp(front, 0, Tabs.Count - 1));
+
+        // Once the tab that was in front is: before, each was looked at as it was added.
+        foreach (var (tab, when) in Tabs.Zip(shown))
+        {
+            if (tab != Tab)
+            {
+                tab.LastShown = when;
+            }
+        }
+    }
+
+    // When each tab was last looked at, to save: the one showing until now.
+    List<DateTimeOffset> LastShown(IReadOnlyList<BrowserTab> tabs)
+    {
+        Tab.LastShown = Now;
+        return tabs
+            .Select(_ => _.LastShown)
+            .ToList();
     }
 
     /// <summary>
@@ -124,6 +173,7 @@ sealed partial class Browser
         var saved = new SavedWindow
         {
             Tabs = folders.Select(_ => _.Folder).ToList(),
+            TabsLastShown = LastShown(folders),
             ActiveTab = Math.Max(0, folders.IndexOf(Tab)),
             TreeWidth = settings.TreeWidth
         };
@@ -258,11 +308,14 @@ sealed partial class Browser
         x > Size.Width + offRow;
 
     // The button let go. A tab dragged off the row goes to the window it is over, or to one of
-    // its own.
+    // its own. Let go over the sidebar, its folder is pinned there, and the tab stays where it
+    // was.
     void DropTab()
     {
         var at = tabOff;
+        var pins = tabPins;
         tabOff = null;
+        tabPins = false;
         if (at is not { } point)
         {
             return;
@@ -272,6 +325,17 @@ sealed partial class Browser
             draggingTab &&
             Tabs.Contains(tab))
         {
+            if (pins)
+            {
+                if (!IsPinned(tab.Folder))
+                {
+                    TogglePin(tab.Folder);
+                }
+
+                Dirty = true;
+                return;
+            }
+
             Windows?.Dropped(this, tab, point);
             return;
         }
@@ -290,6 +354,13 @@ sealed partial class Browser
         }
 
         var palette = Palette;
+
+        // Over the sidebar, which is edged to say that letting go pins the folder there.
+        if (tabPins)
+        {
+            canvas.Stroke(RectangleF.Inflate(SidebarBounds, -3, -3), palette.Accent, 6);
+        }
+
         var width = Math.Min(TabWidth, 180);
         var bounds = new RectangleF(at.X - width / 2, at.Y - (tabsHeight - 8) / 2, width, tabsHeight - 8);
         canvas.Fill(bounds, palette.Background, 6);

@@ -5,6 +5,32 @@ sealed class BrowserTab(string folder)
 {
     public string Folder { get; set; } = folder;
 
+    /// <summary>
+    /// When the tab was last looked at: now, for the one showing, and for another when it last
+    /// was. What closing the tabs unused for a time goes by.
+    /// </summary>
+    public DateTimeOffset LastShown { get; set; }
+
+    // Whether the folder is a zip, or a folder in one, worked out once for each place gone to.
+    (string Folder, bool In)? inZip;
+
+    /// <summary>
+    /// Whether the folder shown is a zip, or a folder in one: shown as a folder, and not
+    /// changed.
+    /// </summary>
+    public bool InZip
+    {
+        get
+        {
+            if (inZip?.Folder != Folder)
+            {
+                inZip = (Folder, Found == null && Zip.IsArchivePath(Folder));
+            }
+
+            return inZip.Value.In;
+        }
+    }
+
     public List<string> Back { get; } = [];
 
     public List<string> Forward { get; } = [];

@@ -290,7 +290,9 @@ sealed partial class Browser
     // A folder gone to is among Recent, the latest first, unless it is in the sidebar anyway.
     void NoteRecent(string folder)
     {
+        // Not a zip, or a folder in one: the sidebar's are folders on disk.
         if (Locations.Same(folder, home) ||
+            Zip.IsArchivePath(folder) ||
             IsPinned(folder) ||
             places.Any(_ => !_.IsHeading && Locations.Same(_.Path, folder)))
         {

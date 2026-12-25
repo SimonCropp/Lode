@@ -162,7 +162,12 @@ sealed class TestWindow : IDisposable
             Root,
             Read,
             () => Clock,
-            ReadActions);
+            ReadActions)
+        {
+            // No editor installed, whatever the machine the tests run on has: a test of them
+            // says which there are.
+            Editors = new(["/Applications"], static _ => false)
+        };
 
     /// <summary>
     /// Another window over the same folders, with no tabs yet: one of several, for a test of
@@ -465,7 +470,7 @@ sealed class TestWindow : IDisposable
             .Where(IsShown)
             .GroupBy(_ => (int) Math.Round(_.Bounds.Y + _.Bounds.Height / 2))
             .OrderBy(_ => _.Key)
-            .Select(line => $"  {string.Join("  ", line.OrderBy(_ => _.Bounds.X).Select(Part))}".TrimEnd());
+            .Select(line => $"  {string.Join("  ", Joined(line.OrderBy(_ => _.Bounds.X)).Select(Part))}".TrimEnd());
         return string.Join('\n', lines);
 
         bool IsShown(CanvasItem item) =>
@@ -473,6 +478,56 @@ sealed class TestWindow : IDisposable
             item.Kind == ItemKind.Image ||
             IsBox(item) ||
             IsDashed(item);
+
+        // A line's code is drawn a run at a time, one for each colour, each where the one
+        // before it ends or as many columns on as there are spaces between them: read back
+        // as the one line they are.
+        IEnumerable<CanvasItem> Joined(IEnumerable<CanvasItem> line)
+        {
+            var character = Head.Width("0", FontRole.Mono);
+            CanvasItem? run = null;
+            foreach (var item in line)
+            {
+                if (run is { } before &&
+                    IsCode(before, character) &&
+                    IsCode(item, character))
+                {
+                    var between = (item.Bounds.X - before.Bounds.X) / character - before.Text.Length;
+                    var spaces = (int) Math.Round(between);
+                    if (spaces >= 0 &&
+                        Math.Abs(between - spaces) < 0.05f)
+                    {
+                        var text = $"{before.Text}{new string(' ', spaces)}{item.Text}";
+                        run = before with
+                        {
+                            Text = text,
+                            Bounds = before.Bounds with
+                            {
+                                Width = (text.Length + 2) * character
+                            }
+                        };
+                        continue;
+                    }
+                }
+
+                if (run is { } done)
+                {
+                    yield return done;
+                }
+
+                run = item;
+            }
+
+            if (run is { } last)
+            {
+                yield return last;
+            }
+        }
+
+        // A run of code is left two columns more than its characters take.
+        static bool IsCode(CanvasItem item, float character) =>
+            item is {Kind: ItemKind.Text, Font: FontRole.Mono, Flags: ItemFlags.None} &&
+            Math.Abs(item.Bounds.Width - (item.Text.Length + 2) * character) < 0.05f;
 
         static bool IsBox(CanvasItem item) =>
             item is {Kind: ItemKind.Stroke, Bounds: {Width: 12, Height: 12}};
@@ -947,6 +1002,12 @@ sealed class TestWindow : IDisposable
 
         return items;
     }
+
+    /// <summary>
+    /// What each box to type in says, in the order they are drawn: the search box first.
+    /// </summary>
+    public IReadOnlyList<string> Fields() =>
+        Browser.Draw().Fields.Select(_ => _.Text).ToList();
 
     public void Type(string text)
     {

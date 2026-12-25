@@ -183,6 +183,76 @@ public class OptionsTests
         await Assert.That(window.Settings.FetchInBackground).IsTrue();
     }
 
+    [Test]
+    public async Task ClosingTabsNotLookedAtIsSwitchedOnAndOff()
+    {
+        using var window = TestWindow.Open();
+        window.Run(Browser.Command.Options);
+
+        window.Click("Close tabs not looked at");
+        var on = window.Settings.CloseUnusedTabs;
+        window.Click("Close tabs not looked at");
+
+        await Assert.That(on).IsTrue();
+        await Assert.That(window.Settings.CloseUnusedTabs).IsFalse();
+    }
+
+    // At least an hour: none would close every tab the moment it stopped showing.
+    [Test]
+    public async Task HowLongATabGoesUnlookedAtIsAskedForInHours()
+    {
+        using var window = TestWindow.Open();
+        window.Run(Browser.Command.Options);
+        window.Head.PromptAnswers.Enqueue("6");
+        window.Head.PromptAnswers.Enqueue("0");
+        window.Head.PromptAnswers.Enqueue("soon");
+        window.Head.PromptAnswers.Enqueue(null);
+
+        window.Click("Close them after");
+        var six = (window.Settings.UnusedTabHours, window.Svg().Contains(">6 hours<"));
+        window.Click("Close them after");
+        window.Click("Close them after");
+        window.Click("Close them after");
+
+        await Assert.That(window.Head.Log).IsEquivalentTo(
+        [
+            "prompt: Close Tabs Not Looked At [24]",
+            "prompt: Close Tabs Not Looked At [6]",
+            "prompt: Close Tabs Not Looked At [6]",
+            "prompt: Close Tabs Not Looked At [6]"
+        ]);
+        await Assert.That(six).IsEqualTo((6, true));
+        await Assert.That(window.Settings.UnusedTabHours).IsEqualTo(6);
+    }
+
+    // More settings than the window has room for: the wheel brings the rest up, under the
+    // heading, which stays.
+    [Test]
+    public async Task TheSettingsScrollWhereTheWindowIsTooShortForThemAll()
+    {
+        using var window = TestWindow.Open();
+        window.Browser.Size = new(900, 400);
+        window.Run(Browser.Command.Options);
+        var page = window.Find("Code folder");
+        await Assert.That(window.Svg()).DoesNotContain(">Purge keeps<");
+        await Assert.That(window.Browser.Draw().Scrollers.Count(_ => _.Id == 10)).IsEqualTo(1);
+
+        window.Browser.Handle(new(InputKind.Wheel, X: page.X, Y: page.Y + 60, Amount: 100));
+
+        await Assert.That(window.Svg()).Contains(">Purge keeps<");
+        await Assert.That(window.Svg()).Contains(">Settings<");
+
+        // One scrolled up under the heading is not clicked through it.
+        var done = window.Find("Done");
+        window.ClickAt(new(page.X, done.Y));
+        await Assert.That(window.Head.Log).IsEmpty();
+        await Assert.That(window.Browser.ShowingOptions).IsTrue();
+
+        // And the scroller's own knob goes back to the top.
+        window.Browser.Handle(new(InputKind.ScrollTo, Id: 10, Value: 0));
+        await Assert.That(window.Svg()).Contains(">Code folder<");
+    }
+
     // No less than five minutes, nor more than a day, as the Windows head's Options has it.
     [Test]
     public async Task HowOftenToFetchIsAskedForInMinutes()

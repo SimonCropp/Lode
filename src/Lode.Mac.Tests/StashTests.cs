@@ -26,7 +26,7 @@ public class StashTests
                   No uncommitted changes
                   [chevron.down]  Stashed changes (1)
                   [tray.and.arrow.down]  An idea  just now
-                  Summary (required)
+                  Summary (required)  [person.badge.plus]
                   Description
                   Commit to main
                 """.Replace("\r\n", "\n"));
@@ -75,7 +75,7 @@ public class StashTests
                   [chevron.down]  Stashed changes (2)
                   [tray.and.arrow.down]  Another  9 months
                   [tray.and.arrow.down]  An idea  9 months
-                  Summary (required)
+                  Summary (required)  [person.badge.plus]
                   Description
                   Commit to main
                 """.Replace("\r\n", "\n"));

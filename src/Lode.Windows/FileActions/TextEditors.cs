@@ -344,21 +344,9 @@ static class TextEditors
         }
     }
 
-    // Common text formats whose type Windows may not know as text.
-    static HashSet<string> textExtensions =
-    [
-        with(StringComparer.OrdinalIgnoreCase),
-        ".txt", ".md", ".markdown", ".log", ".csv", ".tsv",
-        ".json", ".jsonc", ".xml", ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".config", ".env",
-        ".editorconfig", ".gitignore", ".gitattributes",
-        ".cs", ".csx", ".csproj", ".props", ".targets", ".sln", ".slnx", ".vb", ".fs", ".fsx",
-        ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".css", ".scss", ".less", ".html", ".htm",
-        ".py", ".rb", ".go", ".rs", ".java", ".kt", ".c", ".h", ".cpp", ".hpp", ".swift", ".php", ".sql",
-        ".ps1", ".psm1", ".psd1", ".bat", ".cmd", ".sh", ".svg"
-    ];
-
     /// <summary>
-    /// True for a file to offer Edit on: a known text extension, or one Windows says is text.
+    /// True for a file to offer Edit on: a known text extension, as <see cref="TextFiles"/> has
+    /// them, or one Windows says is text.
     /// </summary>
     public static bool IsText(string path) =>
         IsText(path, RememberedPerceivedType);
@@ -385,7 +373,7 @@ static class TextEditors
             return false;
         }
 
-        return textExtensions.Contains(extension) ||
+        return TextFiles.HasTextExtension(path) ||
                string.Equals(perceivedType(extension), "text", StringComparison.OrdinalIgnoreCase);
     }
 

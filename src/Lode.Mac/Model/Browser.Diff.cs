@@ -1,13 +1,18 @@
 // The diff of a file picked in Changes, or of one changed by the commit picked in History, drawn
-// in place of the folder's rows, beside the pane it was picked in: its lines one above the other,
-// each with the number it has on either side, what was added and deleted in their colours, and,
-// of a change not yet committed, a box by each to say whether it goes in the commit.
+// in place of the folder's rows, beside the pane it was picked in: its lines one above the other
+// or the old beside the new, each with the number it has on either side, what was added and
+// deleted in their colours, the code in its language's, and, of a change not yet committed, a
+// box by each to say whether it goes in the commit. Its rows are drawn in Browser.DiffRows.cs.
 
 sealed partial class Browser
 {
     const int diffScroller = 9;
     const float diffRowHeight = 18;
     const float diffHeadHeight = 30;
+    const float diffHintHeight = 22;
+
+    // How far the arrow keys, and a notch of a wheel turned sideways, take the lines across.
+    const int diffColumnsAcross = 4;
 
     sealed class DiffShown
     {
@@ -19,11 +24,33 @@ sealed partial class Browser
         public GitCommit? Commit { get; init; }
 
         /// <summary>
+        /// What the diff is read from in place of git: what Find in Files' Replace would make
+        /// of a file, before anything is replaced. Null for a change of a repository's.
+        /// </summary>
+        public IDiffPreview? Preview { get; set; }
+
+        /// <summary>
         /// Null until it is read.
         /// </summary>
         public FileDiff? Diff { get; set; }
 
+        /// <summary>
+        /// The diff laid out as it was read: its hunks alone, with no more of the file shown
+        /// around them.
+        /// </summary>
+        public DiffLayout? AsRead { get; set; }
+
+        /// <summary>
+        /// The diff laid out as it is shown: as it was read, or with more of the file around
+        /// its hunks.
+        /// </summary>
         public DiffLayout? Layout { get; set; }
+
+        /// <summary>
+        /// Whether it was read with changes in whitespace alone left out. No line of it is
+        /// picked or discarded then: git would be handed a patch it didn't make.
+        /// </summary>
+        public bool HideWhitespace { get; set; }
 
         // A picture as it was and as it is, each in a file for the renderer to draw from.
         public string? Before { get; set; }
@@ -36,6 +63,26 @@ sealed partial class Browser
         public int First { get; set; }
 
         public float Wheel { get; set; }
+
+        /// <summary>
+        /// The first column shown, of lines too long for the width: whole columns are scrolled.
+        /// </summary>
+        public int Left { get; set; }
+
+        public float WheelAcross { get; set; }
+
+        /// <summary>
+        /// How many rows, and how many columns of a line, fitted when it was last drawn: what
+        /// a match is brought into view by.
+        /// </summary>
+        public int RowsFit { get; set; }
+
+        public int ColumnsFit { get; set; }
+
+        /// <summary>
+        /// What its rows have of what the find bar looks for. Null with nothing looked for.
+        /// </summary>
+        public DiffFound? Found { get; set; }
 
         /// <summary>
         /// Whether it was asked to be shown though it is too big to show straight away.
@@ -55,14 +102,28 @@ sealed partial class Browser
     {
         get
         {
-            if (Pane == GitPane.None ||
-                ShowingOptions ||
+            if (ShowingOptions ||
                 Tabs.Count == 0 ||
-                Tab.Found != null ||
+                Body.Width < 1)
+            {
+                return null;
+            }
+
+            // Over Find Results, what Replace would make of one of the files found.
+            if (Tab.Found is { } found)
+            {
+                if (found == previewOf)
+                {
+                    return previewPanes.Diff;
+                }
+
+                return null;
+            }
+
+            if (Pane == GitPane.None ||
                 Tab.Git.Repo is not { } repo ||
                 !repoPanes.TryGetValue(repo, out var state) ||
-                state.Diff is not { } diff ||
-                Body.Width < 1)
+                state.Diff is not { } diff)
             {
                 return null;
             }
@@ -79,6 +140,31 @@ sealed partial class Browser
 
     internal bool ShowingDiff => ShownDiff != null;
 
+    // Where the diff shown is kept: with a repository's panes, or, what Replace would make of a
+    // file found, with the results it is of, the file's folder in the repository's place.
+    (string Repo, RepoPanes State)? DiffHome
+    {
+        get
+        {
+            if (Tab.Found is { } found)
+            {
+                if (found == previewOf)
+                {
+                    return (previewFolder, previewPanes);
+                }
+
+                return null;
+            }
+
+            if (Tab.Git.Repo is { } repo)
+            {
+                return (repo, PanesOf(repo));
+            }
+
+            return null;
+        }
+    }
+
     internal RectangleF DiffBounds
     {
         get
@@ -92,9 +178,12 @@ sealed partial class Browser
         new(bounds.X, bounds.Y + diffHeadHeight, bounds.Width, Math.Max(0, bounds.Height - diffHeadHeight));
 
     // Lines are picked of a change not yet committed, but part way through a merge, when git
-    // commits everything.
+    // commits everything, and with whitespace changes hidden, when the lines shown are not the
+    // patch git would be handed.
     static bool CanPick(RepoPanes state, DiffShown shown) =>
         shown.Commit == null &&
+        shown.Preview == null &&
+        !shown.HideWhitespace &&
         !state.Changes.Merging;
 
     void ShowDiff(string repo, RepoPanes state, Change file, GitCommit? commit)
@@ -121,9 +210,21 @@ sealed partial class Browser
     {
         var asked = ++shown.Asked;
         var evenIfLarge = shown.EvenIfLarge;
-        var source = new DiffSource(repo, shown.File, shown.Commit, state.Changes.HasCommits, state.Changes.Merging);
+        var hideWhitespace = settings.DiffHideWhitespace;
+        var split = settings.DiffSplit;
+        var source = new DiffSource(repo, shown.File, shown.Commit, state.Changes.HasCommits, state.Changes.Merging)
+        {
+            Preview = shown.Preview
+        };
+
+        // A preview is of two texts, with no git to leave the whitespace out.
+        if (source.Preview != null)
+        {
+            hideWhitespace = false;
+        }
+
         Read(
-            () => ReadDiffOf(source, evenIfLarge),
+            () => ReadDiffOf(source, hideWhitespace, split, evenIfLarge),
             read =>
             {
                 if (state.Diff != shown ||
@@ -132,21 +233,57 @@ sealed partial class Browser
                     return;
                 }
 
+                // Shown more of the file than its hunks, it is shown as much of it again: read
+                // again as the file changes, the lines brought in would otherwise go.
+                var layout = read.Layout;
+                if (layout is {Lines: { } lines} &&
+                    shown is {AsRead: { } before, Layout: { } expanded} &&
+                    !ReferenceEquals(before.Hunks, expanded.Hunks))
+                {
+                    layout = Relaid(layout, DiffExpansion.ExpandAsShown(layout.Hunks, expanded.Hunks, lines), layout.Split);
+                }
+
                 shown.Diff = read.Diff;
-                shown.Layout = read.Layout;
+                shown.AsRead = read.Layout;
+                shown.Layout = layout;
+                shown.HideWhitespace = hideWhitespace;
                 shown.Before = read.Before;
                 shown.After = read.After;
                 Dirty = true;
             });
     }
 
-    static (FileDiff Diff, DiffLayout? Layout, string? Before, string? After) ReadDiffOf(DiffSource source, bool evenIfLarge)
+    // Everything that takes as long as the diff is big, off the main thread: reading it, laying
+    // it out, and going through the file for its code's colours. The file's lines are read with
+    // it, for the arrows that show more of it, where it is small enough to.
+    static (FileDiff Diff, DiffLayout? Layout, string? Before, string? After) ReadDiffOf(DiffSource source, bool hideWhitespace, bool split, bool evenIfLarge)
     {
-        var diff = GitFileDiff.Read(source, false, evenIfLarge, Cancel.None);
+        FileDiff diff;
+        IReadOnlyList<string>? previewed = null;
+        if (source.Preview is { } preview)
+        {
+            (diff, previewed) = preview.Read(evenIfLarge);
+        }
+        else
+        {
+            diff = GitFileDiff.Read(source, hideWhitespace, evenIfLarge, Cancel.None);
+        }
+
         switch (diff)
         {
             case TextDiff text:
-                return (diff, DiffLayout.Of(text, null, false), null, null);
+                var lines = previewed;
+                if (source.Preview == null)
+                {
+                    lines = GitFileDiff.NewLines(source);
+                }
+
+                var layout = DiffLayout.Of(text, lines, split);
+                layout = layout with
+                {
+                    Syntax = DiffSyntax.Of(source.File.Path, layout.Hunks, layout.Lines)
+                };
+                return (diff, layout, null, null);
             case ImageDiff image:
                 try
                 {
@@ -204,11 +341,12 @@ sealed partial class Browser
 
     void CloseDiff()
     {
-        if (Tab.Git.Repo is { } repo &&
-            repoPanes.TryGetValue(repo, out var state))
+        if (DiffHome is var (_, state))
         {
             state.Diff = null;
         }
+
+        diffFinding = false;
     }
 
     void DrawDiff(Canvas canvas, BrowserTab tab, string repo, RepoPanes state, DiffShown shown)
@@ -224,6 +362,22 @@ sealed partial class Browser
                 Say(canvas, area, "Reading the diff…");
                 break;
             case TextDiff text when shown.Layout is { } layout:
+                if (diffFinding)
+                {
+                    area = DrawDiffFind(canvas, tab, shown, layout, area);
+                }
+
+                // Why no line has a box to pick it, where one would expect them.
+                if (shown is {Commit: null, Preview: null, HideWhitespace: true} &&
+                    !state.Changes.Merging)
+                {
+                    var hint = new RectangleF(area.X, area.Y, area.Width, diffHintHeight);
+                    canvas.Fill(hint, palette.Chrome);
+                    canvas.Fill(new(hint.X, hint.Bottom - 1, hint.Width, 1), palette.Edge);
+                    canvas.Text(new(hint.X + 12, hint.Y, Math.Max(0, hint.Width - 24), hint.Height - 1), "Lines can’t be picked with whitespace changes hidden.", palette.Dim, FontRole.Small);
+                    area = new(area.X, hint.Bottom, area.Width, Math.Max(0, area.Bottom - hint.Bottom));
+                }
+
                 DrawDiffRows(canvas, tab, repo, state, shown, text, layout, area);
                 break;
             case ImageDiff:
@@ -260,12 +414,29 @@ sealed partial class Browser
         }
 
         canvas.Symbol(RectangleF.Inflate(close, -5, -5), "xmark", palette.Dim);
-        canvas.Tip(close, "Back to the files (Esc)");
+        var back = "Back to the files (Esc)";
+        if (shown.Preview != null)
+        {
+            back = "Back to the results (Esc)";
+        }
+
+        canvas.Tip(close, back);
         hits.Add(new(close, HitKind.DiffClose, Tab: tab));
 
         var right = close.X - 8;
         if (shown.Diff is TextDiff counted)
         {
+            // How a diff of text is shown, which is how every one is from then on.
+            var options = new RectangleF(right - 20, bar.Y + 5, 20, 20);
+            if (Hovered(options))
+            {
+                canvas.Fill(options, palette.Hover, 4);
+            }
+
+            canvas.Symbol(RectangleF.Inflate(options, -3, -3), "ellipsis.circle", palette.Dim);
+            canvas.Tip(options, "How the diff is shown");
+            hits.Add(new(options, HitKind.DiffOptions, Tab: tab));
+            right = options.X - 8;
             var deleted = $"−{counted.Deleted:N0}";
             var added = $"+{counted.Added:N0}";
             var deletedWidth = head.Width(deleted, FontRole.Small) + 2;
@@ -281,6 +452,11 @@ sealed partial class Browser
         if (shown.Commit is { } commit)
         {
             title = $"{title} · {commit.ShortSha}";
+        }
+
+        if (shown.Preview != null)
+        {
+            title = $"{title} · as Replace would leave it";
         }
 
         canvas.Text(new(bar.X + 32, bar.Y, Math.Max(0, right - bar.X - 32), bar.Height), title, palette.Text, FontRole.Bold, ItemFlags.TruncateMiddle);
@@ -320,150 +496,6 @@ sealed partial class Browser
         }
     }
 
-    void DrawDiffRows(Canvas canvas, BrowserTab tab, string repo, RepoPanes state, DiffShown shown, TextDiff diff, DiffLayout layout, RectangleF area)
-    {
-        var palette = Palette;
-        var rows = layout.Rows;
-        var visible = Math.Max(0, (int) (area.Height / diffRowHeight));
-        shown.First = Math.Clamp(shown.First, 0, Math.Max(0, rows.Count - visible));
-        var scroller = rows.Count > visible ? head.ScrollerWidth : 0;
-        var right = area.Right - scroller;
-
-        // Every character of the font is as wide as every other, so where a part of a line is
-        // comes from how many columns are before it.
-        var character = head.Width("0", FontRole.Mono);
-        var digits = Math.Max(2, TextDiff.MaxLineNumberOf(layout.Hunks).ToString(CultureInfo.InvariantCulture).Length);
-        var number = digits * character + 10;
-        LinePicks? picks = null;
-        float gutter = 0;
-        if (CanPick(state, shown))
-        {
-            picks = CommitDrafts.PicksToShow(repo, shown.File.Path, diff);
-            gutter = 24;
-        }
-
-        var numbers = area.X + gutter;
-        var sign = numbers + number * 2 + 6;
-        var content = sign + character * 2;
-        var dark = Dark;
-        for (var index = shown.First; index < Math.Min(rows.Count, shown.First + visible); index++)
-        {
-            var row = rows[index];
-            var line = new RectangleF(area.X, area.Y + (index - shown.First) * diffRowHeight, right - area.X, diffRowHeight);
-            var tick = new RectangleF(line.X + 6, line.Y + 3, 12, 12);
-            if (row.Kind == DiffRowKind.Hunk)
-            {
-                var hunk = layout.Hunks[row.HunkIndex];
-                canvas.Fill(line, palette.Chrome);
-                canvas.Text(new(numbers + 8, line.Y, Math.Max(0, line.Right - numbers - 12), line.Height), hunk.Heading, palette.Dim, FontRole.Mono);
-                if (picks != null)
-                {
-                    var lines = PickableOf(hunk);
-                    var picked = lines.Count(picks.IsPicked);
-                    if (lines.Count > 0)
-                    {
-                        DrawTick(canvas, tick, picked == lines.Count, picked > 0 && picked < lines.Count, false);
-                        hits.Add(new(new(line.X, line.Y, gutter, line.Height), HitKind.DiffTick, index, Tab: tab));
-                    }
-                }
-
-                hits.Add(new(line, HitKind.DiffRow, index, Tab: tab));
-                continue;
-            }
-
-            var added = row.Kind == DiffRowKind.Added;
-            var deleted = row.Kind == DiffRowKind.Deleted;
-            var shownLine = row.After ?? row.Before;
-            if (deleted)
-            {
-                shownLine = row.Before;
-            }
-
-            if (shownLine == null)
-            {
-                continue;
-            }
-
-            var changed = added ? row.AfterChanged : row.BeforeChanged;
-            var text = shownLine.Content;
-            if (added || deleted)
-            {
-                canvas.Fill(line, DiffColors.Line(added, dark));
-                if (changed is { } range &&
-                    range.Start + range.Length <= text.Length)
-                {
-                    var from = DiffRows.Columns(text.AsSpan(0, range.Start));
-                    var to = DiffRows.Columns(text.AsSpan(range.Start, range.Length), from);
-                    var lit = new RectangleF(content + from * character, line.Y, (to - from) * character, line.Height);
-                    lit = RectangleF.Intersect(lit, new(content, line.Y, Math.Max(0, line.Right - content), line.Height));
-                    if (lit.Width > 0)
-                    {
-                        canvas.Fill(lit, DiffColors.Changed(added, dark));
-                    }
-                }
-
-                canvas.Text(new(sign, line.Y, character * 2, line.Height), added ? "+" : "-", added ? palette.Added : palette.Deleted, FontRole.Mono);
-                if (picks != null &&
-                    shownLine.Index is { } pickable)
-                {
-                    DrawTick(canvas, tick, picks.IsPicked(pickable), false, false);
-                    hits.Add(new(new(line.X, line.Y, gutter, line.Height), HitKind.DiffTick, index, Tab: tab));
-                }
-            }
-
-            if (!added &&
-                shownLine.OldNumber is { } old)
-            {
-                canvas.Text(new(numbers, line.Y, number - 4, line.Height), old.ToString(CultureInfo.InvariantCulture), palette.Dim, FontRole.Mono, ItemFlags.Right);
-            }
-
-            if (!deleted &&
-                shownLine.NewNumber is { } now)
-            {
-                canvas.Text(new(numbers + number, line.Y, number - 4, line.Height), now.ToString(CultureInfo.InvariantCulture), palette.Dim, FontRole.Mono, ItemFlags.Right);
-            }
-
-            // The numbers set off from the line, which a hunk's heading runs across.
-            canvas.Fill(new(sign - 4, line.Y, 1, line.Height), palette.Edge);
-            canvas.Text(new(content, line.Y, Math.Max(0, line.Right - content - 4), line.Height), Expanded(text), palette.Text, FontRole.Mono);
-            hits.Add(new(line, HitKind.DiffRow, index, Tab: tab));
-        }
-
-        if (scroller > 0)
-        {
-            canvas.Scrollers.Add(new(
-                diffScroller,
-                new(area.Right - scroller, area.Y, scroller, visible * diffRowHeight),
-                (int) (shown.First * diffRowHeight),
-                (int) (visible * diffRowHeight),
-                (int) (rows.Count * diffRowHeight)));
-        }
-    }
-
-    // A line with each tab taken up to the next column that is a multiple of four, as it is
-    // counted where a part of a line is lit.
-    static string Expanded(string text)
-    {
-        if (!text.Contains('\t'))
-        {
-            return text;
-        }
-
-        var builder = new StringBuilder(text.Length + 8);
-        foreach (var character in text)
-        {
-            if (character == '\t')
-            {
-                builder.Append(' ', 4 - builder.Length % 4);
-                continue;
-            }
-
-            builder.Append(character);
-        }
-
-        return builder.ToString();
-    }
-
     static List<int> PickableOf(DiffHunk hunk)
     {
         var lines = new List<int>();
@@ -479,8 +511,9 @@ sealed partial class Browser
     }
 
     // The lines a row stands for: its own, or, a hunk's heading, every one of the hunk's that
-    // was added or deleted.
-    static List<int> LinesOf(DiffLayout layout, int rowIndex)
+    // was added or deleted. Side by side a row can have a line on each side, and stands for the
+    // one on the side asked for.
+    static List<int> LinesOf(DiffLayout layout, int rowIndex, bool old)
     {
         if (rowIndex < 0 ||
             rowIndex >= layout.Rows.Count)
@@ -494,13 +527,7 @@ sealed partial class Browser
             return PickableOf(layout.Hunks[row.HunkIndex]);
         }
 
-        var line = row.After;
-        if (row.Kind == DiffRowKind.Deleted)
-        {
-            line = row.Before;
-        }
-
-        if (line is {IsChange: true, Index: { } index})
+        if (LineOf(row, old) is {IsChange: true, Index: { } index})
         {
             return [index];
         }
@@ -508,33 +535,214 @@ sealed partial class Browser
         return [];
     }
 
+    // A row's line on a side: the old file's or the new one's, and the one it has where it
+    // has none on that side.
+    static DiffLine? LineOf(DiffRow row, bool old)
+    {
+        if (old &&
+            row.Before != null)
+        {
+            return row.Before;
+        }
+
+        return row.After ?? row.Before;
+    }
+
     void ClickDiff(Hit hit)
     {
-        if (Tab.Git.Repo is not { } repo ||
+        if (DiffHome is not var (repo, state) ||
             ShownDiff is not { } shown)
         {
             return;
         }
 
-        var state = PanesOf(repo);
         switch (hit.Kind)
         {
             case HitKind.DiffClose:
-                state.Diff = null;
+                CloseDiff();
                 return;
             case HitKind.DiffButton:
                 shown.EvenIfLarge = true;
                 ReadDiff(repo, state, shown);
                 return;
             case HitKind.DiffTick:
-                TogglePicks(repo, state, shown, hit.Index);
+                TogglePicks(repo, state, shown, hit.Index, hit.Item is true);
                 return;
+            case HitKind.DiffOptions:
+                DiffOptions(repo, state, shown, hit);
+                return;
+            case HitKind.DiffFindButton:
+                ClickDiffFind(hit.Index);
+                return;
+            case HitKind.DiffExpandUp:
+                ExpandDiff(shown, hit.Index, true);
+                return;
+            case HitKind.DiffExpandDown:
+                ExpandDiff(shown, hit.Index, false);
+                return;
+        }
+    }
+
+    const int diffHideWhitespace = 1;
+    const int diffUnified = 2;
+    const int diffSideBySide = 3;
+    const int diffWholeFile = 4;
+    const int diffChangesOnly = 5;
+
+    // How a diff is shown, from the button in its bar: each is kept, for every diff after.
+    void DiffOptions(string repo, RepoPanes state, DiffShown shown, Hit hit)
+    {
+        var split = settings.DiffSplit;
+        List<MenuEntry> items =
+        [
+            new(diffHideWhitespace, "Hide Whitespace Changes", Checked: settings.DiffHideWhitespace, Disabled: shown.Preview != null),
+            MenuEntry.Line(),
+            new(diffUnified, "Unified", Checked: !split),
+            new(diffSideBySide, "Side by Side", Checked: split),
+            MenuEntry.Line(),
+            new(diffWholeFile, "Show the Whole File", Disabled: !CanExpand(shown)),
+            new(diffChangesOnly, "Show Only the Changes", Disabled: !IsExpanded(shown))
+        ];
+        DrawNow?.Invoke();
+        switch (head.Menu(items, hit.Bounds.X, hit.Bounds.Bottom + 2))
+        {
+            case diffHideWhitespace:
+                // Read again: it is git that leaves them out.
+                settings.DiffHideWhitespace = !settings.DiffHideWhitespace;
+                settings.Save();
+                ReadDiff(repo, state, shown);
+                break;
+            case diffUnified:
+                SplitDiff(shown, false);
+                break;
+            case diffSideBySide:
+                SplitDiff(shown, true);
+                break;
+            case diffWholeFile:
+                if (shown.Layout is {Lines: { } lines} layout &&
+                    DiffExpansion.ExpandWhole(layout.Hunks, lines) is { } whole)
+                {
+                    Reshow(shown, Relaid(layout, whole, layout.Split));
+                }
+
+                break;
+            case diffChangesOnly:
+                if (shown is {Layout: { } expanded, AsRead: { } read})
+                {
+                    Reshow(shown, Relaid(expanded, read.Hunks, expanded.Split));
+                }
+
+                break;
+        }
+    }
+
+    void SplitDiff(DiffShown shown, bool split)
+    {
+        if (settings.DiffSplit == split)
+        {
+            return;
+        }
+
+        settings.DiffSplit = split;
+        settings.Save();
+        if (shown.Layout is { } layout)
+        {
+            Reshow(shown, Relaid(layout, layout.Hunks, split));
+        }
+    }
+
+    // More of the file can be shown where its lines were read, and there is any of it the hunks
+    // leave out: between two of them, or above the only one.
+    static bool CanExpand(DiffShown shown) =>
+        shown.Layout is {Lines: not null} layout &&
+        (layout.Hunks.Count > 1 || layout.Hunks is [{Expansion: HunkExpansion.Up}]);
+
+    static bool IsExpanded(DiffShown shown) =>
+        shown is {AsRead: { } read, Layout: { } layout} &&
+        !ReferenceEquals(read.Hunks, layout.Hunks);
+
+    // Shows more of the file at a hunk's heading: above the hunk, or below the one before it.
+    // The rows above the heading are as they were, so what is at the top stays there.
+    static void ExpandDiff(DiffShown shown, int rowIndex, bool up)
+    {
+        if (shown.Layout is not {Lines: { } lines} layout ||
+            rowIndex < 0 ||
+            rowIndex >= layout.Rows.Count ||
+            layout.Rows[rowIndex].Kind != DiffRowKind.Hunk)
+        {
+            return;
+        }
+
+        var hunkIndex = layout.Rows[rowIndex].HunkIndex;
+        IReadOnlyList<DiffHunk>? expanded = null;
+        if (up)
+        {
+            expanded = DiffExpansion.Expand(layout.Hunks, hunkIndex, true, lines);
+        }
+        else if (layout.Hunks[hunkIndex].Expansion is HunkExpansion.Down or HunkExpansion.Both)
+        {
+            expanded = DiffExpansion.Expand(layout.Hunks, hunkIndex - 1, false, lines);
+        }
+
+        if (expanded != null)
+        {
+            shown.Layout = Relaid(layout, expanded, layout.Split);
+        }
+    }
+
+    // A diff laid out another way, with the line that was at the top still there: rows come
+    // and go above it, so the row it is on is not the row it was.
+    static void Reshow(DiffShown shown, DiffLayout layout)
+    {
+        int? oldNumber = null;
+        int? newNumber = null;
+        var heading = false;
+        if (shown.Layout is { } before)
+        {
+            for (var index = Math.Max(0, shown.First); index < before.Rows.Count; index++)
+            {
+                var row = before.Rows[index];
+                if (row.Kind != DiffRowKind.Hunk)
+                {
+                    oldNumber = row.Before?.OldNumber;
+                    newNumber = row.After?.NewNumber;
+                    break;
+                }
+
+                // A heading was at the top, over that line.
+                heading = true;
+            }
+        }
+
+        shown.Layout = layout;
+        for (var index = 0; index < layout.Rows.Count; index++)
+        {
+            var row = layout.Rows[index];
+            if (row.Kind == DiffRowKind.Hunk)
+            {
+                continue;
+            }
+
+            if (newNumber != null && row.After?.NewNumber == newNumber ||
+                oldNumber != null && row.Before?.OldNumber == oldNumber)
+            {
+                // Still over it, where the line still starts a hunk.
+                if (heading &&
+                    index > 0 &&
+                    layout.Rows[index - 1].Kind == DiffRowKind.Hunk)
+                {
+                    index--;
+                }
+
+                shown.First = index;
+                return;
+            }
         }
     }
 
     // A line's box ticks it into the commit or leaves it out, and a hunk's every line of the
     // hunk: all of them picked leaves them all out, and anything less picks the rest.
-    static void TogglePicks(string repo, RepoPanes state, DiffShown shown, int rowIndex)
+    static void TogglePicks(string repo, RepoPanes state, DiffShown shown, int rowIndex, bool old)
     {
         if (shown.Diff is not TextDiff diff ||
             shown.Layout is not { } layout ||
@@ -543,7 +751,7 @@ sealed partial class Browser
             return;
         }
 
-        var lines = LinesOf(layout, rowIndex);
+        var lines = LinesOf(layout, rowIndex, old);
         if (lines.Count == 0)
         {
             return;
@@ -559,7 +767,7 @@ sealed partial class Browser
 
     void DiffMenu(Hit hit, InputEvent input)
     {
-        if (Tab.Git.Repo is not { } repo ||
+        if (DiffHome is not var (repo, state) ||
             ShownDiff is not {Diff: TextDiff diff, Layout: { } layout} shown ||
             hit.Index < 0 ||
             hit.Index >= layout.Rows.Count)
@@ -567,31 +775,32 @@ sealed partial class Browser
             return;
         }
 
-        var state = PanesOf(repo);
         var row = layout.Rows[hit.Index];
         var hunk = layout.Hunks[row.HunkIndex];
-        var line = row.After;
-        if (row.Kind == DiffRowKind.Deleted)
-        {
-            line = row.Before;
-        }
+
+        // Side by side, the line of the side that was clicked.
+        var old = hit.Item is true;
+        var line = LineOf(row, old);
 
         // Lines are discarded of a change not yet committed, where git can take them out of
         // the file: not of one new to git, which has nothing to put back.
         var discardable = CanPick(state, shown) && LinePatch.CanDiscard(diff);
-        var own = LinesOf(layout, hit.Index);
+        var own = LinesOf(layout, hit.Index, old);
+        // Only what git has yet to commit has lines to discard: not a commit's, nor those of
+        // what Replace would write, which is in no file yet.
+        var uncommitted = shown is {Commit: null, Preview: null};
         var items = new List<MenuEntry>();
         if (row.Kind != DiffRowKind.Hunk)
         {
             items.Add(new(diffCopyLine, "Copy Line"));
-            if (shown.Commit == null)
+            if (uncommitted)
             {
                 items.Add(MenuEntry.Line());
-                items.Add(new(diffDiscardLine, DiscardLineText(row.Kind), Disabled: !discardable || own.Count == 0));
+                items.Add(new(diffDiscardLine, DiscardLineText(line), Disabled: !discardable || own.Count == 0));
             }
         }
 
-        if (shown.Commit == null)
+        if (uncommitted)
         {
             items.Add(new(diffDiscardHunk, "Discard Hunk…", Disabled: !discardable || PickableOf(hunk).Count == 0));
         }
@@ -608,7 +817,7 @@ sealed partial class Browser
                 head.CopyText(line.Content);
                 break;
             case diffDiscardLine:
-                DiscardLines(repo, state, shown, diff, own, row.Kind == DiffRowKind.Added ? "the added line" : "the deleted line");
+                DiscardLines(repo, state, shown, diff, own, line is {Kind: DiffLineKind.Add} ? "the added line" : "the deleted line");
                 break;
             case diffDiscardHunk:
                 DiscardLines(repo, state, shown, diff, PickableOf(hunk), "the hunk");
@@ -616,14 +825,14 @@ sealed partial class Browser
         }
     }
 
-    static string DiscardLineText(DiffRowKind kind)
+    static string DiscardLineText(DiffLine? line)
     {
-        if (kind == DiffRowKind.Added)
+        if (line is {Kind: DiffLineKind.Add})
         {
             return "Discard Added Line…";
         }
 
-        if (kind == DiffRowKind.Deleted)
+        if (line is {Kind: DiffLineKind.Delete})
         {
             return "Discard Deleted Line…";
         }
@@ -687,6 +896,13 @@ sealed partial class Browser
         switch (input.Id)
         {
             case KeyCodes.Escape:
+                // The find bar first, then the diff.
+                if (diffFinding)
+                {
+                    CloseDiffFind();
+                    return;
+                }
+
                 CloseDiff();
                 return;
             case KeyCodes.Up:
@@ -707,6 +923,13 @@ sealed partial class Browser
             case KeyCodes.End:
                 shown.First = int.MaxValue / 2;
                 return;
+            case KeyCodes.Left:
+                // Held to what there is across when it is next drawn, as the rows are.
+                shown.Left = Math.Max(0, shown.Left - diffColumnsAcross);
+                return;
+            case KeyCodes.Right:
+                shown.Left += diffColumnsAcross;
+                return;
         }
     }
 
@@ -724,6 +947,29 @@ sealed partial class Browser
         shown.Wheel -= rows * diffRowHeight;
         shown.First = Math.Max(0, shown.First + rows);
         return true;
+    }
+
+    // Across, by whole columns: a trackpad's points make columns as they add up, and a wheel's
+    // line is a row's worth of them. Held to what there is across when the diff is next drawn.
+    void WheelDiffAcross(InputEvent input)
+    {
+        if (ShownDiff is not {Layout: not null} shown ||
+            !DiffBounds.Contains(input.X, input.Y))
+        {
+            return;
+        }
+
+        var points = input.Amount;
+        if (!input.Precise)
+        {
+            points *= rowHeight;
+        }
+
+        var character = head.Width("0", FontRole.Mono);
+        shown.WheelAcross += points;
+        var columns = (int) (shown.WheelAcross / character);
+        shown.WheelAcross -= columns * character;
+        shown.Left = Math.Max(0, shown.Left + columns);
     }
 }
 
@@ -752,6 +998,43 @@ static class DiffColors
 
         return For(dark, 0xFF792E2D, 0xFFFFC1BA);
     }
+
+    /// <summary>
+    /// Behind what the find bar found, and behind the match it went to: github.com's yellows.
+    /// </summary>
+    public static uint Match(bool current, bool dark)
+    {
+        if (current)
+        {
+            return For(dark, 0xFF9E6A03, 0xFFFFD33D);
+        }
+
+        return For(dark, 0xFF5C4813, 0xFFFFF5B1);
+    }
+
+    /// <summary>
+    /// The half of a row with no line, beside a line added or deleted.
+    /// </summary>
+    public static uint Empty(bool dark) =>
+        For(dark, 0xFF262626, 0xFFFAFBFC);
+
+    /// <summary>
+    /// Code's colours, as github.com draws it, light and dark: keywords red, strings navy,
+    /// comments grey, constants blue, tags green, attributes purple, variables orange. What is
+    /// none of those is the line's own <paramref name="plain"/>.
+    /// </summary>
+    public static uint Syntax(SyntaxKind kind, bool dark, uint plain) =>
+        kind switch
+        {
+            SyntaxKind.Keyword => For(dark, 0xFFF97583, 0xFFD73A49),
+            SyntaxKind.String => For(dark, 0xFF9ECBFF, 0xFF032F62),
+            SyntaxKind.Comment => For(dark, 0xFF959DA5, 0xFF6A737D),
+            SyntaxKind.Constant => For(dark, 0xFF79B8FF, 0xFF005CC5),
+            SyntaxKind.Tag => For(dark, 0xFF85E89D, 0xFF22863A),
+            SyntaxKind.Attribute => For(dark, 0xFFB392F0, 0xFF6F42C1),
+            SyntaxKind.Variable => For(dark, 0xFFFFAB70, 0xFFE36209),
+            _ => plain
+        };
 
     static uint For(bool dark, uint inDark, uint inLight)
     {

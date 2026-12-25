@@ -31,7 +31,7 @@ enum Opening {
         let url = URL(fileURLWithPath: app)
         register(url)
         return answered { done in
-            NSWorkspace.shared.setDefaultApplication(at: url, toOpenURLsWithScheme: scheme, completionHandler: done)
+            NSWorkspace.shared.setDefaultApplication(at: url, toOpenURLsWithScheme: scheme, completion: done)
         }
     }
 
@@ -42,7 +42,7 @@ enum Opening {
         let url = URL(fileURLWithPath: app)
         register(url)
         let took = answered { done in
-            NSWorkspace.shared.setDefaultApplication(at: url, toOpen: UTType.folder, completionHandler: done)
+            NSWorkspace.shared.setDefaultApplication(at: url, toOpen: UTType.folder, completion: done)
         }
 
         guard took else {

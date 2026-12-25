@@ -167,7 +167,7 @@ sealed partial class Browser
             return;
         }
 
-        Restore(settings.Tabs, settings.ActiveTab);
+        Restore(settings.Tabs, settings.ActiveTab, settings.TabsLastShown);
     }
 
     bool OpenPath(string path)
@@ -202,7 +202,8 @@ sealed partial class Browser
     {
         var tab = new BrowserTab(folder)
         {
-            SelectWhenRead = select
+            SelectWhenRead = select,
+            LastShown = Now
         };
         Tabs.Add(tab);
         Went?.Invoke(tab);
@@ -210,10 +211,17 @@ sealed partial class Browser
         return Tabs.Count - 1;
     }
 
-    // A tab come to the front is there for its folder: the settings give way to it.
+    // A tab come to the front is there for its folder: the settings give way to it. The one
+    // it takes the place of was looked at until now.
     void Show(int index)
     {
+        if (Active < Tabs.Count)
+        {
+            Tab.LastShown = Now;
+        }
+
         Active = index;
+        Tab.LastShown = Now;
         ShowingOptions = false;
 
         // The search box is the tab's: the keyboard goes back to the rows of the one shown.
@@ -363,8 +371,9 @@ sealed partial class Browser
         tab.ChangedAt = null;
         tab.ChangedSince = null;
         tab.Reading = 2;
+        var promoted = Promoted;
         work.Run(
-            () => FolderListing.Read(folder),
+            () => FolderListing.Read(folder, promoted),
             _ =>
             {
                 if (tab.Asked == asked)
@@ -384,8 +393,8 @@ sealed partial class Browser
 
                 tab.Git = _;
                 ReadPane(tab);
-                // The Git column's text is among what the rows are sorted by.
-                if (SortOf(tab).Column == SortColumn.Git)
+                // What the Git, Tag and Version columns say is among what the rows are sorted by.
+                if (SortOf(tab).Column is SortColumn.Git or SortColumn.Tag or SortColumn.Version)
                 {
                     Arrange(tab);
                 }
@@ -435,11 +444,23 @@ sealed partial class Browser
             .Where(_ => settings.ShowHidden || !_.IsHidden)
             .ToList();
 
+        // A file promoted from a folder that is hidden goes with its folder.
+        if (!settings.ShowHidden &&
+            entries.Any(_ => _.Promoted))
+        {
+            var hidden = tab.Listed
+                .Where(_ => _ is {IsDirectory: true, IsHidden: true})
+                .Select(_ => _.FullPath)
+                .ToHashSet(StringComparer.Ordinal);
+            entries.RemoveAll(_ => _.Promoted && hidden.Contains(_.Folder));
+        }
+
         // With the search box saying something, those of the folder that match, and what
-        // matched in the folders beneath it.
+        // matched in the folders beneath it. Not those promoted to a repository's root: the
+        // search beneath finds them where they are, so they would otherwise show twice.
         if (tab.Filter.Length > 0)
         {
-            entries.RemoveAll(_ => !NameSearch.Matches(tab.Filter, _.Name));
+            entries.RemoveAll(_ => _.Promoted || !NameSearch.Matches(tab.Filter, _.Name));
             entries.AddRange(tab.Beneath);
         }
 
@@ -497,7 +518,9 @@ sealed partial class Browser
     {
         TickActions();
         TickFound();
+        FollowDrag();
         var time = now();
+        TickUnusedTabs(time);
         foreach (var tab in Tabs)
         {
             // Read again once nothing in the folder has changed for a while, or once it has
@@ -554,6 +577,7 @@ sealed partial class Browser
             .Where(_ => _.Found == null)
             .ToList();
         settings.Tabs = folders.Select(_ => _.Folder).ToList();
+        settings.TabsLastShown = LastShown(folders);
         settings.ActiveTab = Math.Max(0, folders.IndexOf(Tab));
         if (placement is { } bounds)
         {

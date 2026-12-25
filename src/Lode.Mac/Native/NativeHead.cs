@@ -183,6 +183,9 @@ sealed unsafe class NativeHead :
     public void OpenWith(string app, IReadOnlyList<string> paths) =>
         Start(["-a", app, .. paths]);
 
+    public void Run(string program, IReadOnlyList<string> arguments) =>
+        Start(program, arguments);
+
     public string? ChooseFolder(string title, string start, string accept) =>
         Choose(chooseFolder, title, start, accept);
 
@@ -249,11 +252,14 @@ sealed unsafe class NativeHead :
     /// is the path it is. One that could not be started says so, rather than a click doing
     /// nothing.
     /// </summary>
-    void Start(params string[] arguments)
+    void Start(params string[] arguments) =>
+        Start("/usr/bin/open", arguments);
+
+    void Start(string program, IReadOnlyList<string> arguments)
     {
         try
         {
-            using var process = Process.Start(new ProcessStartInfo("/usr/bin/open", arguments)
+            using var process = Process.Start(new ProcessStartInfo(program, arguments)
             {
                 UseShellExecute = false
             });

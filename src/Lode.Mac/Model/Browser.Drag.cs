@@ -3,12 +3,18 @@
 // Let go on a folder's row, a tab, a folder of the path or of the sidebar, or on the rows for the
 // folder shown, they are moved there where that is on the volume they are on, and copied where
 // it is on another, as Finder does it. Option held copies wherever it is, and Command moves.
-// Each is an action, and undone by Edit > Undo.
+// Each is an action, and undone by Edit > Undo. Held over a closed folder of the sidebar, a drag
+// opens it, and over a tab, brings it to the front; held near the top or bottom of the rows, or
+// of the sidebar, it scrolls them.
 
 sealed partial class Browser
 {
     // The files a press on a row is holding, which a drag begun now would carry.
     IReadOnlyList<string> held = [];
+
+    // Those of them promoted to a repository's root, which are copied wherever in the window
+    // they are let go: never moved from where they are by a drag from where they are only shown.
+    HashSet<string> heldPromoted = new(StringComparer.Ordinal);
 
     // The row a press was on where it was one of several picked: they stay picked for the
     // press, so that all can be dragged, and it alone is picked once the button is let go with
@@ -21,6 +27,35 @@ sealed partial class Browser
 
     Dragged? dragged;
 
+    // How long a drag is held over a closed folder of the sidebar before it opens, and over a
+    // tab before that comes to the front.
+    static readonly TimeSpan springAfter = TimeSpan.FromMilliseconds(800);
+
+    // How often a drag held near the top or bottom of the rows, or of the sidebar, scrolls a
+    // row, once it has been held there that long.
+    static readonly TimeSpan dragScrollEvery = TimeSpan.FromMilliseconds(100);
+
+    // How near an edge a drag scrolls: a row.
+    const float dragScrollEdge = rowHeight;
+
+    // The folder of the sidebar, or the tab, a drag is held over, and since when.
+    object? heldOver;
+    DateTime heldOverSince;
+
+    enum DragScroll
+    {
+        None,
+        RowsUp,
+        RowsDown,
+        SidebarUp,
+        SidebarDown
+    }
+
+    // The way a drag near an edge scrolls, and when it last did, or since when it has been
+    // there.
+    DragScroll dragScroll;
+    DateTime dragScrolledAt;
+
     // Whether two paths were on one volume, the last time it was asked: asked over and over as
     // the pointer moves over one folder.
     (string Source, string Target, bool Same) volumes = ("", "", false);
@@ -32,16 +67,26 @@ sealed partial class Browser
     // opens it, nor one that took the row out of what is picked.
     void Hold(BrowserTab tab, FileEntry entry)
     {
+        heldPromoted.Clear();
         if (!tab.Selected.Contains(entry.FullPath))
         {
             held = [];
             return;
         }
 
-        held = tab.Entries
-            .Where(_ => tab.Selected.Contains(_.FullPath))
+        var picked = Picked(tab);
+
+        // What is in a zip is no file to drag until it is taken out, which Copy does.
+        if (picked.Any(_ => _.InArchive))
+        {
+            held = [];
+            return;
+        }
+
+        held = picked
             .Select(_ => _.FullPath)
             .ToList();
+        heldPromoted.UnionWith(picked.Where(_ => _.Promoted).Select(_ => _.FullPath));
     }
 
     // The button let go with nothing dragged.
@@ -58,6 +103,7 @@ sealed partial class Browser
         }
 
         held = [];
+        heldPromoted.Clear();
         pressedPicked = null;
     }
 
@@ -77,6 +123,158 @@ sealed partial class Browser
         }
 
         dragged = new(paths, input.X, input.Y, input.Modifiers);
+        FollowDrag();
+    }
+
+    /// <summary>
+    /// Follows what is dragged over the window while it is held where it is, as it is reported
+    /// and each turn of the loop: held over a closed folder of the sidebar for a moment, it
+    /// opens it, and over a tab, that tab comes to the front, so what is dragged can go on to a
+    /// folder in either. Held near the top or bottom of the rows, or of the sidebar, it scrolls
+    /// a row every so often, so a folder out of sight can be reached. Not at once, so a drag
+    /// begun from the last row doesn't scroll the rows from under it.
+    /// </summary>
+    void FollowDrag()
+    {
+        if (dragged is not { } over ||
+            picker != null)
+        {
+            heldOver = null;
+            dragScroll = DragScroll.None;
+            return;
+        }
+
+        var time = now();
+        ScrollUnder(over, time);
+        OpenUnder(over, time);
+    }
+
+    void ScrollUnder(Dragged over, DateTime time)
+    {
+        var way = DragScrollAt(over.X, over.Y);
+        if (way != dragScroll)
+        {
+            dragScroll = way;
+            dragScrolledAt = time;
+            return;
+        }
+
+        if (way == DragScroll.None ||
+            time - dragScrolledAt < dragScrollEvery)
+        {
+            return;
+        }
+
+        dragScrolledAt = time;
+        switch (way)
+        {
+            case DragScroll.RowsUp:
+                Tab.Scroll -= rowHeight;
+                ClampScroll(Tab);
+                break;
+            case DragScroll.RowsDown:
+                Tab.Scroll += rowHeight;
+                ClampScroll(Tab);
+                break;
+            case DragScroll.SidebarUp:
+                treeScroll = Math.Max(0, treeScroll - rowHeight);
+                break;
+            case DragScroll.SidebarDown:
+                // Held to what there is when the sidebar is next drawn.
+                treeScroll += rowHeight;
+                break;
+        }
+
+        Dirty = true;
+    }
+
+    // Which way a drag at a point scrolls, if it is near the top or bottom of the rows, where
+    // they show, or of the sidebar.
+    DragScroll DragScrollAt(float x, float y)
+    {
+        var body = Body;
+        if (!ShowingOptions &&
+            ShownDiff == null &&
+            Tab.Found == null &&
+            body.Contains(x, y))
+        {
+            if (y < body.Y + dragScrollEdge)
+            {
+                return DragScroll.RowsUp;
+            }
+
+            if (y >= body.Bottom - dragScrollEdge)
+            {
+                return DragScroll.RowsDown;
+            }
+
+            return DragScroll.None;
+        }
+
+        var sidebar = SidebarBounds;
+        if (!sidebar.Contains(x, y))
+        {
+            return DragScroll.None;
+        }
+
+        if (y < sidebar.Y + dragScrollEdge)
+        {
+            return DragScroll.SidebarUp;
+        }
+
+        if (y >= sidebar.Bottom - dragScrollEdge)
+        {
+            return DragScroll.SidebarDown;
+        }
+
+        return DragScroll.None;
+    }
+
+    void OpenUnder(Dragged over, DateTime time)
+    {
+        var under = Opens(HitAt(over.X, over.Y));
+        if (!ReferenceEquals(under, heldOver))
+        {
+            heldOver = under;
+            heldOverSince = time;
+            return;
+        }
+
+        if (under == null ||
+            time - heldOverSince < springAfter)
+        {
+            return;
+        }
+
+        heldOver = null;
+        switch (under)
+        {
+            case BrowserTab tab:
+                Show(Tabs.IndexOf(tab));
+                break;
+            case TreeNode node:
+                ToggleNode(node);
+                break;
+        }
+
+        Dirty = true;
+    }
+
+    // What a drag held where it is would open: a tab that isn't in front, or a folder of the
+    // sidebar that is closed and may have folders in it.
+    object? Opens(Hit hit)
+    {
+        switch (hit.Kind)
+        {
+            case HitKind.Tab when hit.Tab is { } tab && tab != Tab && Tabs.Contains(tab):
+                return tab;
+            case HitKind.TreeToggle when hit.Item is TreeNode {Expanded: false} toggled:
+                return toggled;
+            case HitKind.Place when hit.Item is TreeRow {Node: {Expanded: false, Children: not {Count: 0}} node}:
+                return node;
+        }
+
+        return null;
     }
 
     void DragLeft() =>
@@ -92,6 +290,7 @@ sealed partial class Browser
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
         held = [];
+        heldPromoted.Clear();
         pressedPicked = null;
         dragged = null;
         Reread(folders);
@@ -143,11 +342,22 @@ sealed partial class Browser
             }
         }
 
+        // Nothing is dropped into a zip, which Lode shows and doesn't change.
+        if (Zip.IsArchivePath(folder))
+        {
+            return null;
+        }
+
         var kind = DropKind.Copy;
         if (over.Modifiers.HasFlag(InputModifiers.Command) ||
             (!over.Modifiers.HasFlag(InputModifiers.Option) && SameVolume(over.Paths[0], folder)))
         {
             kind = DropKind.Move;
+        }
+
+        if (over.Paths.Any(heldPromoted.Contains))
+        {
+            kind = DropKind.Copy;
         }
 
         if (kind == DropKind.Move &&

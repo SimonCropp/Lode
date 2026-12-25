@@ -9,6 +9,7 @@ sealed partial class Browser
     const float commitFootHeight = 146;
     const int paneAbort = 1;
     const int paneContinue = 2;
+    const int paneCoAuthor = 5;
 
     const int changeDiscard = 1;
     const int changeStash = 2;
@@ -46,7 +47,17 @@ sealed partial class Browser
                 if (read.Changes.Failure == null)
                 {
                     state.Changes = read.Changes;
-                    CommitDrafts.Of(repo).Keep(read.Changes.Files.Select(_ => _.Path));
+                    var draft = CommitDrafts.Of(repo);
+                    draft.Keep(read.Changes.Files.Select(_ => _.Path));
+
+                    // The commit being amended isn't the last any more, committed on or undone
+                    // since, so there is nothing to amend.
+                    if (draft.Amending is { } amending &&
+                        read.Changes.Head != null &&
+                        read.Changes.Head != amending)
+                    {
+                        draft.Amending = null;
+                    }
                 }
                 else
                 {
@@ -184,7 +195,8 @@ sealed partial class Browser
             return false;
         }
 
-        return changes.Merging || Ticked(repo, changes).Count > 0;
+        // Amending, the summary alone can be changed, with no file ticked.
+        return changes.Merging || Amending(repo, changes) || Ticked(repo, changes).Count > 0;
     }
 
     void DrawChanges(Canvas canvas, string repo, RepoPanes state, RectangleF content)
@@ -245,8 +257,14 @@ sealed partial class Browser
         canvas.Fill(new(heading.X, heading.Bottom - 1, heading.Width, 1), palette.Edge);
         y = heading.Bottom;
 
-        var foot = new RectangleF(content.X, content.Bottom - commitFootHeight, content.Width, commitFootHeight);
-        var area = new RectangleF(content.X, y, content.Width, Math.Max(0, foot.Y - y));
+        var foot = FootOf(repo, state, content);
+        var suggestions = SuggestionRows(repo, state, foot);
+        foreach (var (bounds, author) in suggestions)
+        {
+            hits.Add(new(bounds, HitKind.PaneButton, paneCoAuthor, Item: author));
+        }
+
+        var area = new RectangleF(content.X, y, content.Width, Math.Max(0, foot.Bounds.Y - y));
         if (changes.Failure is { } failure)
         {
             DrawParagraph(canvas, new(area.X + 14, area.Y + 10, area.Width - 28, area.Height - 10), failure);
@@ -256,7 +274,8 @@ sealed partial class Browser
             DrawChangeLines(canvas, repo, state, area);
         }
 
-        DrawCommitFoot(canvas, repo, state, foot);
+        DrawCommitFoot(canvas, repo, state, foot, suggestions.Count > 0);
+        DrawSuggestions(canvas, state, suggestions);
     }
 
     // What git said, a line to each line of it, as far down as there is room.
@@ -406,26 +425,6 @@ sealed partial class Browser
         hits.Add(new(row, HitKind.PaneLine, Item: stash));
     }
 
-    void DrawCommitFoot(Canvas canvas, string repo, RepoPanes state, RectangleF foot)
-    {
-        var palette = Palette;
-        var changes = state.Changes;
-        canvas.Fill(foot, palette.Chrome);
-        canvas.Fill(new(foot.X, foot.Y, foot.Width, 1), palette.Edge);
-
-        // The commit's summary, a line, and under it whatever more it says, of as many as wanted.
-        // Part way through a merge the summary box says the one git wrote, which goes in where
-        // nothing is typed over it.
-        var box = new RectangleF(foot.X + 10, foot.Y + 9, foot.Width - 20, 26);
-        DrawBox(canvas, box, Typing.Summary, changes.MergeSummary ?? "Summary (required)");
-        var more = new RectangleF(box.X, box.Bottom + 6, box.Width, 62);
-        DrawBox(canvas, more, Typing.Description, "Description", multiline: true);
-
-        var label = CommitText(changes);
-        var enabled = CanCommit(repo, changes);
-        PaneButton(canvas, new(foot.X + 10, more.Bottom + 7, foot.Width - 20, 27), label, true, enabled, new(default, HitKind.PaneCommit));
-    }
-
     bool ClickChanges(string repo, RepoPanes state, Hit hit, InputEvent input)
     {
         var draft = CommitDrafts.Of(repo);
@@ -468,6 +467,16 @@ sealed partial class Browser
                 return true;
             case HitKind.PaneButton when hit.Index == paneContinue:
                 CommitChanges(repo, state);
+                return true;
+            case HitKind.PaneButton when hit.Index == paneCoAuthors:
+                ToggleCoAuthors(repo, state);
+                return true;
+            case HitKind.PaneButton when hit.Index == paneCoAuthor && hit.Item is CoAuthors.Author author:
+                PickCoAuthor(repo, state, author);
+                return true;
+            case HitKind.PaneButton when hit.Index == paneStopAmending:
+                // The commit is a new one again, with what is typed kept.
+                draft.Amending = null;
                 return true;
         }
 
@@ -527,9 +536,17 @@ sealed partial class Browser
             return;
         }
 
+        var draft = CommitDrafts.Of(repo);
+        string? amending = null;
+        if (Amending(repo, changes))
+        {
+            amending = draft.Amending;
+        }
+
         var ticked = Ticked(repo, changes);
         if (ticked.Count == 0 &&
-            !changes.Merging)
+            !changes.Merging &&
+            amending == null)
         {
             if (changes.Files.Count == 0)
             {
@@ -548,9 +565,9 @@ sealed partial class Browser
             return;
         }
 
-        var draft = CommitDrafts.Of(repo);
         var typedSummary = draft.Summary;
         var typedDescription = draft.Description;
+        var typedCoAuthors = draft.CoAuthors;
         var summary = typedSummary.Trim();
         var description = typedDescription;
         if (summary.Length == 0)
@@ -586,15 +603,32 @@ sealed partial class Browser
         var whole = ticked
             .Where(_ => picked.All(partial => partial.File != _))
             .ToList();
-        var message = GitChanges.Message(summary, description);
+
+        // A co-author typed who isn't Name <email> yet holds the commit back, rather than go
+        // in as no trailer git reads, or be left out.
+        if (CoAuthors.Parse(typedCoAuthors) is not { } coAuthors)
+        {
+            state.CoAuthoring = true;
+            TypingIn = Typing.CoAuthors;
+            Tell("A co-author isn’t whole yet", "Each is Name <email>, apart by commas. Finish the one being typed, or clear it, then commit.");
+            return;
+        }
+
+        var message = CoAuthors.WithTrailers(GitChanges.Message(summary, description), coAuthors);
         var hasCommits = changes.HasCommits;
+        var title = "Commit";
+        if (amending != null)
+        {
+            title = "Amend commit";
+        }
+
         Change? stale = null;
         GitIn(
-            "Commit",
+            title,
             repo,
             cancel =>
             {
-                var (result, changed) = GitChanges.CommitPicked(repo, whole, picked, hasCommits, merging, message, null, cancel);
+                var (result, changed) = GitChanges.CommitPicked(repo, whole, picked, hasCommits, merging, message, amending, cancel);
                 stale = changed;
                 return result;
             },
@@ -615,7 +649,15 @@ sealed partial class Browser
                     descriptionLeft = "";
                 }
 
-                CommitDrafts.SetMessage(repo, summaryLeft, descriptionLeft, now.CoAuthors);
+                var coAuthorsLeft = now.CoAuthors;
+                if (coAuthorsLeft == typedCoAuthors)
+                {
+                    coAuthorsLeft = "";
+                    state.CoAuthoring = false;
+                }
+
+                now.Amending = null;
+                CommitDrafts.SetMessage(repo, summaryLeft, descriptionLeft, coAuthorsLeft);
             },
             () =>
             {

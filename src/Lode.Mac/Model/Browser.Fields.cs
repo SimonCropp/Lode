@@ -17,7 +17,9 @@ sealed partial class Browser
         Replace,
         Summary,
         Description,
-        Picker
+        Picker,
+        DiffFind,
+        CoAuthors
     }
 
     internal Typing TypingIn { get; private set; }
@@ -45,7 +47,8 @@ sealed partial class Browser
     void Field(Canvas canvas, Typing box, RectangleF bounds, string text, bool multiline = false)
     {
         var palette = Palette;
-        if (covered)
+        if (covered ||
+            underSuggestions)
         {
             if (!multiline)
             {
@@ -161,6 +164,8 @@ sealed partial class Browser
             Typing.Replace => replaceText,
             Typing.Summary => CommitDrafts.Of(Tab.Git.Repo).Summary,
             Typing.Description => CommitDrafts.Of(Tab.Git.Repo).Description,
+            Typing.DiffFind => diffFindText,
+            Typing.CoAuthors => CommitDrafts.Of(Tab.Git.Repo).CoAuthors,
             _ => ""
         };
 
@@ -179,6 +184,18 @@ sealed partial class Browser
                 break;
             case Typing.Replace:
                 replaceText = text;
+                PreviewAgain();
+                break;
+            case Typing.DiffFind:
+                if (diffFindText != text)
+                {
+                    diffFindText = text;
+                    FindInDiff();
+                }
+
+                break;
+            case Typing.CoAuthors when Tab.Git.Repo is { } coRepo:
+                CoAuthorsTyped(coRepo, text);
                 break;
             case Typing.Summary when Tab.Git.Repo is { } repo:
                 var draft = CommitDrafts.Of(repo);
@@ -227,6 +244,12 @@ sealed partial class Browser
     void BoxKey(InputEvent input)
     {
         var box = TypingIn;
+        if (box == Typing.CoAuthors)
+        {
+            CoAuthorsKey(input);
+            return;
+        }
+
         var text = TextOf(box);
         switch (input.Id)
         {
@@ -240,6 +263,9 @@ sealed partial class Browser
                     case Typing.Summary or Typing.Description:
                         TypingIn = Typing.Rows;
                         break;
+                    case Typing.DiffFind:
+                        CloseDiffFind();
+                        break;
                     default:
                         CloseFind();
                         break;
@@ -247,7 +273,7 @@ sealed partial class Browser
 
                 return;
             case KeyCodes.Tab when box is Typing.Summary or Typing.Description:
-                TypingIn = box == Typing.Summary ? Typing.Description : Typing.Summary;
+                TypingIn = NextCommitBox(box, input.Modifiers.HasFlag(InputModifiers.Shift));
                 return;
             case KeyCodes.Return or KeyCodes.Enter when box == Typing.Summary:
                 // On to what the commit says under its summary: Command and Return commits.
@@ -265,6 +291,17 @@ sealed partial class Browser
                 return;
             case KeyCodes.Return or KeyCodes.Enter when box is Typing.Find or Typing.Where or Typing.Replace:
                 RunFind();
+                return;
+            case KeyCodes.Return or KeyCodes.Enter when box == Typing.DiffFind:
+                StepDiffFind(!input.Modifiers.HasFlag(InputModifiers.Shift));
+                return;
+            case KeyCodes.Up or KeyCodes.Down or KeyCodes.PageUp or KeyCodes.PageDown or KeyCodes.Home or KeyCodes.End when box == Typing.DiffFind:
+                // The diff is still scrolled by the keys the box has no use for.
+                if (ShownDiff is { } scrolled)
+                {
+                    DiffKey(scrolled, input);
+                }
+
                 return;
             case KeyCodes.Tab when box is Typing.Find or Typing.Where or Typing.Replace:
                 NextBox(input.Modifiers.HasFlag(InputModifiers.Shift));

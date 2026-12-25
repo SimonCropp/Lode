@@ -67,6 +67,33 @@ sealed partial class Browser
 
         public HashSet<string> Unpushed { get; set; } = [];
 
+        /// <summary>
+        /// Whether the branch tracks none and no remote's branch has its last commit: its
+        /// commits are then not pushed, though none is ahead of anything.
+        /// </summary>
+        public bool NeverPushed { get; set; }
+
+        /// <summary>
+        /// Whether the co-authors box was asked for. It is shown too for as long as it says
+        /// anything.
+        /// </summary>
+        public bool CoAuthoring { get; set; }
+
+        /// <summary>
+        /// Who has committed to the repository lately, to suggest as co-authors. Null until
+        /// they are read.
+        /// </summary>
+        public IReadOnlyList<CoAuthors.Author>? Authors { get; set; }
+
+        public bool AuthorsAsked { get; set; }
+
+        /// <summary>
+        /// Which of the authors suggested is lit, and whether Escape put the suggestions away.
+        /// </summary>
+        public int Suggested { get; set; }
+
+        public bool SuggestionsHidden { get; set; }
+
         public int HistoryFirst { get; set; }
 
         public GitCommit? Picked { get; set; }

@@ -42,7 +42,8 @@ enum InputKind
     DragLeft = 14,
     Drop = 15,
     DragEnded = 16,
-    Open = 17
+    Open = 17,
+    WheelAcross = 18
 }
 
 [Flags]

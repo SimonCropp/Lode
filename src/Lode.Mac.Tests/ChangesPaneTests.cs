@@ -21,7 +21,7 @@ public class ChangesPaneTests
                   [checkmark]  U  new.txt
                   [checkmark]  M  readme.md
                   [checkmark]  U  src/app.cs
-                  Summary (required)
+                  Summary (required)  [person.badge.plus]
                   Description
                   Commit to main
                 """.Replace("\r\n", "\n"));
@@ -123,7 +123,7 @@ public class ChangesPaneTests
                   [ ]  U  new.txt
                   [ ]  M  readme.md
                   [ ]  U  src/app.cs
-                  Summary (required)
+                  Summary (required)  [person.badge.plus]
                   Description
                   Commit to main
                 """.Replace("\r\n", "\n"));
@@ -159,7 +159,7 @@ public class ChangesPaneTests
         window.Type("  Add the app  ");
 
         await Assert.That(window.Browser.TypingIn).IsEqualTo(Browser.Typing.Summary);
-        await Assert.That(window.Pane()).Contains("    Add the app\n  Description\n  Commit to main");
+        await Assert.That(window.Pane()).Contains("    Add the app    [person.badge.plus]\n  Description\n  Commit to main");
 
         window.Click("Commit to main");
         await window.GitDone();
@@ -170,7 +170,7 @@ public class ChangesPaneTests
             """
                   Changes  History  [xmark]
                   No uncommitted changes
-                  Summary (required)
+                  Summary (required)  [person.badge.plus]
                   Description
                   Commit to main
                 """.Replace("\r\n", "\n"));
@@ -231,7 +231,7 @@ public class ChangesPaneTests
         window.Key(KeyCodes.Return);
         window.Type("It stops.");
 
-        await Assert.That(window.Pane()).Contains("  Add the app\n  It starts.\n  It stops.\n  Commit to main");
+        await Assert.That(window.Pane()).Contains("  Add the app  [person.badge.plus]\n  It starts.\n  It stops.\n  Commit to main");
 
         window.Run(Browser.Command.Commit);
         await window.GitDone();

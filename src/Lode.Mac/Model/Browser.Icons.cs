@@ -113,12 +113,17 @@ sealed partial class Browser
 
             canvas.Thumbnail(
                 new(cell.X + (cellWidth - thumbnailSide) / 2, cell.Y + 10, thumbnailSide, thumbnailSide),
-                entry.FullPath,
+                IconPath(entry),
                 Stamp(entry),
                 entry.IsHidden);
+            if (entry.Promoted)
+            {
+                DrawPromoted(canvas, new(cell.X + (cellWidth - thumbnailSide) / 2, cell.Y + 10 + thumbnailSide - 16, 16, 16), false);
+            }
+
             canvas.Text(
                 new(cell.X + 8, cell.Y + 78, cellWidth - 16, 18),
-                entry.Name,
+                FolderListing.NameOf(entry),
                 name,
                 flags: ItemFlags.Center | ItemFlags.TruncateMiddle);
             if (cells.Text(entry) is {Length: > 0} git)

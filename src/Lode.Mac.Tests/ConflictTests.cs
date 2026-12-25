@@ -22,7 +22,7 @@ public class ConflictTests
                   2 changed files
                   C  readme.md  1 conflict
                   A  theirs.txt
-                  Merge branch 'feature'
+                  Merge branch 'feature'  [person.badge.plus]
                   Description
                   Commit Merge
                 """.Replace("\r\n", "\n"));

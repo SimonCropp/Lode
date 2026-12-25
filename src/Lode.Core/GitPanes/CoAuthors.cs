@@ -336,7 +336,7 @@ static partial class CoAuthors
         var candidates = authors
             .Where(_ => !entered.Contains(_.Email))
             .ToList();
-        var matches = CommandPalette.Match(candidates, _ => _.Text, typing.Replace('<', ' '))
+        var matches = WordMatch.Match(candidates, _ => _.Text, typing.Replace('<', ' '))
             .Take(Suggested)
             .ToList();
         return (start, end, matches);

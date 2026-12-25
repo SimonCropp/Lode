@@ -223,6 +223,11 @@ sealed class FakeHead :
     public void OpenWith(string app, IReadOnlyList<string> paths) =>
         Log.Add($"open with {Path.GetFileName(app)}: {string.Join(", ", paths.Select(Path.GetFileName))}");
 
+    // A path among the arguments by its name alone, as the files opened are: the test's own
+    // folder is somewhere else each time.
+    public void Run(string program, IReadOnlyList<string> arguments) =>
+        Log.Add($"run {Path.GetFileName(program)}: {string.Join(' ', arguments.Select(Path.GetFileName))}");
+
     public string? ChooseFolder(string title, string start, string accept)
     {
         Log.Add($"choose folder: {title} [{Path.GetFileName(start)}] ({accept})");
@@ -264,9 +269,15 @@ sealed class FakeHead :
     public string ClipboardText() =>
         Text ?? Copied ?? "";
 
+    /// <summary>
+    /// What was opened, each by its path whole, where the log has its name alone.
+    /// </summary>
+    public List<string> Opened { get; } = [];
+
     // A page on the web whole, as its last part alone says little of where it is.
     public void Open(string path)
     {
+        Opened.Add(path);
         if (path.StartsWith("https://", StringComparison.Ordinal))
         {
             Log.Add($"open: {path}");

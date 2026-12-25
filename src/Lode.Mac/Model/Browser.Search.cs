@@ -60,6 +60,14 @@ sealed partial class Browser
             return;
         }
 
+        // In a zip the box filters what the folder shown lists: nothing beneath is on disk
+        // to look through.
+        if (tab.InZip)
+        {
+            Arrange(tab);
+            return;
+        }
+
         var asked = tab.Searched;
         var source = new CancelSource();
         var cancel = source.Token;

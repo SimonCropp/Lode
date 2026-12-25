@@ -178,14 +178,25 @@ final class CanvasView: NSView {
     }
 
     /// Down the content positive, where AppKit counts up the screen.
+    /// Two fingers are never moved quite straight, so a scroll is taken as going the one way:
+    /// across where it went further across than down, and otherwise down. A wheel turned with
+    /// Shift held is one AppKit has already made go across.
     override func scrollWheel(with event: NSEvent) {
-        let delta = event.scrollingDeltaY
-        if delta == 0 {
+        let down = event.scrollingDeltaY
+        let across = event.scrollingDeltaX
+        if down == 0 && across == 0 {
             return
         }
 
+        var kind = LODE_EVENT_WHEEL
+        var delta = down
+        if abs(across) > abs(down) {
+            kind = LODE_EVENT_WHEEL_ACROSS
+            delta = across
+        }
+
         surface?.queue(
-            LODE_EVENT_WHEEL,
+            kind,
             at: convert(event.locationInWindow, from: nil),
             modifiers: CanvasView.modifiers(event),
             amount: Float(-delta),

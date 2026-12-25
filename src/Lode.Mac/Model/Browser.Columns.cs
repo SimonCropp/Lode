@@ -11,6 +11,8 @@ sealed partial class Browser
     [
         new(SortColumn.Name, "Name", "Name", 0),
         new(SortColumn.Git, "Git", "Git", 260),
+        new(SortColumn.Tag, "Tag", "Tag", 120),
+        new(SortColumn.Version, "Version", "Version", 100),
         new(SortColumn.Folder, "Folder", "Folder", 220),
         new(SortColumn.Modified, "Date", "Date Modified", 150),
         new(SortColumn.Age, "Age", "Age", 90),
@@ -20,7 +22,7 @@ sealed partial class Browser
 
     // The columns that go, in this order, where the name would be left too little to read:
     // beside a git pane, say.
-    static readonly SortColumn[] dropped = [SortColumn.Kind, SortColumn.Age, SortColumn.Size, SortColumn.Modified];
+    static readonly SortColumn[] dropped = [SortColumn.Kind, SortColumn.Age, SortColumn.Version, SortColumn.Tag, SortColumn.Size, SortColumn.Modified];
 
     // Menu ids past every command's, for the columns of Sort By.
     const int sortBase = 5000;
@@ -77,11 +79,16 @@ sealed partial class Browser
         settings.HiddenColumns.Contains(kind.Key, StringComparer.OrdinalIgnoreCase);
 
     // Whether a column is one a tab can show at all: Git only where git has something to say of
-    // the folder, and Folder only for what the search box found, which is from many.
+    // the folder, and Folder only for what the search box found, which is from many. Tag and
+    // Version are for a folder listing repositories, one of which has a tag, or a version: in
+    // a repository the files and folders have none of their own, nor has what a search finds
+    // inside the repositories.
     static bool Applies(BrowserTab tab, SortColumn column) =>
         column switch
         {
             SortColumn.Git => tab.Git.Cells != GitCells.None,
+            SortColumn.Tag => tab.Git.Tagged && tab.Filter.Length == 0,
+            SortColumn.Version => tab.Git.Versioned && tab.Filter.Length == 0,
             SortColumn.Folder => tab.Filter.Length > 0,
             _ => true
         };
@@ -200,12 +207,14 @@ sealed partial class Browser
         column switch
         {
             SortColumn.Git => tab.Git.Cells.Text(entry),
+            SortColumn.Tag => tab.Git.Cells.Tag(entry),
+            SortColumn.Version => tab.Git.Cells.Version(entry),
             SortColumn.Folder => FolderCell(tab, entry),
             SortColumn.Modified => ModifiedCell(entry),
             SortColumn.Age => AgeCell(entry),
             SortColumn.Kind => FolderListing.Kind(entry),
             SortColumn.Size => SizeCell(entry),
-            _ => entry.Name
+            _ => FolderListing.NameOf(entry)
         };
 
     // Where what was found is, from the folder searched: nothing for one in the folder itself.

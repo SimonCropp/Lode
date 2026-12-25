@@ -137,6 +137,7 @@ sealed partial class Browser
                 break;
             case FindToggle.PreserveCase:
                 settings.FindPreserveCase = !settings.FindPreserveCase;
+                PreviewAgain();
                 break;
         }
     }
@@ -515,6 +516,10 @@ sealed partial class Browser
                 found.Undo = done.Undo;
                 found.Row = -1;
                 found.Scroll = 0;
+                if (previewOf == found)
+                {
+                    ClosePreview();
+                }
             });
     }
 
@@ -874,12 +879,95 @@ sealed partial class Browser
         return found.Results.FileAt(row.File);
     }
 
+    // What Replace would make of a file of Find Results, shown in the diff view in the results'
+    // place: the results it is of, the folder the file is in, where a diff's repository would
+    // be, and the diff itself, kept as a repository's panes keep theirs.
+    Found? previewOf;
+    string previewFolder = "";
+    RepoPanes previewPanes = new();
+
+    // What is found can be previewed until it has been replaced, with what the Replace box
+    // says: of what the results are of, rather than what the strip says now, as it is a file
+    // of them.
+    static bool CanPreview(Found found) =>
+        found is {Matcher: not null, Results: {Replaced: null, Error: null}};
+
+    /// <summary>
+    /// Shows the file the keyboard's row is of as it is against the file as Replace would leave
+    /// it, the lines taken out of the results left as they are, before anything is replaced.
+    /// </summary>
+    void PreviewReplace(Found found)
+    {
+        if (!CanPreview(found) ||
+            found.Matcher is not { } matcher ||
+            FileOf(found) is not { } file)
+        {
+            return;
+        }
+
+        var preview = new ReplacePreview(file, matcher, replaceText, settings.FindPreserveCase);
+        var source = preview.ToSource();
+        var shown = new DiffShown
+        {
+            File = source.File,
+            Preview = preview
+        };
+        previewOf = found;
+        previewFolder = source.Repo;
+        previewPanes.Diff = shown;
+        diffFinding = false;
+        ReadDiff(previewFolder, previewPanes, shown);
+    }
+
+    // The Replace box, or whether case is kept, changed with a preview showing: it is of what
+    // Replace would now write.
+    void PreviewAgain()
+    {
+        if (previewOf is not {Matcher: { } matcher} ||
+            previewPanes.Diff is not {Preview: ReplacePreview before} shown)
+        {
+            return;
+        }
+
+        shown.Preview = before with
+        {
+            Matcher = matcher,
+            Replacement = replaceText,
+            PreserveCase = settings.FindPreserveCase
+        };
+        ReadDiff(previewFolder, previewPanes, shown);
+    }
+
+    // The results are no longer what the preview was of: replaced, or put back.
+    void ClosePreview()
+    {
+        previewOf = null;
+        previewPanes.Diff = null;
+    }
+
+    // A line's file is opened in the editor at the line, and a file's at the first line of it
+    // that matched.
     void OpenFound(Found found)
     {
-        if (FileOf(found) is { } file)
+        if (FileOf(found) is not { } file)
         {
-            head.Open(file.Path);
+            return;
         }
+
+        var row = found.Results.RowAt(found.Row);
+        var line = file.Lines.FirstOrDefault(_ => !_.IsContext);
+        if (row.Kind == FindResults.RowKind.Line)
+        {
+            line = file.Lines[row.Line];
+        }
+
+        if (line == null)
+        {
+            EditAt(file.Path, 1, 1);
+            return;
+        }
+
+        EditAt(file.Path, line.Number, line.Column);
     }
 
     // The keyboard's row moved by a number of rows that can be picked, stopping at either end.
@@ -1040,6 +1128,9 @@ sealed partial class Browser
             case KeyCodes.Delete:
                 RemoveFound(found);
                 break;
+            case KeyCodes.Space:
+                PreviewReplace(found);
+                break;
             case KeyCodes.F4:
                 NextMatch(!input.Modifiers.HasFlag(InputModifiers.Shift));
                 break;
@@ -1080,12 +1171,13 @@ sealed partial class Browser
 
         items.Add(new(6, "Copy All Results"));
         items.Add(MenuEntry.Line());
+        items.Add(new(8, "Preview Replace", Disabled: !CanPreview(found)));
         items.Add(new(7, "Remove from Results", Disabled: found.Results.Replaced != null));
         DrawNow?.Invoke();
         switch (head.Menu(items, input.X, input.Y))
         {
             case 1:
-                head.Open(file.Path);
+                OpenFound(found);
                 break;
             case 2:
                 if (Path.GetDirectoryName(file.Path) is { } folder)
@@ -1108,6 +1200,9 @@ sealed partial class Browser
                 break;
             case 7:
                 RemoveFound(found);
+                break;
+            case 8:
+                PreviewReplace(found);
                 break;
         }
     }

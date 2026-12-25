@@ -81,7 +81,11 @@ sealed partial class Browser
         DiffClose,
         DiffButton,
         DiffTick,
-        DiffRow
+        DiffRow,
+        DiffOptions,
+        DiffExpandUp,
+        DiffExpandDown,
+        DiffFindButton
     }
 
     readonly record struct Column(SortColumn Kind, string Title, float X, float Width);
@@ -221,16 +225,25 @@ sealed partial class Browser
         }
         else if (tab.Found is { } found)
         {
-            DrawFound(canvas, tab, found);
+            // What Replace would make of a file found, in the results' place while it is shown.
+            if (ShownDiff is { } preview &&
+                DiffHome is var (folder, previewed))
+            {
+                DrawDiff(canvas, tab, folder, previewed, preview);
+            }
+            else
+            {
+                DrawFound(canvas, tab, found);
+            }
         }
         else
         {
             // Nothing of the rows where a pane has all the room there is, nor while the diff of
             // a file picked in the pane is shown in their place.
             if (ShownDiff is { } diff &&
-                tab.Git.Repo is { } diffRepo)
+                DiffHome is var (diffRepo, diffPanes))
             {
-                DrawDiff(canvas, tab, diffRepo, PanesOf(diffRepo), diff);
+                DrawDiff(canvas, tab, diffRepo, diffPanes, diff);
             }
             else if (Body.Width >= 1)
             {
@@ -614,8 +627,13 @@ sealed partial class Browser
             switch (column.Kind)
             {
                 case SortColumn.Name:
-                    canvas.Icon(new(column.X + 14, row.Y + 4, 16, 16), entry.FullPath, entry.IsHidden);
-                    canvas.Text(new(column.X + 36, row.Y, column.Width - 44, rowHeight), entry.Name, name, flags: ItemFlags.TruncateMiddle);
+                    canvas.Icon(new(column.X + 14, row.Y + 4, 16, 16), IconPath(entry), entry.IsHidden);
+                    if (entry.Promoted)
+                    {
+                        DrawPromoted(canvas, new(column.X + 11, row.Y + 12, 10, 10), selected);
+                    }
+
+                    canvas.Text(new(column.X + 36, row.Y, column.Width - 44, rowHeight), FolderListing.NameOf(entry), name, flags: ItemFlags.TruncateMiddle);
                     break;
                 case SortColumn.Git:
                     canvas.Text(cell, cells.Text(entry), selected ? palette.SelectedText : change is { } known ? palette.Of(known) : palette.Dim);
@@ -631,6 +649,15 @@ sealed partial class Browser
                     break;
             }
         }
+    }
+
+    // The arrow an alias has at the corner of its icon, over that of a file promoted to a
+    // repository's root: it is listed there, and is a folder down.
+    void DrawPromoted(Canvas canvas, RectangleF corner, bool selected)
+    {
+        var palette = Palette;
+        canvas.Fill(corner, selected ? palette.Selection : palette.Background, 3);
+        canvas.Symbol(corner, "arrow.up.forward", selected ? palette.SelectedText : palette.Text);
     }
 
     void DrawStatus(Canvas canvas, BrowserTab tab)
@@ -654,6 +681,11 @@ sealed partial class Browser
         if (tab.Selected.Count > 0)
         {
             text += $", {tab.Selected.Count:N0} selected";
+        }
+
+        if (extracting > 0)
+        {
+            text += ", extracting from the zip…";
         }
 
         var hidden = tab.Listed.Count(_ => _.IsHidden);
