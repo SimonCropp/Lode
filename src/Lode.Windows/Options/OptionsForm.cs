@@ -418,7 +418,7 @@ class OptionsForm : Form
 
     // For each kind of link, what opens it now, and the buttons that take it over, revert it, and
     // open Windows' Default apps to choose Lode for it.
-    List<(RepositoryLinks.Handler Handler, Label Status, Button Take, Button Revert, Button Choose)> linkRows = [];
+    List<(LinkHandler Handler, Label Status, Button Take, Button Revert, Button Choose)> linkRows = [];
 
     /// <summary>
     /// Opens a Settings page. Replaced in tests, which must never open Settings.

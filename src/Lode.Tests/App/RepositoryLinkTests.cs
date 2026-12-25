@@ -104,13 +104,13 @@ public class RepositoryLinkTests
         Verify(
             new
             {
-                quoted = RepositoryLink.Split(
+                quoted = LinkForward.Split(
                     """
                     "C:\Apps\GitHubDesktop.exe" --protocol-launcher "%1"
                     """,
                     "x-github-client://openRepo/https://github.com/a/b"),
-                unquoted = RepositoryLink.Split(@"C:\Apps\VSWebLauncher.exe /openuri %1", "git-client://clone?repo=x"),
-                noArgument = RepositoryLink.Split(@"C:\Apps\Thing.exe", "git-client://clone?repo=x")
+                unquoted = LinkForward.Split(@"C:\Apps\VSWebLauncher.exe /openuri %1", "git-client://clone?repo=x"),
+                noArgument = LinkForward.Split(@"C:\Apps\Thing.exe", "git-client://clone?repo=x")
             })
             .Snapshot(
                 """
@@ -164,7 +164,7 @@ public class RepositoryLinkTests
 
     // The arguments the app gets, as Windows splits its command line for it.
     static string[] Arguments(string command, string link) =>
-        JumpListTests.CommandLineToArguments(RepositoryLink.Split(command, link)!.Value.Arguments);
+        JumpListTests.CommandLineToArguments(LinkForward.Split(command, link)!.Value.Arguments);
 
     // An Open with GitHub Desktop link from a GitHub Enterprise server chosen in Options is
     // GitHub's: read as github.com's are, named, and its clone found in the code folder however

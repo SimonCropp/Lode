@@ -5,6 +5,27 @@
 /// </summary>
 static class CodeCommands
 {
+    /// <summary>
+    /// The repositories a question is about, as it names them: "Lode", or "12 repositories"
+    /// with the first few named.
+    /// </summary>
+    internal static string DescribeRepos(IReadOnlyList<string> repos)
+    {
+        if (repos.Count == 1)
+        {
+            return Path.GetFileName(repos[0]);
+        }
+
+        var names = repos.Take(8).Select(Path.GetFileName);
+        var more = "";
+        if (repos.Count > 8)
+        {
+            more = $", and {repos.Count - 8} more";
+        }
+
+        return $"{repos.Count} repositories ({string.Join(", ", names)}{more})";
+    }
+
     public sealed record RepoResult(string Repo, bool Succeeded, string Output)
     {
         /// <summary>
@@ -1211,7 +1232,7 @@ static class CodeCommands
             _ => new Found(_, HasChanges(_), UntrackedIn(_)));
         var newFiles = found.Sum(_ => _.Untracked.Files);
         var inside = found
-            .SelectMany(_ => _.Untracked.Repos.Select(name => Path.Combine(_.Repo, name.Replace('/', '\\'))))
+            .SelectMany(_ => _.Untracked.Repos.Select(name => Path.Combine(_.Repo, name.Replace('/', Path.DirectorySeparatorChar))))
             .ToList();
         return new(found.Any(_ => _.Changed), new(newFiles, inside));
     }
@@ -1358,6 +1379,11 @@ static class CodeCommands
                     Output = $"{local.Output}\n{remote.Output}".Trim()
                 };
             });
+
+    /// <summary>
+    /// The commit message Push offers, for the changes too small to say more of.
+    /// </summary>
+    internal const string DefaultCommitMessage = "refs or cleanup";
 
     /// <summary>
     /// Commits every change with the message, new files included, as the Changes pane commits
@@ -1635,7 +1661,7 @@ static class CodeCommands
         {
             var name = entry.TrimEnd('/');
             if (name.Length < entry.Length &&
-                IsRepo(Path.Combine(repo, name.Replace('/', '\\'))))
+                IsRepo(Path.Combine(repo, name.Replace('/', Path.DirectorySeparatorChar))))
             {
                 repos.Add(name);
                 continue;
@@ -1737,11 +1763,11 @@ static class CodeCommands
             .ToList();
         if (paths.Count > 0)
         {
-            progress?.Report($"Moving {GitState.CountOf(paths.Count, "file")} to the Recycle Bin");
+            progress?.Report($"Moving {GitState.CountOf(paths.Count, "file")} to the {Locations.Bin}");
             if (!await recycle(paths))
             {
                 return found
-                    .Select(_ => new RepoResult(_.Target.Repo, false, "Not all the files could go to the Recycle Bin, so nothing was discarded. Those that went are there, to restore."))
+                    .Select(_ => new RepoResult(_.Target.Repo, false, $"Not all the files could go to the {Locations.Bin}, so nothing was discarded. Those that went are there, to restore."))
                     .ToList();
             }
         }
@@ -1782,7 +1808,7 @@ static class CodeCommands
     }
 
     static string FullPath(string repo, string path) =>
-        Path.Combine(repo, path.Replace('/', '\\'));
+        Path.Combine(repo, path.Replace('/', Path.DirectorySeparatorChar));
 
     static RepoResult DiscardIn(Discardable found)
     {
@@ -1795,7 +1821,7 @@ static class CodeCommands
         List<string> output = [];
         if (found.OnDisk.Count > 0)
         {
-            output.Add($"Moved {GitState.CountOf(found.OnDisk.Count, "file")} as they were to the Recycle Bin");
+            output.Add($"Moved {GitState.CountOf(found.OnDisk.Count, "file")} as they were to the {Locations.Bin}");
         }
 
         if (found.Target.Folders.Count == 0)

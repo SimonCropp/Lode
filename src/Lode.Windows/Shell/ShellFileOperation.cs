@@ -53,6 +53,15 @@ static class ShellFileOperation
         }
 
         /// <summary>
+        /// As an extract takes what moved it into place: where each item moved now is, and
+        /// each folder there that was merged into.
+        /// </summary>
+        public Zip.Placed Placed() =>
+            new(
+                Changes.Where(_ => _.Result != null).Select(_ => _.Result!).ToList(),
+                Merged.Where(_ => _.Result != null).Select(_ => _.Result!).ToList());
+
+        /// <summary>
         /// Whether it was not all done because the user stopped it, with nothing in its way:
         /// No to Windows asking whether to delete, or its progress cancelled. Not so where what
         /// was cancelled is Windows' dialog about an item it could not take, a folder in use

@@ -48,6 +48,16 @@ static class Launcher
             return 2;
         }
 
+        // On a Mac, by the app Lode has made of itself, where it has: the Lode running is
+        // then the one macOS hands folders and links to. Not for a build's head, named to be
+        // started in place of the tool's, which the app is no copy of.
+        if (OperatingSystem.IsMacOS() &&
+            !HeadLocator.IsOverridden &&
+            AppStart.ThroughApp(head, commandLine))
+        {
+            return 0;
+        }
+
         return HeadStart.Run(head, arguments, wait: commandLine.Kind != CommandKind.Open);
     }
 

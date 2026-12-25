@@ -11,6 +11,8 @@ sealed class Canvas
 
     public List<CanvasTip> Tips { get; } = [];
 
+    public List<CanvasField> Fields { get; } = [];
+
     public string Title { get; set; } = "Lode";
 
     public SizeF Size { get; set; }
@@ -18,6 +20,17 @@ sealed class Canvas
     public uint Background { get; set; }
 
     public bool Dark { get; set; }
+
+    /// <summary>
+    /// The files a drag begun now would carry: those picked, while the button is down on one of
+    /// them, and otherwise none.
+    /// </summary>
+    public IReadOnlyList<string> Drag { get; set; } = [];
+
+    /// <summary>
+    /// What letting go of what is dragged over the window would do, where the pointer is.
+    /// </summary>
+    public DropKind Drop { get; set; }
 
     public void Fill(RectangleF bounds, uint color, float radius = 0) =>
         Items.Add(new(ItemKind.Fill, bounds, color, Radius: radius));
@@ -50,6 +63,22 @@ sealed class Canvas
     /// </summary>
     public void Icon(RectangleF bounds, string path, bool dimmed) =>
         Items.Add(new(ItemKind.FileIcon, bounds, 0xFFFFFFFF, path, Flags: dimmed ? ItemFlags.Dimmed : ItemFlags.None));
+
+    /// <summary>
+    /// The picture in the file at <paramref name="path"/>, as big as it is where
+    /// <paramref name="bounds"/> has the room and otherwise made smaller to fit, its shape kept.
+    /// </summary>
+    public void Image(RectangleF bounds, string path) =>
+        Items.Add(new(ItemKind.Image, bounds, 0xFFFFFFFF, path));
+
+    /// <summary>
+    /// What Quick Look shows of the file at <paramref name="path"/>, fitted in
+    /// <paramref name="bounds"/>, and its icon until that is made, or where there is nothing to
+    /// show of it. <paramref name="stamp"/> is a number that changes when the file does, so its
+    /// thumbnail is made again.
+    /// </summary>
+    public void Thumbnail(RectangleF bounds, string path, uint stamp, bool dimmed) =>
+        Items.Add(new(ItemKind.Thumbnail, bounds, stamp, path, Flags: dimmed ? ItemFlags.Dimmed : ItemFlags.None));
 
     public void Tip(RectangleF bounds, string text) =>
         Tips.Add(new(bounds, text));

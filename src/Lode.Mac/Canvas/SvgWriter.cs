@@ -1,8 +1,9 @@
 /// <summary>
 /// A canvas as an SVG document, which any browser shows, so a test's snapshot of the window can
 /// be looked at on a machine with no Mac. It stands in for liblode_ui: a symbol is drawn as a
-/// character that reads like it, a file's icon as a square, and text is cut short by the measure
-/// the layout used. Not what a Mac draws to the pixel, but everything is where the model put it.
+/// character that reads like it, a file's icon as a square, a picture as a hatched one, what a
+/// box to type in says as text, and text is cut short by the measure the layout used. Not what
+/// a Mac draws to the pixel, but everything is where the model put it.
 /// </summary>
 static class SvgWriter
 {
@@ -12,6 +13,7 @@ static class SvgWriter
     {
         ["chevron.left"] = "‹",
         ["chevron.right"] = "›",
+        ["chevron.forward"] = "›",
         ["chevron.up"] = "▴",
         ["chevron.down"] = "▾",
         ["arrow.up"] = "↑",
@@ -25,7 +27,18 @@ static class SvgWriter
         ["house"] = "⌂",
         ["folder"] = "▭",
         ["externaldrive"] = "▤",
-        ["arrow.triangle.branch"] = "⑂"
+        ["arrow.triangle.branch"] = "⑂",
+        ["checkmark"] = "✓",
+        ["exclamationmark.triangle"] = "⚠",
+        ["slash.circle"] = "⊘",
+        ["magnifyingglass"] = "⌕",
+        ["cloud"] = "☁",
+        ["lock"] = "▣",
+        ["book.closed"] = "▮",
+        ["arrow.down.circle"] = "⇩",
+        ["tray.and.arrow.down"] = "⤓",
+        ["pin"] = "⚲",
+        ["clock"] = "◷"
     };
 
     public static string Write(Canvas canvas, ITextMeasure measure)
@@ -44,6 +57,11 @@ static class SvgWriter
         foreach (var scroller in canvas.Scrollers)
         {
             Write(builder, scroller, canvas.Dark);
+        }
+
+        foreach (var field in canvas.Fields)
+        {
+            Write(builder, field, measure);
         }
 
         foreach (var tip in canvas.Tips)
@@ -79,8 +97,70 @@ static class SvgWriter
                 var opacity = item.Flags.HasFlag(ItemFlags.Dimmed) ? " opacity=\"0.5\"" : "";
                 builder.Append($"  <rect {Box(RectangleF.Inflate(bounds, -1.5f, -1.5f))} rx=\"2\" fill=\"#8AB4F8\" stroke=\"#5F8DD3\"{opacity} data-icon=\"{Escape(item.Text)}\"/>\n");
                 break;
+            case ItemKind.Thumbnail:
+                // As an icon, with a line across its foot for the picture there may be of it.
+                var faint = item.Flags.HasFlag(ItemFlags.Dimmed) ? " opacity=\"0.5\"" : "";
+                builder.Append($"  <rect {Box(RectangleF.Inflate(bounds, -1.5f, -1.5f))} rx=\"4\" fill=\"#8AB4F8\" stroke=\"#5F8DD3\"{faint} data-thumbnail=\"{Escape(item.Text)}\"/>\n");
+                break;
+            case ItemKind.Image:
+                // Where the picture may be, with its corners joined: how big it is drawn is the
+                // picture's to say, which only the renderer reads. By its file's name alone, as
+                // the folder it is kept in is another on every machine.
+                builder.Append($"  <rect {Box(RectangleF.Inflate(bounds, -0.5f, -0.5f))} fill=\"#B8C4D6\" stroke=\"#7F8FA6\" data-image=\"{Escape(Path.GetFileName(item.Text))}\"/>\n");
+                builder.Append($"  <path d=\"M{Number(bounds.X)} {Number(bounds.Y)}L{Number(bounds.Right)} {Number(bounds.Bottom)}M{Number(bounds.Right)} {Number(bounds.Y)}L{Number(bounds.X)} {Number(bounds.Bottom)}\" stroke=\"#7F8FA6\"/>\n");
+                break;
         }
     }
+
+    // What a box says: one line centred down it, cut off at its edge rather than with an
+    // ellipsis, or each of its lines from its top, as many as it has the height for.
+    static void Write(StringBuilder builder, CanvasField field, ITextMeasure measure)
+    {
+        var bounds = field.Bounds;
+        var focused = field.Focused ? " data-focused=\"true\"" : "";
+        var (size, family) = FontOf(field.Font);
+        var open = $"font-size=\"{size}\"{family} dominant-baseline=\"central\"{Paint("fill", field.Color)} data-field=\"{field.Id}\"{focused}";
+        if (!field.Multiline)
+        {
+            var shown = field.Text;
+            while (shown.Length > 0 &&
+                   measure.Width(shown, field.Font) > bounds.Width)
+            {
+                shown = shown[..^1];
+            }
+
+            builder.Append($"  <text x=\"{Number(bounds.X)}\" y=\"{Number(bounds.Y + bounds.Height / 2)}\" {open}>{Escape(shown)}</text>\n");
+            return;
+        }
+
+        const float lineHeight = 17;
+        var lines = field.Text.Split('\n');
+        if (lines.Length == 1 &&
+            lines[0].Length == 0)
+        {
+            builder.Append($"  <text x=\"{Number(bounds.X)}\" y=\"{Number(bounds.Y + lineHeight / 2)}\" {open}></text>\n");
+            return;
+        }
+
+        for (var index = 0; index < lines.Length; index++)
+        {
+            var y = bounds.Y + index * lineHeight;
+            if (y + lineHeight > bounds.Bottom)
+            {
+                break;
+            }
+
+            builder.Append($"  <text x=\"{Number(bounds.X)}\" y=\"{Number(y + lineHeight / 2)}\" {open}>{Escape(Fitted(lines[index], bounds.Width, field.Font, false, measure))}</text>\n");
+        }
+    }
+
+    static (int Size, string Family) FontOf(FontRole font) =>
+        font switch
+        {
+            FontRole.Small => (11, ""),
+            FontRole.Mono => (12, " font-family=\"ui-monospace, Menlo, Consolas, monospace\""),
+            _ => (13, "")
+        };
 
     static void WriteText(StringBuilder builder, CanvasItem item, ITextMeasure measure)
     {
@@ -96,6 +176,8 @@ static class SvgWriter
         {
             FontRole.Bold => (13, " font-weight=\"bold\""),
             FontRole.Small => (11, ""),
+            // Kept as typed: a line of code starts with the spaces it is indented by.
+            FontRole.Mono => (12, " font-family=\"ui-monospace, Menlo, Consolas, monospace\" xml:space=\"preserve\""),
             _ => (13, "")
         };
         builder.Append($"  <text x=\"{Number(x)}\" y=\"{Number(bounds.Y + bounds.Height / 2)}\" font-size=\"{size}\"{weight}{anchor} dominant-baseline=\"central\"{Paint("fill", item.Color)}>{Escape(text)}</text>\n");

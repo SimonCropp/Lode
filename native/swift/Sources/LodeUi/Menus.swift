@@ -8,12 +8,15 @@ enum Menus {
     /// - Parameter bar: The menu bar, whose items AppKit enables by asking who would answer them
     ///   and whose keys are shown. A menu popped up over the content has neither: the managed
     ///   side says which items are greyed, and a key there would be a second meaning for it.
+    /// - Parameter dock: The Dock's menu, which nothing waits on as it does on one popped up:
+    ///   what is picked is reported as a command, as the menu bar's is.
     static func build(
         _ items: UnsafePointer<LodeMenuItem>?,
         count: Int32,
         strings: StringBlob,
         target: ControlTarget,
-        bar: Bool) -> NSMenu {
+        bar: Bool,
+        dock: Bool = false) -> NSMenu {
         let root = NSMenu()
         root.autoenablesItems = bar
         guard let items, count > 0 else {
@@ -22,7 +25,7 @@ enum Menus {
 
         var built: [NSMenuItem] = []
         for entry in UnsafeBufferPointer(start: items, count: Int(count)) {
-            let item = make(entry, strings: strings, target: target, bar: bar)
+            let item = make(entry, strings: strings, target: target, bar: bar, dock: dock)
             built.append(item)
 
             let parent = Int(entry.parent)
@@ -44,7 +47,20 @@ enum Menus {
         return root
     }
 
-    private static func make(_ entry: LodeMenuItem, strings: StringBlob, target: ControlTarget, bar: Bool) -> NSMenuItem {
+    /// What marks the item of the menu bar whose menu AppKit lists the open windows in.
+    private static let listsWindows = NSUserInterfaceItemIdentifier("lode.windows")
+
+    /// The menu of a menu bar built here that is to list the open windows, if one was marked.
+    static func windows(of bar: NSMenu) -> NSMenu? {
+        bar.items.first { $0.identifier == listsWindows }?.submenu
+    }
+
+    private static func make(
+        _ entry: LodeMenuItem,
+        strings: StringBlob,
+        target: ControlTarget,
+        bar: Bool,
+        dock: Bool) -> NSMenuItem {
         if entry.flags & Int32(LODE_MENU_SEPARATOR.rawValue) != 0 {
             return .separator()
         }
@@ -55,12 +71,16 @@ enum Menus {
         if !bar {
             item.isEnabled = entry.flags & Int32(LODE_MENU_DISABLED.rawValue) == 0
             if entry.id != 0 {
-                item.action = #selector(ControlTarget.popupItem(_:))
+                item.action = dock ? #selector(ControlTarget.command(_:)) : #selector(ControlTarget.popupItem(_:))
                 item.target = target
                 item.tag = Int(entry.id)
             }
 
             return item
+        }
+
+        if entry.flags & Int32(LODE_MENU_WINDOWS.rawValue) != 0 {
+            item.identifier = listsWindows
         }
 
         act(item, on: entry.id, target: target)
@@ -100,6 +120,10 @@ enum Menus {
             item.action = #selector(NSText.paste(_:))
         case Int32(LODE_COMMAND_SELECT_ALL.rawValue):
             item.action = #selector(NSResponder.selectAll(_:))
+        case Int32(LODE_COMMAND_UNDO.rawValue):
+            item.action = #selector(CanvasView.undo(_:))
+        case Int32(LODE_COMMAND_REDO.rawValue):
+            item.action = #selector(CanvasView.redo(_:))
         case Int32(LODE_COMMAND_HIDE.rawValue):
             item.action = #selector(NSApplication.hide(_:))
         case Int32(LODE_COMMAND_MINIMIZE.rawValue):

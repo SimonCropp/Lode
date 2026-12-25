@@ -199,6 +199,8 @@ public class SettingsTests
                   "ReplaceHistory": [],
                   "CloseUnusedTabs": false,
                   "UnusedTabHours": 24,
+                  "LinksTaken": {},
+                  "FoldersTakenFrom": null,
                   "LastUpdateCheck": null,
                   "AvailableUpdate": null,
                   "Left": 10,

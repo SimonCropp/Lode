@@ -325,7 +325,7 @@ public class UpdatesTests
     static Updates Reporting(string outcome) =>
         new(
             new(),
-            new(@"C:\Users\Someone\.dotnet\tools\lode.exe", outcome),
+            new ToolUpdate(@"C:\Users\Someone\.dotnet\tools\lode.exe", outcome),
             TestUpdates.Current,
             _ => Task.FromResult<NuGetVersion?>(null),
             new Clock(now));

@@ -540,7 +540,7 @@ sealed partial class CloneDialog : Form
             !pathEdited)
         {
             settingPath = true;
-            pathFrame.Box.Text = RepositoryClone.Destination(parent, name);
+            pathFrame.Box.Text = GitClone.Destination(parent, name);
             settingPath = false;
         }
 
@@ -551,7 +551,7 @@ sealed partial class CloneDialog : Form
     {
         if (source == Source.Url)
         {
-            return FromUrl(urlFrame.Box.Text);
+            return GitClone.FromUrl(urlFrame.Box.Text);
         }
 
         if (list.SelectedItem is Row {Repo: { } repo})
@@ -560,93 +560,6 @@ sealed partial class CloneDialog : Form
         }
 
         return null;
-    }
-
-    // A GitHub repository's owner/name.
-    [GeneratedRegex("^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$")]
-    private static partial Regex OwnerAndName();
-
-    /// <summary>
-    /// The url to clone, and the repository's name, from what was typed: a url, as https, ssh or
-    /// git's user@host:path, or a GitHub repository's owner/name. Null for nothing typed.
-    /// </summary>
-    internal static (string Remote, string Name)? FromUrl(string text)
-    {
-        text = text.Trim();
-        if (text.Length == 0)
-        {
-            return null;
-        }
-
-        if (OwnerAndName().IsMatch(text))
-        {
-            var name = text;
-            if (name.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
-            {
-                name = name[..^4];
-            }
-
-            return ($"https://github.com/{name}.git", name);
-        }
-
-        if (RemoteSite.For(text) is { } site)
-        {
-            return (CloneUrl(text, site), NameOf(site.Url));
-        }
-
-        // A url on a site Lode doesn't know: named for its last part.
-        var trimmed = text.TrimEnd('/', '\\');
-        var last = trimmed[(trimmed.LastIndexOfAny(['/', '\\', ':']) + 1)..];
-        if (last.EndsWith(".git", StringComparison.OrdinalIgnoreCase))
-        {
-            last = last[..^4];
-        }
-
-        if (last.Length == 0)
-        {
-            return null;
-        }
-
-        return (text, last);
-    }
-
-    // The url to clone for one typed on a site Lode knows the pages of: a page of the repository,
-    // pasted from the browser's address bar, its files on a branch or a pull request say, which
-    // git can't clone, is the repository's url, with .git where the site's clone urls have it,
-    // and its user name, which says which account signs in, kept. GitLab's pages Lode can't tell
-    // from a repository in a group, nor ssh and git's user@host:path from a page, so they are
-    // cloned as typed.
-    static string CloneUrl(string text, RemoteSite site)
-    {
-        if (site.Name is not ("GitHub" or "Bitbucket" or "Azure DevOps") ||
-            !Uri.TryCreate(text, UriKind.Absolute, out var typed) ||
-            typed.Scheme is not ("https" or "http"))
-        {
-            return text;
-        }
-
-        var suffix = ".git";
-        if (site.Name == "Azure DevOps")
-        {
-            suffix = "";
-        }
-
-        return $"{typed.GetLeftPart(UriPartial.Authority)}{new Uri(site.Url).AbsolutePath}{suffix}";
-    }
-
-    // owner/name, or project/name on Azure DevOps, from a repository's page.
-    static string NameOf(string page)
-    {
-        var parts = page.Split('/', StringSplitOptions.RemoveEmptyEntries);
-        var name = Uri.UnescapeDataString(parts[^1]);
-        var owner = Uri.UnescapeDataString(parts[^2]);
-        if (owner == "_git" &&
-            parts.Length >= 3)
-        {
-            owner = Uri.UnescapeDataString(parts[^3]);
-        }
-
-        return $"{owner}/{name}";
     }
 
     void ShowCloneButton()

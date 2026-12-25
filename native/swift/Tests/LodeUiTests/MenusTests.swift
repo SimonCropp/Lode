@@ -42,7 +42,7 @@ private struct TestMenu {
         add(0, "", parent: parent, flags: [LODE_MENU_SEPARATOR])
     }
 
-    func built(bar: Bool) -> NSMenu {
+    func built(bar: Bool, dock: Bool = false) -> NSMenu {
         strings.withUnsafeBufferPointer { bytes -> NSMenu in
             items.withUnsafeBufferPointer { list -> NSMenu in
                 Menus.build(
@@ -50,7 +50,17 @@ private struct TestMenu {
                     count: Int32(list.count),
                     strings: StringBlob(bytes.baseAddress, length: Int32(bytes.count)),
                     target: Runtime.shared.target,
-                    bar: bar)
+                    bar: bar,
+                    dock: dock)
+            }
+        }
+    }
+
+    /// Hands the menu over as the Dock's, through the entry point the managed side calls.
+    func setAsDockMenu() {
+        strings.withUnsafeBufferPointer { bytes in
+            items.withUnsafeBufferPointer { list in
+                lodeSetDockMenu(list.baseAddress, Int32(list.count), bytes.baseAddress, Int32(bytes.count))
             }
         }
     }
@@ -156,6 +166,8 @@ final class MenusTests: XCTestCase {
         menu.add(raw(LODE_COMMAND_COPY), "Copy", parent: edit, key: "c")
         menu.add(raw(LODE_COMMAND_PASTE), "Paste", parent: edit, key: "v")
         menu.add(raw(LODE_COMMAND_SELECT_ALL), "Select All", parent: edit, key: "a")
+        menu.add(raw(LODE_COMMAND_UNDO), "Undo", parent: edit, key: "z")
+        menu.add(raw(LODE_COMMAND_REDO), "Redo", parent: edit, key: "z")
         menu.add(raw(LODE_COMMAND_HIDE), "Hide Lode", parent: edit, key: "h")
         menu.add(raw(LODE_COMMAND_MINIMIZE), "Minimize", parent: edit, key: "m")
 
@@ -166,6 +178,8 @@ final class MenusTests: XCTestCase {
             ("Copy", #selector(NSText.copy(_:))),
             ("Paste", #selector(NSText.paste(_:))),
             ("Select All", #selector(NSResponder.selectAll(_:))),
+            ("Undo", #selector(CanvasView.undo(_:))),
+            ("Redo", #selector(CanvasView.redo(_:))),
             ("Hide Lode", #selector(NSApplication.hide(_:))),
             ("Minimize", #selector(NSWindow.performMiniaturize(_:)))
         ]
@@ -270,6 +284,78 @@ final class MenusTests: XCTestCase {
 
         XCTAssertEqual(titles(popup), ["First", "Its own parent", "Under one after it", "Under one before the list"])
         XCTAssertNil(popup.items.first?.submenu)
+    }
+
+    /// Nobody is waiting on the Dock's menu as the call that popped one up is, so what is picked
+    /// from it is reported as a menu bar item's is, by its id, and read at the next poll. No
+    /// keys are shown, nor is it AppKit's to grey.
+    func testAnItemOfTheDocksMenuReportsItsIdWhenPicked() throws {
+        var menu = TestMenu()
+        menu.add(11, "New Tab", key: "t")
+        menu.line()
+        menu.add(4300, "docs")
+        menu.add(4301, "Gone", flags: [LODE_MENU_DISABLED])
+        let dock = menu.built(bar: false, dock: true)
+        _ = Polled()
+
+        XCTAssertEqual(titles(dock), ["New Tab", "", "docs", "Gone"])
+        XCTAssertFalse(dock.autoenablesItems)
+        XCTAssertEqual(try item(dock, "New Tab").keyEquivalent, "")
+        XCTAssertFalse(try item(dock, "Gone").isEnabled)
+        let docs = try item(dock, "docs")
+        XCTAssertEqual(docs.action, #selector(ControlTarget.command(_:)))
+        XCTAssertTrue(docs.target === Runtime.shared.target)
+        choose(docs)
+        choose(try item(dock, "New Tab"))
+
+        let polled = Polled()
+        XCTAssertEqual(polled.kinds, [raw(LODE_EVENT_COMMAND), raw(LODE_EVENT_COMMAND)])
+        XCTAssertEqual(polled.events.map { $0.id }, [4300, 11])
+    }
+
+    /// Kept for the Dock to ask for, each time its menu is opened, and the one last handed over.
+    func testTheDocksMenuIsTheOneLastHandedOver() {
+        let before = Runtime.shared.dockMenu
+        defer { Runtime.shared.dockMenu = before }
+
+        var first = TestMenu()
+        first.add(11, "New Tab")
+        first.setAsDockMenu()
+        XCTAssertEqual(titles(Runtime.shared.dockMenu), ["New Tab"])
+
+        var second = TestMenu()
+        second.add(11, "New Tab")
+        second.line()
+        second.add(4300, "docs")
+        second.setAsDockMenu()
+        XCTAssertEqual(titles(Runtime.shared.dockMenu), ["New Tab", "", "docs"])
+
+        lodeSetDockMenu(nil, 0, nil, 0)
+        XCTAssertEqual(titles(Runtime.shared.dockMenu), [])
+    }
+
+    /// The menu AppKit lists the open windows at the end of is the one the managed side marks,
+    /// whatever it is titled.
+    func testTheMenuMarkedForTheWindowsIsFoundInTheMenuBar() throws {
+        var menu = TestMenu()
+        let file = menu.add(0, "File")
+        menu.add(17, "New Window", parent: file, key: "n")
+        let window = menu.add(0, "Window", flags: [LODE_MENU_WINDOWS])
+        menu.add(raw(LODE_COMMAND_MINIMIZE), "Minimize", parent: window, key: "m")
+
+        let listed = try XCTUnwrap(Menus.windows(of: menu.built(bar: true)))
+
+        XCTAssertEqual(listed.title, "Window")
+        XCTAssertEqual(titles(listed), ["Minimize"])
+    }
+
+    func testAMenuBarWithNoneMarkedHasNoMenuForTheWindows() {
+        var menu = TestMenu()
+        let window = menu.add(0, "Window")
+        menu.add(raw(LODE_COMMAND_MINIMIZE), "Minimize", parent: window, key: "m")
+
+        XCTAssertNil(Menus.windows(of: menu.built(bar: true)))
+        XCTAssertNil(Menus.windows(of: TestMenu().built(bar: true)))
     }
 
     func testNoItemsIsAnEmptyMenu() {

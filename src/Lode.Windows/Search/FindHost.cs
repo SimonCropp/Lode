@@ -374,7 +374,7 @@ sealed class FindHost
             async (progress, cancel) =>
             {
                 done = await Task.Run(() => ReplaceInFiles.Run(files, matcher, replacement, preserveCase, query.ContextLines, progress, cancel), Cancel.None);
-                return ReplaceOutcome(done);
+                return ReplaceInFiles.Summary(done);
             });
         if (done == null)
         {
@@ -383,7 +383,7 @@ sealed class FindHost
 
         if (done.Undo != null)
         {
-            UndoHistory.Instance.Record(done.Undo);
+            UndoHistory.Instance.Record(new ReplaceUndo(done.Undo));
         }
 
         var shown = new FindResults(query)
@@ -414,33 +414,5 @@ sealed class FindHost
 
         var preview = new ReplacePreview(file, matcher, Panel.ReplaceBox.Text, Panel.PreserveCase);
         PreviewRequested?.Invoke(preview.ToSource());
-    }
-
-    static ActionLog.Outcome ReplaceOutcome(ReplaceInFiles.Outcome done)
-    {
-        var occurrences = $"{done.Replaced:N0} occurrences";
-        if (done.Replaced == 1)
-        {
-            occurrences = "1 occurrence";
-        }
-
-        var summary = $"Replaced {occurrences} in {done.Changed.Count:N0} files";
-        if (done.Failed.Count > 0)
-        {
-            summary += $", {done.Failed.Count:N0} couldn't be written";
-        }
-
-        var details = new StringBuilder();
-        foreach (var failure in done.Failed)
-        {
-            details.AppendLine($"Not written: {failure.Path}: {failure.Error}");
-        }
-
-        foreach (var file in done.Changed)
-        {
-            details.AppendLine($"{file.Path}: {file.MatchCount:N0}");
-        }
-
-        return new(done.Failed.Count == 0, summary, details.ToString().TrimEnd());
     }
 }

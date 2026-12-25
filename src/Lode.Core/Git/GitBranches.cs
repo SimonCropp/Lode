@@ -890,7 +890,7 @@ static class GitBranches
 
         return listed.Output
             .Split('\0', StringSplitOptions.RemoveEmptyEntries)
-            .Where(_ => !File.Exists(Path.Combine(repo, _.Replace('/', '\\'))))
+            .Where(_ => !File.Exists(Path.Combine(repo, _.Replace('/', Path.DirectorySeparatorChar))))
             .ToList();
     }
 

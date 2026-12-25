@@ -25,7 +25,7 @@ Alternative to Windows Explorer with a built in Git client and package manager.
  * [Undo and redo](#undo) of renames, moves, copies and deletes, across every window.
  * [Stands in for File Explorer](#replacing-file-explorer), so Win+E and folders other apps open land in Lode, and [opens repository links](#repository-links) from GitHub Desktop and Visual Studio.
  * [Installs as a dotnet tool](#install), and says when there is a newer version, which one click installs.
- * [On a Mac](#macos), a first version: tabs, the sidebar, the list with its Git column, and fetch, pull and push.
+ * [On a Mac](#macos), a first version: tabs, the folder tree, search and Find in Files, and the git client, with Changes, History and a diff to pick lines from.
 
 
 ## Why Lode
@@ -719,7 +719,7 @@ Click a tab's cross or middle-click the tab to close it. Middle-click or Ctrl+cl
 
 ## macOS
 
-On a Mac Lode is a first version, with a small part of what the rest of this page describes: a tabbed file manager that says where each repository stands. It installs as it does on Windows, with `dotnet tool install -g Lode`, and needs the .NET Runtime 11 or later and macOS 12 or later, on Apple silicon or Intel.
+On a Mac Lode is a first version, with much, not all, of what the rest of this page describes: a tabbed file manager with the git client in it. It installs as it does on Windows, with `dotnet tool install -g Lode`, and needs the .NET Runtime 11 or later and macOS 12 or later, on Apple silicon or Intel.
 
 ```
 lode
@@ -727,7 +727,7 @@ lode ~/Code
 lode ~/Code/readme.md
 ```
 
-A folder opens in a tab; a file opens its folder with it selected; nothing reopens the tabs from last time. A `lode` started while one is running hands it what it was given. [`lode --mcp`](docs/mcp-server.md) is the server it is on Windows.
+A folder opens in a tab; a file opens its folder with it selected; nothing reopens the tabs from last time. A `lode` started while one is running hands it what it was given. [`lode --mcp`](docs/mcp-server.md) is the server it is on Windows, and looks in the code folder chosen in Settings.
 
 ![Lode's window on a Mac](src/Lode.Mac.Tests/ScreenshotTests.Folder.verified.png)
 
@@ -735,33 +735,113 @@ And a repository, in dark:
 
 ![A repository in Lode's window on a Mac, in dark](src/Lode.Mac.Tests/ScreenshotTests.RepositoryInDark.verified.png)
 
-What it has:
+What it has, in the window:
 
- * Tabs, each with its own folder, history and selection, reopened at the next start.
- * A sidebar of the folders Finder starts with, and the volumes mounted.
+ * [Tabs](#tabs), each with its own folder, history and selection, reopened at the next start. A tab is dragged along the row to move it, and its right-click menu duplicates it, pins its folder, moves it to a new window, closes the others or those to its right, and brings back one that was closed.
+ * More than one window: **New Window** (Cmd+N) opens another on the folder shown, and **Close Window** (Shift+Cmd+W) closes one, tabs and all. A tab dragged off its row and let go on another window moves there, between the two tabs it was let go on, and one let go anywhere else gets a window of its own. As it is dragged it is drawn under the pointer, as far as its own window goes, and the window it is over marks where it would go. A tab closed in one window, or with its window, is brought back in any of them. Quit with several open and the next start opens each where it was, with its tabs, the one used last in front.
+ * A sidebar, as the [folder tree](#folder-tree) is: the folders Finder starts with and the volumes mounted, the folders pinned, and those lately gone to, each opening to the folders in it, down to the folder the tab shows. A heading folds its section away, and the sidebar's edge is dragged to widen it.
  * The path as a row of folders to click, with back, forward and the enclosing folder beside it.
- * The list, sorted by a click on a column's header: name, date modified, size, and a Git column. In a folder of repositories it says where each stands, and in a repository what has changed in each file and folder, as the [Git column](docs/git.md#git-state) on Windows does. The list follows the folder as files in it change.
- * Fetch, pull and push for the repository the folder is in, from the toolbar and the Git menu.
- * A right-click menu: open, open in a new tab, reveal in Finder, open in Terminal, copy the path, rename, move to the Trash, and a new folder.
- * Light and dark, as macOS has it.
+ * The list, with columns for name, date modified, kind, size and Git, and one for age that a header's right-click menu ticks. A click on a header sorts the folder, which keeps its own sort. In a folder of repositories the Git column says where each stands, and in a repository what has changed in each file and folder, as the [Git column](docs/git.md#git-state) on Windows does. The list follows the folder as files in it change.
+ * The [search box](#search-box) (Cmd+F), which narrows the rows to the names with what is typed in them and finds those in the folders beneath, leaving out what git ignores unless Settings says otherwise. Option+Return in it looks inside the files.
+ * [Find in Files](#find-in-files) (Option+Cmd+F): a strip under the rows to say what to find, where, and what each match becomes, with what it found in a tab of its own. **Replace All…** asks first, and **Undo Replace** puts the files back.
+ * The [command palette](#command-palette) (Cmd+K), with every command of the menu bar.
+ * [Large icons](#large-icons) (Option+Cmd+1, and Option+Cmd+2 for the list again): each file as a thumbnail of what is in it, where macOS can make one, and as its icon where not, over its name and what git says of it. A folder keeps its own view, as it keeps its sort, and the arrow keys move across and down.
+ * Copy and paste (Cmd+C, Cmd+V): the files picked are copied as files, for Finder too, and those copied here or in Finder are pasted into the folder shown. One named as something already there is kept beside it, as `notes copy.txt`. **Move Items Here** (Option+Cmd+V) moves them there instead, as it does in Finder.
+ * [Drag and drop](#drag-and-drop): the files picked are dragged to a folder's row or icon, a tab, a folder of the path or of the sidebar, or out to Finder or any app, and files dragged in from those are taken the same way. They are moved where that is on the same volume and copied where it is on another. Option held copies, and Command moves. The folder that would take them is outlined.
+ * [Undo and redo](#undo) (Cmd+Z, Shift+Cmd+Z) of a rename, a new folder, a copy, a move, something moved to the Trash, and a zip made or extracted. What an undo takes away goes to the Trash, and what went to the Trash is put back where it was.
+ * [Zips and tars](#zips-and-tars): **Compress** makes a zip of what is picked, and **Extract All**, **Extract Here** and **Extract to…** take one apart, into a folder named for it, the folder it is in, or one picked. Each is a line of the Actions panel, with a cross to stop it.
+ * A right-click menu: open, **Open With** any app that can open the file or one picked from all of them, open in a new tab, reveal in Finder, open in Terminal, copy the path, compress and extract, rename, move to the Trash, pin, paste, move items here, a new folder, and icons or a list.
+ * **Settings…** (Cmd+,), in the Lode menu, shown in place of the list: the code folder, light or dark, hidden files, what the sidebar and the search box do, the background fetch, the minimum age of a NuGet update, and what Git Purge keeps.
+ * Light and dark, as macOS has it or as Settings says.
 
-What it doesn't have yet: Changes, History and the diff, the folder tree, the search box and Find in Files, copying and moving, drag and drop, undo, clone, branches and worktrees, the package updates, the actions panel, Options, and updating itself, which `dotnet tool update -g Lode` does.
+For git:
 
-| Keys                                  | Action                          |
-|---------------------------------------|---------------------------------|
-| Cmd+T, Cmd+W                          | New tab, close tab              |
-| Shift+Cmd+], Shift+Cmd+[              | Next tab, previous tab          |
-| Cmd+[, Cmd+], Cmd+Up                  | Back, forward, enclosing folder |
-| Cmd+Down, Return                      | Open                            |
-| Shift+Cmd+H, Shift+Cmd+G              | Home, go to a folder            |
-| Shift+Cmd+N                           | New folder                      |
-| Cmd+Delete                            | Move to the Trash               |
-| Option+Cmd+R, Option+Cmd+C            | Reveal in Finder, copy the path |
-| Cmd+R                                 | Refresh                         |
-| Shift+Cmd+.                           | Show or hide hidden files       |
-| Shift+Cmd+F, Shift+Cmd+P, Shift+Cmd+U | Fetch, pull, push               |
-| Up, Down, Shift with either, typing   | Move, extend, pick by name      |
+ * [Fetch, pull and push](docs/git.md#fetch-pull-push-and-discard) for the repository the folder is in, from the toolbar and the Git menu. Push commits what is uncommitted first, asking for the message, and publishes a branch origin hasn't got.
+ * [Changes](docs/changes-and-history.md#changes) (Cmd+1), beside the list: what is uncommitted, each file ticked to go in the commit, with a box for the commit's summary and one under it for the rest of its message. Cmd+Return commits. A file's right-click menu discards it, opens it, or has git ignore it, its type or its folder.
+ * The [diff](docs/changes-and-history.md#diff) of the file picked there, in place of the list. A tick beside a line or a hunk leaves it out of the commit or puts it back, so [part of a file is committed](docs/changes-and-history.md#pick-lines), and a right-click [discards a line or a hunk](docs/changes-and-history.md#discard-lines), with the file as it was put in the Trash first. A picture is shown as it was beside it as it is.
+ * [Stashes](docs/changes-and-history.md#stashes) under the changed files, to restore or discard, and **Stash All Changes…**.
+ * [Conflicts](docs/changes-and-history.md#conflicts): while a merge, rebase or cherry-pick is part way, a bar over the files to go on with it or abort it, and for each file in conflict either side's, or marking it resolved once settled by hand.
+ * [History](docs/changes-and-history.md#history) (Cmd+2): the branch's commits, and under them the files the one picked changed, each with its diff. A commit's right-click menu copies its sha or message, makes a branch from it, checks it out, or opens it on the site.
+ * [Switch branch](docs/git.md#switch-branch) (Cmd+B): the branches in a list narrowed by what is typed, with what is uncommitted left behind or brought along, and a new branch, a rename and a delete from the same list. [Worktrees](docs/git.md#worktrees) are listed the same way, to go to, add, rename and delete.
+ * [Merge, squash and rebase](docs/git.md#merge), each saying what it would do before it does it, and [Clean up branches](docs/git.md#clean-up-branches), which ticks those that look done with.
+ * [Clone](docs/git.md#clone) (Shift+Cmd+O): a repository GitHub or Azure DevOps lists, or one typed, into the code folder and opened in a tab.
+ * From the Git menu too: [Sync fork](docs/git.md#sync-fork), switch to the [default branch](docs/git.md#default-branch), update from it, [Tag](docs/git.md#tag), which offers the tag after the latest, [Create pull request](docs/git.md#create-pull-request), and [Discard](docs/git.md#discard), which asks first and puts the files as they were in the Trash.
+ * In a folder of the [code folder](docs/git.md#code-folder) that is in no repository, fetch, pull, push, sync fork, the default branch commands, discard and clean up branches are for every repository in it, up to two levels down, as on Windows.
+ * The [Actions panel](docs/git.md#actions-panel), under the list, with a line for each command: how far it has got, then how it ended. Click a line for what it reported and what can be done about it, **Pull, then push** where origin refused a push say. The cross at its end, under the pointer, stops one under way or takes a finished one off the list, as its right-click menu does. A line that went well leaves after a minute.
+ * [Fetching in the background](docs/git.md#background-fetch), for the repository showing, where it is in the code folder.
 
+And from the Code menu:
+
+ * **Update NuGet Packages** and [Preview NuGet Updates…](#preview-nuget-updates), [Update npm Packages](#update-npm-packages), each with a build afterwards if asked, for the folders picked or the folder shown. A repository [excluded from package updates](#exclude-from-package-updates) is asked about first.
+ * [Git Purge…](docs/git.md#purge), which moves what git doesn't track to the Trash, or deletes it.
+ * A newer Lode is said in the status line, and **Check for Updates…**, in the Lode menu, asks NuGet for one. The update closes Lode, runs `dotnet tool update -g Lode`, and starts it again with its windows and their tabs.
+
+And as an app of macOS's, each a row on the **macOS** page of Settings:
+
+ * **Lode.app**: Lode in your Applications folder, `~/Applications/Lode.app`, to start from Finder, Spotlight, Launchpad or the Dock, with its own icon there, and to drop a folder on. A dotnet tool is a bare program, which macOS hands nothing to, so the app is a copy of the tool's program for this Mac. `lode` in a terminal starts Lode through it from then on, and makes it a copy of the new version after an update. The same row removes it.
+ * [Repository links](#repository-links): GitHub's **Open with GitHub Desktop**, and GitHub's **Open with Visual Studio** and Azure DevOps' **Clone in Visual Studio**, each kind with a switch. A link opens the repository in a tab, from the code folder, and a file's link selects the file. [A repository not there](#a-repository-not-in-the-code-folder) is cloned once asked, or the link goes to the app it was for. Switched off, the links go back to the app that had them.
+ * **Folders open in Lode**: a folder another app opens comes to Lode, in the tab showing it or a new one, and a file another app shows in Finder is picked in its folder's tab. Switched off, folders are Finder's again.
+ * A Dock menu, on Lode's icon there: a new window, a new tab, the folders pinned, and those lately gone to.
+
+The switches need Lode.app, and make it once asked. Lode then starts again from it, with its windows and their tabs.
+
+What it doesn't have yet:
+
+ * **In the diff**: colours for the code's syntax, the two sides beside each other, the lines between hunks, scrolling sideways for a long line, hiding changes in whitespace, and find.
+ * **In a commit**: co-authors and amending the last one.
+ * **Files**: going into a zip as a folder, promoted files, choosing an editor, and the Tag and Version columns. Under a drag, a folder doesn't spring open and the list doesn't scroll.
+ * **Find in Files**: previewing a replace, and opening a result at its line.
+ * **The rest**: pinned tabs, and tabs closed once unused for a time.
+
+What works differently from Windows:
+
+ * **The Git menu** offers every command whatever the folder. One with nothing to do says so, where Windows would not offer it: Discard with nothing uncommitted, Sync fork outside a fork.
+ * **A repository outside the code folder** has every command too, where Windows offers them only in the code folder.
+ * **Push**, with nothing to commit, pushes one repository without asking, and asks before pushing several.
+ * **Tag** has no **Commit the changes first**, so uncommitted changes aren't in the tag. It and **Create pull request** are for one repository, not for a folder of them.
+ * **The code folder** is typed as a path, `~/Code` say, with no folder to pick it from, and isn't watched.
+ * **The Actions panel** shows five lines, and scrolls for the rest. A line's details are in an alert, which cuts a long report short: **Copy Details** has all of it.
+ * **The Git column** is read again when something in the folder open changes, and after a git command run from Lode. A commit made in a terminal may not show until **Refresh** (Cmd+R).
+ * **Settings** asks for a path or a number in a prompt, where Options on Windows has a box on the page.
+ * **Previous Match** is Option+Cmd+G, since Shift+Cmd+G is Go to Folder, as it is in Finder.
+ * **The last window closed** quits Lode, asking first while anything is running: there is no tray to hide in. One of several closes alone, and what is running goes on.
+ * **Undo** is each window's own, where on Windows it is across every window. A tab moved to another window leaves what was done in it to the window it left.
+ * **Moving a file** with the keyboard is Copy and then **Move Items Here**, as it is in Finder: there is no Cut.
+ * **A file named as one already there** is never asked about, where the Windows shell asks whether to replace it. A paste keeps both, a move leaves the file where it was, an extract skips it, and an undo doesn't put a file back over one made since. The Actions panel says which.
+ * **Undo** puts back what went to the Trash where macOS said where in the Trash it went, and lets it be moved back out. Where it doesn't, Lode says so, and Finder's **Put Back** has it.
+ * **Large icons** have no column headers. They are sorted from the right-click menu of the space beside them.
+ * **Open With** opens the file in the app this once. Which app opens it by default is set in Finder's **Get Info**.
+ * **Lode in Finder's place** is as far as macOS lets an app go: the folders other apps open, and the files they show. Finder still runs, and its own windows, the desktop and the Dock's folders stay its. Lode is made what opens folders, and what `NSFileViewer` names in the defaults every app reads, with no `lode --replace-explorer`: the switch in Settings is the only way in, and out.
+ * **Repository links** are taken by macOS being told Lode.app opens them, and given back by it being told the app that had them does. GitHub Desktop makes itself what opens its links each time it starts: Settings then says so, and a click has them open in Lode again.
+ * **Going back by hand**, should Lode not start: move `~/Applications/Lode.app` to the Trash, which gives back the links and the folders, and run `defaults delete -g NSFileViewer` for the files other apps show.
+
+| Keys                                  | Action                                   |
+|---------------------------------------|------------------------------------------|
+| Cmd+N, Shift+Cmd+W                    | New window, close window                 |
+| Cmd+T, Cmd+W, Shift+Cmd+T             | New tab, close tab, reopen a closed tab  |
+| Shift+Cmd+], Shift+Cmd+[              | Next tab, previous tab                   |
+| Cmd+[, Cmd+], Cmd+Up                  | Back, forward, enclosing folder          |
+| Cmd+Down, Return                      | Open                                     |
+| Shift+Cmd+H, Shift+Cmd+G              | Home, go to a folder                     |
+| Shift+Cmd+N                           | New folder                               |
+| Cmd+Delete                            | Move to the Trash                        |
+| Cmd+C, Cmd+V, Option+Cmd+V            | Copy the files picked, paste, move here  |
+| Cmd+Z, Shift+Cmd+Z                    | Undo, redo                               |
+| Option+Cmd+R, Option+Cmd+C            | Reveal in Finder, copy the path          |
+| Cmd+F, Option+Cmd+F                   | Search this folder, Find in Files        |
+| Cmd+G, Option+Cmd+G                   | Next match, previous match               |
+| Cmd+K                                 | Command palette                          |
+| Cmd+R                                 | Refresh                                  |
+| Shift+Cmd+.                           | Show or hide hidden files                |
+| Cmd+,                                 | Settings                                 |
+| Cmd+1, Cmd+2                          | Changes, History                         |
+| Option+Cmd+1, Option+Cmd+2            | As icons, as a list                      |
+| Cmd+Return                            | Commit                                   |
+| Cmd+B, Shift+Cmd+O                    | Switch branch, clone a repository        |
+| Shift+Cmd+F, Shift+Cmd+P, Shift+Cmd+U | Fetch, pull, push                        |
+| Up, Down, Shift with either, typing   | Move, extend, pick by name               |
+| Left, Right                           | The icon beside, in large icons          |
+| Esc                                   | Close the diff, a list, or Find in Files |
 
 ## Contributing
 

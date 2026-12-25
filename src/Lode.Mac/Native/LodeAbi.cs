@@ -39,6 +39,21 @@ struct LodeScroller
 }
 
 [StructLayout(LayoutKind.Sequential)]
+struct LodeField
+{
+    public int Id;
+    public float X;
+    public float Y;
+    public float Width;
+    public float Height;
+    public LodeString Text;
+    public uint Color;
+    public int Font;
+    public int Flags;
+    public int Revision;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 struct LodeTip
 {
     public float X;
@@ -63,12 +78,17 @@ unsafe struct LodeScreen
     public LodeString Title;
     public uint Background;
     public int Dark;
+    public LodeField* Fields;
+    public int FieldCount;
+    public LodeString Drag;
+    public int Drop;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 struct LodeEvent
 {
     public int Kind;
+    public int Window;
     public int Id;
     public float X;
     public float Y;
@@ -93,17 +113,33 @@ struct LodePlacement
 [StructLayout(LayoutKind.Sequential)]
 unsafe struct LodeInput
 {
-    public float Width;
-    public float Height;
-    public float PointerX;
-    public float PointerY;
     public int SystemDark;
-    public int Minimized;
-    public LodePlacement Placement;
+    public int Front;
     public LodeEvent* Events;
     public int EventCount;
     public byte* Strings;
     public int StringsLength;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+struct LodeWindowState
+{
+    public float Width;
+    public float Height;
+    public float PointerX;
+    public float PointerY;
+    public int Minimized;
+    public LodePlacement Placement;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+struct LodeSpot
+{
+    public int ScreenX;
+    public int ScreenY;
+    public int Window;
+    public float X;
+    public float Y;
 }
 
 [StructLayout(LayoutKind.Sequential)]

@@ -24,6 +24,8 @@
     <InternalsVisibleTo Include="Lode.Tests" />
     <InternalsVisibleTo Include="Lode.Mac.Tests" />
     <InternalsVisibleTo Include="Lode.Benchmarks" />
+    <!-- Lode's icon, which the app Lode makes of itself on a Mac has. See AppBundle. -->
+    <EmbeddedResource Include="..\icon.png" LogicalName="Lode.icon.png" />
     <PackageReference Include="ProjectDefaults" PrivateAssets="all" />
     <PackageReference Include="PackageUpdateLib" />
     <!-- The MCP server for AI assistants. See McpHost. -->

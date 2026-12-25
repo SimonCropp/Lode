@@ -13,7 +13,7 @@ public class RecycleBinBenchmarks
 
     static readonly string root = Path.Combine(Path.GetTempPath(), "LodeBenchmarks", "RecycleBin");
 
-    UndoHistory history = new(new UndoHistory.ShellFileActions());
+    UndoHistory history = new(new ShellFileActions());
     List<(string Original, string InBin)> deleted = [];
 
     [IterationSetup]
@@ -61,7 +61,7 @@ public class RecycleBinBenchmarks
             throw new($"Only {deleted.Count} of {items} items went to the Recycle Bin");
         }
 
-        history = new(new UndoHistory.ShellFileActions());
+        history = new(new ShellFileActions());
         history.RecordDelete(deleted);
     }
 

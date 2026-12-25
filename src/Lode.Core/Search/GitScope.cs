@@ -9,6 +9,9 @@
 /// </summary>
 sealed class GitScope
 {
+    // What is between the folders of a path here: git's own slash, but on Windows.
+    static readonly char separator = Path.DirectorySeparatorChar;
+
     // Looked up by a part of the full path, so asking makes no string for every file.
     HashSet<string>.AlternateLookup<CharSpan> files;
     HashSet<string>.AlternateLookup<CharSpan> folders;
@@ -165,7 +168,7 @@ sealed class GitScope
     // A path from the top as the folder it is in, "" for the top, and its name there.
     static (string Parent, string Name) Split(string relative)
     {
-        var slash = relative.LastIndexOf('\\');
+        var slash = relative.LastIndexOf(separator);
         if (slash < 0)
         {
             return ("", relative);
@@ -198,9 +201,9 @@ sealed class GitScope
         }
 
         var start = Top.Length;
-        if (Top[^1] != '\\')
+        if (Top[^1] != separator)
         {
-            if (fullPath[start] != '\\')
+            if (fullPath[start] != separator)
             {
                 return default;
             }
@@ -229,7 +232,7 @@ sealed class GitScope
         foreach (var listedPath in paths)
         {
             var path = listedPath;
-            if (path[^1] == '\\')
+            if (path[^1] == separator)
             {
                 path = path[..^1];
                 folders.Add(path);
@@ -239,7 +242,7 @@ sealed class GitScope
                 files.Add(path);
             }
 
-            for (var slash = path.LastIndexOf('\\'); slash > 0; slash = path.LastIndexOf('\\', slash - 1))
+            for (var slash = path.LastIndexOf(separator); slash > 0; slash = path.LastIndexOf(separator, slash - 1))
             {
                 if (!folders.Add(path[..slash]))
                 {
@@ -248,7 +251,7 @@ sealed class GitScope
             }
         }
 
-        return new(top.TrimEnd('\\'), files, folders);
+        return new(top.TrimEnd(separator), files, folders);
     }
 
     // Each path listed, with backslashes, read a buffer at a time, and made a string once. One
@@ -284,7 +287,7 @@ sealed class GitScope
             }
             else
             {
-                path = carried.Append(end).Replace('/', '\\').ToString();
+                path = carried.Append(end).Replace('/', separator).ToString();
                 carried.Clear();
             }
 
@@ -296,7 +299,7 @@ sealed class GitScope
     }
 
     static string Backslashed(CharSpan path) =>
-        string.Create(path.Length, path, (target, source) => source.Replace(target, '/', '\\'));
+        string.Create(path.Length, path, (target, source) => source.Replace(target, '/', separator));
 
     /// <summary>
     /// Lists it, by asking git. Null when git couldn't: it isn't installed, or won't take the

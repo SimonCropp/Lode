@@ -10,8 +10,10 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
+    <Using Include="System.Buffers.Binary" />
     <Using Include="System.Diagnostics" />
     <Using Include="System.Drawing" />
+    <Using Include="NuGet.Versioning" />
     <Using Include="System.Globalization" />
     <Using Include="System.Runtime.CompilerServices" />
     <Using Include="System.Runtime.InteropServices" />

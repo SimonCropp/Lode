@@ -184,7 +184,7 @@ public class CloneTests
 
         static string Cloned(string text)
         {
-            if (CloneDialog.FromUrl(text) is not var (remote, name))
+            if (GitClone.FromUrl(text) is not var (remote, name))
             {
                 return "(none)";
             }
@@ -212,7 +212,7 @@ public class CloneTests
     [Arguments("https://dev.azure.com/contoso/Shop/_git/Api?path=/README.md", "https://dev.azure.com/contoso/Shop/_git/Api", "Shop/Api")]
     [Arguments("https://contoso@dev.azure.com/contoso/Shop/_git/Api#readme", "https://contoso@dev.azure.com/contoso/Shop/_git/Api", "Shop/Api")]
     public async Task FromUrlClonesTheRepositoryOfAPage(string page, string remote, string name) =>
-        await Assert.That(CloneDialog.FromUrl(page)).IsEqualTo((remote, name));
+        await Assert.That(GitClone.FromUrl(page)).IsEqualTo((remote, name));
 
     [Test]
     public async Task OrganizationOf()
@@ -228,8 +228,8 @@ public class CloneTests
     {
         using var fixture = Fixture.Create();
 
-        await Assert.That(RepositoryClone.Destination(fixture.Root, "octo/lode")).IsEqualTo(fixture.At("lode"));
-        await Assert.That(RepositoryClone.Destination(fixture.Root, "Shop/Api")).IsEqualTo(fixture.At("Api"));
+        await Assert.That(GitClone.Destination(fixture.Root, "octo/lode")).IsEqualTo(fixture.At("lode"));
+        await Assert.That(GitClone.Destination(fixture.Root, "Shop/Api")).IsEqualTo(fixture.At("Api"));
     }
 
     static HostedRepo Repo(string cloneUrl) =>

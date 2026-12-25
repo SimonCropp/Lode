@@ -643,6 +643,15 @@ sealed class Settings
     public bool CloseUnusedTabs { get; set; }
     public int UnusedTabHours { get; set; } = 24;
 
+    // On a Mac: the schemes of the repository links Lode opens in another app's place, each
+    // with the app that opened them before, as its path, which they are given back to, or
+    // nothing where none did. See AppBundle.
+    public Dictionary<string, string> LinksTaken { get; set; } = [];
+
+    // On a Mac: the app folders opened in before Lode was put in Finder's place, as its path,
+    // which they are given back to. Null while Lode isn't in its place.
+    public string? FoldersTakenFrom { get; set; }
+
     // When NuGet was last asked for a newer Lode, and the newer version it had then, if any.
     // See Updates.
     public DateTimeOffset? LastUpdateCheck { get; set; }

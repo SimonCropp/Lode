@@ -187,7 +187,7 @@ public class PartialCommitTests
         var picks = LinePicks.All(diff).With(unpicked, false);
         await File.AppendAllTextAsync(Path.Combine(repo, "file.txt"), "more\n");
 
-        var (result, stale) = ChangesPane.CommitPicked(repo, [], [(change, picks)], true, false, "Stale", null, Cancel.None);
+        var (result, stale) = GitChanges.CommitPicked(repo, [], [(change, picks)], true, false, "Stale", null, Cancel.None);
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(stale).IsEqualTo(change);
@@ -223,7 +223,7 @@ public class PartialCommitTests
             .Select(_ => _.Index!.Value);
         var picks = LinePicks.All(diff).With(indexes, false);
 
-        var (result, stale) = ChangesPane.CommitPicked(repo, [], [(change, picks)], true, false, "Picked", null, Cancel.None);
+        var (result, stale) = GitChanges.CommitPicked(repo, [], [(change, picks)], true, false, "Picked", null, Cancel.None);
 
         await Assert.That(stale).IsNull();
         await Assert.That(result.Succeeded).IsTrue();

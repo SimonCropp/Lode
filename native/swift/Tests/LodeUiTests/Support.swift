@@ -42,11 +42,14 @@ struct TestScreen {
     private var strings: [UInt8] = []
     private var items: [LodeItem] = []
     private var scrollers: [LodeScroller] = []
+    private var fields: [LodeField] = []
     private var tips: [LodeTip] = []
     private var title = LodeString(offset: 0, length: 0)
     var background: UInt32 = 0xFFFF_FFFF
     var dark = false
     var generation: Int32 = 1
+    private var drag = LodeString(offset: 0, length: 0)
+    var drop = LODE_DROP_NONE
 
     init(title: String = "") {
         self.title = place(title)
@@ -104,6 +107,36 @@ struct TestScreen {
             total: total))
     }
 
+    mutating func field(
+        _ id: Int32,
+        _ x: Float,
+        _ y: Float,
+        _ width: Float,
+        _ height: Float,
+        text: String = "",
+        color: UInt32 = 0xFF00_0000,
+        font: LodeFont = LODE_FONT_BODY,
+        flags held: [LodeFieldFlags] = [],
+        revision: Int32 = 0) {
+        let placed = place(text)
+        fields.append(LodeField(
+            id: id,
+            x: x,
+            y: y,
+            width: width,
+            height: height,
+            text: placed,
+            color: color,
+            font: raw(font),
+            flags: flags(held),
+            revision: revision))
+    }
+
+    /// The files a drag begun now would carry, with a zero byte between one and the next.
+    mutating func drag(_ paths: [String]) {
+        drag = place(paths.joined(separator: "\0"))
+    }
+
     mutating func tip(_ x: Float, _ y: Float, _ width: Float, _ height: Float, _ text: String) {
         let placed = place(text)
         tips.append(LodeTip(x: x, y: y, width: width, height: height, text: placed))
@@ -115,21 +148,27 @@ struct TestScreen {
             try items.withUnsafeBufferPointer { itemList -> Result in
                 try scrollers.withUnsafeBufferPointer { scrollerList -> Result in
                     try tips.withUnsafeBufferPointer { tipList -> Result in
-                        var screen = LodeScreen(
-                            generation: generation,
-                            strings: stringBytes.baseAddress,
-                            strings_length: Int32(stringBytes.count),
-                            items: itemList.baseAddress,
-                            item_count: Int32(itemList.count),
-                            scrollers: scrollerList.baseAddress,
-                            scroller_count: Int32(scrollerList.count),
-                            tips: tipList.baseAddress,
-                            tip_count: Int32(tipList.count),
-                            title: title,
-                            background: background,
-                            dark: dark ? 1 : 0)
-                        return try withUnsafePointer(to: &screen) { pointer -> Result in
-                            try body(pointer)
+                        try fields.withUnsafeBufferPointer { fieldList -> Result in
+                            var screen = LodeScreen(
+                                generation: generation,
+                                strings: stringBytes.baseAddress,
+                                strings_length: Int32(stringBytes.count),
+                                items: itemList.baseAddress,
+                                item_count: Int32(itemList.count),
+                                scrollers: scrollerList.baseAddress,
+                                scroller_count: Int32(scrollerList.count),
+                                tips: tipList.baseAddress,
+                                tip_count: Int32(tipList.count),
+                                title: title,
+                                background: background,
+                                dark: dark ? 1 : 0,
+                                fields: fieldList.baseAddress,
+                                field_count: Int32(fieldList.count),
+                                drag: drag,
+                                drop: raw(drop))
+                            return try withUnsafePointer(to: &screen) { pointer -> Result in
+                                try body(pointer)
+                            }
                         }
                     }
                 }

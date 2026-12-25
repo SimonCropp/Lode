@@ -7,9 +7,6 @@ sealed partial class Browser
     DateTime typedAt;
     static readonly TimeSpan typingPause = TimeSpan.FromSeconds(1);
 
-    // How the last git command ended, which the status line says until the next.
-    string lastOutcome = "";
-
     public void Handle(InputEvent input)
     {
         switch (input.Kind)
@@ -20,14 +17,91 @@ sealed partial class Browser
             case InputKind.RightDown:
                 ContextMenu(input);
                 break;
+            case InputKind.MouseDragged:
+                if (resizingTree)
+                {
+                    ResizeTree(input.X);
+                }
+                else
+                {
+                    DragTab(input);
+                }
+
+                break;
+            case InputKind.MouseUp:
+                if (resizingTree)
+                {
+                    settings.Save();
+                }
+
+                resizingTree = false;
+                DropTab();
+                pressedTab = null;
+                draggingTab = false;
+                Release();
+                break;
+            case InputKind.DragOver:
+                DragOver(input);
+                break;
+            case InputKind.DragLeft:
+                DragLeft();
+                break;
+            case InputKind.Drop:
+                Drop(input);
+                break;
+            case InputKind.DragEnded:
+                DragEnded();
+                break;
+            case InputKind.Open:
+                Arrive(input.Text.Split('\0', StringSplitOptions.RemoveEmptyEntries));
+                break;
             case InputKind.Key:
                 Key(input);
                 break;
             case InputKind.Wheel:
-                // A wheel's lines are rows. Only over the rows: the sidebar and the bars don't scroll.
-                if (Body.Contains(input.X, input.Y))
+                // A wheel's lines are rows. Only over the rows, and the lines of the Actions
+                // panel: the sidebar and the bars don't scroll, nor do the settings. A picker's
+                // rows alone while one is up.
+                var lines = input.Precise ? input.Amount : input.Amount * rowHeight;
+                if (picker is { } wheeled)
                 {
-                    Tab.Scroll += input.Precise ? input.Amount : input.Amount * rowHeight;
+                    if (LayoutOf(wheeled).Rows.Contains(input.X, input.Y))
+                    {
+                        ScrollPicker(wheeled, lines);
+                    }
+                }
+                else if (WheelPane(input, lines))
+                {
+                }
+                else if (WheelDiff(input, lines))
+                {
+                }
+                else if (ActionsLines.Contains(input.X, input.Y))
+                {
+                    actionsScroll += lines;
+                    ClampActionsScroll();
+                }
+                else if (SidebarBounds.Contains(input.X, input.Y))
+                {
+                    // Held to what there is when the sidebar is next drawn.
+                    treeScroll = Math.Max(0, treeScroll + lines);
+                }
+                else if (FindStrip.Contains(input.X, input.Y))
+                {
+                }
+                else if (!ShowingOptions &&
+                         Tab.Found is { } wheeledFound)
+                {
+                    if (FoundArea.Contains(input.X, input.Y))
+                    {
+                        wheeledFound.Scroll += lines;
+                        ClampFound(wheeledFound);
+                    }
+                }
+                else if (!ShowingOptions &&
+                         Body.Contains(input.X, input.Y))
+                {
+                    Tab.Scroll += lines;
                     ClampScroll(Tab);
                 }
 
@@ -36,12 +110,52 @@ sealed partial class Browser
                 Tab.Scroll = input.Value;
                 ClampScroll(Tab);
                 break;
+            case InputKind.ScrollTo when input.Id == actionsScroller:
+                actionsScroll = input.Value;
+                ClampActionsScroll();
+                break;
+            case InputKind.ScrollTo when input.Id == treeScroller:
+                treeScroll = input.Value;
+                break;
+            case InputKind.ScrollTo when input.Id == foundScroller:
+                if (Tab.Found is { } scrolledFound)
+                {
+                    scrolledFound.Scroll = input.Value;
+                    ClampFound(scrolledFound);
+                }
+
+                break;
+            case InputKind.ScrollTo when input.Id is changesScroller or historyScroller or commitFilesScroller:
+                ScrollPaneTo(input.Id, input.Value);
+                break;
+            case InputKind.ScrollTo when input.Id == diffScroller:
+                if (ShownDiff is { } scrolledDiff)
+                {
+                    scrolledDiff.First = (int) Math.Round(input.Value / diffRowHeight);
+                }
+
+                break;
+            case InputKind.ScrollTo when input.Id == pickerScroller:
+                if (picker is { } scrolled)
+                {
+                    ScrollPickerTo(scrolled, (int) Math.Round(input.Value / pickRowHeight));
+                }
+
+                break;
             case InputKind.Command:
                 Run(input.Id);
                 break;
+            case InputKind.FieldChanged:
+                FieldChanged((Typing) input.Id, input.Text);
+                break;
+            case InputKind.FieldFocused:
+                FieldFocused((Typing) input.Id);
+                break;
             case InputKind.Close:
+                Close();
+                break;
             case InputKind.Quit:
-                Closed = true;
+                Quit();
                 break;
             default:
                 return;
@@ -53,6 +167,56 @@ sealed partial class Browser
     void Click(InputEvent input)
     {
         var hit = HitAt(input.X, input.Y);
+        if (picker is { } shown)
+        {
+            ClickPicker(shown, hit, input);
+            return;
+        }
+
+        // A click anywhere but in a box, or on the strip a box is of, takes the keyboard back to
+        // the rows.
+        if (hit.Kind == HitKind.Box)
+        {
+            if (hit.Tab == Tab)
+            {
+                TypingIn = (Typing) hit.Index;
+                recalled = -1;
+            }
+
+            return;
+        }
+
+        if (hit.Kind is not (HitKind.FindStrip or HitKind.FindToggle or HitKind.FindRun or HitKind.FindReplace or HitKind.SearchClear))
+        {
+            TypingIn = Typing.Rows;
+        }
+
+        if (hit.Kind is HitKind.FoundRow or HitKind.FoundArea or HitKind.FoundButton)
+        {
+            ClickFound(hit, input);
+            return;
+        }
+
+        if (hit.Kind is HitKind.DiffArea or HitKind.DiffClose or HitKind.DiffButton or HitKind.DiffTick or HitKind.DiffRow)
+        {
+            if (hit.Tab == Tab)
+            {
+                ClickDiff(hit);
+            }
+
+            return;
+        }
+
+        // A pane's lines are the tab's they were drawn for too.
+        if (IsPane(hit.Kind))
+        {
+            if (hit.Tab == Tab)
+            {
+                ClickPane(hit, input);
+            }
+
+            return;
+        }
 
         // The toolbar, the headers and the list are the tab's they were drawn for. A click on
         // one come before the window was drawn for another tab, the one in front having been
@@ -68,11 +232,44 @@ sealed partial class Browser
         {
             // Nothing for a tab closed since it was drawn: the one now where it was is another.
             case HitKind.Tab:
-                if (TabOf(hit) is >= 0 and var shown)
+                if (TabOf(hit) is >= 0 and var front)
                 {
-                    Show(shown);
+                    Show(front);
+                    Pressed(Tabs[front], input);
                 }
 
+                break;
+            case HitKind.TreeToggle:
+                if (hit.Item is TreeNode node)
+                {
+                    ToggleNode(node);
+                }
+
+                break;
+            case HitKind.TreeHeading:
+                ToggleSection(hit.Path);
+                break;
+            case HitKind.SidebarEdge:
+                resizingTree = true;
+                break;
+            case HitKind.SearchClear:
+                if (hit.Tab == Tab)
+                {
+                    SetFilter(Tab, "");
+                }
+
+                break;
+            case HitKind.FindClose:
+                CloseFind();
+                break;
+            case HitKind.FindRun:
+                RunFind();
+                break;
+            case HitKind.FindReplace:
+                ReplaceAll();
+                break;
+            case HitKind.FindToggle:
+                Toggle((FindToggle) hit.Index);
                 break;
             case HitKind.CloseTab:
                 if (TabOf(hit) is >= 0 and var closed)
@@ -115,6 +312,35 @@ sealed partial class Browser
             case HitKind.List:
                 Tab.Selected.Clear();
                 break;
+            case HitKind.Action:
+                if (hit.Action is { } action)
+                {
+                    ShowAction(action);
+                }
+
+                break;
+            case HitKind.ActionClose:
+                if (hit.Action is { } ended)
+                {
+                    CloseAction(ended);
+                }
+
+                break;
+            case HitKind.ClearActions:
+                ActionLog.ClearFinished();
+                break;
+            case HitKind.Option:
+                ClickOption((Option) hit.Index, input);
+                break;
+            case HitKind.OptionsDone:
+                ShowingOptions = false;
+                break;
+            case HitKind.OptionsTab:
+                ShowOptions((OptionsTab) hit.Index);
+                break;
+            case HitKind.UpdateNotice:
+                OfferUpdate();
+                break;
         }
     }
 
@@ -127,26 +353,6 @@ sealed partial class Browser
     int RowOf(Hit hit) =>
         hit.Tab == Tab ? Tab.IndexOf(hit.Path) : -1;
 
-    void SortBy(SortColumn column)
-    {
-        // The column already sorted by turns round. A new one starts as it reads best: names
-        // and git from the top, dates and sizes with the newest and biggest first.
-        if (SortedBy == column)
-        {
-            Ascending = !Ascending;
-        }
-        else
-        {
-            SortedBy = column;
-            Ascending = column is SortColumn.Name or SortColumn.Git;
-        }
-
-        foreach (var tab in Tabs)
-        {
-            Arrange(tab);
-        }
-    }
-
     void ClickRow(Hit hit, InputEvent input)
     {
         var tab = Tab;
@@ -157,9 +363,23 @@ sealed partial class Browser
         }
 
         var entry = tab.Entries[index];
+        held = [];
+        pressedPicked = null;
         if (input.Clicks >= 2)
         {
             OpenEntry(entry);
+            return;
+        }
+
+        // One of several picked, pressed with nothing held: they stay picked until the button
+        // is let go, as the press may be the start of dragging them all.
+        if (input.Modifiers == InputModifiers.None &&
+            tab.Selected.Count > 1 &&
+            tab.Selected.Contains(entry.FullPath))
+        {
+            pressedPicked = entry.FullPath;
+            tab.Focus = entry.FullPath;
+            Hold(tab, entry);
             return;
         }
 
@@ -185,6 +405,7 @@ sealed partial class Browser
         }
 
         tab.Focus = entry.FullPath;
+        Hold(tab, entry);
     }
 
     static void SelectRun(BrowserTab tab, int from, int to)
@@ -217,8 +438,49 @@ sealed partial class Browser
 
     void Key(InputEvent input)
     {
+        if (picker is { } shown)
+        {
+            PickerKey(shown, input);
+            return;
+        }
+
+        // The keys are the rows', which the settings are shown in place of: with those up, a
+        // key picks nothing that can't be seen, and Escape and Return put the rows back.
+        if (ShowingOptions)
+        {
+            if (input.Id is KeyCodes.Escape or KeyCodes.Return or KeyCodes.Enter)
+            {
+                ShowingOptions = false;
+            }
+
+            return;
+        }
+
+        if (TypingIn != Typing.Rows)
+        {
+            BoxKey(input);
+            return;
+        }
+
+        if (Tab.Found is { } found)
+        {
+            FoundKey(found, input);
+            return;
+        }
+
+        if (ShownDiff is { } diff)
+        {
+            DiffKey(diff, input);
+            return;
+        }
+
         var tab = Tab;
         var shift = input.Modifiers.HasFlag(InputModifiers.Shift);
+        if (IconKey(tab, input, shift))
+        {
+            return;
+        }
+
         var rows = Math.Max(1, (int) (Body.Height / rowHeight) - 1);
         switch (input.Id)
         {
@@ -326,28 +588,176 @@ sealed partial class Browser
         PreviousTab,
         Fetch,
         Pull,
-        Push
+        Push,
+        Discard,
+        SyncFork,
+        SwitchToDefault,
+        UpdateFromDefault,
+        Tag,
+        PullRequest,
+        Options,
+        SwitchBranch,
+        NewBranch,
+        Worktrees,
+        Merge,
+        Squash,
+        Rebase,
+        CleanUpBranches,
+        Clone,
+        Palette,
+        ShowChanges,
+        ShowHistory,
+        Commit,
+        Stash,
+        UpdateNugets,
+        UpdateNugetsAndBuild,
+        PreviewNugets,
+        UpdateNpm,
+        UpdateNpmAndBuild,
+        Purge,
+        CheckForUpdates,
+        ReopenClosedTab,
+        DuplicateTab,
+        MoveTabLeft,
+        MoveTabRight,
+        PinFolder,
+        Search,
+        FindInFiles,
+        FindNext,
+        FindPrevious,
+        MoveHere,
+        Compress,
+        ExtractAll,
+        ExtractHere,
+        ExtractTo,
+        ViewAsIcons,
+        ViewAsList,
+        NewWindow,
+        CloseWindow,
+        MoveTabToNewWindow
     }
+
+    static bool IsPane(HitKind kind) =>
+        kind is HitKind.Pane or HitKind.PaneTab or HitKind.PaneClose or HitKind.PaneLine or HitKind.PaneTick or HitKind.PaneTickAll or HitKind.PaneButton or HitKind.PaneCommit or HitKind.PaneFile;
 
     void Run(Command command) =>
         Run((int) command);
 
     public void Run(int id)
     {
+        // A folder of the Dock's menu, whatever the window is showing.
+        if (RunDock(id))
+        {
+            Dirty = true;
+            return;
+        }
+
+        // A command from the menu bar with a picker up: the picker gives way to it, but for
+        // Edit's, which are for the box typed in, and do nothing to the rows behind.
+        if (picker != null)
+        {
+            if (id is MenuEntry.Cut or MenuEntry.Copy or MenuEntry.Paste or MenuEntry.SelectAll or MenuEntry.Undo or MenuEntry.Redo)
+            {
+                return;
+            }
+
+            ClosePicker();
+        }
+
         var tab = Tab;
-        var picked = Picked(tab);
+
+        // Over what Find in Files found there is no folder: only what is the window's own, or
+        // the results', is run.
+        if (tab.Found != null &&
+            !ForResults(id))
+        {
+            return;
+        }
+
+        // With the settings shown in place of the rows, a command is for the folder, as with
+        // nothing picked: what is picked can't be seen, and is not to be opened, renamed or put
+        // in the Trash unseen.
+        // Nothing is picked while the rows can't be seen: the settings, or a diff, in their place.
+        List<FileEntry> picked = [];
+        if (!ShowingOptions &&
+            !ShowingDiff)
+        {
+            picked = Picked(tab);
+        }
+
         switch (id)
         {
-            // Edit > Copy with the rows under the keyboard: the paths picked, as text.
+            // Edit > Copy over what Find in Files found: all of it, as text.
+            case MenuEntry.Copy when tab.Found is { } copied:
+                head.CopyText(copied.Results.ToText());
+                break;
+            // Edit > Copy with the rows under the keyboard: the files picked, as files, with
+            // their paths as text.
             case MenuEntry.Copy:
+                CopyPicked(tab, picked);
+                break;
             case (int) Command.CopyPath:
                 head.CopyText(picked.Count == 0 ? tab.Folder : string.Join('\n', picked.Select(_ => _.FullPath)));
                 break;
-            case MenuEntry.SelectAll:
+            case MenuEntry.Paste when !ShowingOptions && !ShowingDiff:
+                Paste(tab);
+                break;
+            case (int) Command.MoveHere when !ShowingOptions && !ShowingDiff:
+                Paste(tab, true);
+                break;
+            case MenuEntry.Undo:
+                Undo();
+                break;
+            case MenuEntry.Redo:
+                Redo();
+                break;
+            case MenuEntry.SelectAll when !ShowingOptions && !ShowingDiff:
                 tab.Selected.UnionWith(tab.Entries.Select(_ => _.FullPath));
+                break;
+            case (int) Command.Options:
+                ShowingOptions = true;
+                TypingIn = Typing.Rows;
+                ShowOptions(OptionsShown);
+                break;
+            case (int) Command.ReopenClosedTab:
+                ReopenClosedTab();
+                break;
+            case (int) Command.DuplicateTab:
+                DuplicateTab(tab);
+                break;
+            case (int) Command.MoveTabLeft:
+                MoveTab(Active, Active - 1);
+                break;
+            case (int) Command.MoveTabRight:
+                MoveTab(Active, Active + 1);
+                break;
+            case (int) Command.PinFolder:
+                TogglePin(tab.Folder);
+                break;
+            case (int) Command.Search:
+                ShowingOptions = false;
+                TypingIn = Typing.Search;
+                break;
+            case (int) Command.FindInFiles:
+                FindInFiles();
+                break;
+            case (int) Command.FindNext:
+                NextMatch(true);
+                break;
+            case (int) Command.FindPrevious:
+                NextMatch(false);
                 break;
             case (int) Command.NewTab:
                 Show(AddTab(tab.Folder));
+                break;
+            case (int) Command.NewWindow:
+                NewWindow(tab);
+                break;
+            case (int) Command.CloseWindow:
+                Close();
+                break;
+            case (int) Command.MoveTabToNewWindow:
+                Windows?.MoveToNew(this, tab);
                 break;
             case (int) Command.CloseTab:
                 CloseTab(Active);
@@ -400,12 +810,7 @@ sealed partial class Browser
                 Refresh();
                 break;
             case (int) Command.ToggleHidden:
-                settings.ShowHidden = !settings.ShowHidden;
-                foreach (var each in Tabs)
-                {
-                    Arrange(each);
-                }
-
+                ShowHidden(!settings.ShowHidden);
                 break;
             case (int) Command.Reveal:
                 head.Reveal(picked.Count == 0 ? tab.Folder : picked[0].FullPath);
@@ -426,19 +831,140 @@ sealed partial class Browser
             case (int) Command.Trash:
                 Trash(picked);
                 break;
+            case (int) Command.Compress:
+                Compress(tab, picked);
+                break;
+            case (int) Command.ExtractAll:
+                Extract(tab, picked, false);
+                break;
+            case (int) Command.ExtractHere:
+                Extract(tab, picked, true);
+                break;
+            case (int) Command.ExtractTo:
+                ExtractTo(tab, picked);
+                break;
+            case (int) Command.ViewAsIcons:
+                ShowIcons(tab, true);
+                break;
+            case (int) Command.ViewAsList:
+                ShowIcons(tab, false);
+                break;
             case (int) Command.Fetch:
-                Git("Fetch", CodeCommands.FetchQuietly);
+                Fetch();
                 break;
             case (int) Command.Pull:
-                Git("Pull", static (repo, cancel) => GitPull.Run(repo, cancel));
+                Pull();
                 break;
             case (int) Command.Push:
-                Git("Push", static (repo, cancel) => GitPush.Run(repo, cancel));
+                Push();
+                break;
+            case (int) Command.Discard:
+                Discard();
+                break;
+            case (int) Command.SyncFork:
+                SyncFork();
+                break;
+            case (int) Command.SwitchToDefault:
+                SwitchToDefault();
+                break;
+            case (int) Command.UpdateFromDefault:
+                UpdateFromDefault();
+                break;
+            case (int) Command.SwitchBranch:
+                SwitchBranch();
+                break;
+            case (int) Command.NewBranch:
+                NewBranch();
+                break;
+            case (int) Command.Worktrees:
+                Worktrees();
+                break;
+            case (int) Command.Merge:
+                MergeInto(GitMerging.Kind.Merge);
+                break;
+            case (int) Command.Squash:
+                MergeInto(GitMerging.Kind.Squash);
+                break;
+            case (int) Command.Rebase:
+                MergeInto(GitMerging.Kind.Rebase);
+                break;
+            case (int) Command.CleanUpBranches:
+                CleanUpBranches();
+                break;
+            case (int) Command.Clone:
+                CloneRepository();
+                break;
+            case (int) Command.Palette:
+                CommandPalette();
+                break;
+            case (int) Command.ShowChanges:
+                ShowPane(GitPane.Changes);
+                break;
+            case (int) Command.ShowHistory:
+                ShowPane(GitPane.History);
+                break;
+            case (int) Command.Commit:
+                Commit();
+                break;
+            case (int) Command.Stash:
+                StashAll();
+                break;
+            case (int) Command.UpdateNugets:
+                UpdateNugets(false);
+                break;
+            case (int) Command.UpdateNugetsAndBuild:
+                UpdateNugets(true);
+                break;
+            case (int) Command.PreviewNugets:
+                PreviewNugets();
+                break;
+            case (int) Command.UpdateNpm:
+                UpdateNpm(false);
+                break;
+            case (int) Command.UpdateNpmAndBuild:
+                UpdateNpm(true);
+                break;
+            case (int) Command.Purge:
+                Purge();
+                break;
+            case (int) Command.CheckForUpdates:
+                CheckForUpdates();
+                break;
+            case (int) Command.Tag:
+                Tag();
+                break;
+            case (int) Command.PullRequest:
+                CreatePullRequest();
                 break;
         }
 
         Dirty = true;
     }
+
+    // What can be run with Find Results in front: the tabs' and the window's own commands, and
+    // the results'. The rest are a folder's, and it has none.
+    static bool ForResults(int id) =>
+        id is MenuEntry.Copy or MenuEntry.Undo or MenuEntry.Redo ||
+        (Command) id is
+        Command.NewTab or
+        Command.NewWindow or
+        Command.CloseTab or
+        Command.CloseWindow or
+        Command.NextTab or
+        Command.PreviousTab or
+        Command.ReopenClosedTab or
+        Command.MoveTabLeft or
+        Command.MoveTabRight or
+        Command.Options or
+        Command.Palette or
+        Command.Refresh or
+        Command.FindInFiles or
+        Command.FindNext or
+        Command.FindPrevious or
+        Command.Home or
+        Command.GoTo or
+        Command.Clone or
+        Command.CheckForUpdates;
 
     // What is picked, in the order shown.
     static List<FileEntry> Picked(BrowserTab tab) =>
@@ -448,7 +974,51 @@ sealed partial class Browser
     {
         var tab = Tab;
         var hit = HitAt(input.X, input.Y);
+        if (picker is { } shown)
+        {
+            PickerMenu(shown, hit, input);
+            return;
+        }
+
+        if (IsPane(hit.Kind))
+        {
+            if (hit.Tab == tab)
+            {
+                PaneMenu(hit, input);
+            }
+
+            return;
+        }
+
+        if (hit is {Kind: HitKind.Action, Action: { } action})
+        {
+            ActionMenu(action, input);
+            return;
+        }
+
+        switch (hit.Kind)
+        {
+            case HitKind.Tab:
+                TabMenu(hit, input);
+                return;
+            case HitKind.Place:
+                TreeMenu(hit, input);
+                return;
+            case HitKind.Header when hit.Tab == tab:
+                HeaderMenu(input);
+                return;
+            case HitKind.FoundRow when hit.Tab == tab:
+                FoundMenu(hit, input);
+                return;
+            case HitKind.DiffRow or HitKind.DiffTick when hit.Tab == tab:
+                DiffMenu(hit, input);
+                return;
+            case HitKind.DiffArea or HitKind.DiffClose or HitKind.DiffButton:
+                return;
+        }
+
         List<MenuEntry> items;
+        List<string> apps = [];
         if (hit.Kind == HitKind.Row)
         {
             // No menu for a row whose file has gone since it was drawn: it would be for
@@ -473,15 +1043,30 @@ sealed partial class Browser
             [
                 new((int) Command.Open, "Open")
             ];
+            apps = AddOpenWithMenu(items, picked);
             if (picked.Any(_ => _.IsDirectory))
             {
                 items.Add(new((int) Command.OpenInTab, "Open in New Tab"));
+            }
+
+            // Something the search box found is somewhere beneath: its folder is a click away.
+            if (tab.Filter.Length > 0 &&
+                single)
+            {
+                items.Add(new(showInFolder, "Show in Enclosing Folder"));
             }
 
             items.Add(MenuEntry.Line());
             items.Add(new((int) Command.Reveal, "Reveal in Finder"));
             items.Add(new((int) Command.Terminal, "Open in Terminal"));
             items.Add(new((int) Command.CopyPath, single ? "Copy Path" : "Copy Paths"));
+            if (picked is [{IsDirectory: true} folder])
+            {
+                items.Add(new(pinPicked, PinTitle(IsPinned(folder.FullPath))));
+            }
+
+            items.Add(MenuEntry.Line());
+            AddArchiveMenu(items, picked);
             items.Add(MenuEntry.Line());
             items.Add(new((int) Command.Rename, "Rename…", Disabled: !single));
             items.Add(new((int) Command.Trash, "Move to Trash"));
@@ -492,14 +1077,21 @@ sealed partial class Browser
             items =
             [
                 new((int) Command.NewFolder, "New Folder…"),
+                new(MenuEntry.Paste, "Paste", Disabled: PastedFiles().Count == 0),
+                new((int) Command.MoveHere, "Move Items Here", Disabled: PastedFiles().Count == 0),
                 MenuEntry.Line(),
                 new((int) Command.Reveal, "Reveal in Finder"),
                 new((int) Command.Terminal, "Open in Terminal"),
                 new((int) Command.CopyPath, "Copy Path"),
                 MenuEntry.Line(),
                 new((int) Command.ToggleHidden, "Show Hidden Files", Checked: settings.ShowHidden),
-                new((int) Command.Refresh, "Refresh")
+                new((int) Command.Refresh, "Refresh"),
+                MenuEntry.Line(),
+                new((int) Command.ViewAsIcons, "as Icons", Checked: ShowsIcons(tab)),
+                new((int) Command.ViewAsList, "as List", Checked: !ShowsIcons(tab)),
+                MenuEntry.Line()
             ];
+            AddSortMenu(items, tab);
         }
         else
         {
@@ -511,11 +1103,44 @@ sealed partial class Browser
         // picked before.
         DrawNow?.Invoke();
         var chosen = head.Menu(items, input.X, input.Y);
-        if (chosen != 0)
+        switch (chosen)
         {
-            Run(chosen);
+            case 0:
+                break;
+            case showInFolder:
+                if (Picked(tab) is [var found])
+                {
+                    ShowInFolder(found);
+                }
+
+                break;
+            case pinPicked:
+                if (Picked(tab) is [var pinned])
+                {
+                    TogglePin(pinned.FullPath);
+                }
+
+                break;
+            case openWithOther:
+                OpenWithOther(Picked(tab));
+                break;
+            case >= openWithBase when chosen - openWithBase < apps.Count:
+                OpenWith(apps[chosen - openWithBase], Picked(tab));
+                break;
+            case >= sortBase:
+                SortBy((SortColumn) (chosen - sortBase));
+                break;
+            default:
+                Run(chosen);
+                break;
         }
+
+        Dirty = true;
     }
+
+    // Ids of the rows' menu that are no command of the menu bar's.
+    const int showInFolder = 4000;
+    const int pinPicked = 4001;
 
     void GoTo()
     {
@@ -598,6 +1223,14 @@ sealed partial class Browser
             return;
         }
 
+        history.RecordCreated("new folder", [path]);
+
+        // The search box emptied, as what was made may not match it, and is what is to be seen.
+        if (tab.Filter.Length > 0)
+        {
+            SetFilter(tab, "");
+        }
+
         tab.SelectWhenRead = path;
         Load(tab);
     }
@@ -622,7 +1255,8 @@ sealed partial class Browser
             return;
         }
 
-        var path = Path.Combine(tab.Folder, name);
+        // Beside what it was: something the search box found is in a folder beneath.
+        var path = Path.Combine(entry.Folder, name);
         // Another of that name, unless it is this one under another case, which on a Mac's
         // disc is the same file and is only being re-cased.
         if (Path.Exists(path) &&
@@ -649,16 +1283,33 @@ sealed partial class Browser
             return;
         }
 
+        history.RecordRename(entry.FullPath, path);
         tab.SelectWhenRead = path;
         Load(tab);
+        SearchAgain(tab);
     }
 
-    // To the Trash, where it can be put back from, so nothing is asked first, as Finder asks
-    // nothing.
+    // What the search box found beneath the folder is found again, once something that may be
+    // among it has been renamed or put in the Trash.
+    void SearchAgain(BrowserTab tab)
+    {
+        if (tab.Filter.Length > 0)
+        {
+            SetFilter(tab, tab.Filter);
+        }
+    }
+
+    // To the Trash, where it can be put back from, by Undo or in Finder, so nothing is asked
+    // first, as Finder asks nothing.
     void Trash(List<FileEntry> picked)
     {
+        var moved = files.Recycle(IntPtr.Zero, picked.Select(_ => _.FullPath).ToList());
+        history.RecordDelete(moved
+            .Where(_ => _.InBin != null)
+            .Select(_ => (_.Original, _.InBin!))
+            .ToList());
         var failed = picked
-            .Where(_ => !head.Trash(_.FullPath))
+            .Where(entry => !moved.Any(_ => _.Original == entry.FullPath))
             .Select(_ => _.Name)
             .ToList();
         if (failed.Count > 0)
@@ -671,63 +1322,6 @@ sealed partial class Browser
         }
 
         Load(Tab);
-    }
-
-    /// <summary>
-    /// Runs a git command on the repository the folder is in, off the main thread, in the list
-    /// of commands under way that the status line reads from. The folder is read again once it
-    /// is done, and one that failed says why.
-    /// </summary>
-    void Git(string title, Func<string, Cancel, CodeCommands.RepoResult> run)
-    {
-        var tab = Tab;
-        if (tab.Git.Repo is not { } repo)
-        {
-            return;
-        }
-
-        lastOutcome = "";
-        _ = ActionLog.Run(
-            title,
-            repo,
-            async () =>
-            {
-                var result = await Task.Run(() => run(repo, Cancel.None));
-                work.OnMain(() => Finished(title, result));
-                return new ActionLog.Outcome(result.Succeeded, result.Succeeded ? "Done" : "Failed", result.Output);
-            });
-    }
-
-    void Finished(string title, CodeCommands.RepoResult result)
-    {
-        lastOutcome = result.Succeeded ? $"{title} done" : $"{title} failed";
-        foreach (var tab in Tabs.Where(_ => _.Git.Repo == result.Repo))
-        {
-            Load(tab);
-        }
-
-        if (!result.Succeeded)
-        {
-            head.Ask($"{title} failed", result.Output.Trim(), ["OK"], true);
-        }
-
-        Dirty = true;
-    }
-
-    // The right of the status line: the git command under way and what it is run on, how many
-    // where there are several, or how the last one ended. On the one line there is for it: what
-    // the log has to say of those still running is paragraphs, for a question asked before
-    // Lode exits.
-    string Status()
-    {
-        var running = actions()
-            .Where(_ => _.State == ActionLog.State.Running)
-            .ToList();
-        return running switch
-        {
-            [] => lastOutcome,
-            [var only] => only.ToString(),
-            _ => $"{running.Count} actions running…"
-        };
+        SearchAgain(Tab);
     }
 }

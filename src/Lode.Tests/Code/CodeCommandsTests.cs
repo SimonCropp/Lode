@@ -3885,8 +3885,21 @@ public class CodeCommandsTests
         await Verify(
                 new
                 {
-                    after = new[] { "2.0.0", "v1.9", "7", "133.0.88364-dev", "release", "2024.01.05", "2024.01.09", "1.007", "0.099", "v1.2.3", "1.2.3-beta.01" }.ToDictionary(_ => _, CodeMenu.NextTag),
-                    afterNone = CodeMenu.NextTag(null),
+                    after = new[]
+                    {
+                        "2.0.0",
+                        "v1.9",
+                        "7",
+                        "133.0.88364-dev",
+                        "release",
+                        "2024.01.05",
+                        "2024.01.09",
+                        "1.007",
+                        "0.099",
+                        "v1.2.3",
+                        "1.2.3-beta.01"
+                    }.ToDictionary(_ => _, RepoVersion.NextTag),
+                    afterNone = RepoVersion.NextTag(null),
                     same = CodeMenu.SuggestTag([Read("2.0.0"), Read("2.0.0")]),
                     differing = CodeMenu.SuggestTag([Read("2.0.0"), Read("1.0.0")]),
                     none = CodeMenu.SuggestTag([Read(null)])

@@ -90,7 +90,7 @@ public static class ModuleInitializer
         Assistants.Installed = () => Assistants.Known;
 
         // What tests do to files would otherwise show as Undo in each other's menus.
-        UndoHistory.Instance = new(new UndoHistory.ShellFileActions())
+        UndoHistory.Instance = new(new ShellFileActions())
         {
             Records = false
         };

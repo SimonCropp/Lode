@@ -28,7 +28,10 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("CoreGraphics"),
-                .linkedFramework("ImageIO")
+                .linkedFramework("CoreServices"),
+                .linkedFramework("ImageIO"),
+                .linkedFramework("QuickLookThumbnailing"),
+                .linkedFramework("UniformTypeIdentifiers")
             ]),
         // What the renderer decides by itself: how a screen is read out of the structs, what a
         // menu's items do, what a press, a key or the wheel is reported as, and whether each kind

@@ -93,8 +93,15 @@ sealed class WindowContext : ApplicationContext
         instance.HandTo(OnLaunched);
         ReportUpdate();
         Updates.Instance.Start();
-        backgroundFetch = new(settings);
+        backgroundFetch = new(settings, global::MainForm.OpenFolders, Fetched);
         backgroundFetch.Start();
+    }
+
+    // As Fetch's are once it ends: read again, rather than once the watch has heard of each.
+    static void Fetched(IReadOnlyList<string> repos)
+    {
+        GitCache.MarkStale(repos);
+        global::MainForm.ReadGitStateInAllWindows();
     }
 
     // Lode goes away while it updates and comes back, which looks the same whether the update

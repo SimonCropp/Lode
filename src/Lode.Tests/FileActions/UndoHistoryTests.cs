@@ -364,7 +364,7 @@ public class UndoHistoryTests
             .ToList();
         var undeletes = new List<IReadOnlyList<string>>();
         var history = new UndoHistory(
-            new UndoHistory.ShellFileActions
+            new ShellFileActions
             {
                 Undelete = (owner, binPaths) =>
                 {
@@ -535,7 +535,7 @@ public class UndoHistoryTests
     public async Task RenameAndMoveOnDisk()
     {
         using var fixture = Fixture.Create();
-        var history = new UndoHistory(new UndoHistory.ShellFileActions());
+        var history = new UndoHistory(new ShellFileActions());
 
         File.Move(fixture.At("notes.aleph"), fixture.At("renamed.aleph"));
         history.RecordRename(fixture.At("notes.aleph"), fixture.At("renamed.aleph"));
@@ -608,7 +608,7 @@ public class UndoHistoryTests
         await File.WriteAllTextAsync(fixture.At("Archive", "Source", "Deep", "existing.aleph"), "there before");
         Directory.CreateDirectory(fixture.At("Source", "Empty"));
         Directory.CreateDirectory(fixture.At("Archive", "Source", "Empty"));
-        var history = new UndoHistory(new UndoHistory.ShellFileActions());
+        var history = new UndoHistory(new ShellFileActions());
 
         var outcome = ShellFileOperation.Run(
             IntPtr.Zero,
@@ -716,7 +716,7 @@ public class UndoHistoryTests
         await File.WriteAllTextAsync(fixture.At("Other", "Source", "other.aleph"), "other");
         await File.WriteAllTextAsync(fixture.At("Other", "Source", "Deep", "other.aleph"), "other");
         Directory.CreateDirectory(fixture.At("Archive"));
-        var history = new UndoHistory(new UndoHistory.ShellFileActions());
+        var history = new UndoHistory(new ShellFileActions());
         var before = fixture.Tree();
 
         var outcome = ShellFileOperation.Run(
@@ -775,7 +775,7 @@ public class UndoHistoryTests
 
         string RenamedTo(ShellFileOperation.Outcome outcome)
         {
-            if (UndoHistory.ShellFileActions.RenamedTo(outcome) is not { } path)
+            if (ShellFileActions.RenamedTo(outcome) is not { } path)
             {
                 return "(none)";
             }
@@ -809,7 +809,7 @@ public class UndoHistoryTests
     public async Task ANewFolderDeletedSinceOnDisk()
     {
         using var fixture = Fixture.Create();
-        var history = new UndoHistory(new UndoHistory.ShellFileActions());
+        var history = new UndoHistory(new ShellFileActions());
         File.Move(fixture.At("notes.aleph"), fixture.At("renamed.aleph"));
         history.RecordRename(fixture.At("notes.aleph"), fixture.At("renamed.aleph"));
         Directory.CreateDirectory(fixture.At("New folder"));

@@ -44,6 +44,8 @@ sealed partial class Browser
         this.reader = reader ?? InProcessState.FromFaster;
         this.now = now ?? (static () => DateTime.UtcNow);
         this.actions = actions ?? (static () => ActionLog.Entries);
+        files = new(head, work);
+        history = new(files);
     }
 
     public List<BrowserTab> Tabs { get; } = [];
@@ -53,7 +55,8 @@ sealed partial class Browser
     public BrowserTab Tab => Tabs[Active];
 
     /// <summary>
-    /// Whether the window has been closed, or Lode quit, which ends the loop it is drawn from.
+    /// Whether the window has been closed, or Lode quit, after which nothing more is drawn in
+    /// it. Lode ends with the last one.
     /// </summary>
     public bool Closed { get; private set; }
 
@@ -117,10 +120,6 @@ sealed partial class Browser
         }
     }
 
-    public SortColumn SortedBy { get; private set; } = SortColumn.Name;
-
-    public bool Ascending { get; private set; } = true;
-
     /// <summary>
     /// Called with each folder a tab goes to and each it leaves, for whatever watches a folder
     /// for changes to do so: nothing in a test, where the folder is read when the test says.
@@ -168,17 +167,7 @@ sealed partial class Browser
             return;
         }
 
-        foreach (var folder in settings.Tabs.Where(Directory.Exists))
-        {
-            AddTab(folder);
-        }
-
-        if (Tabs.Count == 0)
-        {
-            AddTab(home);
-        }
-
-        Show(Math.Clamp(settings.ActiveTab, 0, Tabs.Count - 1));
+        Restore(settings.Tabs, settings.ActiveTab);
     }
 
     bool OpenPath(string path)
@@ -221,9 +210,19 @@ sealed partial class Browser
         return Tabs.Count - 1;
     }
 
+    // A tab come to the front is there for its folder: the settings give way to it.
     void Show(int index)
     {
         Active = index;
+        ShowingOptions = false;
+
+        // The search box is the tab's: the keyboard goes back to the rows of the one shown.
+        if (TypingIn == Typing.Search)
+        {
+            TypingIn = Typing.Rows;
+        }
+
+        ReadPane(Tab);
         Dirty = true;
     }
 
@@ -232,11 +231,11 @@ sealed partial class Browser
         // The last tab's close is the window's.
         if (Tabs.Count == 1)
         {
-            Closed = true;
+            Close();
             return;
         }
 
-        Left?.Invoke(Tabs[index]);
+        Forget(Tabs[index]);
         Tabs.RemoveAt(index);
         if (Active > index ||
             Active == Tabs.Count)
@@ -244,6 +243,7 @@ sealed partial class Browser
             Active--;
         }
 
+        ShowingOptions = false;
         Dirty = true;
     }
 
@@ -252,7 +252,19 @@ sealed partial class Browser
     /// </summary>
     public void Navigate(string folder, string? select = null)
     {
+        // Going anywhere is to see its rows, which the settings are shown in place of: also
+        // where it is the folder already shown, clicked in the sidebar to get back to it.
+        ShowingOptions = false;
         var tab = Tab;
+
+        // What Find in Files found is of no folder, and stays as it is: somewhere gone to from
+        // it is gone to in a tab of its own.
+        if (tab.Found != null)
+        {
+            Show(AddTab(folder, select));
+            return;
+        }
+
         if (folder == tab.Folder)
         {
             if (select != null)
@@ -270,6 +282,7 @@ sealed partial class Browser
 
     void Go(BrowserTab tab, string folder, string? select)
     {
+        ShowingOptions = false;
         Left?.Invoke(tab);
         tab.Folder = folder;
         tab.Listed = [];
@@ -282,6 +295,21 @@ sealed partial class Browser
         tab.IsRead = false;
         tab.Git = GitReading.None;
         tab.SelectWhenRead = select;
+
+        // What was searched for was searched for in the folder left.
+        tab.Search?.Cancel();
+        tab.Search = null;
+        tab.Searched++;
+        tab.Filter = "";
+        tab.Beneath = [];
+        tab.Searching = false;
+        tab.FoundMost = false;
+        if (TypingIn == Typing.Search)
+        {
+            TypingIn = Typing.Rows;
+        }
+
+        NoteRecent(folder);
         Went?.Invoke(tab);
         Load(tab);
         Dirty = true;
@@ -355,8 +383,9 @@ sealed partial class Browser
                 }
 
                 tab.Git = _;
+                ReadPane(tab);
                 // The Git column's text is among what the rows are sorted by.
-                if (SortedBy == SortColumn.Git)
+                if (SortOf(tab).Column == SortColumn.Git)
                 {
                     Arrange(tab);
                 }
@@ -381,6 +410,11 @@ sealed partial class Browser
         tab.Listed = listing.Entries;
         tab.Problem = listing.Problem;
         tab.IsRead = true;
+        if (listing.Problem == null)
+        {
+            TreeListed(tab.Folder, listing.Entries);
+        }
+
         Arrange(tab);
         if (tab.SelectWhenRead is { } select)
         {
@@ -400,7 +434,17 @@ sealed partial class Browser
         var entries = tab.Listed
             .Where(_ => settings.ShowHidden || !_.IsHidden)
             .ToList();
-        entries.Sort(FolderListing.Order(SortedBy, Ascending, tab.Git.Cells));
+
+        // With the search box saying something, those of the folder that match, and what
+        // matched in the folders beneath it.
+        if (tab.Filter.Length > 0)
+        {
+            entries.RemoveAll(_ => !NameSearch.Matches(tab.Filter, _.Name));
+            entries.AddRange(tab.Beneath);
+        }
+
+        var (column, ascending) = SortOf(tab);
+        entries.Sort(FolderListing.Order(column, ascending, tab.Git.Cells));
         tab.Entries = entries;
 
         var paths = entries.Select(_ => _.FullPath).ToHashSet(StringComparer.Ordinal);
@@ -451,6 +495,8 @@ sealed partial class Browser
     /// </summary>
     public void Tick()
     {
+        TickActions();
+        TickFound();
         var time = now();
         foreach (var tab in Tabs)
         {
@@ -472,9 +518,28 @@ sealed partial class Browser
         }
     }
 
+    // The folder read again, and the tree's folders with it. What Find in Files found is
+    // searched for again, and what the search box found beneath the folder too.
     void Refresh()
     {
-        Load(Tab);
+        var tab = Tab;
+        if (tab.Found is { } found)
+        {
+            if (found.Where != null)
+            {
+                SearchAgain(tab, found);
+            }
+
+            return;
+        }
+
+        Load(tab);
+        RereadTree();
+        if (tab.Filter.Length > 0)
+        {
+            SetFilter(tab, tab.Filter);
+        }
+
         Dirty = true;
     }
 
@@ -484,8 +549,12 @@ sealed partial class Browser
     /// </summary>
     public void Remember(Rectangle? placement)
     {
-        settings.Tabs = Tabs.Select(_ => _.Folder).ToList();
-        settings.ActiveTab = Active;
+        // What Find in Files found is not a folder to open on next time.
+        var folders = Tabs
+            .Where(_ => _.Found == null)
+            .ToList();
+        settings.Tabs = folders.Select(_ => _.Folder).ToList();
+        settings.ActiveTab = Math.Max(0, folders.IndexOf(Tab));
         if (placement is { } bounds)
         {
             settings.Left = bounds.X;

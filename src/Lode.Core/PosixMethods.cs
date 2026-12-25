@@ -57,6 +57,57 @@ static partial class PosixMethods
         return handle;
     }
 
+    // stat(2) as macOS has it, the volume a file is on at the start and which of its files it
+    // is eight bytes in, with room for the rest of what it writes, 144 bytes of it. On an Intel
+    // Mac the call of this layout goes by another name: stat itself is the one from before a
+    // file's number was 64 bits.
+    [StructLayout(LayoutKind.Explicit, Size = 256)]
+    struct FileStatus
+    {
+        [FieldOffset(0)]
+        public int Device;
+
+        [FieldOffset(8)]
+        public ulong File;
+    }
+
+    [LibraryImport("libc", EntryPoint = "stat", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    private static partial int Status(string path, out FileStatus status);
+
+    [LibraryImport("libc", EntryPoint = "stat$INODE64", StringMarshalling = StringMarshalling.Utf8, SetLastError = true)]
+    private static partial int StatusOnIntel(string path, out FileStatus status);
+
+    /// <summary>
+    /// Which file a path names, the same under every name the file has, a hard link's and one
+    /// through a link to its folder among them: the volume it is on and its number there. Null
+    /// where it can't be asked, and anywhere but macOS, whose layout of the answer this is.
+    /// </summary>
+    public static (ulong Device, ulong File)? Identity(string path)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return null;
+        }
+
+        int result;
+        FileStatus status;
+        if (RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        {
+            result = StatusOnIntel(path, out status);
+        }
+        else
+        {
+            result = Status(path, out status);
+        }
+
+        if (result != 0)
+        {
+            return null;
+        }
+
+        return ((ulong) (uint) status.Device, status.File);
+    }
+
     /// <summary>
     /// Where a path really is, every link on the way followed, as realpath(3) has it. Null where
     /// it can't be resolved: nothing is there, or a folder on the way can't be gone into.

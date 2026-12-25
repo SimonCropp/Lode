@@ -69,6 +69,56 @@ final class FrameTests: XCTestCase {
         XCTAssertEqual(frame.tips.first?.text, "a tip, with an é in it")
     }
 
+    /// What a drag begun now would carry, each path apart, and what letting go over the window
+    /// would do. Neither, on a screen that says nothing of them.
+    func testTheFilesADragCarriesAndWhatADropDoesComeAcross() {
+        var screen = TestScreen()
+        screen.drag(["/tmp/a file.txt", "/tmp/café"])
+        screen.drop = LODE_DROP_MOVE
+
+        let frame = screen.frame
+
+        XCTAssertEqual(frame.drag, ["/tmp/a file.txt", "/tmp/café"])
+        XCTAssertEqual(frame.drop, raw(LODE_DROP_MOVE))
+
+        let plain = TestScreen().frame
+        XCTAssertTrue(plain.drag.isEmpty)
+        XCTAssertEqual(plain.drop, raw(LODE_DROP_NONE))
+    }
+
+    func testTheBoxesToTypeInComeAcrossWithWhatTheySayAndWhichHasTheKeyboard() {
+        var screen = TestScreen()
+        screen.field(3, 10, 20, 200, 22, text: "naïve", color: 0xFF10_2030, font: LODE_FONT_SMALL, revision: 4)
+        screen.field(
+            6,
+            10,
+            50,
+            200,
+            80,
+            text: "one\ntwo",
+            font: LODE_FONT_MONO,
+            flags: [LODE_FIELD_MULTILINE, LODE_FIELD_FOCUSED])
+
+        let fields = screen.frame.fields
+
+        XCTAssertEqual(fields.map { $0.id }, [3, 6])
+        guard fields.count == 2 else {
+            return
+        }
+
+        XCTAssertEqual(fields[0].rect, CGRect(x: 10, y: 20, width: 200, height: 22))
+        XCTAssertEqual(fields[0].text, "naïve")
+        XCTAssertEqual(fields[0].font, raw(LODE_FONT_SMALL))
+        XCTAssertEqual(fields[0].revision, 4)
+        XCTAssertFalse(fields[0].multiline)
+        XCTAssertFalse(fields[0].focused)
+        XCTAssertEqual(fields[0].color.blueComponent, CGFloat(0x30) / 255, accuracy: 0.001)
+
+        XCTAssertEqual(fields[1].text, "one\ntwo")
+        XCTAssertTrue(fields[1].multiline)
+        XCTAssertTrue(fields[1].focused)
+    }
+
     func testAScreenWithNothingInItIsAnEmptyFrame() {
         var screen = LodeScreen()
 

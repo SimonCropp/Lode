@@ -2458,7 +2458,7 @@ sealed class FolderView : UserControl
 
         // A clone started or done in the Actions panel, which has the Git column made again: its
         // folder says it is being cloned till it is done, then what is read of it.
-        var nowCloning = RepositoryClone.Cloning();
+        var nowCloning = GitClone.Cloning();
         if (!nowCloning.SetEquals(cloning))
         {
             cloning = nowCloning;

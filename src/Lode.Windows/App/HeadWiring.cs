@@ -19,5 +19,16 @@ static class HeadWiring
         HeadServices.Unexpected = IssueLauncher.LaunchForException;
         HeadServices.UnexpectedLater = IssueLauncher.LaunchForExceptionLater;
         Assistants.Installed = static () => Assistants.Find(ClaudeDesktop.HasApp);
+
+        // Undo and redo through Windows' copy engine and its Recycle Bin.
+        UndoHistory.Instance = new(new ShellFileActions());
+
+        // What an extract wrote beside where it goes is moved into place by the shell's
+        // IFileOperation, on a thread of its own, as the shell needs.
+        Zip.MoveIntoPlace = static (owner, sources, destination) =>
+            FileOperations.OnStaThread(() => ShellFileOperation.Run(owner, ShellFileOperation.Kind.Move, sources, destination, ShellFileOperation.AllowUndo))
+                .GetAwaiter()
+                .GetResult()
+                .Placed();
     }
 }

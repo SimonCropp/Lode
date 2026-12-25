@@ -2,11 +2,15 @@
 /// Something the user did, as the renderer reports it. Keep the kinds and modifiers in step with
 /// LodeEventKind and LodeModifiers in lode.h.
 /// </summary>
-/// <param name="Id">A key's virtual key code, a scrollbar's id, or a command's.</param>
-/// <param name="Value">Where a scrollbar was moved to, in points down.</param>
+/// <param name="Id">A key's virtual key code, or a scrollbar's id, a command's or a box's, or
+/// what a drop is to do, as a <see cref="DropKind"/>.</param>
+/// <param name="Value">Where a scrollbar was moved to, in points down, or 1 for files dragged
+/// that this window began the drag of.</param>
 /// <param name="Amount">How far a wheel turned, down positive: in points where
 /// <paramref name="Precise"/>, as a trackpad reports it, otherwise in lines.</param>
-/// <param name="Text">What a key typed, if it typed anything.</param>
+/// <param name="Text">What a key typed, if it typed anything, all a box now says, or the paths
+/// of the files let go of, or the folders, files and links macOS handed Lode to open, with a zero
+/// between one and the next.</param>
 readonly record struct InputEvent(
     InputKind Kind,
     int Id = 0,
@@ -31,7 +35,14 @@ enum InputKind
     ScrollTo = 7,
     Command = 8,
     Close = 9,
-    Quit = 10
+    Quit = 10,
+    FieldChanged = 11,
+    FieldFocused = 12,
+    DragOver = 13,
+    DragLeft = 14,
+    Drop = 15,
+    DragEnded = 16,
+    Open = 17
 }
 
 [Flags]
@@ -51,14 +62,18 @@ enum InputModifiers
 static class KeyCodes
 {
     public const int Return = 36;
+    public const int Tab = 48;
     public const int Space = 49;
     public const int Delete = 51;
     public const int Escape = 53;
     public const int Enter = 76;
     public const int Home = 115;
     public const int PageUp = 116;
+    public const int F4 = 118;
     public const int End = 119;
     public const int PageDown = 121;
+    public const int Left = 123;
+    public const int Right = 124;
     public const int Down = 125;
     public const int Up = 126;
 }

@@ -347,7 +347,7 @@ public class ZipTests
     {
         public List<(IReadOnlyList<string> Sources, string Destination, bool FromHidden)> Asked { get; } = [];
 
-        public ShellFileOperation.Outcome Move(IntPtr owner, IReadOnlyList<string> sources, string destination)
+        public Zip.Placed Move(IntPtr owner, IReadOnlyList<string> sources, string destination)
         {
             var from = Path.GetDirectoryName(sources[0])!;
             Asked.Add((sources, destination, File.GetAttributes(from).HasFlag(FileAttributes.Hidden)));
@@ -358,7 +358,7 @@ public class ZipTests
                 Into(source, destination);
             }
 
-            return new(true, changes, merged, []);
+            return new ShellFileOperation.Outcome(true, changes, merged, []).Placed();
 
             void Into(string source, string folder)
             {
@@ -418,7 +418,7 @@ public class ZipTests
             Zip.MoveIntoPlace = (_, sources, _) =>
             {
                 asked.AddRange(sources.Select(_ => Path.GetFileName(_)));
-                return new(true, [], [], []);
+                return new([], []);
             };
             Zip.ExtractTo(zip, into, true, null, Cancel.None);
         }

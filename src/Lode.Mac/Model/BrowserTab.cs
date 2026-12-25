@@ -83,7 +83,57 @@ sealed class BrowserTab(string folder)
     /// </summary>
     public DateTime? ChangedSince { get; set; }
 
-    public string Title => NameOf(Folder);
+    /// <summary>
+    /// What the search box says, which the rows are then those that match, of the folder and
+    /// of every folder beneath it.
+    /// </summary>
+    public string Filter { get; set; } = "";
+
+    /// <summary>
+    /// What matched beneath the folder, once the search of it is in.
+    /// </summary>
+    public List<FileEntry> Beneath { get; set; } = [];
+
+    /// <summary>
+    /// Whether the folders beneath are still being searched.
+    /// </summary>
+    public bool Searching { get; set; }
+
+    /// <summary>
+    /// Whether the search stopped at the most it finds, with more there to find.
+    /// </summary>
+    public bool FoundMost { get; set; }
+
+    /// <summary>
+    /// Counts the searches asked for, so what one found is dropped where another was asked for
+    /// since, and what stops the one running.
+    /// </summary>
+    public int Searched { get; set; }
+
+    public CancelSource? Search { get; set; }
+
+    /// <summary>
+    /// What Find in Files found, for the tab that shows that in place of a folder's rows.
+    /// </summary>
+    public Found? Found { get; set; }
+
+    public string Title
+    {
+        get
+        {
+            if (Found is { } found)
+            {
+                if (found.Results.Done)
+                {
+                    return "Find Results";
+                }
+
+                return "Find Results…";
+            }
+
+            return NameOf(Folder);
+        }
+    }
 
     /// <summary>
     /// What a folder is called: its name, or for the top of a volume, which has none, its path.

@@ -5,20 +5,26 @@
 static class Launch
 {
     // Whether the launch was only folders and files to open, and the copy running took them.
-    // Anything else, a link, which may ask, or a switch, which reports, is for a launch with
-    // its windows set up, as is one that finds no copy running, or can't reach it.
+    // Anything else, a link on Windows, which may ask, or a switch, which reports, is for a
+    // launch with its windows set up, as is one that finds no copy running, or can't reach it.
+    // On a Mac a link is handed over with the folders: the Lode running is the one that asks.
     public static bool HandedOff(CommandLine commandLine)
     {
         if (commandLine.Kind != CommandKind.Open ||
-            commandLine.Links.Count > 0 ||
             commandLine.ForExplorer.Count > 0)
+        {
+            return false;
+        }
+
+        if (commandLine.Links.Count > 0 &&
+            OperatingSystem.IsWindows())
         {
             return false;
         }
 
         using var instance = new SingleInstance();
         return !instance.IsFirst &&
-               instance.TryHandOff(commandLine.FullPaths());
+               instance.TryHandOff([.. commandLine.FullPaths(), .. commandLine.Links]);
     }
 
     // A launch while Lode updates, run from the store the update is replacing, is started again

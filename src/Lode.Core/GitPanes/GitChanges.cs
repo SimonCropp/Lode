@@ -345,7 +345,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
 
         try
         {
-            var path = Path.Combine(repo, change.Path.Replace('/', '\\'));
+            var path = Path.Combine(repo, change.Path.Replace('/', Path.DirectorySeparatorChar));
             if (!File.Exists(path))
             {
                 return change with
@@ -722,6 +722,48 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
     }
 
     /// <summary>
+    /// Commits the files ticked whole and the lines picked of the others, each of those read
+    /// again first: one whose diff is not what its lines were picked from any more stops the
+    /// commit, as the lines picked can't be told, and is given back to be ticked whole again.
+    /// Amending, in place of <paramref name="amending"/>, only while that is still the last
+    /// commit and not pushed.
+    /// </summary>
+    public static (CodeCommands.RepoResult Result, Change? Stale) CommitPicked(
+        string repo,
+        IReadOnlyList<Change> whole,
+        IReadOnlyList<(Change File, LinePicks Picks)> picked,
+        bool hasCommits,
+        bool merging,
+        string message,
+        string? amending,
+        Cancel cancel)
+    {
+        if (amending != null &&
+            GitHistory.WhyNotRewrite(repo, amending, cancel) is { } why)
+        {
+            return (new(repo, false, $"Nothing was committed: {why}. Stop amending to make a new commit."), null);
+        }
+
+        var partial = new List<PartialChange>();
+        foreach (var (file, picks) in picked)
+        {
+            var diff = GitFileDiff.ReadToCommit(new(repo, file, null, hasCommits), picks.PatchHash, cancel);
+            if (diff == null)
+            {
+                return (new(repo, false, $"{file.Path} changed after its lines were picked, so nothing was committed. It is ticked whole again: pick its lines again, or commit it whole."), file);
+            }
+
+            var patch = LinePatch.Format(diff, picks, file.Kind == GitChange.Deleted);
+            if (patch != null)
+            {
+                partial.Add(new(file, patch));
+            }
+        }
+
+        return (Commit(repo, whole, merging, message, cancel, partial, amending != null), null);
+    }
+
+    /// <summary>
     /// Commits <paramref name="ticked"/>, and only them, with <paramref name="message"/>, leaving
     /// whatever else is staged staged. Part way through a merge git commits everything or
     /// nothing, so then it is everything; part way through a rebase, it goes on with the rebase,
@@ -1027,7 +1069,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
 
         return removed
             .Where(_ => !untracked.Contains(_) &&
-                        File.Exists(Path.Combine(repo, _.Replace('/', '\\'))))
+                        File.Exists(Path.Combine(repo, _.Replace('/', Path.DirectorySeparatorChar))))
             .Distinct(StringComparer.Ordinal)
             .ToList();
     }
@@ -1304,7 +1346,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
 
             foreach (var name in change.Paths())
             {
-                var path = Path.Combine(repo, name.Replace('/', '\\'));
+                var path = Path.Combine(repo, name.Replace('/', Path.DirectorySeparatorChar));
                 if (File.Exists(path))
                 {
                     files.Add(path);
@@ -1489,7 +1531,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
     {
         var repo = source.Repo;
         var name = source.File.Path;
-        var path = Path.Combine(repo, name.Replace('/', '\\'));
+        var path = Path.Combine(repo, name.Replace('/', Path.DirectorySeparatorChar));
         var folder = Path.Combine(Path.GetTempPath(), "Lode", "Commits", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         try
@@ -1578,7 +1620,7 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
             };
         }
 
-        File.Copy(Path.Combine(repo, name.Replace('/', '\\')), held);
+        File.Copy(Path.Combine(repo, name.Replace('/', Path.DirectorySeparatorChar)), held);
         return null;
     }
 

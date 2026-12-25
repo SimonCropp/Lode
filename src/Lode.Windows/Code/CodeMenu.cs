@@ -7,8 +7,6 @@
 /// </summary>
 static class CodeMenu
 {
-    const string defaultCommitMessage = "refs or cleanup";
-
     /// <summary>
     /// Shows one of the menu's dialogs over <paramref name="owner"/>, a branch, tag or name to
     /// pick, and says how it was closed. Tests answer for the user, filling it in as they would.
@@ -1915,7 +1913,7 @@ static class CodeMenu
     internal static string SuggestTag(IReadOnlyList<TagRead> reads)
     {
         var next = reads
-            .Select(_ => NextTag(_.State?.Tag))
+            .Select(_ => RepoVersion.NextTag(_.State?.Tag))
             .Distinct()
             .ToList();
         if (next is [{ } only])
@@ -1924,38 +1922,6 @@ static class CodeMenu
         }
 
         return "";
-    }
-
-    internal static string? NextTag(string? tag)
-    {
-        if (tag == null)
-        {
-            return null;
-        }
-
-        var prefix = "";
-        var numbers = tag;
-        if (tag.StartsWith('v') ||
-            tag.StartsWith('V'))
-        {
-            prefix = tag[..1];
-            numbers = tag[1..];
-        }
-
-        var parts = numbers.Split('.');
-        if (parts.Length == 0 ||
-            !parts.All(_ => _.Length > 0 && _.All(char.IsAsciiDigit)) ||
-            !long.TryParse(parts[^1], out var last))
-        {
-            return null;
-        }
-
-        // Kept as wide as it was, where zeros made it so: without them, 2024.01.6 was offered
-        // after 2024.01.05. One with no zero left to use grows, 100 after 099, as 10 after 9.
-        parts[^1] = (last + 1)
-            .ToString(CultureInfo.InvariantCulture)
-            .PadLeft(parts[^1].Length, '0');
-        return prefix + string.Join('.', parts);
     }
 
     /// <summary>
@@ -2332,7 +2298,7 @@ static class CodeMenu
         await ActionLog.Run(
             "Git purge",
             selected,
-            progress => GitPurge.Run(folders, permanent, window, progress, question => AskPurge(owner, question, permanent), keep));
+            progress => ShellPurge.Run(folders, permanent, window, progress, question => AskPurge(owner, question, permanent), keep));
     }
 
     // Where what was found goes is picked here, as each purge is asked, the button Options
@@ -2695,22 +2661,8 @@ static class CodeMenu
         _ = ActionLog.Run(title, folders, _ => Task.FromResult(CodeCommands.GitOutcome([])));
 
     // "Lode", or "12 repositories" with the first few named.
-    internal static string Describe(IReadOnlyList<string> repos)
-    {
-        if (repos.Count == 1)
-        {
-            return Path.GetFileName(repos[0]);
-        }
-
-        var names = repos.Take(8).Select(Path.GetFileName);
-        var more = "";
-        if (repos.Count > 8)
-        {
-            more = $", and {repos.Count - 8} more";
-        }
-
-        return $"{repos.Count} repositories ({string.Join(", ", names)}{more})";
-    }
+    internal static string Describe(IReadOnlyList<string> repos) =>
+        CodeCommands.DescribeRepos(repos);
 
     // Asks for the commit message, which doubles as the confirmation. Null when cancelled.
     static string? AskCommitMessage(Control owner, IReadOnlyList<string> repos, CodeCommands.Untracked untracked)
@@ -2719,7 +2671,7 @@ static class CodeMenu
             "Git push",
             PushQuestion(repos, untracked.NewFiles, untracked.Repos),
             "Commit message:",
-            defaultCommitMessage,
+            CodeCommands.DefaultCommitMessage,
             "Push",
             []);
         if (form.ShowDialog(owner) != DialogResult.OK)

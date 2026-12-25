@@ -61,7 +61,7 @@ static class GitSubmodules
     // for them.
     static Dictionary<string, string> InStep(string repo) =>
         Recorded(repo)
-            .Where(_ => IsCheckedOutAt(Path.Combine(repo, _.Key.Replace('/', '\\')), _.Value))
+            .Where(_ => IsCheckedOutAt(Path.Combine(repo, _.Key.Replace('/', Path.DirectorySeparatorChar)), _.Value))
             .ToDictionary(StringComparer.Ordinal);
 
     // The submodules the index records, each by its path, with the commit recorded for it. Read

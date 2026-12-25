@@ -1785,10 +1785,10 @@ sealed class ChangesPane : UserControl
     }
 
     /// <summary>
-    /// Makes the commit, as <see cref="CommitPicked"/> does, off the UI thread. Tests hold it, as
+    /// Makes the commit, as <see cref="GitChanges.CommitPicked"/> does, off the UI thread. Tests hold it, as
     /// a slow pre-commit hook would, to type while it is under way.
     /// </summary>
-    internal static Func<string, IReadOnlyList<Change>, IReadOnlyList<(Change File, LinePicks Picks)>, bool, bool, string, string?, Cancel, (CodeCommands.RepoResult Result, Change? Stale)> MakeCommit { get; set; } = CommitPicked;
+    internal static Func<string, IReadOnlyList<Change>, IReadOnlyList<(Change File, LinePicks Picks)>, bool, bool, string, string?, Cancel, (CodeCommands.RepoResult Result, Change? Stale)> MakeCommit { get; set; } = GitChanges.CommitPicked;
 
     async Task CommitAsync()
     {
@@ -1930,48 +1930,6 @@ sealed class ChangesPane : UserControl
                 Committed?.Invoke();
             }
         }
-    }
-
-    /// <summary>
-    /// Commits the files ticked whole and the lines picked of the others, each of those read
-    /// again first: one whose diff is not what its lines were picked from any more stops the
-    /// commit, as the lines picked can't be told, and is given back to be ticked whole again.
-    /// Amending, in place of <paramref name="amending"/>, only while that is still the last
-    /// commit and not pushed.
-    /// </summary>
-    internal static (CodeCommands.RepoResult Result, Change? Stale) CommitPicked(
-        string repo,
-        IReadOnlyList<Change> whole,
-        IReadOnlyList<(Change File, LinePicks Picks)> picked,
-        bool hasCommits,
-        bool merging,
-        string message,
-        string? amending,
-        Cancel cancel)
-    {
-        if (amending != null &&
-            GitHistory.WhyNotRewrite(repo, amending, cancel) is { } why)
-        {
-            return (new(repo, false, $"Nothing was committed: {why}. Stop amending to make a new commit."), null);
-        }
-
-        var partial = new List<PartialChange>();
-        foreach (var (file, picks) in picked)
-        {
-            var diff = GitFileDiff.ReadToCommit(new(repo, file, null, hasCommits), picks.PatchHash, cancel);
-            if (diff == null)
-            {
-                return (new(repo, false, $"{file.Path} changed after its lines were picked, so nothing was committed. It is ticked whole again: pick its lines again, or commit it whole."), file);
-            }
-
-            var patch = LinePatch.Format(diff, picks, file.Kind == GitChange.Deleted);
-            if (patch != null)
-            {
-                partial.Add(new(file, patch));
-            }
-        }
-
-        return (GitChanges.Commit(repo, whole, merging, message, cancel, partial, amending != null), null);
     }
 
     /// <summary>

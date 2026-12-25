@@ -246,7 +246,7 @@ public class ReplaceInFilesTests
 
         var outcome = Replace([first, second], new("foo", ""), "foobar");
         var replaced = await File.ReadAllTextAsync(second);
-        var undone = outcome.Undo!.Undo(null!, IntPtr.Zero);
+        var undone = new ReplaceUndo(outcome.Undo!).Undo(null!, IntPtr.Zero);
 
         await Assert.That(replaced).IsEqualTo("foobar");
         await Assert.That(outcome.Replaced).IsEqualTo(1);
@@ -267,14 +267,14 @@ public class ReplaceInFilesTests
 
         var outcome = Replace([first, second], new("alpha", ""), "omega");
         var replaced = new[] {await File.ReadAllTextAsync(first), await File.ReadAllTextAsync(second)};
-        var undone = outcome.Undo!.Undo(null!, IntPtr.Zero);
+        var undone = new ReplaceUndo(outcome.Undo!).Undo(null!, IntPtr.Zero);
         var afterUndo = new[] {await File.ReadAllTextAsync(first), await File.ReadAllTextAsync(second)};
-        var redone = outcome.Undo.Redo(null!, IntPtr.Zero);
+        var redone = new ReplaceUndo(outcome.Undo!).Redo(null!, IntPtr.Zero);
 
         await Verify(
             new
             {
-                outcome.Undo.Name,
+                outcome.Undo!.Name,
                 replaced,
                 undone,
                 afterUndo,
@@ -313,7 +313,7 @@ public class ReplaceInFilesTests
         var outcome = Replace([kept, edited], new("alpha", ""), "omega");
         await File.WriteAllTextAsync(edited, "edited since");
 
-        var undone = outcome.Undo!.Undo(null!, IntPtr.Zero);
+        var undone = new ReplaceUndo(outcome.Undo!).Undo(null!, IntPtr.Zero);
 
         await Verify(
             new
@@ -434,7 +434,7 @@ public class ReplaceInFilesTests
         var kept = failure.Error[failure.Error.IndexOf(ReplaceInFiles.TempRoot, StringComparison.Ordinal)..];
         await Assert.That(await File.ReadAllTextAsync(kept)).IsEqualTo("alpha");
 
-        outcome.Undo!.Undo(null!, IntPtr.Zero);
+        new ReplaceUndo(outcome.Undo!).Undo(null!, IntPtr.Zero);
 
         await Assert.That(await File.ReadAllTextAsync(second)).IsEqualTo("beta alpha");
     }

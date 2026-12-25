@@ -454,4 +454,29 @@ static class GitStatusActions
                 GitCache.MarkStale([repo]);
                 return CodeCommands.GitOutcome(results);
             });
+
+    /// <summary>
+    /// What is asked of a branch tracking none: to push it, then create the pull request, as
+    /// GitHub Desktop asks to publish one first.
+    /// </summary>
+    public static Question PushFirstQuestion(string branch, GitState state, RemoteSite site)
+    {
+        var name = site.PullRequestName;
+        var text = $"A {name} is made from a branch origin has.";
+        if (state.Changes > 0)
+        {
+            text += " Uncommitted changes aren't pushed: commit them first.";
+        }
+
+        return new(
+            $"Create {name}",
+            $"{branch} isn't on origin yet",
+            text,
+            [
+                new(
+                    Choice.Push,
+                    $"Push, then create the {name}",
+                    $"Publish {branch} to origin, as origin/{branch}, which it tracks from then on, then open the page on {site.Name} to create the {name}.")
+            ]);
+    }
 }

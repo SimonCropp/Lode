@@ -23,10 +23,6 @@ public func lodeVersion() -> Int32 {
 
 @_cdecl("lode_init")
 public func lodeInit(
-    _ width: Int32,
-    _ height: Int32,
-    _ title: UnsafePointer<CChar>?,
-    _ placement: UnsafePointer<LodePlacement>?,
     _ menu: UnsafePointer<LodeMenuItem>?,
     _ menuCount: Int32,
     _ menuStrings: UnsafePointer<UInt8>?,
@@ -39,20 +35,35 @@ public func lodeInit(
             strings: StringBlob(menuStrings, length: menuStringsLength),
             target: runtime.target,
             bar: true)
-        let opened = runtime.open(
+        return runtime.start(menu: bar, windows: Menus.windows(of: bar)) ? 1 : 0
+    }
+}
+
+@_cdecl("lode_open_window")
+public func lodeOpenWindow(
+    _ width: Int32,
+    _ height: Int32,
+    _ title: UnsafePointer<CChar>?,
+    _ placement: UnsafePointer<LodePlacement>?) -> Int32 {
+    autoreleasepool { () -> Int32 in
+        Runtime.shared.open(
             width: width,
             height: height,
             title: text(title) ?? "Lode",
-            placement: placement?.pointee,
-            menu: bar)
-        return opened ? 1 : 0
+            placement: placement?.pointee)
+    }
+}
+
+@_cdecl("lode_close_window")
+public func lodeCloseWindow(_ window: Int32) {
+    autoreleasepool {
+        Runtime.shared.close(window)
     }
 }
 
 @_cdecl("lode_present")
-public func lodePresent(_ screen: UnsafePointer<LodeScreen>?) -> Int32 {
-    let runtime = Runtime.shared
-    guard runtime.initialised, let screen else {
+public func lodePresent(_ window: Int32, _ screen: UnsafePointer<LodeScreen>?) -> Int32 {
+    guard let surface = Runtime.shared.surface(window), let screen else {
         return 0
     }
 
@@ -61,27 +72,35 @@ public func lodePresent(_ screen: UnsafePointer<LodeScreen>?) -> Int32 {
         // with the same generation. Decoded and drawn anyway, every string was copied and every
         // row drawn sixty times a second to put the same pixels on screen.
         let generation = screen.pointee.generation
-        if generation == runtime.presentedGeneration {
-            runtime.pump()
-        } else {
-            runtime.presentedGeneration = generation
-            runtime.present(Frame.decode(screen))
+        if generation != surface.presentedGeneration {
+            surface.presentedGeneration = generation
+            surface.show(Frame.decode(screen))
         }
     }
 
     return 1
 }
 
+@_cdecl("lode_pump")
+public func lodePump() {
+    guard Runtime.shared.initialised else {
+        return
+    }
+
+    autoreleasepool {
+        Runtime.shared.pump()
+    }
+}
+
 @_cdecl("lode_draw")
-public func lodeDraw(_ screen: UnsafePointer<LodeScreen>?) -> Int32 {
-    let runtime = Runtime.shared
-    guard runtime.initialised, let screen else {
+public func lodeDraw(_ window: Int32, _ screen: UnsafePointer<LodeScreen>?) -> Int32 {
+    guard let surface = Runtime.shared.surface(window), let screen else {
         return 0
     }
 
     autoreleasepool {
-        runtime.presentedGeneration = screen.pointee.generation
-        runtime.show(Frame.decode(screen))
+        surface.presentedGeneration = screen.pointee.generation
+        surface.show(Frame.decode(screen))
     }
 
     return 1
@@ -95,6 +114,35 @@ public func lodePollInput(_ input: UnsafeMutablePointer<LodeInput>?) {
 
     autoreleasepool {
         Runtime.shared.poll(into: input)
+    }
+}
+
+@_cdecl("lode_window_state")
+public func lodeWindowState(_ window: Int32, _ state: UnsafeMutablePointer<LodeWindowState>?) -> Int32 {
+    guard let state, let surface = Runtime.shared.surface(window) else {
+        return 0
+    }
+
+    autoreleasepool {
+        state.pointee = surface.state()
+    }
+
+    return 1
+}
+
+@_cdecl("lode_spot")
+public func lodeSpot(_ window: Int32, _ x: Float, _ y: Float, _ spot: UnsafeMutablePointer<LodeSpot>?) -> Int32 {
+    guard let spot else {
+        return 0
+    }
+
+    return autoreleasepool { () -> Int32 in
+        guard let found = Runtime.shared.spot(of: CGPoint(x: CGFloat(x), y: CGFloat(y)), in: window) else {
+            return 0
+        }
+
+        spot.pointee = found
+        return 1
     }
 }
 
@@ -134,6 +182,7 @@ public func lodeScrollerWidth() -> Float {
 
 @_cdecl("lode_popup_menu")
 public func lodePopupMenu(
+    _ window: Int32,
     _ items: UnsafePointer<LodeMenuItem>?,
     _ count: Int32,
     _ strings: UnsafePointer<UInt8>?,
@@ -142,13 +191,17 @@ public func lodePopupMenu(
     _ y: Float) -> Int32 {
     autoreleasepool { () -> Int32 in
         let runtime = Runtime.shared
+        guard let surface = runtime.surface(window) else {
+            return 0
+        }
+
         let menu = Menus.build(
             items,
             count: count,
             strings: StringBlob(strings, length: stringsLength),
             target: runtime.target,
             bar: false)
-        return runtime.popUp(menu, at: CGPoint(x: CGFloat(x), y: CGFloat(y)))
+        return surface.popUp(menu, at: CGPoint(x: CGFloat(x), y: CGFloat(y)))
     }
 }
 
@@ -202,13 +255,17 @@ public func lodePrompt(
 }
 
 @_cdecl("lode_trash")
-public func lodeTrash(_ path: UnsafePointer<CChar>?) -> Int32 {
+public func lodeTrash(_ path: UnsafePointer<CChar>?, _ buffer: UnsafeMutablePointer<UInt8>?, _ bufferLength: Int32) -> Int32 {
     guard let path else {
-        return 0
+        return -1
     }
 
     return autoreleasepool { () -> Int32 in
-        Dialogs.trash(String(cString: path)) ? 1 : 0
+        guard let moved = Dialogs.trash(String(cString: path)) else {
+            return -1
+        }
+
+        return write(moved, to: buffer, bufferLength)
     }
 }
 
@@ -223,10 +280,147 @@ public func lodeSetClipboard(_ value: UnsafePointer<CChar>?) {
     }
 }
 
-@_cdecl("lode_focus")
-public func lodeFocus() {
+@_cdecl("lode_set_clipboard_files")
+public func lodeSetClipboardFiles(_ paths: UnsafePointer<UInt8>?, _ length: Int32) {
+    guard let paths, length > 0 else {
+        return
+    }
+
     autoreleasepool {
-        Runtime.shared.focus()
+        let joined = String(decoding: UnsafeBufferPointer(start: paths, count: Int(length)), as: UTF8.self)
+        Pasteboard.setFiles(Pasteboard.split(joined))
+    }
+}
+
+/// How many bytes there are is the answer whether or not they fitted, so a caller with too small
+/// a buffer knows how big a one to come back with, and none are written short: half a path is
+/// another file's.
+@_cdecl("lode_clipboard")
+public func lodeClipboard(_ what: Int32, _ buffer: UnsafeMutablePointer<UInt8>?, _ bufferLength: Int32) -> Int32 {
+    autoreleasepool { () -> Int32 in
+        var held = Pasteboard.text()
+        if what == Int32(LODE_CLIPBOARD_FILES.rawValue) {
+            held = Pasteboard.join(Pasteboard.files())
+        }
+
+        return write(held, to: buffer, bufferLength)
+    }
+}
+
+@_cdecl("lode_apps_for")
+public func lodeAppsFor(_ path: UnsafePointer<CChar>?, _ buffer: UnsafeMutablePointer<UInt8>?, _ bufferLength: Int32) -> Int32 {
+    guard let path else {
+        return 0
+    }
+
+    return autoreleasepool { () -> Int32 in
+        write(Pasteboard.join(Dialogs.apps(for: String(cString: path))), to: buffer, bufferLength)
+    }
+}
+
+@_cdecl("lode_choose")
+public func lodeChoose(
+    _ what: Int32,
+    _ title: UnsafePointer<CChar>?,
+    _ start: UnsafePointer<CChar>?,
+    _ accept: UnsafePointer<CChar>?,
+    _ buffer: UnsafeMutablePointer<UInt8>?,
+    _ bufferLength: Int32) -> Int32 {
+    guard let buffer, bufferLength > 0 else {
+        return -1
+    }
+
+    return autoreleasepool { () -> Int32 in
+        let picked = Dialogs.choose(
+            app: what == Int32(LODE_CHOOSE_APP.rawValue),
+            title: text(title) ?? "",
+            start: text(start) ?? "",
+            accept: text(accept) ?? "Choose")
+        guard let picked else {
+            return -1
+        }
+
+        // Half a path is another file's.
+        let bytes = Array(picked.utf8)
+        guard bytes.count <= Int(bufferLength) else {
+            return -1
+        }
+
+        buffer.update(from: bytes, count: bytes.count)
+        return Int32(bytes.count)
+    }
+}
+
+@_cdecl("lode_default_app")
+public func lodeDefaultApp(
+    _ what: Int32,
+    _ scheme: UnsafePointer<CChar>?,
+    _ buffer: UnsafeMutablePointer<UInt8>?,
+    _ bufferLength: Int32) -> Int32 {
+    autoreleasepool { () -> Int32 in
+        var app = ""
+        if what == Int32(LODE_OPENS_FOLDERS.rawValue) {
+            app = Opening.appForFolders()
+        } else if let scheme = text(scheme) {
+            app = Opening.app(forLinks: scheme)
+        }
+
+        return write(app, to: buffer, bufferLength)
+    }
+}
+
+@_cdecl("lode_set_default_app")
+public func lodeSetDefaultApp(_ what: Int32, _ scheme: UnsafePointer<CChar>?, _ app: UnsafePointer<CChar>?) -> Int32 {
+    guard let app = text(app), !app.isEmpty else {
+        return 0
+    }
+
+    return autoreleasepool { () -> Int32 in
+        if what == Int32(LODE_OPENS_FOLDERS.rawValue) {
+            return Opening.setAppForFolders(app) ? 1 : 0
+        }
+
+        guard let scheme = text(scheme), !scheme.isEmpty else {
+            return 0
+        }
+
+        return Opening.setApp(app, forLinks: scheme) ? 1 : 0
+    }
+}
+
+@_cdecl("lode_register_app")
+public func lodeRegisterApp(_ app: UnsafePointer<CChar>?) {
+    guard let app = text(app), !app.isEmpty else {
+        return
+    }
+
+    autoreleasepool {
+        Opening.register(URL(fileURLWithPath: app))
+    }
+}
+
+@_cdecl("lode_set_dock_menu")
+public func lodeSetDockMenu(
+    _ items: UnsafePointer<LodeMenuItem>?,
+    _ count: Int32,
+    _ strings: UnsafePointer<UInt8>?,
+    _ stringsLength: Int32) {
+    autoreleasepool {
+        let runtime = Runtime.shared
+        runtime.dockMenu = Menus.build(
+            items,
+            count: count,
+            strings: StringBlob(strings, length: stringsLength),
+            target: runtime.target,
+            bar: false,
+            dock: true)
+    }
+}
+
+@_cdecl("lode_focus")
+public func lodeFocus(_ window: Int32) {
+    autoreleasepool {
+        Runtime.shared.surface(window)?.focus()
     }
 }
 
@@ -270,4 +464,14 @@ public func lodeShutdown() {
 
 private func text(_ pointer: UnsafePointer<CChar>?) -> String? {
     pointer.map { String(cString: $0) }
+}
+
+/// Writes text where it fits, whole or not at all, and answers how many bytes it is either way.
+private func write(_ text: String, to buffer: UnsafeMutablePointer<UInt8>?, _ bufferLength: Int32) -> Int32 {
+    let bytes = Array(text.utf8)
+    if let buffer, !bytes.isEmpty, bytes.count <= Int(bufferLength) {
+        buffer.update(from: bytes, count: bytes.count)
+    }
+
+    return Int32(bytes.count)
 }

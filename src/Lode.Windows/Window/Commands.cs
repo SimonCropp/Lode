@@ -726,11 +726,11 @@ sealed class Commands
     {
         var cloned = false;
         await ActionLog.Run(
-            RepositoryClone.ActionTitle,
+            GitClone.ActionTitle,
             [destination],
             async (progress, cancel) =>
             {
-                var result = await Task.Run(() => RepositoryClone.Clone(remote, destination, null, progress.Report, cancel), cancel);
+                var result = await Task.Run(() => GitClone.Clone(remote, destination, null, progress.Report, cancel), cancel);
                 if (result.Succeeded)
                 {
                     cloned = true;
@@ -738,7 +738,7 @@ sealed class Commands
                     // Cancel.None, not the token: the submodules watch the token themselves, and
                     // given it, a Cancel as upstream was set up would have the await throw instead,
                     // and the entry say nothing of the clone.
-                    result = await Task.Run(() => RepositoryClone.WithSubmodules(result, progress.Report, cancel), Cancel.None);
+                    result = await Task.Run(() => GitClone.WithSubmodules(result, progress.Report, cancel), Cancel.None);
                 }
 
                 return CodeCommands.GitOutcome([result]);

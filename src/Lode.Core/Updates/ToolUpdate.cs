@@ -24,12 +24,13 @@ using System.Security.Principal;
 /// </param>
 /// <param name="outcome">Where the shell writes how the update went.</param>
 [SupportedOSPlatform("windows")]
-sealed class ToolUpdate(string shim, string outcome)
+sealed class ToolUpdate(string shim, string outcome) :
+    IToolUpdate
 {
     /// <summary>
     /// The package Lode is published as, on NuGet and in the store.
     /// </summary>
-    public const string PackageId = "Lode";
+    public const string PackageId = Updates.PackageId;
 
     /// <summary>
     /// The command the package installs, whose shim is <c>lode.exe</c>.
@@ -354,7 +355,7 @@ sealed class ToolUpdate(string shim, string outcome)
     /// Where the shell writes how an update went: beside the settings, outside the store the
     /// update replaces.
     /// </summary>
-    public static string OutcomePath => Path.Combine(Settings.Folder, "update-outcome.log");
+    public static string OutcomePath => Updates.OutcomePath;
 
     /// <summary>
     /// The update for the tool whose store <paramref name="directory"/> is in, or null for a
@@ -393,5 +394,5 @@ sealed class ToolUpdate(string shim, string outcome)
     /// What the launcher names the shim in for the head it starts, where it is an installed
     /// tool's.
     /// </summary>
-    public const string ShimVariable = "Lode_Shim";
+    public const string ShimVariable = Updates.ShimVariable;
 }

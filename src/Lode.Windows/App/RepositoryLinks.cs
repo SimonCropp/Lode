@@ -22,25 +22,9 @@ sealed class RepositoryLinks(
     Func<string, int, string?>? association = null,
     bool notifyShell = false)
 {
-    /// <summary>
-    /// A kind of link: the scheme it has, what the site's button says, the app it is for, and
-    /// whether that app takes the links back when it starts.
-    /// </summary>
-    public sealed record Handler(string Id, string Scheme, string Buttons, string App, bool TakesBack);
+    public static readonly LinkHandler GitHubDesktop = LinkHandler.GitHubDesktop;
 
-    public static readonly Handler GitHubDesktop = new(
-        "gitHubDesktop",
-        LinkSchemes.GitHubDesktop,
-        "GitHub's Open with GitHub Desktop",
-        "GitHub Desktop",
-        TakesBack: true);
-
-    public static readonly Handler VisualStudio = new(
-        "visualStudio",
-        LinkSchemes.VisualStudio,
-        "GitHub's Open with Visual Studio and Azure DevOps' Clone in Visual Studio",
-        "Visual Studio",
-        TakesBack: false);
+    public static readonly LinkHandler VisualStudio = LinkHandler.VisualStudio;
 
     /// <summary>
     /// The name Lode registers under for Windows' Default apps.
@@ -55,7 +39,7 @@ sealed class RepositoryLinks(
     // What Default apps sets as the user's choice when Lode is picked: its command is Lode's.
     const string progId = "Lode.RepositoryLink";
 
-    public static readonly IReadOnlyList<Handler> All = [GitHubDesktop, VisualStudio];
+    public static readonly IReadOnlyList<LinkHandler> All = LinkHandler.All;
 
     const string owner = "Lode";
 
@@ -92,9 +76,9 @@ sealed class RepositoryLinks(
 
     string LinkCommand => command + " \"%1\"";
 
-    string SchemePath(Handler handler) => $@"{classesPath}\{handler.Scheme}";
+    string SchemePath(LinkHandler handler) => $@"{classesPath}\{handler.Scheme}";
 
-    string CommandPath(Handler handler) => $@"{SchemePath(handler)}\shell\open\command";
+    string CommandPath(LinkHandler handler) => $@"{SchemePath(handler)}\shell\open\command";
 
     string ProgIdPath => $@"{classesPath}\{progId}";
 
@@ -106,25 +90,25 @@ sealed class RepositoryLinks(
 
     string RegisteredApplicationsPath => $@"{SoftwarePath}\RegisteredApplications";
 
-    string ChoicePath(Handler handler) => $@"{associationsPath}\{handler.Scheme}\UserChoice";
+    string ChoicePath(LinkHandler handler) => $@"{associationsPath}\{handler.Scheme}\UserChoice";
 
     /// <summary>
     /// True when the links open in a Lode, this copy or another: the scheme's command is Lode's,
     /// or Lode is chosen for them in Windows' Default apps.
     /// </summary>
-    public bool IsTaken(Handler handler) =>
+    public bool IsTaken(LinkHandler handler) =>
         IsChosen(handler) || IsInClasses(handler);
 
     /// <summary>
     /// True when Lode is chosen for the links in Windows' Default apps, so they open in Lode
     /// whatever the scheme's own command is.
     /// </summary>
-    public bool IsChosen(Handler handler) =>
+    public bool IsChosen(LinkHandler handler) =>
         ChosenInWindows(handler) == progId &&
         RegisteredCommand() != null;
 
     // True when the scheme's own command is the one Take wrote.
-    bool IsInClasses(Handler handler)
+    bool IsInClasses(LinkHandler handler)
     {
         if (!IsMarked(handler))
         {
@@ -145,10 +129,10 @@ sealed class RepositoryLinks(
     /// <summary>
     /// True when Lode took the links and the app they were for has since taken them back.
     /// </summary>
-    public bool IsTakenBack(Handler handler) =>
+    public bool IsTakenBack(LinkHandler handler) =>
         IsMarked(handler) && !IsTaken(handler);
 
-    bool IsMarked(Handler handler)
+    bool IsMarked(LinkHandler handler)
     {
         using var scheme = Registry.CurrentUser.OpenSubKey(SchemePath(handler));
         return scheme?.GetValue(takenName) as string == owner;
@@ -157,7 +141,7 @@ sealed class RepositoryLinks(
     /// <summary>
     /// True when the links open in the copy of Lode Take registers.
     /// </summary>
-    public bool IsTakenHere(Handler handler)
+    public bool IsTakenHere(LinkHandler handler)
     {
         if (IsChosen(handler))
         {
@@ -175,7 +159,7 @@ sealed class RepositoryLinks(
     /// <summary>
     /// True when Lode is registered for the links, so Windows' Default apps offers it for them.
     /// </summary>
-    public bool IsRegistered(Handler handler)
+    public bool IsRegistered(LinkHandler handler)
     {
         using var associations = Registry.CurrentUser.OpenSubKey($@"{CapabilitiesPath}\URLAssociations");
         return associations?.GetValue(handler.Scheme) as string == progId;
@@ -185,7 +169,7 @@ sealed class RepositoryLinks(
     /// The app the user picked for the links in Windows' own settings, which Windows asks for
     /// them in place of the scheme's command. Null when there is none.
     /// </summary>
-    public string? ChosenInWindows(Handler handler)
+    public string? ChosenInWindows(LinkHandler handler)
     {
         using var choice = Registry.CurrentUser.OpenSubKey(ChoicePath(handler));
         return choice?.GetValue("ProgId") as string;
@@ -195,7 +179,7 @@ sealed class RepositoryLinks(
     /// Whether an app other than Lode is chosen for the links in Windows' Default apps, which
     /// comes ahead of the command Take writes, and which.
     /// </summary>
-    public string? OtherChosenInWindows(Handler handler)
+    public string? OtherChosenInWindows(LinkHandler handler)
     {
         var chosen = ChosenInWindows(handler);
         if (chosen == progId)
@@ -211,7 +195,7 @@ sealed class RepositoryLinks(
     /// registration gives it, else as Windows names the ProgId's program, else the ProgId. Null
     /// when no other app is chosen.
     /// </summary>
-    public string? OtherChosenAppName(Handler handler)
+    public string? OtherChosenAppName(LinkHandler handler)
     {
         if (OtherChosenInWindows(handler) is not { } chosen)
         {
@@ -324,7 +308,7 @@ sealed class RepositoryLinks(
         return Query(0, chosen, AssocFriendlyAppName);
     }
 
-    string? SchemeCommand(Handler handler)
+    string? SchemeCommand(LinkHandler handler)
     {
         using var commandKey = Registry.CurrentUser.OpenSubKey(CommandPath(handler));
         return commandKey?.GetValue("") as string;
@@ -340,10 +324,10 @@ sealed class RepositoryLinks(
     /// <summary>
     /// The name of the app Windows opens the links in, null for none.
     /// </summary>
-    public string? CurrentApp(Handler handler) =>
+    public string? CurrentApp(LinkHandler handler) =>
         association(handler.Scheme, AssocFriendlyAppName);
 
-    public void Take(Handler handler)
+    public void Take(LinkHandler handler)
     {
         // Asked before anything changes, so it is the app the links went to, not Lode. Links the
         // app took back are kept again, as its command now may be another than the one kept,
@@ -397,7 +381,7 @@ sealed class RepositoryLinks(
         commandKey.SetValue(lodeCommandName, LinkCommand);
     }
 
-    RegistryKey Created(Handler handler)
+    RegistryKey Created(LinkHandler handler)
     {
         var scheme = Registry.CurrentUser.CreateSubKey(SchemePath(handler));
         scheme.SetValue("", $"URL:{handler.Scheme}");
@@ -407,7 +391,7 @@ sealed class RepositoryLinks(
 
     // Registers Lode as an app that can open the links, for Windows' Default apps to offer: a
     // ProgId with Lode's command, the schemes it can open, and the registration naming them.
-    void Register(Handler handler)
+    void Register(LinkHandler handler)
     {
         using (var registered = Registry.CurrentUser.CreateSubKey(ProgIdPath))
         {
@@ -460,7 +444,7 @@ sealed class RepositoryLinks(
     }
 
     // Undoes Register for the links, and all of it once Lode is registered for none.
-    void Unregister(Handler handler)
+    void Unregister(LinkHandler handler)
     {
         using (var associations = Registry.CurrentUser.OpenSubKey($@"{CapabilitiesPath}\URLAssociations", writable: true))
         {
@@ -497,7 +481,7 @@ sealed class RepositoryLinks(
     // Takes away the user's choice of Lode in Default apps, so Windows goes back to the scheme's
     // command. Settings writes the choice, with a hash, but a key the user can delete. Left when
     // Windows won't let it go: Default apps still names Lode then, and Options says so.
-    void ForgetChoice(Handler handler)
+    void ForgetChoice(LinkHandler handler)
     {
         foreach (var path in new[] { ChoicePath(handler), ChoicePath(handler) + "Latest" })
         {
@@ -543,7 +527,7 @@ sealed class RepositoryLinks(
         }
     }
 
-    public void GiveBack(Handler handler)
+    public void GiveBack(LinkHandler handler)
     {
         var chosen = IsChosen(handler);
         GiveBackScheme(handler);
@@ -556,7 +540,7 @@ sealed class RepositoryLinks(
         NotifyShell();
     }
 
-    void GiveBackScheme(Handler handler)
+    void GiveBackScheme(LinkHandler handler)
     {
         var schemePath = SchemePath(handler);
         var takenBack = IsMarked(handler) && !IsInClasses(handler);
@@ -614,7 +598,7 @@ sealed class RepositoryLinks(
     /// before Take, and, before Take or after GiveBack, the one it runs now. With Lode chosen in
     /// Default apps and the scheme's command written back by the app, that command. Null for none.
     /// </summary>
-    public string? ForwardCommand(Handler handler)
+    public string? ForwardCommand(LinkHandler handler)
     {
         if (!IsTaken(handler))
         {
@@ -634,8 +618,8 @@ sealed class RepositoryLinks(
     /// <summary>
     /// Whether <paramref name="argument"/> is a link of one of <see cref="All"/>, and which.
     /// </summary>
-    public static Handler? HandlerOf(string argument) =>
-        All.FirstOrDefault(_ => argument.StartsWith(_.Scheme + ":", StringComparison.OrdinalIgnoreCase));
+    public static LinkHandler? HandlerOf(string argument) =>
+        LinkHandler.Of(argument);
 
     // Copies a value to where GiveBack finds it. Nothing when the value is not there.
     static void Keep(RegistryKey key, string name, string keptName)

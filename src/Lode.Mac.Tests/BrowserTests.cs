@@ -292,7 +292,7 @@ public class BrowserTests
 
         await Assert.That(window.Head.Log).IsEquivalentTo(
         [
-            "menu: Open | - | Reveal in Finder | Open in Terminal | Copy Path | - | Rename… | Move to Trash",
+            "menu: Open | Open With | Other… | - | Reveal in Finder | Open in Terminal | Copy Path | - | Compress “notes.txt” | - | Rename… | Move to Trash",
             "prompt: Rename [notes.txt]"
         ]);
         await Assert.That(window.Names).IsEqualTo("docs, repo, .hidden, build.sh, photo 2.png, photo 10.png, renamed.txt");
@@ -343,7 +343,7 @@ public class BrowserTests
         // Below the last row, where there is only the rows' own background.
         window.Browser.Handle(new(InputKind.RightDown, X: 600, Y: 500));
 
-        await Assert.That(window.Head.Log[0]).IsEqualTo("menu: New Folder… | - | Reveal in Finder | Open in Terminal | Copy Path | - | Show Hidden Files (ticked) | Refresh");
+        await Assert.That(window.Head.Log[0]).IsEqualTo("menu: New Folder… | Paste (greyed) | Move Items Here (greyed) | - | Reveal in Finder | Open in Terminal | Copy Path | - | Show Hidden Files (ticked) | Refresh | - | as Icons | as List (ticked) | - | Sort By | Name (ticked) | Git | Date Modified | Age | Kind | Size");
         await Assert.That(window.Names).StartsWith("docs, new one, repo");
         await Assert.That(window.Selected).IsEqualTo("new one");
     }

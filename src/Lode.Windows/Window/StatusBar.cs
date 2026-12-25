@@ -617,7 +617,7 @@ sealed class StatusBar : IDisposable
                 openSite(open.Url);
                 return;
             case PullRequest.PushFirst push when site != null:
-                if (GitStatusActions.Ask(window, PullRequest.PushFirstQuestion(push.Branch, state, site))?.Choice == GitStatusActions.Choice.Push)
+                if (GitStatusActions.Ask(window, GitStatusActions.PushFirstQuestion(push.Branch, state, site))?.Choice == GitStatusActions.Choice.Push)
                 {
                     _ = PushThenCreate(repo, push.Branch, site);
                 }

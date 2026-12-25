@@ -220,6 +220,131 @@ final class CanvasRendererTests: XCTestCase {
         XCTAssertTrue(bitmap.inked(CGRect(x: 93, y: 0, width: 67, height: 52), on: white).isEmpty)
     }
 
+    /// A folder has nothing for Quick Look to show, so its thumbnail is its icon, where it was
+    /// put, and fainter when dimmed, as the icon is. A capture waits for the answer, so this is
+    /// what is drawn the first time, and not what would be until one came.
+    func testAThumbnailOfWhatQuickLookHasNothingForIsItsIcon() throws {
+        let folder = NSTemporaryDirectory()
+        var screen = TestScreen()
+        screen.item(LODE_ITEM_THUMBNAIL, 10, 10, 64, 64, color: 7, text: folder)
+        screen.item(LODE_ITEM_THUMBNAIL, 90, 10, 64, 64, color: 7, text: folder, flags: [LODE_ITEM_DIMMED])
+        screen.item(LODE_ITEM_THUMBNAIL, 170, 10, 64, 64, text: "")
+
+        let bitmap = try drawn(screen, width: 250, height: 84)
+
+        let whole = bitmap.weight(CGRect(x: 10, y: 10, width: 64, height: 64), on: white)
+        let dimmed = bitmap.weight(CGRect(x: 90, y: 10, width: 64, height: 64), on: white)
+        XCTAssertGreaterThan(whole, 0)
+        XCTAssertGreaterThan(dimmed, 0)
+        XCTAssertLessThan(dimmed, whole)
+        XCTAssertTrue(bitmap.inked(CGRect(x: 75, y: 0, width: 14, height: 84), on: white).isEmpty)
+        XCTAssertTrue(bitmap.inked(CGRect(x: 155, y: 0, width: 95, height: 84), on: white).isEmpty)
+    }
+
+    /// A file that changed is given another number by the managed side, and is another
+    /// thumbnail: kept under the path alone, the one made before the change was shown for good.
+    func testAThumbnailIsKeptByItsFilesPathAndTheNumberGivenWithIt() {
+        XCTAssertEqual(Thumbnails.key("/tmp/a.png", 1), Thumbnails.key("/tmp/a.png", 1))
+        XCTAssertNotEqual(Thumbnails.key("/tmp/a.png", 1), Thumbnails.key("/tmp/a.png", 2))
+        XCTAssertNotEqual(Thumbnails.key("/tmp/a.png", 1), Thumbnails.key("/tmp/b.png", 1))
+    }
+
+    /// A diff's lines are laid out by the managed side a character at a time, which only holds
+    /// where every character is as wide as every other.
+    func testEveryCharacterOfTheCodeFontIsAsWideAsEveryOther() {
+        let narrow = Fonts.width(of: "iiiiiiiiii", raw(LODE_FONT_MONO))
+        let wide = Fonts.width(of: "WWWWWWWWWW", raw(LODE_FONT_MONO))
+
+        XCTAssertGreaterThan(narrow, 0)
+        XCTAssertEqual(narrow, wide, accuracy: 0.01)
+        XCTAssertEqual(Fonts.width(of: "iiiii", raw(LODE_FONT_MONO)) * 2, narrow, accuracy: 0.01)
+    }
+
+    private func picture(_ width: Int, _ height: Int, color: NSColor) throws -> String {
+        let made = try Bitmap(width: width, height: height, flipped: false)
+        made.context.setFillColor(color.cgColor)
+        made.context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let image = try XCTUnwrap(made.context.makeImage())
+        let path = NSTemporaryDirectory() + "LodeUiTests-\(UUID().uuidString).png"
+        let data = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        try data.write(to: URL(fileURLWithPath: path))
+        return path
+    }
+
+    /// A picture bigger than its rectangle is made to fit, its shape kept, in the middle.
+    func testAPictureIsFittedInsideItsRectangleWithItsShapeKept() throws {
+        let path = try picture(200, 100, color: NSColor(srgbRed: 0, green: 0.4, blue: 0.8, alpha: 1))
+        defer {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+
+        var screen = TestScreen()
+        screen.item(LODE_ITEM_IMAGE, 10, 10, 100, 100, text: path)
+
+        let bitmap = try drawn(screen, width: 120, height: 120)
+
+        // Twice as wide as it is high, so a hundred points wide and fifty high, half way down.
+        let columns = try XCTUnwrap(bitmap.span(CGRect(x: 0, y: 0, width: 120, height: 120), on: white))
+        XCTAssertLessThanOrEqual(abs(columns.lowerBound - 10), 1)
+        XCTAssertLessThanOrEqual(abs(columns.upperBound - 109), 1)
+        assertPixel(bitmap, 60, 60, is: 0x0066CC)
+        assertPixel(bitmap, 60, 28, is: white)
+        assertPixel(bitmap, 60, 92, is: white)
+    }
+
+    /// A picture of a few points is not drawn up to the size of the room there is for it.
+    func testAPictureSmallerThanItsRectangleIsDrawnAsBigAsItIs() throws {
+        let path = try picture(20, 10, color: .black)
+        defer {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+
+        var screen = TestScreen()
+        screen.item(LODE_ITEM_IMAGE, 10, 10, 100, 100, text: path)
+
+        let bitmap = try drawn(screen, width: 120, height: 120)
+
+        let inked = bitmap.inked(on: white)
+        XCTAssertFalse(inked.isEmpty)
+        XCTAssertTrue(inked.allSatisfy { $0.x >= 49 && $0.x <= 70 && $0.y >= 54 && $0.y <= 65 })
+    }
+
+    func testAFileThatIsNoPictureDrawsNothing() throws {
+        let path = NSTemporaryDirectory() + "LodeUiTests-\(UUID().uuidString).png"
+        try Data("not a picture".utf8).write(to: URL(fileURLWithPath: path))
+        defer {
+            try? FileManager.default.removeItem(atPath: path)
+        }
+
+        var screen = TestScreen()
+        screen.item(LODE_ITEM_IMAGE, 0, 0, 40, 40, text: path)
+        screen.item(LODE_ITEM_IMAGE, 40, 0, 40, 40, text: path + ".gone")
+        screen.item(LODE_ITEM_IMAGE, 0, 40, 40, 40, text: "")
+
+        let bitmap = try drawn(screen, width: 80, height: 80)
+
+        XCTAssertTrue(bitmap.inked(on: white).isEmpty)
+    }
+
+    /// In the window a box to type in is AppKit's own view, over the content, which a bitmap has
+    /// none of: a capture draws what it says, and the window's own drawing leaves it to the view.
+    func testACaptureDrawsWhatABoxToTypeInSaysAndTheWindowsOwnDrawingDoesNot() throws {
+        var screen = TestScreen()
+        screen.field(1, 20, 10, 200, 24, text: "Lode", color: 0xFFCC_0000)
+        screen.field(2, 20, 50, 200, 60, text: "one\ntwo", flags: [LODE_FIELD_MULTILINE])
+
+        let captured = try drawn(screen, width: 240, height: 120, staticControls: true)
+        let line = captured.inked(CGRect(x: 0, y: 0, width: 240, height: 40), on: white)
+        XCTAssertFalse(line.isEmpty)
+        XCTAssertTrue(line.allSatisfy { $0.x >= 19 && $0.x < 120 && $0.y >= 10 && $0.y < 34 })
+        // Two lines, from the box's top: something in its first line's height and its second's.
+        let high = Int(Fonts.lineHeight(raw(LODE_FONT_BODY)))
+        XCTAssertFalse(captured.inked(CGRect(x: 20, y: 50, width: 200, height: high), on: white).isEmpty)
+        XCTAssertFalse(captured.inked(CGRect(x: 20, y: 50 + high, width: 200, height: high), on: white).isEmpty)
+
+        XCTAssertTrue(try drawn(screen, width: 240, height: 120).inked(on: white).isEmpty)
+    }
+
     func testAKindThatIsNotOneOfTheHeadersDrawsNothing() throws {
         var screen = TestScreen()
         screen.item(LodeItemKind(rawValue: 99), 0, 0, 20, 20, text: "Lode")
@@ -283,6 +408,9 @@ final class CanvasRendererTests: XCTestCase {
         XCTAssertEqual(Fonts.font(raw(LODE_FONT_BODY)).pointSize, 13)
         XCTAssertEqual(Fonts.font(raw(LODE_FONT_BOLD)).pointSize, 13)
         XCTAssertEqual(Fonts.font(raw(LODE_FONT_SMALL)).pointSize, 11)
+        XCTAssertEqual(Fonts.font(raw(LODE_FONT_MONO)).pointSize, 12)
+        XCTAssertTrue(Fonts.font(raw(LODE_FONT_MONO)).isFixedPitch)
+        XCTAssertFalse(Fonts.font(raw(LODE_FONT_BODY)).isFixedPitch)
         XCTAssertTrue(Fonts.font(raw(LODE_FONT_BOLD)).fontDescriptor.symbolicTraits.contains(.bold))
         XCTAssertFalse(Fonts.font(raw(LODE_FONT_BODY)).fontDescriptor.symbolicTraits.contains(.bold))
         XCTAssertEqual(Fonts.font(99), Fonts.font(raw(LODE_FONT_BODY)))

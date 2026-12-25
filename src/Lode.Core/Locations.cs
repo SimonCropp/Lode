@@ -96,6 +96,22 @@ static class Locations
         }
     }
 
+    /// <summary>
+    /// What the system calls where deleted files go, to be got back from: the Recycle Bin on
+    /// Windows, the Trash on a Mac.
+    /// </summary>
+    public static string Bin { get; } = BinName();
+
+    static string BinName()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return "Recycle Bin";
+        }
+
+        return "Trash";
+    }
+
     public static bool Same(string? first, string? second) =>
         first != null &&
         second != null &&

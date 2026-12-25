@@ -83,7 +83,7 @@ public class RepositoryCloneTests
         Directory.CreateDirectory(code.At("Code"));
         var reported = new List<string>();
 
-        var result = RepositoryClone.Clone(code.Origin("Lode"), destination, "feature", reported.Add, Cancel.None);
+        var result = GitClone.Clone(code.Origin("Lode"), destination, "feature", reported.Add, Cancel.None);
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Repo).IsEqualTo(destination);
@@ -105,7 +105,7 @@ public class RepositoryCloneTests
         var destination = code.At("Code", "Lode");
         Directory.CreateDirectory(code.At("Code"));
 
-        var result = WithParent(code.Origin("Lode"), new(parent, "main"), () => RepositoryClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None));
+        var result = WithParent(code.Origin("Lode"), new(parent, "main"), () => GitClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None));
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Output).Contains($"Added {parent} as upstream");
@@ -124,7 +124,7 @@ public class RepositoryCloneTests
         var destination = code.At("Code", "Lode");
         Directory.CreateDirectory(code.At("Code"));
 
-        var result = WithParent(code.Origin("Lode"), new(missing, "main"), () => RepositoryClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None));
+        var result = WithParent(code.Origin("Lode"), new(missing, "main"), () => GitClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None));
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(result.Output).Contains("but couldn't fetch it");
@@ -162,7 +162,7 @@ public class RepositoryCloneTests
         var destination = code.At("Code", "Lode");
         Directory.CreateDirectory(code.At("Code"));
 
-        var result = RepositoryClone.Clone(code.Origin("Lode"), destination, "only-on-a-fork", null, Cancel.None);
+        var result = GitClone.Clone(code.Origin("Lode"), destination, "only-on-a-fork", null, Cancel.None);
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(CodeCommandsTests.Scratch.Git(destination, "branch", "--show-current")).IsEqualTo("main");
@@ -175,10 +175,10 @@ public class RepositoryCloneTests
         using var code = new CodeCommandsTests.Scratch();
         Directory.CreateDirectory(code.At("Code"));
 
-        var result = RepositoryClone.Clone(code.Origin("Missing"), code.At("Code", "Owner", "Missing"), null, null, Cancel.None);
+        var result = GitClone.Clone(code.Origin("Missing"), code.At("Code", "Owner", "Missing"), null, null, Cancel.None);
 
         await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(RepositoryClone.Reason(result.Output)).StartsWith("fatal:");
+        await Assert.That(GitClone.Reason(result.Output)).StartsWith("fatal:");
         await Assert.That(Directory.Exists(code.At("Code", "Owner"))).IsFalse();
         await Assert.That(Directory.Exists(code.At("Code"))).IsTrue();
     }
@@ -190,7 +190,7 @@ public class RepositoryCloneTests
         using var code = new CodeCommandsTests.Scratch();
         Directory.CreateDirectory(code.At("Code"));
 
-        var result = RepositoryClone.Clone(code.Origin("Missing"), code.At("Code", "Owner", "Group", "Missing"), null, null, Cancel.None);
+        var result = GitClone.Clone(code.Origin("Missing"), code.At("Code", "Owner", "Group", "Missing"), null, null, Cancel.None);
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(Directory.EnumerateFileSystemEntries(code.At("Code"))).IsEmpty();
@@ -207,7 +207,7 @@ public class RepositoryCloneTests
         var destination = code.At("Code", "Owner", "Missing");
         var other = code.At("Code", "Owner", "Other");
 
-        var result = RepositoryClone.Clone(code.Origin("Missing"), destination, null, _ => PutThere(other), Cancel.None);
+        var result = GitClone.Clone(code.Origin("Missing"), destination, null, _ => PutThere(other), Cancel.None);
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(Directory.Exists(destination)).IsFalse();
@@ -225,7 +225,7 @@ public class RepositoryCloneTests
         var other = code.At("Code", "Owner", "Other");
         using var cancellation = new CancelSource();
 
-        var result = RepositoryClone.Clone(
+        var result = GitClone.Clone(
             code.Origin("Lode"),
             destination,
             null,
@@ -248,7 +248,7 @@ public class RepositoryCloneTests
         using var code = new CodeCommandsTests.Scratch();
         Directory.CreateDirectory(code.At("Code", "Owner"));
 
-        var result = RepositoryClone.Clone(code.Origin("Missing"), code.At("Code", "Owner", "Missing"), null, null, Cancel.None);
+        var result = GitClone.Clone(code.Origin("Missing"), code.At("Code", "Owner", "Missing"), null, null, Cancel.None);
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(Directory.Exists(code.At("Code", "Owner"))).IsTrue();
@@ -273,10 +273,10 @@ public class RepositoryCloneTests
         var work = Path.Combine(destination, "work.txt");
         await File.WriteAllTextAsync(work, "not committed");
 
-        var result = RepositoryClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None);
+        var result = GitClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None);
 
         await Assert.That(result.Succeeded).IsFalse();
-        await Assert.That(RepositoryClone.Reason(result.Output)).EndsWith("is already there.");
+        await Assert.That(GitClone.Reason(result.Output)).EndsWith("is already there.");
         await Assert.That(File.Exists(work)).IsTrue();
     }
 
@@ -291,7 +291,7 @@ public class RepositoryCloneTests
         Directory.CreateDirectory(code.At("Code"));
         using var cancellation = new CancelSource();
 
-        var result = RepositoryClone.Clone(code.Origin("Lode"), destination, null, _ => cancellation.Cancel(), cancellation.Token);
+        var result = GitClone.Clone(code.Origin("Lode"), destination, null, _ => cancellation.Cancel(), cancellation.Token);
 
         await Assert.That(result.Succeeded).IsFalse();
         await Assert.That(Directory.Exists(destination)).IsFalse();
@@ -335,9 +335,9 @@ public class RepositoryCloneTests
         Directory.CreateDirectory(code.At("Code"));
         var reported = new List<string>();
 
-        var clone = RepositoryClone.Clone(code.Origin("Lode"), destination, null, reported.Add, Cancel.None);
-        var urls = RepositoryClone.SubmoduleUrls(destination);
-        var result = RepositoryClone.WithSubmodules(clone, reported.Add, Cancel.None, fileSubmodules);
+        var clone = GitClone.Clone(code.Origin("Lode"), destination, null, reported.Add, Cancel.None);
+        var urls = GitClone.SubmoduleUrls(destination);
+        var result = GitClone.WithSubmodules(clone, reported.Add, Cancel.None, fileSubmodules);
 
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(urls).IsEquivalentTo([Slashed(code.Origin("Library"))]);
@@ -367,7 +367,7 @@ public class RepositoryCloneTests
             	url = https://example.com/other.git
             """);
 
-        var urls = RepositoryClone.SubmoduleUrls(repo);
+        var urls = GitClone.SubmoduleUrls(repo);
 
         await Assert.That(urls).IsEquivalentTo(["https://github.com/octo/library.git", "https://example.com/other.git"], CollectionOrdering.Matching);
     }
@@ -381,10 +381,10 @@ public class RepositoryCloneTests
         var destination = code.At("Code", "Lode");
         Directory.CreateDirectory(code.At("Code"));
 
-        var clone = RepositoryClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None);
-        var result = RepositoryClone.WithSubmodules(clone, null, Cancel.None, fileSubmodules);
+        var clone = GitClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None);
+        var result = GitClone.WithSubmodules(clone, null, Cancel.None, fileSubmodules);
 
-        await Assert.That(RepositoryClone.SubmoduleUrls(destination)).IsEmpty();
+        await Assert.That(GitClone.SubmoduleUrls(destination)).IsEmpty();
         await Assert.That(result).IsEqualTo(clone);
     }
 
@@ -399,8 +399,8 @@ public class RepositoryCloneTests
         var destination = code.At("Code", "Lode");
         Directory.CreateDirectory(code.At("Code"));
 
-        var clone = RepositoryClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None);
-        var result = RepositoryClone.WithSubmodules(clone, null, Cancel.None, fileSubmodules);
+        var clone = GitClone.Clone(code.Origin("Lode"), destination, null, null, Cancel.None);
+        var result = GitClone.WithSubmodules(clone, null, Cancel.None, fileSubmodules);
 
         await Assert.That(clone.Succeeded).IsTrue();
         await Assert.That(result.Succeeded).IsFalse();
@@ -426,7 +426,7 @@ public class RepositoryCloneTests
             ("../library.git", "git@host:repo.git")
         ];
 
-        return Verify(submodules.ToDictionary(_ => $"{_.Url} from {_.Origin}", _ => RepositoryClone.SubmoduleUrl(_.Url, _.Origin)))
+        return Verify(submodules.ToDictionary(_ => $"{_.Url} from {_.Origin}", _ => GitClone.SubmoduleUrl(_.Url, _.Origin)))
             .Snapshot(
                 """
                 {
@@ -734,5 +734,5 @@ public class RepositoryCloneTests
     [Arguments("Cloning into 'C:\\Code\\Lode'...", null)]
     [Arguments("No digits%", null)]
     public async Task Percent(string line, int? expected) =>
-        await Assert.That(RepositoryClone.Percent(line)).IsEqualTo(expected);
+        await Assert.That(GitClone.Percent(line)).IsEqualTo(expected);
 }

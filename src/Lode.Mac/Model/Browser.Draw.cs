@@ -7,7 +7,6 @@ sealed partial class Browser
     const float headerHeight = 24;
     const float rowHeight = 24;
     const float statusHeight = 24;
-    const float sidebarWidth = 190;
     const float button = 28;
     const int listScroller = 1;
 
@@ -19,7 +18,10 @@ sealed partial class Browser
     // rather than by how far down or along each was. The folder can be read again, or a tab
     // closed, between the window being drawn and a click on it, and the click is for what was
     // drawn under it: whatever has since moved into its place is not what was clicked.
-    readonly record struct Hit(RectangleF Bounds, HitKind Kind, int Index = 0, string Path = "", BrowserTab? Tab = null);
+    // An action's line is known by the action, as a row is by its file: the log can gain one,
+    // or lose one, between the window being drawn and a click on it.
+    // A line of a picker, or of a pane, is known by the thing it is of, in Item.
+    readonly record struct Hit(RectangleF Bounds, HitKind Kind, int Index = 0, string Path = "", BrowserTab? Tab = null, ActionLog.Entry? Action = null, object? Item = null);
 
     enum HitKind
     {
@@ -37,19 +39,84 @@ sealed partial class Browser
         Place,
         Header,
         Row,
-        List
+        List,
+        Action,
+        ActionClose,
+        ClearActions,
+        Actions,
+        Option,
+        OptionsDone,
+        OptionsPage,
+        OptionsTab,
+        PickRow,
+        PickAccept,
+        PickCancel,
+        PickButton,
+        PickPanel,
+        PickOutside,
+        Pane,
+        PaneTab,
+        PaneClose,
+        PaneLine,
+        PaneTick,
+        PaneTickAll,
+        PaneButton,
+        PaneCommit,
+        PaneFile,
+        UpdateNotice,
+        TreeToggle,
+        TreeHeading,
+        SidebarEdge,
+        Box,
+        SearchClear,
+        FindStrip,
+        FindClose,
+        FindRun,
+        FindReplace,
+        FindToggle,
+        FoundRow,
+        FoundArea,
+        FoundButton,
+        DiffArea,
+        DiffClose,
+        DiffButton,
+        DiffTick,
+        DiffRow
     }
 
     readonly record struct Column(SortColumn Kind, string Title, float X, float Width);
 
     static float Top => tabsHeight + toolbarHeight;
 
-    // The rows' own area, under their header and beside the sidebar.
+    // The rows' own area, under their header, between the sidebar and a git pane where one is
+    // shown, down to Find in Files' strip or the Actions panel where there is one, or the
+    // status line.
     RectangleF Body =>
-        new(sidebarWidth, Top + headerHeight, Math.Max(0, Size.Width - sidebarWidth), Math.Max(0, Size.Height - Top - headerHeight - statusHeight));
+        new(ListLeft, Top + HeaderHeight, Math.Max(0, Size.Width - ListLeft - PaneWidth), Math.Max(0, Size.Height - Top - HeaderHeight - statusHeight - BottomHeight));
 
-    static float RowsHeight(BrowserTab tab) =>
-        tab.Entries.Count * rowHeight;
+    // How much the column headers take over the rows: nothing over icons, which have none.
+    float HeaderHeight
+    {
+        get
+        {
+            if (ShowsIcons(Tab))
+            {
+                return 0;
+            }
+
+            return headerHeight;
+        }
+    }
+
+    float RowsHeight(BrowserTab tab)
+    {
+        if (ShowsIcons(tab))
+        {
+            return GridOf(tab).Height;
+        }
+
+        return tab.Entries.Count * rowHeight;
+    }
 
     void ClampScroll(BrowserTab tab) =>
         tab.Scroll = Math.Clamp(tab.Scroll, 0, Math.Max(0, RowsHeight(tab) - Body.Height));
@@ -64,19 +131,30 @@ sealed partial class Browser
         }
 
         var top = index * rowHeight;
+        var height = rowHeight;
+        if (ShowsIcons(tab))
+        {
+            // With the space round the icons, so the first line is brought to the very top,
+            // and the last to the very end.
+            top = CellTop(GridOf(tab), index) - gridEdge;
+            height = cellHeight + gridEdge * 2;
+        }
+
         if (top < tab.Scroll)
         {
             tab.Scroll = top;
         }
-        else if (top + rowHeight > tab.Scroll + Body.Height)
+        else if (top + height > tab.Scroll + Body.Height)
         {
-            tab.Scroll = top + rowHeight - Body.Height;
+            tab.Scroll = top + height - Body.Height;
         }
 
         ClampScroll(tab);
     }
 
+    // Nothing under a picker is lit for the pointer: the picker has it.
     bool Hovered(RectangleF bounds) =>
+        !covered &&
         Pointer is { } pointer &&
         bounds.Contains(pointer);
 
@@ -133,13 +211,71 @@ sealed partial class Browser
             Title = tab.Title
         };
         // The rows first: one scrolled part way off the top is drawn over by the header, and one
-        // part way off the bottom by the status line, so nothing needs clipping.
-        DrawRows(canvas, tab);
-        DrawHeader(canvas, tab);
+        // part way off the bottom by the Actions panel or the status line, so nothing needs
+        // clipping. The settings are drawn in their place while they are shown.
+        covered = picker != null;
+        listed.Clear();
+        if (ShowingOptions)
+        {
+            DrawOptions(canvas);
+        }
+        else if (tab.Found is { } found)
+        {
+            DrawFound(canvas, tab, found);
+        }
+        else
+        {
+            // Nothing of the rows where a pane has all the room there is, nor while the diff of
+            // a file picked in the pane is shown in their place.
+            if (ShownDiff is { } diff &&
+                tab.Git.Repo is { } diffRepo)
+            {
+                DrawDiff(canvas, tab, diffRepo, PanesOf(diffRepo), diff);
+            }
+            else if (Body.Width >= 1)
+            {
+                if (ShowsIcons(tab))
+                {
+                    DrawIcons(canvas, tab);
+                }
+                else
+                {
+                    DrawRows(canvas, tab);
+                    DrawHeader(canvas, tab);
+                }
+            }
+
+            // What a pane draws is the tab's it was drawn for, as the rows are.
+            var before = hits.Count;
+            DrawPane(canvas, tab);
+            for (var index = before; index < hits.Count; index++)
+            {
+                hits[index] = hits[index] with
+                {
+                    Tab = tab
+                };
+            }
+        }
+
+        DrawFind(canvas);
+        DrawActions(canvas);
         DrawSidebar(canvas, tab);
         DrawToolbar(canvas, tab);
         DrawTabs(canvas);
+        DrawDrag(canvas);
         DrawStatus(canvas, tab);
+        covered = false;
+
+        // A picker over all of it, with the scrollbars of what is under it gone: they would
+        // answer the pointer through it.
+        if (picker is { } shown)
+        {
+            canvas.Scrollers.Clear();
+            DrawPicker(canvas, shown);
+        }
+
+        DrawTabOff(canvas);
+        EndFields();
         return canvas;
     }
 
@@ -149,8 +285,7 @@ sealed partial class Browser
         canvas.Fill(new(0, 0, Size.Width, tabsHeight), palette.Chrome);
         canvas.Fill(new(0, tabsHeight - 1, Size.Width, 1), palette.Edge);
 
-        // As wide as fits them all beside the button for another, and no wider than reads well.
-        var width = Math.Min(220, (Size.Width - button - 16) / Tabs.Count);
+        var width = TabWidth;
         for (var index = 0; index < Tabs.Count; index++)
         {
             var tab = Tabs[index];
@@ -192,6 +327,13 @@ sealed partial class Browser
 
         var add = new RectangleF(Tabs.Count * width + 4, 4, button, button - 2);
         Tool(canvas, add, "plus", HitKind.NewTab, "New tab", true);
+
+        // Where a tab dragged over from another window would go, let go here.
+        if (TabComing is { } coming)
+        {
+            var at = Math.Clamp(coming * width, 1, Size.Width - 1);
+            canvas.Fill(new(at - 1, 5, 2, tabsHeight - 10), palette.Accent, 1);
+        }
     }
 
     // A button of the toolbar's: a symbol, lit under the pointer, greyed where it would do nothing.
@@ -218,6 +360,14 @@ sealed partial class Browser
         canvas.Fill(bar, palette.Background);
         canvas.Fill(new(0, bar.Bottom - 1, Size.Width, 1), palette.Edge);
 
+        // Over what Find in Files found there is no folder to go about in: the bar says what
+        // was looked for.
+        if (tab.Found is { } found)
+        {
+            DrawFoundBar(canvas, tab, found, bar);
+            return;
+        }
+
         var y = bar.Y + (toolbarHeight - button) / 2;
         Tool(canvas, new(8, y, button, button), "chevron.left", HitKind.Back, "Back", tab.Back.Count > 0);
         Tool(canvas, new(8 + button + 2, y, button, button), "chevron.right", HitKind.Forward, "Forward", tab.Forward.Count > 0);
@@ -225,6 +375,13 @@ sealed partial class Browser
 
         var left = 8 + (button + 2) * 3 + 8;
         var right = DrawGit(canvas, tab, bar);
+
+        // No box to search the rows with while the settings are in their place.
+        if (!ShowingOptions)
+        {
+            right = DrawSearch(canvas, tab, bar, left, right);
+        }
+
         DrawCrumbs(canvas, tab, new(left, bar.Y, right - left - 8, toolbarHeight));
     }
 
@@ -332,67 +489,6 @@ sealed partial class Browser
         }
     }
 
-    void DrawSidebar(Canvas canvas, BrowserTab tab)
-    {
-        var palette = Palette;
-        var bounds = new RectangleF(0, Top, sidebarWidth, Size.Height - Top - statusHeight);
-        canvas.Fill(bounds, palette.Chrome);
-        canvas.Fill(new(sidebarWidth - 1, bounds.Y, 1, bounds.Height), palette.Edge);
-
-        var y = bounds.Y + 6;
-        foreach (var place in places)
-        {
-            if (place.IsHeading)
-            {
-                canvas.Text(new(14, y + 4, sidebarWidth - 24, 20), place.Name, palette.Dim, FontRole.Small);
-                y += 26;
-                continue;
-            }
-
-            var row = new RectangleF(6, y, sidebarWidth - 13, rowHeight);
-            if (place.Path == tab.Folder)
-            {
-                canvas.Fill(row, palette.Current, 5);
-            }
-            else if (Hovered(row))
-            {
-                canvas.Fill(row, palette.Hover, 5);
-            }
-
-            canvas.Symbol(new(row.X + 8, row.Y + 4, 16, 16), place.Symbol, palette.Accent);
-            canvas.Text(new(row.X + 32, row.Y, row.Width - 38, rowHeight), place.Name, palette.Text);
-            canvas.Tip(row, place.Path);
-            hits.Add(new(row, HitKind.Place, Path: place.Path));
-            y += rowHeight;
-        }
-    }
-
-    /// <summary>
-    /// The columns, across <paramref name="width"/>: the name takes what the others leave, and
-    /// Git is there only where git has something to say of the folder.
-    /// </summary>
-    static List<Column> Columns(BrowserTab tab, float left, float width)
-    {
-        const float size = 100;
-        const float modified = 150;
-        var git = tab.Git.Cells == GitCells.None ? 0 : Math.Min(260, width * 0.3f);
-        var name = Math.Max(140, width - size - modified - git);
-        var columns = new List<Column>
-        {
-            new(SortColumn.Name, "Name", left, name)
-        };
-        var x = left + name;
-        if (git > 0)
-        {
-            columns.Add(new(SortColumn.Git, "Git", x, git));
-            x += git;
-        }
-
-        columns.Add(new(SortColumn.Modified, "Date Modified", x, modified));
-        columns.Add(new(SortColumn.Size, "Size", x + modified, size));
-        return columns;
-    }
-
     // Whether the rows are taller than their area, and so have a scrollbar taking its width.
     float ScrollerWidth(BrowserTab tab) =>
         RowsHeight(tab) > Body.Height ? head.ScrollerWidth : 0;
@@ -404,6 +500,7 @@ sealed partial class Browser
         var header = new RectangleF(body.X, Top, body.Width, headerHeight);
         canvas.Fill(header, palette.Background);
         canvas.Fill(new(header.X, header.Bottom - 1, header.Width, 1), palette.Edge);
+        var (sorted, ascending) = SortOf(tab);
         foreach (var column in Columns(tab, body.X, body.Width - ScrollerWidth(tab)))
         {
             var bounds = new RectangleF(column.X, header.Y, column.Width, headerHeight);
@@ -420,10 +517,10 @@ sealed partial class Browser
             }
 
             canvas.Text(text, column.Title, palette.Dim, FontRole.Small, right ? ItemFlags.Right : ItemFlags.None);
-            if (column.Kind == SortedBy)
+            if (column.Kind == sorted)
             {
                 var arrow = right ? new RectangleF(bounds.X + 6, bounds.Y + 7, 10, 10) : new(bounds.Right - 18, bounds.Y + 7, 10, 10);
-                canvas.Symbol(arrow, Ascending ? "chevron.up" : "chevron.down", palette.Dim);
+                canvas.Symbol(arrow, ascending ? "chevron.up" : "chevron.down", palette.Dim);
             }
 
             hits.Add(new(bounds, HitKind.Header, (int) column.Kind, Tab: tab));
@@ -437,11 +534,7 @@ sealed partial class Browser
         var scroller = ScrollerWidth(tab);
         var columns = Columns(tab, body.X, body.Width - scroller);
         var entries = tab.Entries;
-        if (entries.Count == 0)
-        {
-            var message = tab.Problem ?? (tab.IsRead ? "This folder is empty" : "");
-            canvas.Text(new(body.X + 20, body.Y + 30, body.Width - 40, 24), message, palette.Dim, flags: ItemFlags.Center);
-        }
+        DrawEmpty(canvas, tab, body);
 
         var first = Math.Max(0, (int) (tab.Scroll / rowHeight));
         var last = Math.Min(entries.Count - 1, (int) ((tab.Scroll + body.Height) / rowHeight));
@@ -479,6 +572,29 @@ sealed partial class Browser
         hits.Add(new(body, HitKind.List, Tab: tab));
     }
 
+    // What is said where a folder has nothing to show: why it couldn't be read, that it is
+    // empty, or that nothing in it matches what is in the search box.
+    void DrawEmpty(Canvas canvas, BrowserTab tab, RectangleF body)
+    {
+        if (tab.Entries.Count > 0)
+        {
+            return;
+        }
+
+        var message = tab.Problem ?? (tab.IsRead ? "This folder is empty" : "");
+        if (tab.Problem == null &&
+            tab.Filter.Length > 0)
+        {
+            message = $"Nothing here matches “{tab.Filter}”";
+            if (tab.Searching)
+            {
+                message = "";
+            }
+        }
+
+        canvas.Text(new(body.X + 20, body.Y + 30, body.Width - 40, 24), message, Palette.Dim, flags: ItemFlags.Center);
+    }
+
     void DrawRow(Canvas canvas, BrowserTab tab, FileEntry entry, RectangleF row, List<Column> columns, bool selected)
     {
         var palette = Palette;
@@ -504,11 +620,14 @@ sealed partial class Browser
                 case SortColumn.Git:
                     canvas.Text(cell, cells.Text(entry), selected ? palette.SelectedText : change is { } known ? palette.Of(known) : palette.Dim);
                     break;
-                case SortColumn.Modified:
-                    canvas.Text(cell, entry.Modified == default ? "" : Formatting.Modified(entry.Modified), dim);
-                    break;
                 case SortColumn.Size:
-                    canvas.Text(cell, entry.IsDirectory ? "" : Formatting.Size(entry.Size), dim, flags: ItemFlags.Right);
+                    canvas.Text(cell, Cell(tab, entry, column.Kind), dim, flags: ItemFlags.Right);
+                    break;
+                case SortColumn.Folder:
+                    canvas.Text(cell, Cell(tab, entry, column.Kind), dim, flags: ItemFlags.TruncateMiddle);
+                    break;
+                default:
+                    canvas.Text(cell, Cell(tab, entry, column.Kind), dim);
                     break;
             }
         }
@@ -523,19 +642,45 @@ sealed partial class Browser
 
         var count = tab.Entries.Count;
         var text = count == 1 ? "1 item" : $"{count:N0} items";
+        if (tab.Found is { } found)
+        {
+            text = FoundStatus(found);
+        }
+        else if (tab.Filter.Length > 0)
+        {
+            text = SearchStatus(tab);
+        }
+
         if (tab.Selected.Count > 0)
         {
             text += $", {tab.Selected.Count:N0} selected";
         }
 
-        var hidden = tab.Listed.Count - count;
-        if (hidden > 0)
+        var hidden = tab.Listed.Count(_ => _.IsHidden);
+        if (hidden > 0 &&
+            !settings.ShowHidden &&
+            tab.Filter.Length == 0)
         {
             text += $", {hidden:N0} hidden";
         }
 
         var half = Size.Width / 2;
         canvas.Text(new(14, bounds.Y, half - 14, statusHeight), text, palette.Dim, FontRole.Small);
+
+        // A newer Lode, after what the folder has: a click offers the update.
+        if (UpdateNotice() is { } notice)
+        {
+            var x = 14 + head.Width(text, FontRole.Small) + 14;
+            var width = head.Width(notice, FontRole.Small) + 16;
+            var lit = new RectangleF(x, bounds.Y + 3, width, statusHeight - 5);
+            if (x + width < half)
+            {
+                canvas.Fill(lit, Hovered(lit) ? palette.Selection : palette.Accent, lit.Height / 2);
+                canvas.Text(lit, notice, palette.SelectedText, FontRole.Small, ItemFlags.Center);
+                hits.Add(new(lit, HitKind.UpdateNotice));
+            }
+        }
+
         canvas.Text(new(half, bounds.Y, half - 14, statusHeight), Status(), palette.Dim, FontRole.Small, ItemFlags.Right);
     }
 }

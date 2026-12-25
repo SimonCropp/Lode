@@ -45,13 +45,24 @@ Most of it needs neither a Mac nor Xcode. Layout and input are in C#, and the bu
 
 [src/Lode.Mac.Tests](src/Lode.Mac.Tests) runs on Windows, Linux and macOS. It draws the window to an SVG instead of through AppKit.
 
-The exception is the screenshots in the [macOS section of the readme](readme.md#macos), which the renderer draws. Their tests are skipped unless the `LODE_SCREENSHOTS` environment variable is `true`. The `mac` job of the [Build](.github/workflows/build.yml) workflow sets it, and is pinned to the macOS version the screenshots were made on, since another version draws them differently.
+The exception is the screenshots, [ScreenshotTests](src/Lode.Mac.Tests/ScreenshotTests.cs), which the renderer draws: one of each thing the window has to show, two of them in the [macOS section of the readme](readme.md#macos). Their tests are skipped unless the `LODE_SCREENSHOTS` environment variable is `true`. The `mac` job of the [Build](.github/workflows/build.yml) workflow sets it, and is pinned to the macOS version the screenshots were made on, since another version draws them differently.
 
-The renderer has its own tests, in [native/swift/Tests](native/swift/Tests), for what it decides without the C# side: reading a screen out of the structs, what menu items do, and how clicks, keys and scrolling are reported. Both the `mac` job and the [Build native](.github/workflows/build-native.yml) workflow run them. To run them on a Mac:
+A new screenshot has no verified picture until that job has drawn one. Its first run fails for the lack of it and uploads what it drew as the `received-mac` artifact: look at the picture, and commit it beside the test as its `.verified.png`.
+
+The renderer has its own tests, in [native/swift/Tests](native/swift/Tests), for what it decides without the C# side: reading a screen out of the structs, what menu items do, how clicks, keys and scrolling are reported, and which window each is from, what a drag of files carries and what letting go of one does, what a text box says of its typing and hands on of its keys, and how what macOS hands the app to open, and a pick from the Dock's menu, are reported. Both the `mac` job and the [Build native](.github/workflows/build-native.yml) workflow run them. To run them on a Mac:
 
 ```
 swift test --package-path native/swift
 ```
+
+
+### Lode.app
+
+No build makes the app. Lode makes it of itself, when asked to on the macOS page of Settings: a copy of the head, with an `Info.plist`, an icon, and a note of which head it is a copy of. [AppBundle](src/Lode.Core/App/AppBundle.cs) writes it and [AppStart](src/Lode.Core/App/AppStart.cs) starts Lode through it. Both are in the core and only write files and command lines, so their tests run on any system.
+
+What macOS then does with the app has to be tried on a Mac: starting it, handing it folders and links, and changing which app opens what, which the renderer asks of macOS in [Opening.swift](native/swift/Sources/LodeUi/Opening.swift). So does having several windows: which is in front, and which one a tab is dragged over, are macOS's to say, in [Runtime.swift](native/swift/Sources/LodeUi/Runtime.swift).
+
+A head run from a build makes the app a copy of that build. The installed `lode` makes it a copy of the tool's head again the next time it starts Lode.
 
 
 ### Building the renderer

@@ -10,10 +10,13 @@ public class LodeAbiTests
         await Assert.That(Marshal.SizeOf<LodeItem>()).IsEqualTo(44);
         await Assert.That(Marshal.SizeOf<LodeScroller>()).IsEqualTo(32);
         await Assert.That(Marshal.SizeOf<LodeTip>()).IsEqualTo(24);
-        await Assert.That(Marshal.SizeOf<LodeScreen>()).IsEqualTo(88);
-        await Assert.That(Marshal.SizeOf<LodeEvent>()).IsEqualTo(44);
+        await Assert.That(Marshal.SizeOf<LodeField>()).IsEqualTo(44);
+        await Assert.That(Marshal.SizeOf<LodeScreen>()).IsEqualTo(112);
+        await Assert.That(Marshal.SizeOf<LodeEvent>()).IsEqualTo(48);
         await Assert.That(Marshal.SizeOf<LodePlacement>()).IsEqualTo(20);
-        await Assert.That(Marshal.SizeOf<LodeInput>()).IsEqualTo(80);
+        await Assert.That(Marshal.SizeOf<LodeInput>()).IsEqualTo(40);
+        await Assert.That(Marshal.SizeOf<LodeWindowState>()).IsEqualTo(40);
+        await Assert.That(Marshal.SizeOf<LodeSpot>()).IsEqualTo(20);
         await Assert.That(Marshal.SizeOf<LodeMenuItem>()).IsEqualTo(32);
     }
 
@@ -24,14 +27,20 @@ public class LodeAbiTests
         int[] values =
         [
             (int) ItemKind.FileIcon,
+            (int) ItemKind.Thumbnail,
             (int) FontRole.Small,
             (int) ItemFlags.Dimmed,
             (int) InputKind.Quit,
+            (int) InputKind.DragOver,
+            (int) InputKind.DragEnded,
+            (int) InputKind.Open,
             (int) InputModifiers.Command,
-            MenuEntry.Minimize
+            (int) DropKind.Move,
+            MenuEntry.Minimize,
+            MenuEntry.Redo
         ];
 
-        await Assert.That(values).IsEquivalentTo([4, 2, 8, 10, 8, -7]);
+        await Assert.That(values).IsEquivalentTo([4, 6, 2, 8, 10, 13, 16, 17, 8, 2, -7, -9]);
     }
 
     [Test]
@@ -42,10 +51,11 @@ public class LodeAbiTests
             new(0, "File"),
             new(7, "Open", 0, Key: "o", KeyModifiers: InputModifiers.Shift),
             MenuEntry.Line(0),
-            new(8, "Café", 0, Disabled: true, Checked: true)
+            new(8, "Café", 0, Disabled: true, Checked: true),
+            new(0, "Window", ListsWindows: true)
         ]);
 
-        await Assert.That(payload.Items.Length).IsEqualTo(4);
+        await Assert.That(payload.Items.Length).IsEqualTo(5);
         await Assert.That(Text(payload, payload.Items[1].Title)).IsEqualTo("Open");
         await Assert.That(Text(payload, payload.Items[1].Key)).IsEqualTo("o");
         await Assert.That(payload.Items[1].Parent).IsEqualTo(0);
@@ -55,6 +65,7 @@ public class LodeAbiTests
         await Assert.That(payload.Items[3].Title.Length).IsEqualTo(5);
         await Assert.That(Text(payload, payload.Items[3].Title)).IsEqualTo("Café");
         await Assert.That(payload.Items[3].Flags).IsEqualTo(6);
+        await Assert.That(payload.Items[4].Flags).IsEqualTo(8);
     }
 
     static string Text(MenuPayload payload, LodeString text) =>

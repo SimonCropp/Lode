@@ -12,7 +12,9 @@ private var resizedTo: [Float] = []
 /// the scrollbars are put. The view is in a window, since a press is the window's until the view
 /// is asked where in itself it landed, but the window is never shown.
 final class CanvasViewTests: XCTestCase {
-    private let runtime = Runtime.shared
+    /// The window the view is the content of, as the runtime knows one: by a number, which
+    /// everything done in it is reported with.
+    private var surface: Surface!
     private var view: CanvasView!
     private var window: NSWindow!
 
@@ -20,7 +22,8 @@ final class CanvasViewTests: XCTestCase {
         try super.setUpWithError()
         try requireWindowServer()
         _ = Polled()
-        view = CanvasView(runtime: runtime, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        surface = Surface(id: 7, runtime: Runtime.shared)
+        view = CanvasView(surface: surface, frame: NSRect(x: 0, y: 0, width: 400, height: 300))
         window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
             styleMask: [.borderless],
@@ -31,12 +34,13 @@ final class CanvasViewTests: XCTestCase {
     }
 
     override func tearDown() {
-        // The runtime is the process's one: left with this test's view, the next test's poll
-        // would report a size and scrollbars that are gone.
-        runtime.shutdown()
+        // What to call for a resize is the process's: left set, the next test's resize would
+        // call this one's.
+        surface.close()
         lodeOnResize(nil)
         window = nil
         view = nil
+        surface = nil
         super.tearDown()
     }
 
@@ -188,21 +192,115 @@ final class CanvasViewTests: XCTestCase {
         XCTAssertTrue(Polled().events.isEmpty)
     }
 
-    /// Edit > Copy and Edit > Select All go to whatever has the keyboard, which here is the
-    /// files. Cut and Paste are left unanswered, so AppKit greys them while it is.
-    func testCopyAndSelectAllAreAnsweredAndReportedAsCommands() {
+    /// Edit > Copy, Edit > Paste and Edit > Select All go to whatever has the keyboard, which
+    /// here is the files. Cut is left unanswered, so AppKit greys it while it is.
+    func testCopyPasteAndSelectAllAreAnsweredAndReportedAsCommands() {
         XCTAssertTrue(view.acceptsFirstResponder)
         XCTAssertTrue(view.responds(to: #selector(NSText.copy(_:))))
+        XCTAssertTrue(view.responds(to: #selector(NSText.paste(_:))))
         XCTAssertTrue(view.responds(to: #selector(NSResponder.selectAll(_:))))
         XCTAssertFalse(view.responds(to: #selector(NSText.cut(_:))))
-        XCTAssertFalse(view.responds(to: #selector(NSText.paste(_:))))
 
         view.copy(nil)
+        view.paste(nil)
         view.selectAll(nil)
 
         let polled = Polled()
+        XCTAssertEqual(polled.kinds, [raw(LODE_EVENT_COMMAND), raw(LODE_EVENT_COMMAND), raw(LODE_EVENT_COMMAND)])
+        XCTAssertEqual(
+            polled.events.map { $0.id },
+            [raw(LODE_COMMAND_COPY), raw(LODE_COMMAND_PASTE), raw(LODE_COMMAND_SELECT_ALL)])
+    }
+
+    /// Edit > Undo and Edit > Redo with the files under the keyboard are of what was last done
+    /// to them, which is the managed side's to undo.
+    func testUndoAndRedoAreAnsweredAndReportedAsCommands() {
+        XCTAssertTrue(view.responds(to: #selector(CanvasView.undo(_:))))
+        XCTAssertTrue(view.responds(to: #selector(CanvasView.redo(_:))))
+        window.makeFirstResponder(view)
+
+        view.undo(nil)
+        view.redo(nil)
+
+        let polled = Polled()
         XCTAssertEqual(polled.kinds, [raw(LODE_EVENT_COMMAND), raw(LODE_EVENT_COMMAND)])
-        XCTAssertEqual(polled.events.map { $0.id }, [raw(LODE_COMMAND_COPY), raw(LODE_COMMAND_SELECT_ALL)])
+        XCTAssertEqual(polled.events.map { $0.id }, [raw(LODE_COMMAND_UNDO), raw(LODE_COMMAND_REDO)])
+    }
+
+    /// With the keyboard in a box over the content, what is undone is the typing, which is the
+    /// window's own: nothing is reported, and no file is moved back by a key meant for a word.
+    func testUndoWithTheKeyboardInABoxIsNotReported() {
+        let box = NSTextField(frame: NSRect(x: 10, y: 10, width: 100, height: 22))
+        view.addSubview(box)
+        window.makeFirstResponder(box)
+
+        view.undo(nil)
+        view.redo(nil)
+
+        XCTAssertTrue(Polled().events.isEmpty)
+    }
+
+    /// A press that moved a point or two is a click that slipped, and is reported as the pointer
+    /// moving. With nothing the frame says can be dragged, so is one that moved further.
+    func testAPressThatMovedIsNoDragOfFilesWhereTheFrameCarriesNone() throws {
+        view.model = TestScreen().frame
+        view.mouseDown(with: try mouse(.leftMouseDown, x: 40, y: 250))
+        view.mouseDragged(with: try mouse(.leftMouseDragged, x: 90, y: 200))
+
+        XCTAssertFalse(view.draggingFiles)
+        XCTAssertEqual(Polled().kinds, [raw(LODE_EVENT_MOUSE_DOWN), raw(LODE_EVENT_MOUSE_DRAGGED)])
+    }
+
+    func testAPressHasToMoveAFewPointsToBeADrag() {
+        let pressed = CGPoint(x: 100, y: 100)
+        XCTAssertFalse(FileDrag.isDrag(from: pressed, to: CGPoint(x: 102, y: 101)))
+        XCTAssertFalse(FileDrag.isDrag(from: pressed, to: CGPoint(x: 97, y: 103)))
+        XCTAssertTrue(FileDrag.isDrag(from: pressed, to: CGPoint(x: 104, y: 100)))
+        XCTAssertTrue(FileDrag.isDrag(from: pressed, to: CGPoint(x: 100, y: 95)))
+    }
+
+    /// What the managed side says a drop would do is done only where the drag's source allows
+    /// it: with Option held AppKit allows a copy alone, and a move asked for is then a copy.
+    func testADropIsWhatTheManagedSideSaysWithinWhatTheSourceAllows() {
+        let move = raw(LODE_DROP_MOVE)
+        let copy = raw(LODE_DROP_COPY)
+        let none = raw(LODE_DROP_NONE)
+
+        XCTAssertEqual(FileDrag.operation(move, allowed: [.copy, .move]), .move)
+        XCTAssertEqual(FileDrag.operation(move, allowed: [.copy]), .copy)
+        XCTAssertEqual(FileDrag.operation(move, allowed: [.link]), [])
+        XCTAssertEqual(FileDrag.operation(copy, allowed: [.copy, .move]), .copy)
+        XCTAssertEqual(FileDrag.operation(copy, allowed: [.move]), [])
+        XCTAssertEqual(FileDrag.operation(none, allowed: [.copy, .move]), [])
+        XCTAssertEqual(FileDrag.operation(99, allowed: [.copy, .move]), [])
+
+        XCTAssertEqual(FileDrag.drop(for: .move), move)
+        XCTAssertEqual(FileDrag.drop(for: .copy), copy)
+        XCTAssertEqual(FileDrag.drop(for: []), none)
+    }
+
+    /// One thing to drag for each file, each the file itself to whatever it is let go over.
+    func testADragCarriesAnItemForEachFile() {
+        let items = FileDrag.items(for: ["/tmp/one.txt", "/tmp/two.txt"], at: CGPoint(x: 50, y: 50))
+
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items.first?.draggingFrame.size, CGSize(width: 32, height: 32))
+        XCTAssertEqual((items.first?.item as? NSURL)?.path, "/tmp/one.txt")
+        XCTAssertNotEqual(items.first?.draggingFrame.origin, items.last?.draggingFrame.origin)
+    }
+
+    /// The files a drag is carrying are read off its own board, as those copied are off the
+    /// clipboard's.
+    func testTheFilesOnABoardAreReadAsTheirPaths() {
+        let board = NSPasteboard(name: NSPasteboard.Name("lode.tests.drag"))
+        defer {
+            board.releaseGlobally()
+        }
+
+        board.clearContents()
+        XCTAssertTrue(board.writeObjects([NSURL(fileURLWithPath: "/tmp/one.txt"), NSURL(fileURLWithPath: "/tmp/two.txt")]))
+
+        XCTAssertEqual(Pasteboard.files(on: board), ["/tmp/one.txt", "/tmp/two.txt"])
     }
 
     /// Without the last, the first click on a file in a window behind another only raised it.
@@ -211,24 +309,24 @@ final class CanvasViewTests: XCTestCase {
         XCTAssertTrue(view.acceptsFirstMouse(for: nil))
     }
 
-    func testThePollReportsTheContentsSize() {
-        runtime.view = view
+    func testTheStateSampledIsTheContentsSize() {
+        surface.view = view
 
-        let input = Polled().input
+        let state = surface.state()
 
-        XCTAssertEqual(input.width, 400)
-        XCTAssertEqual(input.height, 300)
-        // And no pointer: with no window of the runtime's own there is nowhere for it to be.
-        XCTAssertEqual(input.pointer_x, -1)
-        XCTAssertEqual(input.pointer_y, -1)
+        XCTAssertEqual(state.width, 400)
+        XCTAssertEqual(state.height, 300)
+        // And no pointer: with no window of the surface's own there is nowhere for it to be.
+        XCTAssertEqual(state.pointer_x, -1)
+        XCTAssertEqual(state.pointer_y, -1)
     }
 
     func testEachScrollbarListedIsPutWhereTheFrameSaysWithItsKnobWhereTheRowsAre() throws {
         var screen = TestScreen()
         screen.scroller(3, 385, 10, 15, 280, top: 150, visible: 100, total: 400)
-        runtime.view = view
+        surface.view = view
 
-        runtime.position(screen.frame)
+        surface.position(screen.frame)
 
         XCTAssertEqual(view.subviews.count, 1)
         let scroller = try XCTUnwrap(view.subviews.first as? NSScroller)
@@ -244,14 +342,14 @@ final class CanvasViewTests: XCTestCase {
     func testAScrollbarNoLongerListedIsHiddenAndComesBackWhenItIs() throws {
         var listing = TestScreen()
         listing.scroller(3, 385, 10, 15, 280, top: 0, visible: 100, total: 400)
-        runtime.view = view
-        runtime.position(listing.frame)
+        surface.view = view
+        surface.position(listing.frame)
         let scroller = try XCTUnwrap(view.subviews.first)
 
-        runtime.position(TestScreen().frame)
+        surface.position(TestScreen().frame)
         XCTAssertTrue(scroller.isHidden)
 
-        runtime.position(listing.frame)
+        surface.position(listing.frame)
         XCTAssertFalse(scroller.isHidden)
         XCTAssertEqual(view.subviews.count, 1)
     }
@@ -262,41 +360,46 @@ final class CanvasViewTests: XCTestCase {
         var screen = TestScreen()
         screen.scroller(3, 385, 10, 15, 280, top: 0, visible: 100, total: 400)
         let frame = screen.frame
-        runtime.view = view
+        surface.view = view
         view.model = frame
-        runtime.position(frame)
+        surface.position(frame)
         let scroller = try XCTUnwrap(view.subviews.first as? KnobScroller)
 
         scroller.doubleValue = 0.5
-        runtime.target.scrolled(scroller)
+        surface.scrolled(scroller)
         scroller.knobDragged?(0.25)
 
         let polled = Polled()
         XCTAssertEqual(polled.kinds, [raw(LODE_EVENT_SCROLL_TO), raw(LODE_EVENT_SCROLL_TO)])
         XCTAssertEqual(polled.events.map { $0.id }, [3, 3])
         XCTAssertEqual(polled.events.map { $0.value }, [150, 75])
+        XCTAssertEqual(polled.events.map { $0.window }, [7, 7])
     }
 
     /// AppKit follows a drag of the window's edge in a loop of its own, so this is the managed
-    /// side's only chance to lay the window out for each size it passes through.
-    func testAResizeIsHandedToTheManagedSideWithTheContentsSize() {
+    /// side's only chance to lay the window out for each size it passes through. Told which
+    /// window, as there may be several.
+    func testAResizeIsHandedToTheManagedSideWithTheWindowAndItsContentsSize() {
         resizedTo = []
-        lodeOnResize { width, height in
-            resizedTo = [width, height]
+        lodeOnResize { window, width, height in
+            resizedTo = [Float(window), width, height]
         }
-        runtime.view = view
+        surface.view = view
 
-        WindowDelegate(runtime: runtime).windowDidResize(Notification(name: NSWindow.didResizeNotification, object: window))
+        WindowDelegate(surface: surface).windowDidResize(Notification(name: NSWindow.didResizeNotification, object: window))
 
-        XCTAssertEqual(resizedTo, [400, 300])
+        XCTAssertEqual(resizedTo, [7, 400, 300])
     }
 
     /// Reported rather than obeyed: the managed side saves the tabs, then shuts the window.
     func testTheCloseButtonIsReportedAndTheWindowLeftOpen() {
-        let delegate = WindowDelegate(runtime: runtime)
+        let delegate = WindowDelegate(surface: surface)
 
         XCTAssertFalse(delegate.windowShouldClose(window))
 
-        XCTAssertEqual(Polled().kinds, [raw(LODE_EVENT_CLOSE)])
+        let polled = Polled()
+        XCTAssertEqual(polled.kinds, [raw(LODE_EVENT_CLOSE)])
+        // Of the window whose button it was: another's tabs are not the ones to save and shut.
+        XCTAssertEqual(polled.events.map { $0.window }, [7])
     }
 }

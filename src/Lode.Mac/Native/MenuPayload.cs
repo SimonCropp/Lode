@@ -18,7 +18,7 @@ sealed class MenuPayload
             {
                 Id = entry.Id,
                 Parent = entry.Parent,
-                Flags = (entry.Separator ? 1 : 0) | (entry.Disabled ? 2 : 0) | (entry.Checked ? 4 : 0),
+                Flags = (entry.Separator ? 1 : 0) | (entry.Disabled ? 2 : 0) | (entry.Checked ? 4 : 0) | (entry.ListsWindows ? 8 : 0),
                 Title = Add(strings, entry.Title),
                 Key = Add(strings, entry.Key),
                 KeyModifiers = (int) entry.KeyModifiers

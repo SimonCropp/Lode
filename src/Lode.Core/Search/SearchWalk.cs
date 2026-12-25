@@ -393,7 +393,7 @@ static class SearchWalk
             path.StartsWith(from, StringComparison.OrdinalIgnoreCase))
         {
             var start = from.Length;
-            if (path[start] == '\\')
+            if (path[start] == Path.DirectorySeparatorChar)
             {
                 start++;
             }

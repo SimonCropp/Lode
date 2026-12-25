@@ -5117,7 +5117,7 @@ public class FolderViewTests
         List<string> cloning;
         try
         {
-            var clone = ActionLog.Run(RepositoryClone.ActionTitle, code.At("Clean"), () => release.Task);
+            var clone = ActionLog.Run(GitClone.ActionTitle, code.At("Clean"), () => release.Task);
             view.ReadGitState();
             await Pump.Until(() => GitCells(view).Contains("Clean: Cloning…"));
             cloning = GitCells(view);

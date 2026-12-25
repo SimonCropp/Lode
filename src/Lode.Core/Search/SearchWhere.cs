@@ -11,6 +11,10 @@
 /// </summary>
 sealed class SearchWhere
 {
+    // What is between the folders of a pattern, once read: a backslash on Windows, where a
+    // slash typed is taken as one, and elsewhere the slash, where a backslash is of a name.
+    static readonly char separator = Path.DirectorySeparatorChar;
+
     /// <summary>
     /// The token for the folders the window's tabs show.
     /// </summary>
@@ -25,14 +29,14 @@ sealed class SearchWhere
     {
         public static Pattern Parse(string text)
         {
-            text = text.Replace('/', '\\');
-            var isFolder = text.EndsWith('\\');
+            text = text.Replace(Path.AltDirectorySeparatorChar, separator);
+            var isFolder = text.EndsWith(separator);
             if (isFolder)
             {
-                text = text.TrimEnd('\\');
+                text = text.TrimEnd(separator);
             }
 
-            return new(text, text.Contains('\\'), isFolder);
+            return new(text, text.Contains(separator), isFolder);
         }
 
         public bool Matches(string relative, string name)
@@ -107,8 +111,8 @@ sealed class SearchWhere
         static bool IsAnyFolders(CharSpan pattern, int at) =>
             at + 2 < pattern.Length &&
             pattern[at + 1] == '*' &&
-            pattern[at + 2] == '\\' &&
-            (at == 0 || pattern[at - 1] == '\\');
+            pattern[at + 2] == separator &&
+            (at == 0 || pattern[at - 1] == separator);
 
         public override string ToString()
         {

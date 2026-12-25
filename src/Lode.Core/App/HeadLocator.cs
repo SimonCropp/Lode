@@ -11,6 +11,12 @@ static class HeadLocator
     /// </summary>
     public const string Variable = "Lode_Head";
 
+    /// <summary>
+    /// Whether a head is named to be started in place of the one beside the launcher.
+    /// </summary>
+    public static bool IsOverridden =>
+        !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Variable));
+
     public static string? Find()
     {
         var overridden = Environment.GetEnvironmentVariable(Variable);

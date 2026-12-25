@@ -301,7 +301,7 @@ static class GitFileDiff
 
             if (file.Kind != GitChange.Deleted)
             {
-                after = ReadBytes(Path.Combine(source.Repo, file.Path.Replace('/', '\\')));
+                after = ReadBytes(Path.Combine(source.Repo, file.Path.Replace('/', Path.DirectorySeparatorChar)));
             }
         }
 
@@ -361,7 +361,7 @@ static class GitFileDiff
         }
         else
         {
-            path = Path.Combine(source.Repo, file.Path.Replace('/', '\\'));
+            path = Path.Combine(source.Repo, file.Path.Replace('/', Path.DirectorySeparatorChar));
         }
 
         if (path == null)

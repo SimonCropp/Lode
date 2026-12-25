@@ -19,7 +19,11 @@ sealed unsafe class ScreenPayload
     int scrollerCount;
     LodeTip[] tips = new LodeTip[256];
     int tipCount;
+    LodeField[] fields = new LodeField[8];
+    int fieldCount;
     LodeString title;
+    LodeString drag;
+    int drop;
     uint background;
     bool dark;
     int generation;
@@ -83,7 +87,40 @@ sealed unsafe class ScreenPayload
             };
         }
 
+        fieldCount = Fit(ref fields, canvas.Fields.Count);
+        for (var index = 0; index < fieldCount; index++)
+        {
+            var field = canvas.Fields[index];
+            var flags = 0;
+            if (field.Multiline)
+            {
+                flags |= 1;
+            }
+
+            if (field.Focused)
+            {
+                flags |= 2;
+            }
+
+            fields[index] = new()
+            {
+                Id = field.Id,
+                X = field.Bounds.X,
+                Y = field.Bounds.Y,
+                Width = field.Bounds.Width,
+                Height = field.Bounds.Height,
+                Text = Add(field.Text),
+                Color = field.Color,
+                Font = (int) field.Font,
+                Flags = flags,
+                Revision = field.Revision
+            };
+        }
+
         title = Add(canvas.Title);
+        // A zero byte between one path and the next, which no path has in it.
+        drag = Add(string.Join('\0', canvas.Drag));
+        drop = (int) canvas.Drop;
         background = canvas.Background;
         dark = canvas.Dark;
     }
@@ -133,6 +170,7 @@ sealed unsafe class ScreenPayload
         fixed (LodeItem* itemsStart = items)
         fixed (LodeScroller* scrollersStart = scrollers)
         fixed (LodeTip* tipsStart = tips)
+        fixed (LodeField* fieldsStart = fields)
         {
             var screen = new LodeScreen
             {
@@ -147,17 +185,21 @@ sealed unsafe class ScreenPayload
                 TipCount = tipCount,
                 Title = title,
                 Background = background,
-                Dark = dark ? 1 : 0
+                Dark = dark ? 1 : 0,
+                Fields = fieldsStart,
+                FieldCount = fieldCount,
+                Drag = drag,
+                Drop = drop
             };
             return send(&screen);
         }
     }
 
-    public int Present() =>
-        With(LodeUi.Present);
+    public int Present(int window) =>
+        With(_ => LodeUi.Present(window, _));
 
-    public int Draw() =>
-        With(LodeUi.Draw);
+    public int Draw(int window) =>
+        With(_ => LodeUi.Draw(window, _));
 
     public int Capture(int width, int height, string pngPath) =>
         With(_ => LodeUi.Capture(_, width, height, pngPath));

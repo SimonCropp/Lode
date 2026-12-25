@@ -126,7 +126,7 @@ public class GitPurgeTests
         var repo = Untidy(code, "Repo");
         File.SetAttributes(Path.Combine(repo, "bin", "Debug", "Repo.dll"), FileAttributes.ReadOnly);
 
-        var outcome = await GitPurge.Run([repo], permanent: true, IntPtr.Zero);
+        var outcome = await ShellPurge.Run([repo], permanent: true, IntPtr.Zero);
 
         await Verify(
             new
@@ -168,7 +168,7 @@ public class GitPurgeTests
         using var code = new CodeCommandsTests.Scratch();
         var repo = Untidy(code, "Repo");
 
-        var outcome = await GitPurge.Run([Path.Combine(repo, "src")], permanent: true, IntPtr.Zero);
+        var outcome = await ShellPurge.Run([Path.Combine(repo, "src")], permanent: true, IntPtr.Zero);
 
         await Verify(
             new
@@ -284,7 +284,7 @@ public class GitPurgeTests
         var before = Left(repo);
         var questions = new List<string>();
 
-        var outcome = await GitPurge.Run(
+        var outcome = await ShellPurge.Run(
             [repo],
             permanent: true,
             IntPtr.Zero,
@@ -419,7 +419,7 @@ public class GitPurgeTests
         var repo = code.CreateRepo("Repo");
         var asked = false;
 
-        var outcome = await GitPurge.Run(
+        var outcome = await ShellPurge.Run(
             [repo],
             permanent: true,
             IntPtr.Zero,
@@ -461,7 +461,7 @@ public class GitPurgeTests
         using var code = new CodeCommandsTests.Scratch();
         var repo = code.CreateRepo("Repo");
 
-        var outcome = await GitPurge.Run([repo], permanent: true, IntPtr.Zero);
+        var outcome = await ShellPurge.Run([repo], permanent: true, IntPtr.Zero);
 
         await Assert.That(outcome).IsEqualTo(new(true, "Nothing to purge", ""));
     }
@@ -484,7 +484,7 @@ public class GitPurgeTests
         Write(repo, "config/generated.json", "{}");
         var questions = new List<string>();
 
-        var outcome = await GitPurge.Run(
+        var outcome = await ShellPurge.Run(
             [repo],
             permanent: true,
             IntPtr.Zero,
@@ -609,7 +609,7 @@ public class GitPurgeTests
 
         foreach (var folders in purges)
         {
-            await GitPurge.Run(
+            await ShellPurge.Run(
                 folders,
                 permanent: true,
                 IntPtr.Zero,
@@ -684,7 +684,7 @@ public class GitPurgeTests
         var repo = code.CreateRepo("Repo");
         Write(repo, "Untracked.txt", "new");
 
-        var outcome = await GitPurge.Run([notARepo, repo], permanent: true, IntPtr.Zero);
+        var outcome = await ShellPurge.Run([notARepo, repo], permanent: true, IntPtr.Zero);
 
         await Verify(outcome)
             .Snapshot(

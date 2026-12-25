@@ -31,18 +31,59 @@ interface IHead : ITextMeasure
     /// </summary>
     string? Prompt(string title, string message, string initial, string accept);
 
-    bool Trash(string path);
+    /// <summary>
+    /// Moves a file or folder to the Trash. Where it now is there, which it is put back from by
+    /// an undo, empty where macOS didn't say, or null when it could not be moved there.
+    /// </summary>
+    string? Trash(string path);
 
     void CopyText(string text);
 
     /// <summary>
-    /// Opens a file in the app that is the default for it, or an app itself.
+    /// Puts files on the clipboard, for Finder or any app to paste, with their paths as text.
+    /// </summary>
+    void CopyFiles(IReadOnlyList<string> paths);
+
+    /// <summary>
+    /// The files on the clipboard, copied here or in Finder. None where what it holds is not files.
+    /// </summary>
+    IReadOnlyList<string> ClipboardFiles();
+
+    /// <summary>
+    /// The text on the clipboard, or nothing.
+    /// </summary>
+    string ClipboardText();
+
+    /// <summary>
+    /// Opens a file in the app that is the default for it, an app itself, or a page on the web
+    /// in the browser.
     /// </summary>
     void Open(string path);
 
     void Reveal(string path);
 
     void OpenTerminal(string folder);
+
+    /// <summary>
+    /// The apps that can open a file, as their paths, the one that opens it by default first.
+    /// </summary>
+    IReadOnlyList<string> AppsFor(string path);
+
+    /// <summary>
+    /// Opens files in an app, by the app's path.
+    /// </summary>
+    void OpenWith(string app, IReadOnlyList<string> paths);
+
+    /// <summary>
+    /// Asks for a folder in macOS's own panel, opened at <paramref name="start"/>, and waits.
+    /// Null when cancelled.
+    /// </summary>
+    string? ChooseFolder(string title, string start, string accept);
+
+    /// <summary>
+    /// Asks for an app in macOS's own panel, and waits. Null when cancelled.
+    /// </summary>
+    string? ChooseApp(string title);
 }
 
 /// <summary>
@@ -51,6 +92,8 @@ interface IHead : ITextMeasure
 /// <param name="Id">What picking it reports: 0 for one that only holds a submenu.</param>
 /// <param name="Parent">The index of the item whose submenu it is in, or -1.</param>
 /// <param name="Key">The key that picks it with Command held, for the menu bar.</param>
+/// <param name="ListsWindows">Whether it is the menu of the menu bar that macOS lists the open
+/// windows at the end of.</param>
 sealed record MenuEntry(
     int Id,
     string Title,
@@ -59,7 +102,8 @@ sealed record MenuEntry(
     bool Disabled = false,
     bool Checked = false,
     string Key = "",
-    InputModifiers KeyModifiers = InputModifiers.None)
+    InputModifiers KeyModifiers = InputModifiers.None,
+    bool ListsWindows = false)
 {
     public const int Cut = -1;
     public const int Copy = -2;
@@ -68,6 +112,8 @@ sealed record MenuEntry(
     public const int Hide = -5;
     public const int Quit = -6;
     public const int Minimize = -7;
+    public const int Undo = -8;
+    public const int Redo = -9;
 
     public static MenuEntry Line(int parent = -1) =>
         new(0, "", parent, Separator: true);

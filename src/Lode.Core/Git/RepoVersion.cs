@@ -45,4 +45,41 @@ static class RepoVersion
 
         return tag[1..];
     }
+
+    /// <summary>
+    /// The tag after <paramref name="tag"/>, its last number one more: 2.0.1 after 2.0.0, v1.3
+    /// after v1.2, 2024.01.06 after 2024.01.05. Null with none, or for one that isn't numbers
+    /// and dots, a pre-release say, whose next there is no telling.
+    /// </summary>
+    public static string? NextTag(string? tag)
+    {
+        if (tag == null)
+        {
+            return null;
+        }
+
+        var prefix = "";
+        var numbers = tag;
+        if (tag.StartsWith('v') ||
+            tag.StartsWith('V'))
+        {
+            prefix = tag[..1];
+            numbers = tag[1..];
+        }
+
+        var parts = numbers.Split('.');
+        if (parts.Length == 0 ||
+            !parts.All(_ => _.Length > 0 && _.All(char.IsAsciiDigit)) ||
+            !long.TryParse(parts[^1], out var last))
+        {
+            return null;
+        }
+
+        // Kept as wide as it was, where zeros made it so: without them, 2024.01.6 was offered
+        // after 2024.01.05. One with no zero left to use grows, 100 after 099, as 10 after 9.
+        parts[^1] = (last + 1)
+            .ToString(CultureInfo.InvariantCulture)
+            .PadLeft(parts[^1].Length, '0');
+        return prefix + string.Join('.', parts);
+    }
 }

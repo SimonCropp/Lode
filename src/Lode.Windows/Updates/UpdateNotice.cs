@@ -6,6 +6,13 @@ sealed record UpdateNotice(string Title, string Message, ToolTipIcon Icon);
 static class UpdateNotices
 {
     /// <summary>
+    /// What to say about the update that started this Lode, or null when none did (see
+    /// <see cref="Updates.TakeOutcome"/>). Said once, since asking takes it.
+    /// </summary>
+    public static UpdateNotice? Report(this Updates updates) =>
+        updates.TakeOutcome()?.Notice(updates.Current.ToNormalizedString());
+
+    /// <summary>
     /// The notice about this outcome. A success says the version rather than what the tool said,
     /// because the Lode showing it is the one the update started: it is the installed one, whether
     /// the update moved it or found it already current. And it is not shown as a warning, which

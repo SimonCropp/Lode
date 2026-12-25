@@ -4,8 +4,8 @@ import PlatformHeadsMac
 import XCTest
 @testable import LodeUi
 
-/// What the user did, kept until the managed side asks, and handed over in buffers it can read
-/// until it asks again. No window is opened: nothing here needs one.
+/// What the user did, in whichever window, kept until the managed side asks, and handed over in
+/// buffers it can read until it asks again. No window is opened: nothing here needs one.
 final class RuntimeTests: XCTestCase {
     private let runtime = Runtime.shared
 
@@ -99,15 +99,72 @@ final class RuntimeTests: XCTestCase {
 
     /// The size it would open at, and a pointer that is nowhere: -1 for both is how the managed
     /// side is told there is no row to light up.
-    func testWithNoWindowTheStateSampledIsThatOfOneNotYetOpened() {
-        let input = Polled().input
+    func testTheStateSampledOfAWindowNotYetOpenedIsThatItWouldOpenWith() {
+        let state = Surface(id: 3, runtime: runtime).state()
 
-        XCTAssertEqual(input.width, 1100)
-        XCTAssertEqual(input.height, 700)
-        XCTAssertEqual(input.pointer_x, -1)
-        XCTAssertEqual(input.pointer_y, -1)
-        XCTAssertEqual(input.minimized, 0)
-        XCTAssertEqual(input.placement.known, 0)
+        XCTAssertEqual(state.width, 1100)
+        XCTAssertEqual(state.height, 700)
+        XCTAssertEqual(state.pointer_x, -1)
+        XCTAssertEqual(state.pointer_y, -1)
+        XCTAssertEqual(state.minimized, 0)
+        XCTAssertEqual(state.placement.known, 0)
+
+        let sized = Surface(id: 4, runtime: runtime, size: CGSize(width: 800, height: 600)).state()
+        XCTAssertEqual(sized.width, 800)
+        XCTAssertEqual(sized.height, 600)
+    }
+
+    /// What is done in a window says which, so the managed side hands it to that window's tabs.
+    /// A menu's command and a quit say none: they are for whichever is in front, and for all.
+    func testAnEventSaysWhichWindowItIsFrom() {
+        let surface = Surface(id: 4, runtime: runtime)
+        surface.queue(LODE_EVENT_KEY, id: 36)
+        runtime.queue(LODE_EVENT_KEY, window: 9, id: 48)
+        runtime.target.command(NSMenuItem(title: "New Window", action: nil, keyEquivalent: ""))
+        runtime.target.quit(nil)
+
+        let polled = Polled()
+
+        XCTAssertEqual(polled.events.map { $0.window }, [4, 9, 0, 0])
+        XCTAssertEqual(polled.events.map { $0.id }, [36, 48, 0, 0])
+    }
+
+    func testWithNoWindowOpenNoneIsInFrontAndNoneAnswers() {
+        XCTAssertEqual(Polled().input.front, 0)
+        XCTAssertEqual(runtime.front, 0)
+        XCTAssertTrue(runtime.windows.isEmpty)
+        XCTAssertNil(runtime.surface(1))
+        XCTAssertNil(runtime.spot(of: .zero, in: 1))
+
+        // Shutting one that isn't open, or telling of one come to the front, is nothing.
+        runtime.close(1)
+        runtime.fronted(1)
+        XCTAssertEqual(runtime.front, 0)
+    }
+
+    /// Before the application is up there is nothing to open a window of.
+    func testNoWindowIsOpenedBeforeTheApplicationIsUp() {
+        XCTAssertFalse(runtime.initialised)
+
+        XCTAssertEqual(runtime.open(width: 800, height: 600, title: "Lode", placement: nil), 0)
+
+        XCTAssertTrue(runtime.windows.isEmpty)
+    }
+
+    /// As a window's placement is counted, so where a tab dragged out of one is let go is
+    /// where a window can be opened.
+    func testAPointOfTheScreenIsCountedFromTheTopLeftOfThePrimaryDisplay() {
+        let spot = Spots.spot(CGPoint(x: 120.4, y: 700.6), primaryHeight: 900)
+
+        XCTAssertEqual(spot.screen_x, 120)
+        XCTAssertEqual(spot.screen_y, 199)
+        // Which window is there is looked up apart: none until it is.
+        XCTAssertEqual(spot.window, 0)
+
+        // A display to the left of the primary one, or above it, is at points below zero.
+        let beyond = Spots.spot(CGPoint(x: -300, y: 1000), primaryHeight: 900)
+        XCTAssertEqual(beyond.screen_x, -300)
+        XCTAssertEqual(beyond.screen_y, -100)
     }
 
     /// A menu bar item of the managed side's own carries its id as its tag.
@@ -136,7 +193,7 @@ final class RuntimeTests: XCTestCase {
     }
 
     func testWhatToCallForAResizeAndAtTheSessionsEndIsKept() {
-        lodeOnResize { _, _ in }
+        lodeOnResize { _, _, _ in }
         lodeOnSessionEnd { }
 
         XCTAssertNotNil(runtime.resized)
