@@ -114,16 +114,32 @@ sealed class FakeHead :
     /// </summary>
     public Action? Showing { get; set; }
 
-    public float ScrollerWidth => 15;
+    /// <summary>
+    /// What says how wide text is, where it is not to be as wide as its characters are many: the
+    /// renderer, for a picture of the window, with text as wide as AppKit draws it. Everything
+    /// else is still answered here, so a picture's test puts up no menu or alert of the machine's
+    /// own, and moves nothing to its Trash.
+    /// </summary>
+    public ITextMeasure? Measure { get; set; }
 
-    public float Width(string text, FontRole font) =>
-        text.Length * font switch
+    public float ScrollerWidth =>
+        Measure?.ScrollerWidth ?? 15;
+
+    public float Width(string text, FontRole font)
+    {
+        if (Measure is { } measure)
+        {
+            return measure.Width(text, font);
+        }
+
+        return text.Length * font switch
         {
             FontRole.Small => 6f,
             FontRole.Bold => 7.5f,
             FontRole.Mono => 7.2f,
             _ => 7f
         };
+    }
 
     public int Menu(IReadOnlyList<MenuEntry> items, float x, float y)
     {

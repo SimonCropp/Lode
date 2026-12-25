@@ -10,9 +10,7 @@ sealed class TestWindow : IDisposable
     // The test's own folder, which the one shown is, or is in.
     string holder;
 
-    // What the window asks of the platform, and how it reads a folder: the test's own head and
-    // where the test stands, unless the test said otherwise.
-    IHead head;
+    // How the window reads a folder: where the test stands, unless the test said otherwise.
     Work work;
 
     // Whether the test's folders are this window's to delete: not those of one opened beside
@@ -107,7 +105,7 @@ sealed class TestWindow : IDisposable
     /// </summary>
     public GitState.Reader? Reader { get; set; }
 
-    TestWindow(string holder, string? name, IHead? head, Work? work)
+    TestWindow(string holder, string? name, ITextMeasure? measure, Work? work)
     {
         this.holder = holder;
         if (Directory.Exists(holder))
@@ -126,7 +124,7 @@ sealed class TestWindow : IDisposable
             Delete(Trash);
         }
 
-        this.head = head ?? Head;
+        Head.Measure = measure;
         this.work = work ?? Work.Inline;
         Browser = Make();
         Browser.Open([root]);
@@ -141,7 +139,6 @@ sealed class TestWindow : IDisposable
         Head = first.Head;
         Settings = first.Settings;
         Actions = first.Actions;
-        head = first.head;
         work = first.work;
         owner = false;
         Browser = browser;
@@ -149,7 +146,7 @@ sealed class TestWindow : IDisposable
 
     Browser Make() =>
         new(
-            head,
+            Head,
             work,
             Settings,
             [
@@ -177,9 +174,10 @@ sealed class TestWindow : IDisposable
     public TestWindow Another() =>
         new(this, Make());
 
-    /// <param name="head">
-    /// The platform, where it is not to be the test's own: the renderer, for a picture of the
-    /// window with text as wide as AppKit draws it.
+    /// <param name="measure">
+    /// What says how wide text is, where it is not to be the test's own head: the renderer, for a
+    /// picture of the window with text as wide as AppKit draws it. The head is the test's own for
+    /// all else, whoever measures.
     /// </param>
     /// <param name="name">
     /// What the folder shown is called, which its tab reads. The test's own name where it is not
@@ -193,8 +191,8 @@ sealed class TestWindow : IDisposable
     /// Where the test's folder is made, for a test that shows a path whole and so needs it to be
     /// the same on every machine. The temp folder where it is not given.
     /// </param>
-    public static TestWindow Open(IHead? head = null, string? name = null, Work? work = null, string? under = null, [CallerFilePath] string file = "", [CallerMemberName] string member = "") =>
-        new(Path.Combine(under ?? Path.GetTempPath(), "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"), name, head, work);
+    public static TestWindow Open(ITextMeasure? measure = null, string? name = null, Work? work = null, string? under = null, [CallerFilePath] string file = "", [CallerMemberName] string member = "") =>
+        new(Path.Combine(under ?? Path.GetTempPath(), "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"), name, measure, work);
 
     /// <summary>
     /// Has the window read the log of commands the process shares, in place of

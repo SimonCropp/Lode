@@ -88,7 +88,9 @@ sealed class TestRepo
     }
 
     // Who commits, which a runner has nobody set for, and nothing signed, whatever the machine's
-    // own config has, nor a line ending changed on the way in or out.
+    // own config has, nor a line ending changed on the way in or out. And a pull merges, which
+    // Git for Windows sets for the whole machine and macOS's git leaves unsaid: there, a pull of
+    // a branch that has diverged is refused until it is said.
     static async Task Identify(string repo)
     {
         await Run(repo, "config", "user.name", "Lode Tests");
@@ -96,6 +98,7 @@ sealed class TestRepo
         await Run(repo, "config", "commit.gpgsign", "false");
         await Run(repo, "config", "tag.gpgsign", "false");
         await Run(repo, "config", "core.autocrlf", "false");
+        await Run(repo, "config", "pull.rebase", "false");
     }
 
     /// <summary>

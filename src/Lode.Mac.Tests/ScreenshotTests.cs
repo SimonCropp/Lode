@@ -861,13 +861,16 @@ public class ScreenshotTests
         await VerifyFile(Capture(window));
     }
 
-    // Age ticked in a header's menu, and the folder sorted by kind.
+    // Age ticked in a header's menu, and the folder sorted by kind. Without Git's column, which
+    // home has for its repository: in a window this wide the kind gives way to it, with the
+    // age there too.
     [Test]
     [Screenshot]
     public async Task ColumnsWithAgeSortedByKind()
     {
         using var window = Open();
         window.Settings.AgeColumn = true;
+        window.Settings.HiddenColumns.Add("Git");
         window.Click("Kind");
 
         await VerifyFile(Capture(window));
@@ -913,7 +916,7 @@ public class ScreenshotTests
     [Screenshot]
     public async Task FindInFilesStrip()
     {
-        using var window = Open();
+        using var window = Open(under: "/tmp");
         window.Click("docs", clicks: 2);
         window.Run(Browser.Command.FindInFiles);
         window.Click("Aa");
@@ -926,7 +929,7 @@ public class ScreenshotTests
     [Screenshot]
     public async Task FindInFilesResults()
     {
-        using var window = Open();
+        using var window = Open(under: "/tmp");
         await Found(window);
         window.Run(Browser.Command.FindNext);
 
@@ -937,7 +940,7 @@ public class ScreenshotTests
     [Screenshot]
     public async Task FindInFilesResultsInDark()
     {
-        using var window = Open();
+        using var window = Open(under: "/tmp");
         window.Settings.Theme = Theme.Dark;
         await Found(window);
         window.Hover("Search Again");
@@ -950,7 +953,7 @@ public class ScreenshotTests
     [Screenshot]
     public async Task FindInFilesReplaced()
     {
-        using var window = Open();
+        using var window = Open(under: "/tmp");
         await Found(window);
         window.Click("What each match becomes");
         window.Type("omega");
@@ -980,7 +983,7 @@ public class ScreenshotTests
     [Screenshot]
     public async Task FindInFilesPreviewingAReplace()
     {
-        using var window = Open();
+        using var window = Open(under: "/tmp");
         await Found(window);
         window.Click("What each match becomes");
         window.Type("omega");
@@ -1182,7 +1185,9 @@ public class ScreenshotTests
         await VerifyFile(Capture(window));
     }
 
-    // Two files of docs with "alpha" in them, looked for from docs.
+    // Two files of docs with "alpha" in them, looked for from docs. For a window opened under
+    // /tmp: the strip's Where box says the folder's whole path, which under the temp folder is
+    // one of the machine's own.
     static async Task Found(TestWindow window)
     {
         window.Write("docs/one.txt", "alpha one\nbeta\nAlpha two\n");
@@ -1390,7 +1395,9 @@ public class ScreenshotTests
     }
 
     // The folder is named, where another test's is called after the test: its tab is in the
-    // picture, reading what a home folder would.
+    // picture, reading what a home folder would. The renderer says how wide text is and no more:
+    // a menu, a question or the Trash is the test's own head's to answer, as in any other test,
+    // since AppKit ends the process for an alert put up from a test's thread.
     static TestWindow Open(string? under = null, [CallerMemberName] string member = "")
     {
         LodeUi.Resolve();
