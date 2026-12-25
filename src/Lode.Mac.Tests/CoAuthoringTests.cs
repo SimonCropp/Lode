@@ -144,6 +144,36 @@ public class CoAuthoringTests
     }
 
     [Test]
+    public async Task ALineTheSuggestionsCoverPartOfIsLeftOut()
+    {
+        const string description = "First line\nSecond line\nThird line";
+        using var window = TestWindow.Open();
+        var repo = await Authored(window);
+        CommitDrafts.SetMessage(repo.Folder, "Add notes", description, "");
+        window.Run(Browser.Command.ShowChanges);
+        window.Click("person.badge.plus");
+
+        // One suggested starts where the description's second line ends: the two lines above
+        // it are read whole, and the third is under it.
+        window.Type("gr");
+        await Assert.That(window.Pane()).Contains("grace@example.com");
+        await Assert.That(window.Pane()).Contains("  First line\n  Second line\n");
+        await Assert.That(window.Pane()).DoesNotContain("Third line");
+
+        // Two start part way down its first line, which is left out rather than drawn cut along
+        // its length. The summary, which they don't reach, is read as it was.
+        window.Key(KeyCodes.Delete, InputModifiers.Command);
+        window.Type("example");
+        await Assert.That(window.Pane()).Contains("alan@example.com");
+        await Assert.That(window.Pane()).DoesNotContain("First line");
+        await Assert.That(window.Pane()).Contains("  Add notes");
+
+        // Put away, they are over nothing, and the description is the platform's box again.
+        window.Key(KeyCodes.Escape);
+        await Assert.That(window.Fields()).Contains(description);
+    }
+
+    [Test]
     public async Task TabGoesThroughTheCommitsBoxesAndRound()
     {
         using var window = TestWindow.Open();

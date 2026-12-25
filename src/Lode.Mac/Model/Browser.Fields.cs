@@ -48,11 +48,15 @@ sealed partial class Browser
     {
         var palette = Palette;
         if (covered ||
-            underSuggestions)
+            suggestionsTop != null)
         {
             if (!multiline)
             {
-                canvas.Text(bounds, text, palette.Text);
+                if (ClearOfSuggestions(MiddleLine(bounds)))
+                {
+                    canvas.Text(bounds, text, palette.Text);
+                }
+
                 return;
             }
 
@@ -77,20 +81,26 @@ sealed partial class Browser
 
     const float fieldLine = 17;
 
-    static void DrawLines(Canvas canvas, RectangleF bounds, string text, uint color)
+    void DrawLines(Canvas canvas, RectangleF bounds, string text, uint color)
     {
         var y = bounds.Y;
         foreach (var line in text.Split('\n'))
         {
-            if (y + fieldLine > bounds.Bottom)
+            var place = new RectangleF(bounds.X, y, bounds.Width, fieldLine);
+            if (place.Bottom > bounds.Bottom ||
+                !ClearOfSuggestions(place))
             {
                 return;
             }
 
-            canvas.Text(new(bounds.X, y, bounds.Width, fieldLine), line, color);
+            canvas.Text(place, line, color);
             y += fieldLine;
         }
     }
+
+    // Where the one line of a box that has no more is: half way down it.
+    static RectangleF MiddleLine(RectangleF bounds) =>
+        new(bounds.X, bounds.Y + (bounds.Height - fieldLine) / 2, bounds.Width, fieldLine);
 
     // A box that was not drawn is not typed in: the search box over the settings, or in a
     // window too narrow for it, or the summary once the pane it is in is put away. The keys
@@ -226,13 +236,16 @@ sealed partial class Browser
 
         var area = new RectangleF(left, bounds.Y, bounds.Right - left - 8 - rightInset, bounds.Height);
         var first = area;
+        var line = MiddleLine(area);
         if (multiline)
         {
             area = new(left, bounds.Y + 5, area.Width, Math.Max(0, bounds.Height - 10));
             first = new(area.X, area.Y, area.Width, fieldLine);
+            line = first;
         }
 
-        if (text.Length == 0)
+        if (text.Length == 0 &&
+            ClearOfSuggestions(line))
         {
             canvas.Text(first, placeholder, palette.Dim);
         }

@@ -274,7 +274,13 @@ sealed partial class Browser
             DrawChangeLines(canvas, repo, state, area);
         }
 
-        DrawCommitFoot(canvas, repo, state, foot, suggestions.Count > 0);
+        float? suggestionsTop = null;
+        if (suggestions.Count > 0)
+        {
+            suggestionsTop = SuggestionsPanel(suggestions).Y;
+        }
+
+        DrawCommitFoot(canvas, repo, state, foot, suggestionsTop);
         DrawSuggestions(canvas, state, suggestions);
     }
 

@@ -103,6 +103,14 @@ sealed partial class Browser
         return rows;
     }
 
+    // What the suggestions are on: from just over the last of them to just under the first.
+    static RectangleF SuggestionsPanel(List<(RectangleF Bounds, CoAuthors.Author Author)> rows)
+    {
+        var first = rows[0].Bounds;
+        var last = rows[^1].Bounds;
+        return new(first.X, last.Y - 3, first.Width, first.Bottom - last.Y + 6);
+    }
+
     void DrawSuggestions(Canvas canvas, RepoPanes state, List<(RectangleF Bounds, CoAuthors.Author Author)> rows)
     {
         if (rows.Count == 0)
@@ -111,9 +119,7 @@ sealed partial class Browser
         }
 
         var palette = Palette;
-        var first = rows[0].Bounds;
-        var last = rows[^1].Bounds;
-        var panel = new RectangleF(first.X, last.Y - 3, first.Width, first.Bottom - last.Y + 6);
+        var panel = SuggestionsPanel(rows);
         canvas.Fill(panel, palette.Background, 6);
         canvas.Stroke(panel, palette.Edge, 6);
         var picked = Math.Clamp(state.Suggested, 0, rows.Count - 1);
@@ -139,7 +145,10 @@ sealed partial class Browser
         }
     }
 
-    void DrawCommitFoot(Canvas canvas, string repo, RepoPanes state, CommitFoot foot, bool suggesting)
+    /// <param name="suggestions">
+    /// Where the suggestions start, which are drawn over the foot after it. Null with none.
+    /// </param>
+    void DrawCommitFoot(Canvas canvas, string repo, RepoPanes state, CommitFoot foot, float? suggestions)
     {
         var palette = Palette;
         var changes = state.Changes;
@@ -151,10 +160,10 @@ sealed partial class Browser
         // Part way through a merge the summary box says the one git wrote, which goes in where
         // nothing is typed over it. Under the suggestions both are drawn as any text is: the
         // platform's boxes would be over them.
-        underSuggestions = suggesting;
+        suggestionsTop = suggestions;
         DrawBox(canvas, foot.Summary, Typing.Summary, changes.MergeSummary ?? "Summary (required)");
         DrawBox(canvas, foot.Description, Typing.Description, "Description", multiline: true);
-        underSuggestions = false;
+        suggestionsTop = null;
 
         // Beside the summary, what shows the co-authors box, lit while it is shown.
         var shown = foot.CoAuthors != null;
@@ -218,8 +227,14 @@ sealed partial class Browser
         PaneButton(canvas, foot.Button, label, true, CanCommit(repo, changes), new(default, HitKind.PaneCommit));
     }
 
-    // Set while the summary and description are drawn under the suggestions.
-    bool underSuggestions;
+    // Where the suggestions start, while the summary and description are drawn under them.
+    float? suggestionsTop;
+
+    // A line of a box that the suggestions cover part of is not drawn, where it would be cut
+    // along its length: one clear of them is, and one they cover whole is not seen either way.
+    bool ClearOfSuggestions(RectangleF line) =>
+        suggestionsTop is not { } top ||
+        line.Bottom <= top;
 
     void ToggleCoAuthors(string repo, RepoPanes state)
     {
