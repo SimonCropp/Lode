@@ -241,6 +241,45 @@ final class CanvasRendererTests: XCTestCase {
         XCTAssertTrue(bitmap.inked(CGRect(x: 155, y: 0, width: 95, height: 84), on: white).isEmpty)
     }
 
+    /// A page with little on it is as white as the list it is shown on, so what Quick Look shows
+    /// of a file has an edge round it: the whole of each side of what is drawn, which with no
+    /// edge is nothing at all.
+    func testAThumbnailHasAnEdgeRoundIt() throws {
+        let file = NSTemporaryDirectory() + "lode-thumbnail-edge.txt"
+        try "\n".write(toFile: file, atomically: true, encoding: .utf8)
+        defer {
+            try? FileManager.default.removeItem(atPath: file)
+        }
+
+        // Made before the drawing, which does not wait for one, and kept for it.
+        try XCTSkipIf(
+            Thumbnails.image(for: file, stamp: 7, side: 64, wait: true) == nil,
+            "Quick Look makes no thumbnail of a text file here.")
+        var screen = TestScreen()
+        screen.item(LODE_ITEM_THUMBNAIL, 10, 10, 64, 64, color: 7, text: file)
+
+        let bitmap = try drawn(screen, width: 84, height: 84)
+
+        let inked = bitmap.inked(CGRect(x: 10, y: 10, width: 64, height: 64), on: white)
+        let left = try XCTUnwrap(inked.map { $0.x }.min())
+        let right = try XCTUnwrap(inked.map { $0.x }.max())
+        let top = try XCTUnwrap(inked.map { $0.y }.min())
+        let bottom = try XCTUnwrap(inked.map { $0.y }.max())
+        for x in left...right {
+            XCTAssertGreaterThan(bitmap.distance(x, top, from: white), 24)
+            XCTAssertGreaterThan(bitmap.distance(x, bottom, from: white), 24)
+        }
+
+        for y in top...bottom {
+            XCTAssertGreaterThan(bitmap.distance(left, y, from: white), 24)
+            XCTAssertGreaterThan(bitmap.distance(right, y, from: white), 24)
+        }
+
+        // Nothing beside it.
+        XCTAssertTrue(bitmap.inked(CGRect(x: 0, y: 0, width: 84, height: 10), on: white).isEmpty)
+        XCTAssertTrue(bitmap.inked(CGRect(x: 0, y: 74, width: 84, height: 10), on: white).isEmpty)
+    }
+
     /// A file that changed is given another number by the managed side, and is another
     /// thumbnail: kept under the path alone, the one made before the change was shown for good.
     func testAThumbnailIsKeptByItsFilesPathAndTheNumberGivenWithIt() {

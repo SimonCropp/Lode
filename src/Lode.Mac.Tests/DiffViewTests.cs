@@ -57,7 +57,7 @@ public class DiffViewTests
         var items = window.Browser.Draw().Items;
         var was = items.Single(_ => _.Text == "line 2" && _.Font == FontRole.Mono).Bounds;
         var now = items.Single(_ => _.Text == "line two" && _.Font == FontRole.Mono).Bounds;
-        var character = window.Head.Width("0", FontRole.Mono);
+        var character = Browser.CodeCharacter(window.Head);
 
         // "line " is the same in both, so what is lit starts five characters in: one character
         // of the line that went, and three of the one that took its place.

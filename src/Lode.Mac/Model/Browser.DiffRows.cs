@@ -8,6 +8,18 @@ sealed partial class Browser
     // diff, with a number for each side; side by side there is one for each side, with its own.
     readonly record struct DiffColumns(float Left, float Numbers, float Sign, float Content, float Right);
 
+    // As many as leave nothing to see of a measure's rounding up to a whole point.
+    static readonly string measuredCode = new('0', 1000);
+
+    /// <summary>
+    /// How wide one character of code is, which every one of them is: of a thousand, measured
+    /// and shared out. A measure is rounded up to a whole point, so the one character measured
+    /// alone was 8 points for the 7.2 it is drawn as, and each part of a coloured line was put
+    /// further past the end of the part before it.
+    /// </summary>
+    internal static float CodeCharacter(ITextMeasure head) =>
+        head.Width(measuredCode, FontRole.Mono) / measuredCode.Length;
+
     // What every row of one drawing of a diff shares.
     sealed class DiffPaint
     {
@@ -88,7 +100,7 @@ sealed partial class Browser
         shown.First = Math.Clamp(shown.First, 0, Math.Max(0, rows.Count - visible));
         var scroller = rows.Count > visible ? head.ScrollerWidth : 0;
         var right = area.Right - scroller;
-        var character = head.Width("0", FontRole.Mono);
+        var character = CodeCharacter(head);
         var digits = Math.Max(2, TextDiff.MaxLineNumberOf(layout.Hunks).ToString(CultureInfo.InvariantCulture).Length);
         var number = digits * character + 10;
         LinePicks? picks = null;

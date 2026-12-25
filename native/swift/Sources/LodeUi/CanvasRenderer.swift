@@ -216,8 +216,8 @@ enum CanvasRenderer {
         return NSWorkspace.shared.icon(for: kind)
     }
 
-    /// What Quick Look shows of the file, fitted in the rectangle with its shape kept, and its
-    /// icon until that is made, or where Quick Look has nothing for it.
+    /// What Quick Look shows of the file, fitted in the rectangle with its shape kept and an edge
+    /// round it, and its icon until that is made, or where Quick Look has nothing for it.
     private static func drawThumbnail(_ item: Frame.Item, wait: Bool) {
         if item.text.isEmpty || item.rect.width <= 0 || item.rect.height <= 0 {
             return
@@ -246,6 +246,13 @@ enum CanvasRenderer {
             fraction: item.has(LODE_ITEM_DIMMED) ? 0.5 : 1,
             respectFlipped: true,
             hints: nil)
+
+        // A page of text is as white as the list it is on, and a dark picture as dark as a dark
+        // one: a grey that shows on either says where it ends. Half a point in, as any line is.
+        let edge = NSBezierPath(rect: rect.integral.insetBy(dx: 0.5, dy: 0.5))
+        edge.lineWidth = 1
+        NSColor(white: 0.5, alpha: item.has(LODE_ITEM_DIMMED) ? 0.2 : 0.4).setStroke()
+        edge.stroke()
     }
 
     /// As big as it is, or smaller where the rectangle is, never bigger: a picture of a few points

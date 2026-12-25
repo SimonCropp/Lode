@@ -189,10 +189,31 @@ sealed class TestWindow : IDisposable
     /// </param>
     /// <param name="under">
     /// Where the test's folder is made, for a test that shows a path whole and so needs it to be
-    /// the same on every machine. The temp folder where it is not given.
+    /// the same on every machine. The temp folder where it is not given, by the path it has with
+    /// no link in it.
     /// </param>
     public static TestWindow Open(ITextMeasure? measure = null, string? name = null, Work? work = null, string? under = null, [CallerFilePath] string file = "", [CallerMemberName] string member = "") =>
-        new(Path.Combine(under ?? Path.GetTempPath(), "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"), name, measure, work);
+        new(Path.Combine(under ?? temp, "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"), name, measure, work);
+
+    // A Mac's temp folder is under /var, a link to /private/var, and git says where a worktree
+    // is by the path with no link in it: one a test went to was then no folder of the test's.
+    static readonly string temp = Unlinked(Path.GetTempPath());
+
+    static string Unlinked(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var unlinked = Path.GetPathRoot(full)!;
+        foreach (var part in full[unlinked.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            unlinked = Path.Combine(unlinked, part);
+            if (new DirectoryInfo(unlinked).ResolveLinkTarget(returnFinalTarget: true) is { } target)
+            {
+                unlinked = target.FullName;
+            }
+        }
+
+        return unlinked;
+    }
 
     /// <summary>
     /// Has the window read the log of commands the process shares, in place of
@@ -482,7 +503,7 @@ sealed class TestWindow : IDisposable
         // as the one line they are.
         IEnumerable<CanvasItem> Joined(IEnumerable<CanvasItem> line)
         {
-            var character = Head.Width("0", FontRole.Mono);
+            var character = Browser.CodeCharacter(Head);
             CanvasItem? run = null;
             foreach (var item in line)
             {

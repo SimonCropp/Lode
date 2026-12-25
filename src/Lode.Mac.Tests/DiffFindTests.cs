@@ -56,7 +56,7 @@ public class DiffFindTests
         window.Type("ne 2");
 
         var items = window.Browser.Draw().Items;
-        var character = window.Head.Width("0", FontRole.Mono);
+        var character = Browser.CodeCharacter(window.Head);
         var first = items.Single(_ => _.Text == "line 2" && _.Font == FontRole.Mono).Bounds;
         var lit = items.Single(_ => _.Kind == ItemKind.Fill && _.Color == 0xFFFFD33D).Bounds;
         await Assert.That(lit.X).IsEqualTo(first.X + character * 2).Within(0.01f);
@@ -298,7 +298,7 @@ public class DiffFindTests
         window.Click("poem.txt", last: true);
         var bounds = window.Browser.DiffBounds;
         var over = new PointF(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
-        var character = window.Head.Width("0", FontRole.Mono);
+        var character = Browser.CodeCharacter(window.Head);
 
         // Points add up to columns: seven of them, then seven more.
         window.Browser.Handle(new(InputKind.WheelAcross, X: over.X, Y: over.Y, Amount: character * 3.5f, Precise: true));

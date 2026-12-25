@@ -965,7 +965,7 @@ sealed partial class Browser
             points *= rowHeight;
         }
 
-        var character = head.Width("0", FontRole.Mono);
+        var character = CodeCharacter(head);
         shown.WheelAcross += points;
         var columns = (int) (shown.WheelAcross / character);
         shown.WheelAcross -= columns * character;

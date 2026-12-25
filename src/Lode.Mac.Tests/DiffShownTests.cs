@@ -23,7 +23,7 @@ public class DiffShownTests
 
         // Each run is where the characters before it put it, so the line reads as it is.
         await Assert.That(window.Diff()).Contains("  [checkmark]  3  +  static string Name() => \"two\"; // renamed\n");
-        var character = window.Head.Width("0", FontRole.Mono);
+        var character = Browser.CodeCharacter(window.Head);
         var keyword = items.Last(_ => _.Text == "static string" && _.Font == FontRole.Mono).Bounds;
         var comment = items.Single(_ => _.Text == "// renamed").Bounds;
         await Assert.That((comment.X - keyword.X) / character).IsEqualTo(31f).Within(0.01f);
@@ -393,7 +393,7 @@ public class DiffShownTests
         window.Click("poem.txt", last: true);
 
         // Cut where the room ends, with no more of it handed over than fits.
-        var character = window.Head.Width("0", FontRole.Mono);
+        var character = Browser.CodeCharacter(window.Head);
         var first = Line(window, "word01");
         await Assert.That(first.Text.Length).IsLessThan(words.Length);
         await Assert.That(first.Bounds.X + first.Text.Length * character).IsLessThanOrEqualTo(window.Browser.DiffBounds.Right);
