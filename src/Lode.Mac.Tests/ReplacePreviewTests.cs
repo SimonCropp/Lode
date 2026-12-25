@@ -201,7 +201,10 @@ public class ReplacePreviewTests
     [Test]
     public async Task ThePreviewOverTheResults()
     {
-        using var window = TestWindow.Open(name: "Home");
+        // The Where box says the folder's whole path, cut off at the box's edge before the test's
+        // folder is taken out of it: in a folder with a short name, so that it fits whole under a
+        // temp folder with as long a path as a Mac's.
+        using var window = TestWindow.Open(name: "Home", member: "Preview");
         await Found(window);
 
         window.Key(KeyCodes.Space);
