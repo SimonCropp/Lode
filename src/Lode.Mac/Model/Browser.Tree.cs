@@ -112,8 +112,7 @@ sealed partial class Browser
             at++;
         }
 
-        if (settings.ShowRecent &&
-            settings.RecentFolders.Count > 0)
+        if (settings is {ShowRecent: true, RecentFolders.Count: > 0})
         {
             var recent = settings.RecentFolders
                 .Select(_ => Root(recentSection, _, BrowserTab.NameOf(_), "clock"))

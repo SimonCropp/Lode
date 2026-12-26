@@ -85,10 +85,7 @@ sealed partial class Browser
                         message = "No repositories to clone that aren’t in the code folder already. A url or owner/name can be typed.";
                     }
 
-                    if (opened != null)
-                    {
-                        Fill(opened, [.. github, .. azure], message.Length == 0 ? null : message);
-                    }
+                    Fill(opened, [.. github, .. azure], message.Length == 0 ? null : message);
                 });
     }
 

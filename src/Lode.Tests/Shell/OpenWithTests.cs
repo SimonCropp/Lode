@@ -114,7 +114,7 @@ public class OpenWithTests
             var dataObject = new DataObject(Marshal.GetObjectForIUnknown(pointer));
             if (dataObject.TryGetData(DataFormats.FileDrop, out string[]? files))
             {
-                return files ?? [];
+                return files;
             }
 
             return [];

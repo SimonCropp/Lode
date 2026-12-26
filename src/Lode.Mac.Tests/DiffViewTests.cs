@@ -55,8 +55,8 @@ public class DiffViewTests
         window.Click("poem.txt", last: true);
 
         var items = window.Browser.Draw().Items;
-        var was = items.Single(_ => _.Text == "line 2" && _.Font == FontRole.Mono).Bounds;
-        var now = items.Single(_ => _.Text == "line two" && _.Font == FontRole.Mono).Bounds;
+        var was = items.Single(_ => _ is {Text: "line 2", Font: FontRole.Mono}).Bounds;
+        var now = items.Single(_ => _ is {Text: "line two", Font: FontRole.Mono}).Bounds;
         var character = Browser.CodeCharacter(window.Head);
 
         // "line " is the same in both, so what is lit starts five characters in: one character

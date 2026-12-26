@@ -24,7 +24,7 @@ public class DiffShownTests
         // Each run is where the characters before it put it, so the line reads as it is.
         await Assert.That(window.Diff()).Contains("  [checkmark]  3  +  static string Name() => \"two\"; // renamed\n");
         var character = Browser.CodeCharacter(window.Head);
-        var keyword = items.Last(_ => _.Text == "static string" && _.Font == FontRole.Mono).Bounds;
+        var keyword = items.Last(_ => _ is {Text: "static string", Font: FontRole.Mono}).Bounds;
         var comment = items.Single(_ => _.Text == "// renamed").Bounds;
         await Assert.That((comment.X - keyword.X) / character).IsEqualTo(31f).Within(0.01f);
     }
@@ -167,8 +167,8 @@ public class DiffShownTests
         // Each half is as wide as the other, the new one starting where the old ends.
         var items = window.Browser.Draw().Items;
         var bounds = window.Browser.DiffBounds;
-        var was = items.Single(_ => _.Text == "line 2" && _.Font == FontRole.Mono).Bounds;
-        var now = items.Single(_ => _.Text == "line two" && _.Font == FontRole.Mono).Bounds;
+        var was = items.Single(_ => _ is {Text: "line 2", Font: FontRole.Mono}).Bounds;
+        var now = items.Single(_ => _ is {Text: "line two", Font: FontRole.Mono}).Bounds;
         await Assert.That(now.X - was.X).IsEqualTo((bounds.Width - window.Head.ScrollerWidth) / 2).Within(8f);
 
         // The menu says so the next time.

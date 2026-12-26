@@ -225,13 +225,13 @@ public class EditorTests
         await Assert.That(window.Settings.TextEditor).IsNull();
     }
 
-    static async Task Found(TestWindow window)
+    static Task Found(TestWindow window)
     {
         window.Write("docs/one.txt", "first\nbeta alpha one\nAlpha two\n");
         window.Run(Browser.Command.FindInFiles);
         window.Type("alpha");
         window.Key(KeyCodes.Return);
-        await window.Searched();
+        return window.Searched();
     }
 
     [Test]

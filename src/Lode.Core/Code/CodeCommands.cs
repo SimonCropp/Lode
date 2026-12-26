@@ -2222,7 +2222,7 @@ static class CodeCommands
             if (input != null)
             {
                 var writer = process.StandardInput;
-                written = Task.Run(() => Write(writer, input));
+                written = Task.Run(() => Write(writer, input), Cancel.None);
             }
 
             using var outputReader = process.StandardOutput;
@@ -2230,12 +2230,12 @@ static class CodeCommands
             {
                 Stop(process);
                 process.WaitForExit();
-                written.Wait();
+                written.Wait(Cancel.None);
                 return new(false, "", error.Result.Trim(), process.ExitCode, TooLong: true);
             }
 
             process.WaitForExit();
-            written.Wait();
+            written.Wait(Cancel.None);
             if (cancel.IsCancellationRequested)
             {
                 return new(false, output, cancelled, process.ExitCode);

@@ -194,7 +194,7 @@ sealed class BackgroundFetch : IDisposable
                     using var turn = FetchTurn.Take(_.Repo, tooLong.Token, Timeout.InfiniteTimeSpan);
                     if (!turn.Has)
                     {
-                        return new CodeCommands.RepoResult(_.Repo, false, "Another fetch of it was still going.");
+                        return new(_.Repo, false, "Another fetch of it was still going.");
                     }
 
                     return fetch(_.Repo, tooLong.Token);

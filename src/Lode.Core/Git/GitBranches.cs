@@ -644,7 +644,7 @@ static class GitBranches
     /// </summary>
     static RemoteFetch FetchInTime(string repo, string remote, TimeSpan patience, Cancel cancel)
     {
-        var fetching = Task.Run(() => FetchRemote(repo, remote, cancel));
+        var fetching = Task.Run(() => FetchRemote(repo, remote, cancel), Cancel.None);
         try
         {
             if (fetching.Wait(patience, cancel))

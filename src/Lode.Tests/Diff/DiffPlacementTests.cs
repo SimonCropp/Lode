@@ -458,7 +458,7 @@ public partial class DiffPlacementTests
 
             var read = State(Volatile.Read(ref ahead));
             Interlocked.Increment(ref started);
-            held.Wait(TimeSpan.FromSeconds(30));
+            held.Wait(TimeSpan.FromSeconds(30), Cancel.None);
             return read;
         };
         var settings = new Settings

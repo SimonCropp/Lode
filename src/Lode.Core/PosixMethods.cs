@@ -105,7 +105,7 @@ static partial class PosixMethods
             return null;
         }
 
-        return ((ulong) (uint) status.Device, status.File);
+        return ((uint) status.Device, status.File);
     }
 
     /// <summary>

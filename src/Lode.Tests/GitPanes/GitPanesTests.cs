@@ -1386,7 +1386,7 @@ public partial class GitPanesTests
             }
 
             Interlocked.Increment(ref started);
-            held.Wait(TimeSpan.FromSeconds(30));
+            held.Wait(TimeSpan.FromSeconds(30), Cancel.None);
             return new("main", true, false, PaneStubs.Files);
         };
         HistoryPane.ReadCommits = (repo, skip, count, _, _) =>

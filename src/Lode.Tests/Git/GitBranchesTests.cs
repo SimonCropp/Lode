@@ -1038,7 +1038,7 @@ public class GitBranchesTests
 
         var switching = GitBranches.SwitchOnceFetched(repo, "work", Tracking("main"), leave: false, stalled.Task, cancelling.Token, TimeSpan.FromSeconds(20));
 
-        await Assert.That(() => switching.WaitAsync(TimeSpan.FromSeconds(20))).Throws<OperationCanceledException>();
+        await Assert.That(() => switching.WaitAsync(TimeSpan.FromSeconds(20), Cancel.None)).Throws<OperationCanceledException>();
         await Assert.That(Branch(repo)).IsEqualTo("work");
     }
 
@@ -1085,8 +1085,8 @@ public class GitBranchesTests
         Scratch.Git(repo, "config", "http.proxy", "");
         using var cancelling = new CancelSource(TimeSpan.FromSeconds(1));
 
-        var result = await Task.Run(() => GitBranches.FetchAndSwitch(repo, "work", Tracking("main"), leave: false, null, cancelling.Token, TimeSpan.FromSeconds(20)))
-            .WaitAsync(TimeSpan.FromSeconds(30));
+        var result = await Task.Run(() => GitBranches.FetchAndSwitch(repo, "work", Tracking("main"), leave: false, null, cancelling.Token, TimeSpan.FromSeconds(20)), Cancel.None)
+            .WaitAsync(TimeSpan.FromSeconds(30), Cancel.None);
         using var turn = FetchTurn.Take(repo, Cancel.None);
 
         await Assert.That(result.Succeeded).IsFalse();

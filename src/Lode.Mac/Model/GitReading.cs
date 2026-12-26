@@ -36,7 +36,7 @@ sealed record GitReading(string? Repo, GitState? State, GitCells Cells)
             var repos = Directory.EnumerateDirectories(folder).Where(CodeCommands.IsRepo);
             Parallel.ForEach(
                 repos,
-                new ParallelOptions
+                new()
                 {
                     MaxDegreeOfParallelism = 4
                 },

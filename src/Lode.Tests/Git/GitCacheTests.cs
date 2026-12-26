@@ -383,7 +383,7 @@ public class GitCacheTests
             started.Wait(Cancel.None);
             await cancel.CancelAsync();
 
-            var found = await Task.Run(() => GitCache.Read(repo, Cancel.None, () => (Clean(), null)), Cancel.None).WaitAsync(TimeSpan.FromSeconds(30));
+            var found = await Task.Run(() => GitCache.Read(repo, Cancel.None, () => (Clean(), null)), Cancel.None).WaitAsync(TimeSpan.FromSeconds(30), Cancel.None);
 
             await Assert.That(found.State).IsEqualTo(Clean());
             release.Set();

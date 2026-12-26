@@ -338,10 +338,11 @@ sealed partial class Browser
         shown.Left = Math.Max(0, from - fit / 3);
     }
 
-    const int diffFindCaseButton = 0;
-    const int diffFindPrevious = 1;
-    const int diffFindNext = 2;
-    const int diffFindClose = 3;
+    // From 1, as 0 is the index of a hit that has none.
+    const int diffFindCaseButton = 1;
+    const int diffFindPrevious = 2;
+    const int diffFindNext = 3;
+    const int diffFindClose = 4;
 
     // The bar, at the top of where the rows go. Gives what is left for them.
     RectangleF DrawDiffFind(Canvas canvas, BrowserTab tab, DiffShown shown, DiffLayout layout, RectangleF area)

@@ -694,7 +694,7 @@ public class CodeCommandsTests
         var input = string.Concat(Enumerable.Repeat($"{head}\n", 5000));
         using var cancel = new CancelSource(TimeSpan.FromSeconds(30));
 
-        var read = await Task.Run(() => CodeCommands.GitOutput(repo, cancel.Token, ["cat-file", "--batch-check"], input));
+        var read = await Task.Run(() => CodeCommands.GitOutput(repo, cancel.Token, ["cat-file", "--batch-check"], input), cancel.Token);
 
         await Assert.That(read.Succeeded).IsTrue();
         await Assert.That(read.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length).IsEqualTo(5000);

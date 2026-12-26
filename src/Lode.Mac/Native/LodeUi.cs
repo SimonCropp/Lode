@@ -1,3 +1,4 @@
+// ReSharper disable RedundantUnsafeContext
 /// <summary>
 /// The exports of liblode_ui, one per entry in native/include/lode.h.
 /// </summary>

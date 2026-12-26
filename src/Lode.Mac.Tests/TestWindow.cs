@@ -844,7 +844,7 @@ sealed class TestWindow : IDisposable
     {
         var carried = string.Join('\0', paths);
         var point = Find(to, last);
-        var drop = DragOver(carried, point, modifiers, 0);
+        var drop = DragOver(carried, point, modifiers);
         if (drop == DropKind.None)
         {
             Browser.Handle(new(InputKind.DragLeft));

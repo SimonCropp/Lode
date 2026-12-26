@@ -207,7 +207,7 @@ sealed unsafe class MacApp
         var app = new MacApp(settings, queue);
         current = app;
         app.Wire();
-        if (!app.Start())
+        if (!Start())
         {
             Console.Error.WriteLine("Lode's window could not be opened.");
             return 2;
@@ -307,7 +307,7 @@ sealed unsafe class MacApp
     }
 
     // The application and its menu bar, with no window yet.
-    bool Start()
+    static bool Start()
     {
         var menu = new MenuPayload(MenuBar.Build());
         fixed (LodeMenuItem* items = menu.Items)

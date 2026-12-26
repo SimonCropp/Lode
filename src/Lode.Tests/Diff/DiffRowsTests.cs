@@ -146,7 +146,7 @@ public class DiffRowsTests
 
         static string Range(ChangedRange? range)
         {
-            if (range is not (var start, var length))
+            if (range is not var (start, length))
             {
                 return "(none)";
             }

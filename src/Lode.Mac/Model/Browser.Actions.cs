@@ -232,7 +232,7 @@ sealed partial class Browser
         var left = line.X + 38;
         var width = Math.Min(head.Width(what, FontRole.Body) + 4, (right - left) * 0.6f);
         canvas.Text(new(left, line.Y, width, rowHeight), what, palette.Text);
-        var summary = entry.State == ActionLog.State.Failed && !entry.AgesOut ? palette.Deleted : palette.Dim;
+        var summary = entry is {State: ActionLog.State.Failed, AgesOut: false} ? palette.Deleted : palette.Dim;
         canvas.Text(new(left + width + 12, line.Y, right - left - width - 12, rowHeight), entry.Summary, summary);
         canvas.Tip(shown, entry.Where);
         hits.Add(new(shown, HitKind.Action, Action: entry));
@@ -297,7 +297,7 @@ sealed partial class Browser
             buttons.Add("Stop");
         }
 
-        var failed = entry.State == ActionLog.State.Failed && !entry.AgesOut;
+        var failed = entry is {State: ActionLog.State.Failed, AgesOut: false};
         var answer = head.Ask($"{entry.Title} – {entry.FolderName}", Report(entry), buttons, failed);
         if (answer == copy)
         {

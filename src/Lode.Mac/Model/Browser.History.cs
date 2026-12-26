@@ -145,7 +145,7 @@ sealed partial class Browser
 
         if (state.Picked is { } picked)
         {
-            DrawCommitFiles(canvas, state, picked, foot, time);
+            DrawCommitFiles(canvas, state, picked, foot);
         }
     }
 
@@ -185,7 +185,7 @@ sealed partial class Browser
         hits.Add(new(row, HitKind.PaneLine, Item: commit));
     }
 
-    void DrawCommitFiles(Canvas canvas, RepoPanes state, GitCommit commit, RectangleF foot, DateTimeOffset time)
+    void DrawCommitFiles(Canvas canvas, RepoPanes state, GitCommit commit, RectangleF foot)
     {
         var palette = Palette;
         canvas.Fill(foot, palette.Chrome);

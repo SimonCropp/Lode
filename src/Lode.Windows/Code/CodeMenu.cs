@@ -1899,7 +1899,7 @@ static class CodeMenu
         Note(_ => _.TakesBranch, "is on a branch origin hasn't got yet, which goes with the tag.", "are on branches origin hasn't got yet, which go with the tag.");
         Note(_ => _.Detached, "has no branch checked out, so the tag goes alone.", "have no branch checked out, so the tag goes alone.");
         Note(_ => _.AtHead.Count > 0, "is tagged already.", "are tagged already.");
-        Note(_ => _.State is {Changes: > 0} && _.CommitFirstRefused == null, "has uncommitted changes, which won't be in the tag unless committed first.", "have uncommitted changes, which won't be in the tag unless committed first.");
+        Note(_ => _ is { State.Changes: > 0, CommitFirstRefused: null}, "has uncommitted changes, which won't be in the tag unless committed first.", "have uncommitted changes, which won't be in the tag unless committed first.");
         Note(_ => _ is {Refused: false, CommitFirstRefused: not null}, "is behind origin, so won't be tagged with its changes committed first till pulled.", "are behind origin, so won't be tagged with their changes committed first till pulled.");
         return string.Join("\n\n", lines);
     }
@@ -3117,7 +3117,7 @@ static class CodeMenu
 
             // Only where some repository's changes can be: offered to one behind origin's branch,
             // the commit was made, and then refused the tag.
-            if (reads.Any(_ => _.State is {Changes: > 0} && _.CommitFirstRefused == null))
+            if (reads.Any(_ => _ is {State: {Changes: > 0}, CommitFirstRefused: null}))
             {
                 commitFirst = new()
                 {

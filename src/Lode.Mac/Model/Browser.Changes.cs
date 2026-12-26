@@ -477,7 +477,7 @@ sealed partial class Browser
             case HitKind.PaneButton when hit.Index == paneCoAuthors:
                 ToggleCoAuthors(repo, state);
                 return true;
-            case HitKind.PaneButton when hit.Index == paneCoAuthor && hit.Item is CoAuthors.Author author:
+            case HitKind.PaneButton when hit is {Index: paneCoAuthor, Item: CoAuthors.Author author}:
                 PickCoAuthor(repo, state, author);
                 return true;
             case HitKind.PaneButton when hit.Index == paneStopAmending:
@@ -578,8 +578,7 @@ sealed partial class Browser
         var description = typedDescription;
         if (summary.Length == 0)
         {
-            if (changes.Merging &&
-                changes.MergeSummary is { } merge)
+            if (changes is {Merging: true, MergeSummary: { } merge})
             {
                 summary = merge;
                 description = changes.MergeDescription ?? "";

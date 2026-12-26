@@ -1188,7 +1188,7 @@ public class ScreenshotTests
     // Two files of docs with "alpha" in them, looked for from docs. For a window opened under
     // /tmp: the strip's Where box says the folder's whole path, which under the temp folder is
     // one of the machine's own.
-    static async Task Found(TestWindow window)
+    static Task Found(TestWindow window)
     {
         window.Write("docs/one.txt", "alpha one\nbeta\nAlpha two\n");
         window.Write("docs/guide.md", "The alpha of the guide\n");
@@ -1196,7 +1196,7 @@ public class ScreenshotTests
         window.Run(Browser.Command.FindInFiles);
         window.Type("alpha");
         window.Key(KeyCodes.Return);
-        await window.Searched();
+        return window.Searched();
     }
 
     // A repository made for the picture, shown with its files dated as every other file of a

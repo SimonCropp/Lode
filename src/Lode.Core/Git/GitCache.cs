@@ -205,7 +205,7 @@ static class GitCache
     // The repositories changing, until the views are told of each: see Known.Due. The timer is
     // set for the first of them due, and when that is, which is never while none is.
     static Dictionary<string, Known> changing = new(StringComparer.OrdinalIgnoreCase);
-    static System.Threading.Timer? settling;
+    static Timer? settling;
     static long settlingAt = long.MaxValue;
 
     /// <summary>

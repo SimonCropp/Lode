@@ -1453,12 +1453,12 @@ public class ContentSearchTests
         var searching = ContentSearch.Run(query, where, Matcher.Create(query, out _)!, null, _ => null, new(), counts, new(), cancel.Token);
         while (counts.Searched == 0)
         {
-            await Task.Delay(10);
+            await Task.Delay(10, cancel.Token);
         }
 
         await cancel.CancelAsync();
 
-        await Assert.That(async () => await searching).Throws<OperationCanceledException>();
+        await Assert.That(() => searching).Throws<OperationCanceledException>();
         await Assert.That(counts.Searched).IsEqualTo(1);
     }
 

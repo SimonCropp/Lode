@@ -329,7 +329,7 @@ public class BrowserTests
         window.Run(Browser.Command.Rename);
 
         await Assert.That(window.Head.Log[^1]).IsEqualTo("ask: “build.sh” is already here");
-        await Assert.That(System.IO.File.Exists(Path.Combine(window.Root, "notes.txt"))).IsTrue();
+        await Assert.That(File.Exists(Path.Combine(window.Root, "notes.txt"))).IsTrue();
     }
 
     [Test]
@@ -562,8 +562,8 @@ public class BrowserTests
         var last = window.Find("photo 10.png");
         var kept = window.Find("notes.txt");
         var gone = window.Find("build.sh");
-        System.IO.File.Delete(Path.Combine(window.Root, ".hidden"));
-        System.IO.File.Delete(Path.Combine(window.Root, "build.sh"));
+        File.Delete(Path.Combine(window.Root, ".hidden"));
+        File.Delete(Path.Combine(window.Root, "build.sh"));
         // Drawn, and then read: what a click is looked up in is the rows of before.
         window.Run(Browser.Command.Refresh);
         await Assert.That(window.Names).IsEqualTo("docs, repo, notes.txt, photo 2.png, photo 10.png");
@@ -588,7 +588,7 @@ public class BrowserTests
         using var window = TestWindow.Open();
         var kept = window.Find("notes.txt");
         var gone = window.Find("build.sh");
-        System.IO.File.Delete(Path.Combine(window.Root, "build.sh"));
+        File.Delete(Path.Combine(window.Root, "build.sh"));
         window.Run(Browser.Command.Refresh);
         window.Head.MenuAnswers.Enqueue((int) Browser.Command.Trash);
 

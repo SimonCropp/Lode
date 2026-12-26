@@ -39,7 +39,7 @@ public class PlatformTests
         };
         using var process = Process.Start(startInfo)!;
         // Read as it comes, so a server that logs a lot never waits on a full pipe.
-        var errors = process.StandardError.ReadToEndAsync();
+        _ = process.StandardError.ReadToEndAsync();
         try
         {
             await process.StandardInput.WriteLineAsync(
@@ -94,8 +94,8 @@ public class PlatformTests
         File.Delete(Path.Combine(repo, "src", "app.cs"));
         const string changes = "readme.md Modified, src/app.cs Deleted, src/new.cs Untracked";
 
-        var fromGit = GitState.FromGit(repo, CancellationToken.None);
-        var fromFiles = InProcessState.FromFiles(repo, CancellationToken.None);
+        var fromGit = GitState.FromGit(repo, Cancel.None);
+        var fromFiles = InProcessState.FromFiles(repo, Cancel.None);
 
         await Assert.That(fromGit).IsNotNull();
         await Assert.That(fromFiles).IsNotNull();
@@ -105,7 +105,7 @@ public class PlatformTests
 
         // With it on, the files are not read here, and what the window is told is still git's.
         Git(repo, "config", "core.fileMode", "true");
-        await Assert.That(InProcessState.FromFiles(repo, CancellationToken.None)).IsNull();
+        await Assert.That(InProcessState.FromFiles(repo, Cancel.None)).IsNull();
         var reading = GitReading.Read(Path.Combine(repo, "src"), InProcessState.FromFaster);
         await Assert.That(reading.Repo).IsEqualTo(repo);
         await Assert.That(Describe(reading.State!)).IsEqualTo(changes);

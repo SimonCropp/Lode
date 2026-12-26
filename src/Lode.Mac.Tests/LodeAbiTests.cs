@@ -70,7 +70,7 @@ public class LodeAbiTests
     }
 
     static string Text(MenuPayload payload, LodeString text) =>
-        System.Text.Encoding.UTF8.GetString(payload.Strings, text.Offset, text.Length);
+        Encoding.UTF8.GetString(payload.Strings, text.Offset, text.Length);
 
     [Test]
     public async Task TextIsCutShortAtItsEndOrItsMiddle()

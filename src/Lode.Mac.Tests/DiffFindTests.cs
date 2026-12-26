@@ -57,12 +57,12 @@ public class DiffFindTests
 
         var items = window.Browser.Draw().Items;
         var character = Browser.CodeCharacter(window.Head);
-        var first = items.Single(_ => _.Text == "line 2" && _.Font == FontRole.Mono).Bounds;
-        var lit = items.Single(_ => _.Kind == ItemKind.Fill && _.Color == 0xFFFFD33D).Bounds;
+        var first = items.Single(_ => _ is {Text: "line 2", Font: FontRole.Mono}).Bounds;
+        var lit = items.Single(_ => _ is {Kind: ItemKind.Fill, Color: 0xFFFFD33D}).Bounds;
         await Assert.That(lit.X).IsEqualTo(first.X + character * 2).Within(0.01f);
         await Assert.That(lit.Width).IsEqualTo(character * 4).Within(0.01f);
         await Assert.That(lit.Y).IsEqualTo(first.Y);
-        await Assert.That(items.Count(_ => _.Kind == ItemKind.Fill && _.Color == 0xFFFFF5B1)).IsEqualTo(7);
+        await Assert.That(items.Count(_ => _ is {Kind: ItemKind.Fill, Color: 0xFFFFF5B1})).IsEqualTo(7);
     }
 
     [Test]
@@ -236,7 +236,7 @@ public class DiffFindTests
 
         // And the one on both is lit on both.
         var items = window.Browser.Draw().Items;
-        var first = items.First(_ => _.Text == "line 1" && _.Font == FontRole.Mono).Bounds;
+        var first = items.First(_ => _ is {Text: "line 1", Font: FontRole.Mono}).Bounds;
         await Assert.That(items.Count(_ => _.Kind == ItemKind.Fill && _.Bounds.Y == first.Y && _.Color is 0xFFFFD33D or 0xFFFFF5B1)).IsEqualTo(2);
     }
 

@@ -294,12 +294,12 @@ static class SearchWalk
 
         void Run()
         {
-            foreach (var (top, done) in waiting.GetConsumingEnumerable())
+            foreach (var (top, done) in waiting.GetConsumingEnumerable(Cancel.None))
             {
                 if (finished ||
                     cancel.IsCancellationRequested)
                 {
-                    done.TrySetCanceled();
+                    done.TrySetCanceled(Cancel.None);
                     continue;
                 }
 

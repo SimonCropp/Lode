@@ -614,12 +614,12 @@ public class FindInFilesTests
     }
 
     // The strip opened, what to look for typed into it, and the search run to its end.
-    static async Task Find(TestWindow window, string text)
+    static Task Find(TestWindow window, string text)
     {
         window.Run(Browser.Command.FindInFiles);
         window.Type(text);
         window.Key(KeyCodes.Return);
-        await window.Searched();
+        return window.Searched();
     }
 
     // The results' rows without their heading, which says how many files were searched, and

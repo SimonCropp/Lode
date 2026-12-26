@@ -139,8 +139,7 @@ static class SvgWriter
 
         const float lineHeight = 17;
         var lines = field.Text.Split('\n');
-        if (lines.Length == 1 &&
-            lines[0].Length == 0)
+        if (lines is [{Length: 0}])
         {
             builder.Append($"  <text x=\"{Number(bounds.X)}\" y=\"{Number(bounds.Y + lineHeight / 2)}\" {open}></text>\n");
             return;

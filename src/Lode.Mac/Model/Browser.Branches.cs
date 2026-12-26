@@ -317,8 +317,7 @@ sealed partial class Browser
                 return;
             }
         }
-        else if (branch.Upstream != null &&
-                 !branch.Gone)
+        else if (branch is {Upstream: not null, Gone: false})
         {
             var answer = head.Ask(
                 $"Delete “{branch.Name}”?",
