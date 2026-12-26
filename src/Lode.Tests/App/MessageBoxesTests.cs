@@ -3,6 +3,9 @@
 /// a click nobody gives, and the run with it. Run through WindowThread's executor, so that the
 /// failing is what is tested.
 /// </summary>
+// Tests of windows swap what puts the boxes up, for a stand-in of their own that answers: one
+// at the same time as these had their boxes, and these had none.
+[NotInParallel("windows")]
 public partial class MessageBoxesTests
 {
     // The box that held a run, once another run deleted the folder a test was showing: going
