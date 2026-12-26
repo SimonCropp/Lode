@@ -1058,8 +1058,8 @@ sealed class TestWindow : IDisposable
 
     /// <summary>
     /// Waits for every command in the log to end, one started from the Actions panel among
-    /// them, which <see cref="GitDone"/> knows nothing of, then has the window look at the log,
-    /// as its loop does each turn.
+    /// them, which <see cref="GitDone"/> knows nothing of, and for the window to have been told
+    /// of one it started, then has the window look at the log, as its loop does each turn.
     /// </summary>
     public async Task ActionsDone()
     {
@@ -1074,6 +1074,10 @@ sealed class TestWindow : IDisposable
             await Task.Delay(20);
         }
 
+        // The log has a command as ended before the window is told it has, and what the window
+        // does once told is what a test goes on to look at: Replace puts what it replaced in
+        // Find Results only after the folders it wrote to are read again.
+        await GitDone();
         Browser.Tick();
     }
 
