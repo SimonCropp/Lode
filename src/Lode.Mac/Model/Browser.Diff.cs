@@ -44,7 +44,37 @@ sealed partial class Browser
         /// The diff laid out as it is shown: as it was read, or with more of the file around
         /// its hunks.
         /// </summary>
-        public DiffLayout? Layout { get; set; }
+        public DiffLayout? Layout
+        {
+            get;
+            set
+            {
+                // Rows come or gone, those picked are not the ones that were.
+                if (value?.Rows.Count != field?.Rows.Count)
+                {
+                    Run = null;
+                    Ticked = null;
+                }
+
+                field = value;
+            }
+        }
+
+        /// <summary>
+        /// The rows picked, for what is done to several lines at once. Null with none.
+        /// </summary>
+        public DiffRun? Run { get; set; }
+
+        /// <summary>
+        /// The row whose tick was clicked last, which a tick clicked with Shift is for the run
+        /// from.
+        /// </summary>
+        public DiffRun? Ticked { get; set; }
+
+        /// <summary>
+        /// Where the rows start, when it was last drawn: what a drag down them is told by.
+        /// </summary>
+        public float RowsTop { get; set; }
 
         /// <summary>
         /// Whether it was read with changes in whitespace alone left out. No line of it is
@@ -347,6 +377,9 @@ sealed partial class Browser
         }
 
         diffFinding = false;
+
+        // Back at the files, the keys are for them.
+        paneKeys = false;
     }
 
     void DrawDiff(Canvas canvas, BrowserTab tab, string repo, RepoPanes state, DiffShown shown)
@@ -548,7 +581,7 @@ sealed partial class Browser
         return row.After ?? row.Before;
     }
 
-    void ClickDiff(Hit hit)
+    void ClickDiff(Hit hit, InputEvent input)
     {
         if (DiffHome is not var (repo, state) ||
             ShownDiff is not { } shown)
@@ -566,7 +599,10 @@ sealed partial class Browser
                 ReadDiff(repo, state, shown);
                 return;
             case HitKind.DiffTick:
-                TogglePicks(repo, state, shown, hit.Index, hit.Item is true);
+                PressDiffTick(repo, state, shown, hit, input);
+                return;
+            case HitKind.DiffRow:
+                PressDiffRow(shown, hit, input);
                 return;
             case HitKind.DiffOptions:
                 DiffOptions(repo, state, shown, hit);
@@ -740,27 +776,6 @@ sealed partial class Browser
         }
     }
 
-    // A line's box ticks it into the commit or leaves it out, and a hunk's every line of the
-    // hunk: all of them picked leaves them all out, and anything less picks the rest.
-    static void TogglePicks(string repo, RepoPanes state, DiffShown shown, int rowIndex, bool old)
-    {
-        if (shown.Diff is not TextDiff diff ||
-            shown.Layout is not { } layout ||
-            !CanPick(state, shown))
-        {
-            return;
-        }
-
-        var lines = LinesOf(layout, rowIndex, old);
-        if (lines.Count == 0)
-        {
-            return;
-        }
-
-        var picks = CommitDrafts.PicksToShow(repo, shown.File.Path, diff);
-        CommitDrafts.SetPicks(repo, shown.File.Path, picks.With(lines, !lines.All(picks.IsPicked)));
-    }
-
     const int diffCopyLine = 1;
     const int diffDiscardLine = 2;
     const int diffDiscardHunk = 3;
@@ -775,11 +790,20 @@ sealed partial class Browser
             return;
         }
 
+        // On one of several lines picked the menu is for them all, and on another for it alone.
+        if (shown.Run is {Several: true} run &&
+            run.Has(hit.Index))
+        {
+            DiffRunMenu(repo, state, shown, diff, layout, run, input);
+            return;
+        }
+
         var row = layout.Rows[hit.Index];
         var hunk = layout.Hunks[row.HunkIndex];
 
         // Side by side, the line of the side that was clicked.
         var old = hit.Item is true;
+        shown.Run = new(hit.Index, hit.Index, old);
         var line = LineOf(row, old);
 
         // Lines are discarded of a change not yet committed, where git can take them out of
@@ -904,6 +928,10 @@ sealed partial class Browser
                 }
 
                 CloseDiff();
+                return;
+            case KeyCodes.Up when input.Modifiers.HasFlag(InputModifiers.Shift) && ExtendDiffRun(shown, -1):
+            case KeyCodes.Down when input.Modifiers.HasFlag(InputModifiers.Shift) && ExtendDiffRun(shown, 1):
+            case KeyCodes.Space when ToggleDiffRun(shown):
                 return;
             case KeyCodes.Up:
                 shown.First--;

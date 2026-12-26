@@ -99,7 +99,7 @@ public class PromotedFileTests
         Promoted(window);
 
         window.RightClick("Lode.slnx");
-        await Assert.That(window.Head.Log[^1]).EndsWith("Rename… (greyed) | Move to Trash (greyed)");
+        await Assert.That(window.Head.Log[^1]).Contains("Rename… (greyed) | Move to Trash (greyed)");
 
         window.Run(Browser.Command.Trash);
         window.Run(Browser.Command.Rename);
@@ -114,7 +114,7 @@ public class PromotedFileTests
         // The root's own alone still are.
         window.Click("readme.md");
         window.RightClick("readme.md");
-        await Assert.That(window.Head.Log[^1]).EndsWith("Rename… | Move to Trash");
+        await Assert.That(window.Head.Log[^1]).Contains("Rename… | Move to Trash |");
     }
 
     // Never moved from where it is by a drag from where it is only shown.

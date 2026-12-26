@@ -55,6 +55,20 @@ sealed class MacEditors(IReadOnlyList<string> folders, Func<string, bool> exists
     }
 
     /// <summary>
+    /// Whether an app is still where it was picked.
+    /// </summary>
+    public bool Exists(string app) =>
+        exists(app);
+
+    /// <summary>
+    /// Where an app is, by its bundle's name, or null where it isn't installed.
+    /// </summary>
+    public string? PathOf(string bundle) =>
+        folders
+            .Select(_ => $"{_}/{bundle}")
+            .FirstOrDefault(exists);
+
+    /// <summary>
     /// The editors installed, in the order listed above.
     /// </summary>
     public List<Editor> Find()

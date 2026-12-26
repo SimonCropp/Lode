@@ -156,6 +156,9 @@ public class SettingsTests
                   "DiffSplit": false,
                   "DiffHideWhitespace": false,
                   "DiffWrap": false,
+                  "GitPanePutAway": false,
+                  "TerminalApp": null,
+                  "ChangesStartUnticked": false,
                   "AzureDevOpsOrganizations": [],
                   "GitHubEnterpriseHosts": [
                     "github.contoso.com"
@@ -289,6 +292,8 @@ public class SettingsTests
                   DiffSplit: false,
                   DiffHideWhitespace: false,
                   DiffWrap: false,
+                  GitPanePutAway: false,
+                  ChangesStartUnticked: false,
                   GitHubEnterpriseHosts: [
                     github.contoso.com
                   ],
@@ -623,6 +628,8 @@ public class SettingsTests
                   DiffSplit: false,
                   DiffHideWhitespace: false,
                   DiffWrap: false,
+                  GitPanePutAway: false,
+                  ChangesStartUnticked: false,
                   AiAssistant: ,
                   NuGetIntegration: true,
                   NpmIntegration: true,

@@ -921,6 +921,63 @@ public partial class GitPanesTests
         pane.SummaryBox.Text = "";
     }
 
+    // One file staged in a terminal, the pane read again as the window comes back: it alone is
+    // ticked, and Commit says one file, where it said, and took, all of them.
+    [Test]
+    public async Task OnlyWhatWasStagedElsewhereIsTicked()
+    {
+        using var stubs = new PaneStubs();
+        var read = new GitChanges("main", true, false, PaneStubs.Files);
+        ChangesPane.Read = (_, _) => read;
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.ChangesPane;
+        pane.SummaryBox.Text = "Summary";
+        await Assert.That(pane.CommitButton.Text).IsEqualTo("Commit 6 files to ");
+
+        read = new(
+            "main",
+            true,
+            false,
+            PaneStubs.Files
+                .Select(_ => _ with {Staged = _.Path == "Source/main.aleph"})
+                .ToList());
+        pane.Reload();
+        await PaneStubs.Settled(form);
+
+        await Assert.That(read.Files.Where(_ => pane.TickOf(_) == true).Select(_ => _.Path)).IsEquivalentTo(["Source/main.aleph"]);
+        await Assert.That((pane.CommitButton.Text, pane.CommitButton.Enabled)).IsEqualTo(("Commit 1 file to ", true));
+        pane.SummaryBox.Text = "";
+    }
+
+    [Test]
+    public async Task StartsWithNoFileTickedWhereSet()
+    {
+        using var stubs = new PaneStubs();
+        ChangesPane.Read = (_, _) => new("main", true, false, PaneStubs.Files);
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root,
+            ChangesStartUnticked = true
+        };
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.ChangesPane;
+        await Assert.That(PaneStubs.Files.Any(_ => pane.TickOf(_) != false)).IsFalse();
+
+        // One ticked stays so as the pane is read again.
+        pane.Toggle([0]);
+        pane.Reload();
+        await PaneStubs.Settled(form);
+        await Assert.That(PaneStubs.Files.Count(_ => pane.TickOf(_) == true)).IsEqualTo(1);
+    }
+
     // Every file ticked or unticked from the tick above them, or the rows selected from the tick
     // of one, is told to what shows them once, not once a file: with 20,000 files listed, an
     // un-ignored node_modules say, each telling counted the ticked files and looked for

@@ -230,6 +230,7 @@ sealed partial class Browser
             TypingIn = Typing.Rows;
         }
 
+        paneKeys = false;
         ReadPane(Tab);
         Dirty = true;
     }

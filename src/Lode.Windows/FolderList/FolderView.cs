@@ -395,6 +395,16 @@ sealed class FolderView : UserControl
     public event Action? StatusChanged;
     public event Action<string>? NewTabRequested;
 
+    /// <summary>
+    /// The command palette was picked in a right-click menu, for the window to show.
+    /// </summary>
+    public event Action? PaletteRequested;
+
+    /// <summary>
+    /// Commit… was picked for files, now ticked, for the window to show the Changes pane.
+    /// </summary>
+    public event Action? ChangesRequested;
+
     public string CurrentPath { get; private set; } = Locations.ThisPC;
     public string FreeSpaceText { get; private set; } = "";
     public bool CanGoBack => historyIndex > 0;
@@ -6134,7 +6144,43 @@ sealed class FolderView : UserControl
             LodeActions.Command("properties", ShowProperties)
         ]);
         commands.AddRange(CodeMenu.Commands(this, settings, folders, KnownGitState));
+
+        // Files have a Git submenu of their own, of what is for them rather than for a whole
+        // repository.
+        if (!allFolders &&
+            changeable &&
+            FileGitMenu.For(this, settings, selection.Select(_ => _.FullPath).ToList(), KnownGitState, ChangesRequested) is { } git)
+        {
+            commands.Add(null);
+            commands.Add(git);
+        }
+
+        commands.AddRange(PaletteCommands());
         return commands;
+    }
+
+    /// <summary>
+    /// What the command palette is called in the right-click menus, which it leaves out of itself.
+    /// </summary>
+    internal const string PaletteText = "Command palette";
+
+    // The command palette, which has all there is, in a window, which is what shows one.
+    List<QuickMenu.Command?> PaletteCommands()
+    {
+        if (PaletteRequested is not { } requested)
+        {
+            return [];
+        }
+
+        return
+        [
+            null,
+            new(PaletteText, requested)
+            {
+                Glyph = Icons.CommandPalette,
+                Shortcut = "Ctrl+Shift+P"
+            }
+        ];
     }
 
     // In a zip, what leaves it as it is: opening, copying, which extracts, and copying as path.
@@ -6260,7 +6306,8 @@ sealed class FolderView : UserControl
         .. CodingAgents.Commands([CurrentPath]),
         LodeActions.Command("copyAsPath", () => CopyAsPath([CurrentPath])),
         LodeActions.Command("properties", ShowProperties),
-        .. CodeMenu.Commands(this, settings, [CurrentPath], KnownGitState)
+        .. CodeMenu.Commands(this, settings, [CurrentPath], KnownGitState),
+        .. PaletteCommands()
     ];
 
     // A repository's state, as the Git column and the status bar show it, once it has been read.

@@ -121,7 +121,7 @@ public class EditorTests
 
         await Assert.That(window.Head.Log).IsEquivalentTo(
         [
-            "menu: Open | Open With | Other… | Open in Zed | - | Reveal in Finder | Open in Terminal | Copy Path | - | Compress “notes.txt” | - | Rename… | Move to Trash",
+            "menu: Open | Open With | Other… | Open in Zed | - | Reveal in Finder | Open in Terminal | Copy Path | - | Compress “notes.txt” | - | Rename… | Move to Trash | - | Command Palette…",
             "open with Zed.app: notes.txt"
         ]);
     }
@@ -169,7 +169,7 @@ public class EditorTests
 
         await Assert.That(window.Head.Log).IsEquivalentTo(
         [
-            "menu: Open | Open With | Other… | - | Reveal in Finder | Open in Terminal | Copy Path | - | Compress “notes.txt” | - | Rename… | Move to Trash",
+            "menu: Open | Open With | Other… | - | Reveal in Finder | Open in Terminal | Copy Path | - | Compress “notes.txt” | - | Rename… | Move to Trash | - | Command Palette…",
             "open: notes.txt"
         ]);
     }

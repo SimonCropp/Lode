@@ -10,6 +10,10 @@ static class CommitDrafts
     {
         public HashSet<string> Unticked { get; } = new(StringComparer.Ordinal);
 
+        // The files whose tick was set, or lines picked: that stays, whatever is staged. The rest
+        // are ticked as Keep has them.
+        HashSet<string> decided = new(StringComparer.Ordinal);
+
         /// <summary>
         /// The lines picked of each file only some of whose lines go in.
         /// </summary>
@@ -60,6 +64,7 @@ static class CommitDrafts
         /// </summary>
         public void SetTick(string path, bool tick)
         {
+            Decide(path);
             Picks.Remove(path);
             if (tick)
             {
@@ -71,16 +76,66 @@ static class CommitDrafts
         }
 
         /// <summary>
-        /// Forgets the files no longer changed: changed again, they start ticked.
+        /// Has a file's tick stay as it is, whatever is staged from here on.
         /// </summary>
-        public void Keep(IEnumerable<string> changed)
+        public void Decide(string path) =>
+            decided.Add(path);
+
+        /// <summary>
+        /// Has a file's tick follow what is staged again, whatever it was set to, with any lines
+        /// picked of it forgotten.
+        /// </summary>
+        public void Follow(string path)
         {
-            var paths = changed.ToHashSet(StringComparer.Ordinal);
+            decided.Remove(path);
+            Picks.Remove(path);
+        }
+
+        /// <summary>
+        /// Forgets the files no longer changed, and ticks those whose tick nobody has set: with
+        /// anything staged, in a terminal say, only what is, as that is what git commit would
+        /// take; with nothing staged all of them, or, with <paramref name="startUnticked"/>,
+        /// none. Gives the files whose tick that changed.
+        /// </summary>
+        public IReadOnlySet<string> Keep(IReadOnlyList<Change> changed, bool startUnticked)
+        {
+            var before = Unticked.ToHashSet(StringComparer.Ordinal);
+            var paths = changed
+                .Select(_ => _.Path)
+                .ToHashSet(StringComparer.Ordinal);
+            decided.IntersectWith(paths);
             Unticked.IntersectWith(paths);
             foreach (var path in Picks.Keys.Where(_ => !paths.Contains(_)).ToList())
             {
                 Picks.Remove(path);
             }
+
+            // By path, as a file taken out of git and still on disk is two rows of the one path.
+            var staged = changed
+                .Where(_ => _.Staged)
+                .Select(_ => _.Path)
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var path in paths.Where(_ => !decided.Contains(_)))
+            {
+                var tick = !startUnticked;
+                if (staged.Count > 0)
+                {
+                    tick = staged.Contains(path);
+                }
+
+                if (tick)
+                {
+                    Unticked.Remove(path);
+                }
+                else
+                {
+                    Unticked.Add(path);
+                }
+            }
+
+            before.IntersectWith(paths);
+            before.SymmetricExceptWith(Unticked);
+            return before;
         }
     }
 
@@ -124,6 +179,46 @@ static class CommitDrafts
         draft.Description = description;
         draft.CoAuthors = coAuthors;
         MessageChanged?.Invoke(repo);
+    }
+
+    /// <summary>
+    /// What is uncommitted in <paramref name="repo"/> was read: see <see cref="Draft.Keep"/>.
+    /// Tells what shows the files whose ticks that changed.
+    /// </summary>
+    public static void Keep(string repo, IReadOnlyList<Change> changed, bool startUnticked)
+    {
+        var moved = Of(repo).Keep(changed, startUnticked);
+        if (moved.Count > 0)
+        {
+            PicksChanged?.Invoke(repo, moved);
+        }
+    }
+
+    /// <summary>
+    /// The files at <paramref name="paths"/> are about to be committed, and stay ticked until
+    /// they are. The commit tells git of the new ones, which one refused, by a hook say, leaves
+    /// staged: taken for all that was meant, the next try would leave the rest out.
+    /// </summary>
+    public static void Committing(string repo, IEnumerable<string> paths)
+    {
+        var draft = Of(repo);
+        foreach (var path in paths)
+        {
+            draft.Decide(path);
+        }
+    }
+
+    /// <summary>
+    /// The files at <paramref name="paths"/> are about to be staged, or taken back out of what
+    /// is, as asked for in Lode: their ticks are what that leaves them, once it is read.
+    /// </summary>
+    public static void Follow(string repo, IEnumerable<string> paths)
+    {
+        var draft = Of(repo);
+        foreach (var path in paths)
+        {
+            draft.Follow(path);
+        }
     }
 
     /// <summary>
@@ -217,6 +312,7 @@ static class CommitDrafts
                 draft.SetTick(path, false);
                 break;
             default:
+                draft.Decide(path);
                 draft.Picks[path] = picks;
                 draft.Unticked.Remove(path);
                 break;

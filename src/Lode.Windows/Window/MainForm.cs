@@ -749,6 +749,8 @@ class MainForm : Form
         view.ColumnWidthsChanged += RefreshColumnWidthsInAllWindows;
         view.StatusChanged += () => WindowOf(view)?.OnViewStatusChanged(view);
         view.NewTabRequested += _ => WindowOf(view)?.AddTab(_, false, intoZip: true);
+        view.PaletteRequested += () => WindowOf(view)?.Commands.ShowPalette();
+        view.ChangesRequested += () => WindowOf(view)?.GitPanes.Show(GitPane.Changes, focus: true);
         view.FindInFilesRequested += (find, regex) => WindowOf(view)?.FindHost.FindInFolder(view.CurrentPath, find, regex);
         Tabs.TabPages.Add(page);
         view.OpenAt(path, intoZip);

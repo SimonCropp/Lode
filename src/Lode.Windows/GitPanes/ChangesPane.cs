@@ -1311,8 +1311,9 @@ sealed class ChangesPane : UserControl
                 }
             }
 
-            // Unticked files no longer changed are forgotten: changed again, they start ticked.
-            draft.Keep(changes.Files.Select(_ => _.Path));
+            // The ticks of files no longer changed are forgotten, and those nobody has set follow
+            // what is staged.
+            CommitDrafts.Keep(reading, changes.Files, settings.ChangesStartUnticked);
             ShowAmending();
             ShowRows();
             FilesListed?.Invoke(reading, shown);
@@ -1832,6 +1833,7 @@ sealed class ChangesPane : UserControl
             .Where(_ => picked.All(partial => partial.File != _))
             .ToList();
         Change? changedSincePicked = null;
+        CommitDrafts.Committing(committingIn, ticked.Select(_ => _.Path));
         committing.Add(committingIn);
         ShowCommitButton();
         try

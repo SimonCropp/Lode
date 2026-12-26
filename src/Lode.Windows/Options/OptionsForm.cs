@@ -246,6 +246,14 @@ class OptionsForm : Form
         AutoSize = true
     };
 
+    CheckBox changesStartUnticked = new()
+    {
+        Name = "changesStartUnticked",
+        Text = "Start with no file ticked",
+        AutoSize = true,
+        Margin = new(3, 0, 3, 3)
+    };
+
     CheckBox pushWithoutAsking = new()
     {
         Name = "pushWithoutAsking",
@@ -660,6 +668,8 @@ class OptionsForm : Form
             fetchMinutes.Enabled = fetchInBackground.Checked;
         };
         fetchMinutes.ValueChanged += (_, _) => settings.FetchMinutes = (int) fetchMinutes.Value;
+        changesStartUnticked.Checked = settings.ChangesStartUnticked;
+        changesStartUnticked.CheckedChanged += (_, _) => settings.ChangesStartUnticked = changesStartUnticked.Checked;
         pushWithoutAsking.Checked = settings.PushWithoutAsking;
         pushWithoutAsking.CheckedChanged += (_, _) => settings.PushWithoutAsking = pushWithoutAsking.Checked;
         nuGetIntegration.Checked = settings.NuGetIntegration;
@@ -1061,6 +1071,11 @@ class OptionsForm : Form
             "Changes asks before it pushes them, as the Git menu's Push does with nothing to " +
             "commit. A branch that has diverged always asks, as it has to pull first.",
             Row(pushWithoutAsking)),
+        .. Section(
+            "Commit",
+            "Changes starts with every file ticked to go in the commit or, once any is staged, by " +
+            "git add in a terminal say, only those staged. This has only staged files start ticked.",
+            Row(changesStartUnticked)),
         .. Section(
             "AI app",
             "Where a pull or merge would conflict, its details offer to open this app with a " +

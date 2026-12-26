@@ -69,12 +69,20 @@ final class Runtime {
     private init() {
     }
 
+    /// The tabs are drawn by the managed side. AppKit's own would be a second row of them, and it
+    /// adds Show Tab Bar to the View menu for it, which showed an empty strip. Refused before
+    /// the menu bar is up, it adds neither.
+    static func refuseTabs() {
+        NSWindow.allowsAutomaticWindowTabbing = false
+    }
+
     /// Makes the application, with its menu bar and no window yet.
     func start(menu: NSMenu, windows listing: NSMenu?) -> Bool {
         if initialised {
             return true
         }
 
+        Runtime.refuseTabs()
         HeadWindow.launch(menu: menu, delegate: appDelegate)
         // Where AppKit lists the windows open, and ticks the one in front.
         if let listing {

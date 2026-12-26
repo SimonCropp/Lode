@@ -186,7 +186,7 @@ public class FolderTreeTests
 
         window.RightClick("docs", last: true);
 
-        await Assert.That(window.Head.Log).IsEquivalentTo(["menu: Open in New Tab | - | Reveal in Finder | Open in Terminal | Copy Path | - | Pin to Sidebar"]);
+        await Assert.That(window.Head.Log).IsEquivalentTo(["menu: Open in New Tab | Open in New Window (greyed) | - | Reveal in Finder | Open in Terminal | Copy Path | - | Pin to Sidebar"]);
         await Assert.That(window.Titles).IsEqualTo("Home, docs");
         await Assert.That(window.Where).IsEqualTo("docs");
     }

@@ -148,6 +148,9 @@ sealed class DiffCanvas : Control
     bool dragPick;
     LinePicks? dragBase;
 
+    // The rows it was in, which Shift can take it further in while they are those shown.
+    List<DiffRow>? dragRows;
+
     enum Part
     {
         None,
@@ -3108,7 +3111,12 @@ sealed class DiffCanvas : Control
                 ExpandAt(index, up: true);
                 return;
             case Part.Gutter:
-                StartDrag(index, right, args.Location);
+                if ((ModifierKeys & Keys.Shift) == 0 ||
+                    !ExtendDrag(index))
+                {
+                    StartDrag(index, right, args.Location);
+                }
+
                 return;
             case Part.Handle:
                 PickRun(index);
@@ -3196,7 +3204,54 @@ sealed class DiffCanvas : Control
         dragRight = right;
         dragBase = picks;
         dragPick = !picks.IsPicked(lineIndex);
+        dragRows = rows;
         DragTo(index);
+    }
+
+    /// <summary>
+    /// Shift with a click on the numbers: every line from the one clicked last to this one is
+    /// picked, or left out, as that one was. False where none has been, in the rows shown.
+    /// </summary>
+    internal bool ExtendDrag(int index)
+    {
+        if (picks == null ||
+            !ReferenceEquals(dragRows, rows))
+        {
+            return false;
+        }
+
+        dragging = true;
+        dragBase = picks;
+        DragTo(index);
+        return true;
+    }
+
+    /// <summary>
+    /// Space, with lines selected: all of them picked, or, with every one picked, none. False
+    /// with no line that was added or deleted among them, or none that can be picked.
+    /// </summary>
+    internal bool PickSelected()
+    {
+        if (Selection is not { } selection)
+        {
+            return false;
+        }
+
+        return PickLines(LinesToDiscard(selection.Start.Row, selectRight));
+    }
+
+    bool PickLines(IReadOnlyList<int> lines)
+    {
+        if (picks == null ||
+            lines.Count == 0)
+        {
+            return false;
+        }
+
+        picks = picks.With(lines, !lines.All(picks.IsPicked));
+        Invalidate();
+        PicksChanged?.Invoke(picks);
+        return true;
     }
 
     // Every line between where the drag started and the row now under the pointer takes the
@@ -3376,6 +3431,41 @@ sealed class DiffCanvas : Control
 
             commands.Add(new("Expand whole file", ExpandWhole, CanExpand));
             commands.Add(new("Collapse expanded lines", Collapse, IsExpanded));
+        }
+
+        // Into the commit or out of it, as clicking the numbers does, for the lines selected.
+        if (picks is { } shownPicks &&
+            LinesToDiscard(index, right) is {Count: > 0} picking)
+        {
+            if (commands.Count > 0)
+            {
+                commands.Add(null);
+            }
+
+            var pickingText = "line";
+            if (picking.Count > 1)
+            {
+                pickingText = $"{picking.Count:N0} lines";
+            }
+
+            var pickText = $"Include {pickingText} in the commit";
+            if (picking.All(shownPicks.IsPicked))
+            {
+                pickText = $"Leave {pickingText} out of the commit";
+            }
+
+            // Of the diff shown as the menu opens, as with Discard.
+            var openedOn = diff;
+            commands.Add(new(
+                pickText,
+                () =>
+                {
+                    if (openedOn != null &&
+                        openedOn.Patch == diff?.Patch)
+                    {
+                        PickLines(picking);
+                    }
+                }));
         }
 
         if (Discardable)
@@ -3594,6 +3684,9 @@ sealed class DiffCanvas : Control
                 break;
             case Keys.Control | Keys.A:
                 SelectAll();
+                break;
+            case Keys.Space:
+                handled = PickSelected();
                 break;
             default:
                 handled = false;

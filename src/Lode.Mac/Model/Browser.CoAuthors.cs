@@ -385,7 +385,7 @@ sealed partial class Browser
                 if (Tab.Git.Repo is { } shown &&
                     Locations.Same(shown, repo))
                 {
-                    Pane = GitPane.Changes;
+                    AskForPane(GitPane.Changes);
                     ShowingOptions = false;
                     TypingIn = Typing.Summary;
                     ReadChanges(repo);

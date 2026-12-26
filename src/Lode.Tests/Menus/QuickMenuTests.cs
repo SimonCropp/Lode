@@ -505,6 +505,60 @@ public class QuickMenuTests
                 """);
     }
 
+    // In a window, which has a palette to show, every menu ends with it, a file's and the
+    // background's. A view with nothing to show it, as the other tests here have, leaves it off.
+    [Test]
+    public async Task ThePaletteIsInEveryMenu()
+    {
+        using var fixture = Fixture.Create();
+        using var view = await Open(fixture.Root);
+        var asked = 0;
+        view.PaletteRequested += () => asked++;
+
+        List<QuickMenu.Command?>[] menus =
+        [
+            [.. view.ItemCommands([Entry(view, "notes.aleph")])],
+            [.. view.ItemCommands([Entry(view, "Docs")])],
+            [.. view.BackgroundCommands(canPaste: false, newTypes)]
+        ];
+        foreach (var menu in menus)
+        {
+            await Assert.That((menu[^2], menu[^1]!.Text, menu[^1]!.Shortcut)).IsEqualTo((null, "Command palette", "Ctrl+Shift+P"));
+            menu[^1]!.Action();
+        }
+
+        await Assert.That(asked).IsEqualTo(menus.Length);
+    }
+
+    // A file in a repository in the code folder has git's commands for it, and so has a folder
+    // picked with one; a folder alone has those for its whole repository.
+    [Test]
+    public async Task FilesInARepositoryHaveAGitMenu()
+    {
+        using var fixture = Fixture.Create();
+        Directory.CreateDirectory(fixture.At(".git"));
+        File.SetAttributes(fixture.At(".git"), FileAttributes.Directory | FileAttributes.Hidden);
+        using var view = await Open(fixture.Root, new()
+        {
+            ShowHidden = false,
+            CodeDirectory = fixture.Root
+        });
+        view.ChangesRequested += () =>
+        {
+        };
+
+        string? Git(params string[] names) =>
+            view.ItemCommands(names.Select(_ => Entry(view, _)).ToList())
+                .SingleOrDefault(_ => _?.Text == "Git") is { } git
+                ? string.Join(", ", git.Children!.Select(_ => _?.Text ?? "----"))
+                : null;
+
+        const string all = "Stage, Unstage, Commit…, ----, Discard changes…, Ignore";
+        await Assert.That(Git("notes.aleph")).IsEqualTo(all);
+        await Assert.That(Git("Docs", "notes.aleph")).IsEqualTo(all);
+        await Assert.That(Git("Docs")).IsNull();
+    }
+
     // A folder under the code folder gets the git and NuGet commands, and so do several; a
     // file there doesn't, nor does a folder selected with one.
     [Test]

@@ -562,21 +562,45 @@ sealed partial class Browser
         }
     }
 
-    // A folder of the sidebar's own menu: it in a tab of its own, in Finder or the Terminal,
-    // and pinned or not.
-    void TreeMenu(Hit hit, InputEvent input)
+    // A folder clicked in the sidebar or the address bar: gone to, or, with Command, in a tab
+    // behind the one shown, as a link is in a browser, and with Shift in a window of its own.
+    void ClickFolder(string folder, InputEvent input)
+    {
+        if (input.Modifiers.HasFlag(InputModifiers.Command))
+        {
+            AddTab(folder);
+            return;
+        }
+
+        if (input.Modifiers.HasFlag(InputModifiers.Shift) &&
+            Windows != null)
+        {
+            Windows.New(this, folder);
+            return;
+        }
+
+        Navigate(folder);
+    }
+
+    // The menu of a folder of the sidebar or of the address bar: it in a tab or a window of its
+    // own, in Finder or the Terminal, and pinned or not.
+    void FolderMenu(Hit hit, InputEvent input)
     {
         var folder = hit.Path;
         var recent = hit.Item is TreeRow {Section: recentSection, Node.Depth: 0};
+
+        // A zip, or a folder in one, is a folder to nothing but Lode.
+        var inZip = Zip.IsArchivePath(folder);
         var items = new List<MenuEntry>
         {
             new(1, "Open in New Tab"),
+            new(7, "Open in New Window", Disabled: Windows == null),
             MenuEntry.Line(),
-            new(2, "Reveal in Finder"),
-            new(3, "Open in Terminal"),
+            new(2, "Reveal in Finder", Disabled: inZip),
+            new(3, "Open in Terminal", Disabled: inZip),
             new(4, "Copy Path"),
             MenuEntry.Line(),
-            new(5, PinTitle(IsPinned(folder)))
+            new(5, PinTitle(IsPinned(folder)), Disabled: inZip)
         };
         if (recent)
         {
@@ -588,11 +612,14 @@ sealed partial class Browser
             case 1:
                 Show(AddTab(folder));
                 break;
+            case 7:
+                Windows?.New(this, folder);
+                break;
             case 2:
                 head.Reveal(folder);
                 break;
             case 3:
-                head.OpenTerminal(folder);
+                OpenTerminal(folder);
                 break;
             case 4:
                 head.CopyText(folder);

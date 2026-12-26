@@ -19,10 +19,71 @@ sealed partial class Browser
         History
     }
 
+    // How much room there is beside the sidebar for Changes to show without being asked for:
+    // enough for the rows to still have over half of it.
+    const float roomForOffered = 700;
+
+    // The pane asked for, or none.
+    GitPane paneAsked;
+
     /// <summary>
-    /// The pane shown, for whichever tab is in front.
+    /// Whether Changes shows by itself in a repository, until it is put away, as the windows of
+    /// Lode running have it: who has just made a repository, with nothing committed yet, sees
+    /// what is to be. Not a window on its own, as a test of one is.
     /// </summary>
-    public GitPane Pane { get; private set; }
+    public bool OffersChanges { get; set; }
+
+    /// <summary>
+    /// The pane shown, for whichever tab is in front: the one asked for, or Changes, in a
+    /// repository, where there is room for it beside the rows.
+    /// </summary>
+    public GitPane Pane
+    {
+        get
+        {
+            if (paneAsked == GitPane.None &&
+                Size.Width - ListLeft < roomForOffered)
+            {
+                return GitPane.None;
+            }
+
+            return PaneToRead;
+        }
+    }
+
+    // The pane shown, were there room for it: read for even where there isn't, as the window can
+    // be made wider without anything being read again.
+    GitPane PaneToRead
+    {
+        get
+        {
+            if (paneAsked == GitPane.None &&
+                OffersChanges &&
+                !settings.GitPanePutAway &&
+                Tabs.Count > 0 &&
+                Tab is {Found: null, Git.Repo: not null})
+            {
+                return GitPane.Changes;
+            }
+
+            return paneAsked;
+        }
+    }
+
+    // A pane asked for, or, with none, put away, which is kept: Changes put away doesn't come
+    // back by itself, in this repository or another, until a pane is asked for again.
+    void AskForPane(GitPane pane)
+    {
+        paneAsked = pane;
+        var away = pane == GitPane.None;
+        if (settings.GitPanePutAway != away)
+        {
+            settings.GitPanePutAway = away;
+            settings.Save();
+        }
+
+        Dirty = true;
+    }
 
     /// <summary>
     /// What the panes last read of a repository, and where each was left in it: kept for each
@@ -44,9 +105,23 @@ sealed partial class Browser
         public int ChangesFirst { get; set; }
 
         /// <summary>
-        /// The file of Changes picked, by its path.
+        /// The files of Changes picked, by their paths.
         /// </summary>
-        public string? PickedPath { get; set; }
+        public HashSet<string> PickedPaths { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The file of Changes the keyboard is on, whose diff is shown, and the one a run of
+        /// them picked with Shift is from.
+        /// </summary>
+        public string? FocusPath { get; set; }
+
+        public string? AnchorPath { get; set; }
+
+        /// <summary>
+        /// How many lines of Changes fitted when it was last drawn: what a file is brought into
+        /// view by.
+        /// </summary>
+        public int ChangesFit { get; set; }
 
         /// <summary>
         /// The diff shown in place of the rows: of the file picked in Changes, or of one the
@@ -168,15 +243,16 @@ sealed partial class Browser
     {
         if (Pane == pane)
         {
-            Pane = GitPane.None;
-            Dirty = true;
+            AskForPane(GitPane.None);
             return;
         }
 
-        Pane = pane;
+        AskForPane(pane);
         ShowingOptions = false;
+
+        // Asked for, the keys are for it: down picks the first file.
+        paneKeys = true;
         ReadPane(Tab);
-        Dirty = true;
     }
 
     /// <summary>
@@ -185,15 +261,20 @@ sealed partial class Browser
     /// </summary>
     void ReadPane(BrowserTab tab)
     {
-        if (Pane == GitPane.None ||
-            Tabs.Count == 0 ||
+        if (Tabs.Count == 0 ||
             tab != Tab ||
             tab.Git.Repo is not { } repo)
         {
             return;
         }
 
-        if (Pane == GitPane.Changes)
+        var pane = PaneToRead;
+        if (pane == GitPane.None)
+        {
+            return;
+        }
+
+        if (pane == GitPane.Changes)
         {
             ReadChanges(repo);
             return;
@@ -322,7 +403,7 @@ sealed partial class Browser
 
                 return;
             case HitKind.PaneClose:
-                Pane = GitPane.None;
+                AskForPane(GitPane.None);
                 return;
             case HitKind.Pane:
                 return;
@@ -351,8 +432,22 @@ sealed partial class Browser
         switch (hit.Item)
         {
             case Change change when hit.Kind is HitKind.PaneLine or HitKind.PaneTick:
-                state.PickedPath = change.Path;
-                ChangeMenu(repo, state, change, input);
+                // On one of several picked the menu is for them all, and on another for it alone.
+                if (!state.PickedPaths.Contains(change.Path))
+                {
+                    PickChange(state, change.Path);
+                }
+
+                var picked = PickedChanges(state);
+                if (picked.Select(_ => _.Path).Distinct().Count() > 1)
+                {
+                    SeveralChangesMenu(repo, state, picked, input);
+                }
+                else
+                {
+                    ChangeMenu(repo, state, change, input);
+                }
+
                 break;
             case GitStashes.Stash stash:
                 StashMenu(repo, state, stash, input);

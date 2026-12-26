@@ -909,6 +909,28 @@ public class OptionsFormTests
         await Assert.That(((CheckBox) already.Controls.Find("pushWithoutAsking", true)[0]).Checked).IsTrue();
     }
 
+    // Off by default, every file starting ticked, as GitHub Desktop has them.
+    [Test]
+    public async Task TickingStartWithNoFileTickedChangesTheSetting()
+    {
+        using var scratch = new RegistryScratch();
+        var settings = new Settings();
+        using var form = Show(scratch.Replacement(), settings);
+        var box = (CheckBox) form.Controls.Find("changesStartUnticked", true)[0];
+        var before = (box.Checked, settings.ChangesStartUnticked);
+
+        box.Checked = true;
+
+        using var already = Show(scratch.Replacement(), new()
+        {
+            ChangesStartUnticked = true
+        });
+
+        await Assert.That(before).IsEqualTo((false, false));
+        await Assert.That(settings.ChangesStartUnticked).IsTrue();
+        await Assert.That(((CheckBox) already.Controls.Find("changesStartUnticked", true)[0]).Checked).IsTrue();
+    }
+
     // What Git purge keeps shows as set, a space between patterns, and changes as each key is
     // typed, however many spaces are between them; emptied, purge keeps nothing.
     [Test]

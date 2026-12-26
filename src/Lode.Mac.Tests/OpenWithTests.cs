@@ -14,7 +14,7 @@ public class OpenWithTests
 
         await Assert.That(window.Head.Log).IsEquivalentTo(
         [
-            "menu: Open | Open With | TextEdit (default) | Xcode | Preview | - | Other… | - | Reveal in Finder | Open in Terminal | Copy Path | - | Compress “notes.txt” | - | Rename… | Move to Trash",
+            "menu: Open | Open With | TextEdit (default) | Xcode | Preview | - | Other… | - | Reveal in Finder | Open in Terminal | Copy Path | - | Compress “notes.txt” | - | Rename… | Move to Trash | - | Command Palette…",
             "open with Xcode.app: notes.txt"
         ]);
     }

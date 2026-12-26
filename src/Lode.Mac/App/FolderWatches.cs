@@ -2,7 +2,8 @@
 /// Watches each tab's folder, so a file made, renamed or deleted by something else shows
 /// without Refresh being asked for. The folder itself and not what is under it: its rows are
 /// all that is listed. But for a repository's root with files promoted to it, which are a
-/// folder down: that is watched all through, for changes to those alone.
+/// folder down: that is watched all through, for changes to those alone. And, in a repository,
+/// for what git keeps of it, so what is done to it in a terminal shows too.
 /// </summary>
 sealed class FolderWatches(Browser browser, MainQueue queue) : IDisposable
 {
@@ -31,6 +32,13 @@ sealed class FolderWatches(Browser browser, MainQueue queue) : IDisposable
             CodeCommands.IsRepo(folder))
         {
             Add(watching, folder, true, _ => promoted.Promotes(folder, _));
+        }
+
+        // Where git keeps what is staged, which commit is checked out and the branches: a file
+        // staged in a terminal changes nothing in the folder itself.
+        foreach (var (git, beneath) in GitFolders.Of(folder))
+        {
+            Add(watching, git, beneath, _ => GitFolders.Matters(git, _));
         }
 
         // Raised on a thread of the watcher's own, so the model is told on the main thread.
@@ -62,6 +70,26 @@ sealed class FolderWatches(Browser browser, MainQueue queue) : IDisposable
                     }
                 }
 
+                // The folder made a repository, by git init in a terminal: what git keeps of it is
+                // there to be watched from now on, its refs a moment after the rest.
+                void Created(object sender, FileSystemEventArgs change)
+                {
+                    if (Path.GetFileName(change.FullPath) is ".git" or "refs" &&
+                        Locations.Same(Path.GetDirectoryName(change.FullPath), path))
+                    {
+                        queue.Post(() =>
+                        {
+                            if (watchers.TryGetValue(tab, out var current) &&
+                                current == to)
+                            {
+                                Watch(tab);
+                                browser.Changed(tab);
+                            }
+                        });
+                    }
+                }
+
+                watcher.Created += Created;
                 watcher.Created += Changed;
                 watcher.Deleted += Changed;
                 watcher.Changed += Changed;

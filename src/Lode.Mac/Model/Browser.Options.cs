@@ -35,6 +35,8 @@ sealed partial class Browser
         MinPublishAge,
         PurgePermanently,
         PurgeKeeps,
+        ChangesStartUnticked,
+        TerminalApp,
         LodeApp,
         GitHubDesktopLinks,
         VisualStudioLinks,
@@ -121,7 +123,9 @@ sealed partial class Browser
             new(Option.FetchEvery, "Fetch every", "How long a repository goes between background fetches.", Minutes(BackgroundFetch.Interval(settings))),
             new(Option.MinPublishAge, "NuGet minimum publish age", "How long a version has been out before Update NuGet Packages moves to it, where nuget.config sets none.", NugetPreview.AgeText(settings.NuGetMinPublishAgeHours)),
             new(Option.PurgePermanently, "Purge deletes for good", "Git Purge offers deleting outright first, rather than moving what it finds to the Trash.", On: settings.PurgePermanently),
-            new(Option.PurgeKeeps, "Purge keeps", "What Git Purge leaves, though git doesn’t track it: patterns as .gitignore has them.", string.Join(' ', settings.PurgeKeeps))
+            new(Option.PurgeKeeps, "Purge keeps", "What Git Purge leaves, though git doesn’t track it: patterns as .gitignore has them.", string.Join(' ', settings.PurgeKeeps)),
+            new(Option.ChangesStartUnticked, "Changes start unticked", "No file goes in a commit until it is ticked, or staged. Otherwise all do until one is staged.", On: settings.ChangesStartUnticked),
+            new(Option.TerminalApp, "Terminal", "The app Open in Terminal opens a folder in.", TerminalText())
         ];
     }
 
@@ -312,6 +316,14 @@ sealed partial class Browser
                 break;
             case Option.PurgeKeeps:
                 ChoosePurgeKeeps();
+                break;
+            case Option.ChangesStartUnticked:
+                // Read again for the ticks nobody has set to be as it says.
+                settings.ChangesStartUnticked = !settings.ChangesStartUnticked;
+                ReadPane(Tab);
+                break;
+            case Option.TerminalApp:
+                ChooseTerminal(input);
                 break;
             case Option.LodeApp:
                 ClickApp();

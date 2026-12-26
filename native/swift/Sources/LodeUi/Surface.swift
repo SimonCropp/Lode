@@ -30,12 +30,19 @@ final class Surface: NSObject {
         self.size = size
     }
 
+    /// A window is never one of AppKit's tabs, though System Settings prefers them: see
+    /// `Runtime.refuseTabs`.
+    static func refuseTabs(_ window: NSWindow) {
+        window.tabbingMode = .disallowed
+    }
+
     /// Makes the window and shows it, in front of whatever else is open.
     func open(title: String, placement: LodePlacement?) {
         let view = CanvasView(surface: self, frame: NSRect(origin: .zero, size: size))
         let delegate = WindowDelegate(surface: self)
         let window = HeadWindow.make(view: view, size: size, title: title, delegate: delegate)
         window.minSize = NSSize(width: 560, height: 320)
+        Surface.refuseTabs(window)
         if let placement, placement.known != 0 {
             _ = WindowPlacement.restore(
                 window,

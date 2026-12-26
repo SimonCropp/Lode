@@ -62,6 +62,11 @@ sealed partial class Browser
         /// What the rows have of what the find bar looks for. Null with nothing looked for.
         /// </summary>
         public DiffFound? Found { get; init; }
+
+        /// <summary>
+        /// The rows picked. Null with none.
+        /// </summary>
+        public DiffRun? Run { get; init; }
     }
 
     // What a run of a line's code is built in, a character at a time.
@@ -125,6 +130,7 @@ sealed partial class Browser
         var fit = Math.Max(1, (int) ((code.Right - code.Content - 4) / character));
         shown.Left = Math.Clamp(shown.Left, 0, Math.Max(0, layout.Widest + 1 - fit));
         shown.RowsFit = visible;
+        shown.RowsTop = area.Y;
         shown.ColumnsFit = fit;
         var found = FoundIn(shown, layout);
         var paint = new DiffPaint
@@ -138,7 +144,8 @@ sealed partial class Browser
             Left = shown.Left,
             Fit = fit,
             Arrows = layout.Lines != null && layout.Hunks.Any(_ => _.Expansion != HunkExpansion.None),
-            Found = found
+            Found = found,
+            Run = shown.Run
         };
         for (var index = shown.First; index < Math.Min(rows.Count, shown.First + visible); index++)
         {
@@ -188,6 +195,12 @@ sealed partial class Browser
     {
         var palette = Palette;
         canvas.Fill(line, palette.Chrome);
+        if (paint.Run is { } run &&
+            run.Has(index))
+        {
+            canvas.Fill(line, PickedLine);
+        }
+
         if (paint.Picks is { } picks)
         {
             var lines = PickableOf(hunk);
@@ -268,6 +281,14 @@ sealed partial class Browser
             }
         }
 
+        // Picked, of one row the side it was picked on, and of several both.
+        if (paint.Run is { } run &&
+            run.Has(index) &&
+            (run.Several || !paint.Layout.Split || run.Old == old))
+        {
+            canvas.Fill(bounds, PickedLine);
+        }
+
         // What the find bar found of the line, over what changed of it: the old side's of a
         // line both sides have is the new side's too.
         if (paint.Found is { } found &&
@@ -331,6 +352,9 @@ sealed partial class Browser
         DrawCode(canvas, paint, hunk, line, old, code);
         hits.Add(new(bounds, HitKind.DiffRow, index, Tab: paint.Tab, Item: old));
     }
+
+    // Over a line picked: the accent, thin enough for the line's own colour to be told through it.
+    uint PickedLine => Palette.Accent & 0x00FFFFFF | 0x38000000;
 
     void DrawLineNumber(Canvas canvas, DiffPaint paint, float x, float y, int? number)
     {

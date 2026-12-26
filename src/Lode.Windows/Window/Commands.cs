@@ -314,8 +314,10 @@ sealed class Commands
         Add("About Lode", ShowAbout);
         Add("Exit Lode", MainForm.RequestExit);
 
-        // A view command named as a window one (New folder, say) would only repeat it.
+        // A view command named as a window one (New folder, say) would only repeat it, and the
+        // palette is what is open.
         return commands
+            .Where(_ => _.Name != FolderView.PaletteText)
             .DistinctBy(_ => _.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
     }

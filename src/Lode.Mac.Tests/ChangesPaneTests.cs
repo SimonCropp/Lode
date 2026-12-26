@@ -330,7 +330,7 @@ public class ChangesPaneTests
 
         window.RightClickAt(window.Find("src/app.cs", last: true));
 
-        await Assert.That(window.Head.Log).IsEquivalentTo(["menu: Discard Changes… | Stash All Changes… | - | Open | Reveal in Finder | Copy Path | - | Ignore File | Ignore All .cs Files | Ignore Folder “src”"]);
+        await Assert.That(window.Head.Log).IsEquivalentTo(["menu: Stage | Unstage (greyed) | - | Discard Changes… | Stash All Changes… | - | Open | Reveal in Finder | Copy Path | - | Ignore File | Ignore All .cs Files | Ignore Folder “src”"]);
     }
 
     [Test]

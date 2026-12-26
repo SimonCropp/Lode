@@ -101,7 +101,16 @@ sealed class BrowserWindows
                 last = new(settings.Left, settings.Top, settings.Width, settings.Height);
             }
 
-            Add(last).Open(paths);
+            var first = Add(last);
+            first.Open(paths);
+
+            // A new install, asked once: there is a settings file from here on.
+            if (settings.FirstStart)
+            {
+                settings.FirstStart = false;
+                first.AskFirstSettings();
+            }
+
             return;
         }
 
@@ -134,6 +143,7 @@ sealed class BrowserWindows
     {
         var browser = open(place);
         browser.Windows = this;
+        browser.OffersChanges = true;
         browser.Placement ??= place;
         windows.Add(browser);
         return browser;

@@ -435,6 +435,18 @@ sealed class Settings
     public bool DiffHideWhitespace { get; set; }
     public bool DiffWrap { get; set; }
 
+    // On a Mac, where Changes shows by itself in a repository, whether it was put away, which
+    // keeps it so until a pane is asked for again.
+    public bool GitPanePutAway { get; set; }
+
+    // The app Open in Terminal opens a folder in on a Mac, by its path. Null for macOS's own.
+    public string? TerminalApp { get; set; }
+
+    // With nothing staged, the files in Changes start unticked, for each to be picked for the
+    // commit, rather than all ticked, as GitHub Desktop's do. With anything staged, what is
+    // starts ticked and the rest doesn't, either way. See CommitDrafts.
+    public bool ChangesStartUnticked { get; set; }
+
     // The Azure DevOps organizations added in Clone, to list the repositories of beside those of
     // the organizations the code folder has clones from.
     public List<string> AzureDevOpsOrganizations { get; set; } = [];

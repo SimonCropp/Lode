@@ -60,6 +60,95 @@ public class GitChangesTests
         await Assert.That(changes.Branch).IsNull();
     }
 
+    // What is staged of each file, and what isn't: both, of one changed again since.
+    [Test]
+    public async Task ParseSaysWhatIsStaged()
+    {
+        var output = string.Join(
+            '\0',
+            "1 .M N... 100644 100644 100644 aaa bbb changed.aleph",
+            "1 M. N... 100644 100644 100644 aaa bbb staged.aleph",
+            "1 MM N... 100644 100644 100644 aaa bbb both.aleph",
+            "2 R. N... 100644 100644 100644 aaa bbb R100 to.beta",
+            "from.beta",
+            "? new.aleph",
+            "");
+
+        var changes = GitChanges.Parse(output, merging: false);
+
+        await Assert.That(changes.Files.Select(_ => $"{_.Path} {_.Staged} {_.Unstaged}"))
+            .IsEquivalentTo(
+                [
+                    "changed.aleph False True",
+                    "staged.aleph True False",
+                    "both.aleph True True",
+                    "to.beta True False",
+                    "new.aleph False True"
+                ]);
+    }
+
+    // Before the first commit there is nothing to put a file back to but git not knowing it, so
+    // taking it out of what is staged is another command, which mustn't delete the file.
+    [Test]
+    [Arguments(true)]
+    [Arguments(false)]
+    public async Task StagesAndUnstages(bool hasCommits)
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.At("Repo");
+        if (hasCommits)
+        {
+            repo = scratch.CreateRepo("Repo");
+        }
+        else
+        {
+            Directory.CreateDirectory(repo);
+            Git(repo, "init", "--initial-branch=main");
+        }
+
+        // As a pattern, the first is the second too.
+        await File.WriteAllTextAsync(Path.Combine(repo, "[o]ne.txt"), "bracketed");
+        await File.WriteAllTextAsync(Path.Combine(repo, "one.txt"), "one");
+
+        List<Change> Bracketed() =>
+            GitChanges.Read(repo, Cancel.None)!.Files
+                .Where(_ => _.Path == "[o]ne.txt")
+                .ToList();
+
+        string Staged() =>
+            Git(repo, "diff", "--cached", "--name-only");
+
+        await Assert.That(GitChanges.Stage(repo, Bracketed(), Cancel.None).Succeeded).IsTrue();
+        await Assert.That(Staged()).IsEqualTo("[o]ne.txt");
+
+        // Changed since, it still comes out, and stays as it is on disk.
+        await File.WriteAllTextAsync(Path.Combine(repo, "[o]ne.txt"), "changed since");
+        await Assert.That(GitChanges.Unstage(repo, Bracketed(), hasCommits, Cancel.None).Succeeded).IsTrue();
+        await Assert.That(Staged()).IsEqualTo("");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "[o]ne.txt"))).IsEqualTo("changed since");
+
+        // With nothing to do, nothing is done, rather than all of it.
+        await Assert.That(GitChanges.Stage(repo, [], Cancel.None).Succeeded).IsTrue();
+        await Assert.That(Staged()).IsEqualTo("");
+    }
+
+    // One deleted is staged as gone, and staged again with another isn't refused for it.
+    [Test]
+    public async Task StagesADeletion()
+    {
+        using var scratch = new Scratch();
+        var repo = scratch.CreateRepo("Repo");
+        File.Delete(Path.Combine(repo, "tracked.txt"));
+        GitChanges.Stage(repo, GitChanges.Read(repo, Cancel.None)!.Files, Cancel.None);
+        await File.WriteAllTextAsync(Path.Combine(repo, "new.txt"), "new");
+
+        var result = GitChanges.Stage(repo, GitChanges.Read(repo, Cancel.None)!.Files, Cancel.None);
+
+        await Assert.That(result.Succeeded).IsTrue();
+        await Assert.That(Git(repo, "diff", "--cached", "--name-status", "--no-renames").Split('\n').Select(_ => _.Replace('\t', ' ').Trim()))
+            .IsEquivalentTo(["A new.txt", "D tracked.txt"]);
+    }
+
     // Where git can't read what is uncommitted, what it said, for Changes to show in place of the
     // files, with nothing else read; Read, for the rest, has nothing. Of a .git file pointing
     // nowhere, git before 2.56 says it isn't a repository, naming where it points; from 2.56,
@@ -952,7 +1041,7 @@ public class GitChangesTests
 
         var result = GitChanges.Commit(repo, [renamed], merging: false, "Renamed and edited", Cancel.None);
 
-        await Assert.That(renamed).IsEqualTo(new("renamed.txt", "tracked.txt", GitChange.Modified));
+        await Assert.That(renamed).IsEqualTo(new("renamed.txt", "tracked.txt", GitChange.Modified) {Staged = true, Unstaged = true});
         await Assert.That(ChangeRows.Describe(renamed)).IsEqualTo("renamed.txt, modified, renamed from tracked.txt");
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Git(repo, "ls-tree", "-r", "--name-only", "HEAD")).IsEqualTo("renamed.txt");
@@ -1035,7 +1124,7 @@ public class GitChangesTests
 
         var result = GitChanges.Commit(repo, [renamed], merging: false, "Rename", Cancel.None);
 
-        await Assert.That(renamed).IsEqualTo(new("Tracked.txt", "tracked.txt", GitChange.Renamed));
+        await Assert.That(renamed).IsEqualTo(new("Tracked.txt", "tracked.txt", GitChange.Renamed) {Staged = true});
         await Assert.That(result.Succeeded).IsTrue();
         await Assert.That(Git(repo, "ls-tree", "-r", "--name-only", "HEAD")).IsEqualTo("Tracked.txt");
         await Assert.That(Git(repo, "show", "HEAD:Tracked.txt")).IsEqualTo("original");

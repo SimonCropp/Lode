@@ -36,6 +36,15 @@ Type a summary, and a description if you like, from the button beside the summar
  * They go in the commit as `Co-authored-by:` trailers, after a blank line, as git and GitHub read them.
  * Commit waits while one typed isn't `Name <email>` yet.
 
+Every file starts ticked. Once anything is staged, by `git add` in a terminal say, only what is staged is ticked, as `git commit` would take it, and a tick you set yourself stays as you set it. **Start with no file ticked**, on the **Code** page of **Options**, has none ticked but what is staged. A file only partly staged is ticked whole: pick its lines in the [diff](#pick-lines) for a part of it.
+
+A file's right-click menu in the folder list has a **Git** submenu, in a repository in the code folder:
+
+ * **Stage** and **Unstage**, for the files selected.
+ * **Commit…**, which ticks them alone and shows Changes, for a summary to be typed.
+ * **Discard changes…**, having asked, the files as they were going to the Recycle Bin first.
+ * **Ignore**, for files git doesn't track.
+
 Then **Commit to** the branch (Ctrl+Enter): only the ticked files go in, and what else is staged stays staged. Once it is in, the summary, description and co-authors are cleared, but for one typed over while it was under way, held by a slow hook say, the next message begun, which is kept. A commit under way holds back Commit in its own repository only.
 
 Part way through a merge, or a revert, everything is committed. The summary starts as the first line of git's message for it and the description as the rest, a revert's `This reverts commit` or the commits merged in as `merge.log` lists them, less the lines git comments out, so the commit keeps the whole message.
@@ -159,7 +168,7 @@ Code in github.com's colours:
 
 ### <a id="pick-lines"></a>Pick lines to commit
 
-In an uncommitted change, click a line's numbers, or drag down them, to leave it out of the commit or put it back; the strip beside the numbers does a run of changes at once. The file's tick shows a dash while only some of its lines go in, and Commit takes only those: the rest stay changed, and whatever else was staged stays staged.
+In an uncommitted change, click a line's numbers, or drag down them, to leave it out of the commit or put it back; the strip beside the numbers does a run of changes at once. Shift+click takes every line from the one clicked last. With lines selected in the text, Space, or **Leave lines out of the commit** in the right-click menu, does them all, and again puts them back. The file's tick shows a dash while only some of its lines go in, and Commit takes only those: the rest stay changed, and whatever else was staged stays staged.
 
 Lines aren't picked with whitespace hidden, part way through a merge, or in a renamed file, which goes in whole. Should the file change after its lines were picked, nothing is committed, and it is ticked whole again.
 

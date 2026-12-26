@@ -192,6 +192,27 @@ final class RuntimeTests: XCTestCase {
         XCTAssertTrue(Polled().events.isEmpty)
     }
 
+    /// AppKit's tab bar, from its own View > Show Tab Bar, was an empty strip over Lode's tabs.
+    func testAppKitGivesNoWindowTabsOfItsOwn() {
+        let before = NSWindow.allowsAutomaticWindowTabbing
+        defer {
+            NSWindow.allowsAutomaticWindowTabbing = before
+        }
+
+        NSWindow.allowsAutomaticWindowTabbing = true
+        Runtime.refuseTabs()
+        XCTAssertFalse(NSWindow.allowsAutomaticWindowTabbing)
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true)
+        window.isReleasedWhenClosed = false
+        Surface.refuseTabs(window)
+        XCTAssertEqual(window.tabbingMode, .disallowed)
+    }
+
     func testWhatToCallForAResizeAndAtTheSessionsEndIsKept() {
         lodeOnResize { _, _, _ in }
         lodeOnSessionEnd { }

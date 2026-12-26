@@ -40,6 +40,75 @@ public class DiffViewTests
         await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(9);
     }
 
+    // Shift with a click on the numbers, after one without: every line from the one to the other
+    // is left out, as the first was, and a second Shift-click further goes from the same line.
+    [Test]
+    public async Task ShiftPicksEveryLineFromTheOneBefore()
+    {
+        var repo = Unique();
+        using var stub = DiffSample.Stub();
+        using var view = await Shown(new(repo, DiffSample.File));
+        var canvas = view.Canvas;
+        var deleted = canvas.Rows.ToList().FindIndex(_ => _.Kind == DiffRowKind.Deleted);
+        await Assert.That(canvas.ExtendDrag(deleted)).IsFalse();
+        await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(9);
+
+        canvas.StartDrag(deleted, right: false, Point.Empty);
+        End(canvas);
+        await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(8);
+
+        await Assert.That(canvas.ExtendDrag(deleted + 2)).IsTrue();
+        End(canvas);
+        await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(6);
+
+        canvas.ExtendDrag(deleted + 3);
+        End(canvas);
+        await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(5);
+        await Assert.That(CommitDrafts.Of(repo).TickOf(DiffSample.File.Path)).IsNull();
+    }
+
+    // Lines selected in the text are left out together with Space, and put back by it, and the
+    // menu has the same, saying which it does. With nothing selected there is nothing to pick.
+    [Test]
+    public async Task SelectedLinesArePickedTogether()
+    {
+        var repo = Unique();
+        using var stub = DiffSample.Stub();
+        using var view = await Shown(new(repo, DiffSample.File));
+        var canvas = view.Canvas;
+        var added = canvas.Rows.ToList().FindIndex(_ => _.Kind == DiffRowKind.Deleted) + 1;
+        await Assert.That(canvas.PickSelected()).IsFalse();
+
+        canvas.Select(new(added, 0), new(added + 2, 1), right: false);
+        await Assert.That(canvas.PickSelected()).IsTrue();
+        await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(6);
+        await Assert.That(CommitDrafts.Of(repo).TickOf(DiffSample.File.Path)).IsNull();
+
+        canvas.MenuCommands(added, right: false).Single(_ => _?.Text == "Include 3 lines in the commit")!.Action();
+        await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(9);
+
+        canvas.MenuCommands(added, right: false).Single(_ => _?.Text == "Leave 3 lines out of the commit")!.Action();
+        await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(6);
+
+        // One opened on a diff since read again, changed, picks none of the new one's lines.
+        var stale = canvas.MenuCommands(added, right: false).Single(_ => _?.Text == "Include 3 lines in the commit")!;
+        using (DiffSample.Stub(DiffSample.MoreAdded))
+        {
+            view.Show(new(repo, DiffSample.File));
+            await Read(view);
+        }
+
+        var before = canvas.Picks!.PickedCount;
+        stale.Action();
+        await Assert.That(canvas.Picks!.PickedCount).IsEqualTo(before);
+    }
+
+    // The mouse let go of, which a drag ends at.
+    static void End(DiffCanvas canvas) =>
+        typeof(DiffCanvas)
+            .GetMethod("OnMouseCaptureChanged", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(canvas, [EventArgs.Empty]);
+
     // The same file shown in another window too, minimized say, which hasn't read it since it
     // changed: lines picked of the diff it is now are still picked. What shows the older diff
     // took them for lines picked of a diff changed since, and forgot them, for every window:

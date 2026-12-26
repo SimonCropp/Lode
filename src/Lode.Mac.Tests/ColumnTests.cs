@@ -166,7 +166,7 @@ public class ColumnTests
 
         window.Browser.Handle(new(InputKind.RightDown, X: 600, Y: 500));
 
-        await Assert.That(window.Head.Log[0]).EndsWith("Sort By | Name | Git | Date Modified | Age | Kind | Size (ticked)");
+        await Assert.That(window.Head.Log[0]).EndsWith("Sort By | Name | Git | Date Modified | Age | Kind | Size (ticked) | - | Command Palette…");
     }
 
     [Test]

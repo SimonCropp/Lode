@@ -1297,6 +1297,7 @@ public class ScreenshotTests
     public async Task DraggingATabOffTheRow()
     {
         using var window = Open();
+        window.Settings.GitPanePutAway = true;
         using var windows = new TestWindows(window);
         OpenTabs(window);
         var tab = window.Find("docs", last: true);
@@ -1328,6 +1329,7 @@ public class ScreenshotTests
     public async Task ATabDraggedOverFromAnotherWindow()
     {
         using var window = Open();
+        window.Settings.GitPanePutAway = true;
         using var windows = new TestWindows(window);
         OpenTabs(window);
         window.Run(Browser.Command.NewWindow);

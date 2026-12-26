@@ -351,6 +351,9 @@ public class DiffViewTests
         await Assert.That(First()).IsEqualTo("  [checkmark]  @@ -0,0 +1,200 @@");
         await Assert.That(window.Browser.Draw().Scrollers.Any(_ => _.Id == 9)).IsTrue();
 
+        // With the keyboard on the diff: on the files of Changes, the arrows go down those.
+        window.Click("row 1");
+
         window.Key(KeyCodes.Down);
         await Assert.That(First()).IsEqualTo("  [checkmark]  1  +  row 1");
 
@@ -388,6 +391,9 @@ public class DiffViewTests
         window.Click("readme.md");
         window.Run(Browser.Command.ShowChanges);
         window.Click("poem.txt", last: true);
+
+        // The keyboard on the diff, not on the files of Changes, which Return opens.
+        window.Click("line two");
 
         window.Run(Browser.Command.Trash);
         window.Key(KeyCodes.Return);

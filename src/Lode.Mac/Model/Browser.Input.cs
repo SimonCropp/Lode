@@ -27,7 +27,7 @@ sealed partial class Browser
                 {
                     ResizeTree(input.X);
                 }
-                else
+                else if (!DragDiff(input))
                 {
                     DragTab(input);
                 }
@@ -40,6 +40,7 @@ sealed partial class Browser
                 }
 
                 resizingTree = false;
+                diffPress = null;
                 DropTab();
                 pressedTab = null;
                 draggingTab = false;
@@ -212,6 +213,10 @@ sealed partial class Browser
             TypingIn = Typing.Rows;
         }
 
+        // The arrows are for whichever was clicked last: the files of Changes, or the rows or the
+        // diff.
+        paneKeys = IsPane(hit.Kind);
+
         if (hit.Kind is HitKind.FoundRow or HitKind.FoundArea or HitKind.FoundButton)
         {
             ClickFound(hit, input);
@@ -222,7 +227,7 @@ sealed partial class Browser
         {
             if (hit.Tab == Tab)
             {
-                ClickDiff(hit);
+                ClickDiff(hit, input);
             }
 
             return;
@@ -313,7 +318,7 @@ sealed partial class Browser
                 break;
             case HitKind.Crumb:
             case HitKind.Place:
-                Navigate(hit.Path);
+                ClickFolder(hit.Path, input);
                 break;
             case HitKind.Fetch:
                 Run(Command.Fetch);
@@ -497,6 +502,13 @@ sealed partial class Browser
             return;
         }
 
+        // The files of Changes, where that is what was clicked last: the arrows go down them, each
+        // one's diff shown as it is come to, and the rest of the keys are still the diff's.
+        if (ChangesKey(input))
+        {
+            return;
+        }
+
         // A diff first: one can be over Find Results, of what Replace would make of a file.
         if (ShownDiff is { } diff)
         {
@@ -671,7 +683,12 @@ sealed partial class Browser
         NewWindow,
         CloseWindow,
         MoveTabToNewWindow,
-        OpenInEditor
+        OpenInEditor,
+        StagePicked,
+        UnstagePicked,
+        CommitPicked,
+        DiscardPicked,
+        IgnorePicked
     }
 
     static bool IsPane(HitKind kind) =>
@@ -735,6 +752,9 @@ sealed partial class Browser
             case MenuEntry.Copy when tab.Found is { } copied:
                 head.CopyText(copied.Results.ToText());
                 break;
+            // The lines picked in a diff, as text.
+            case MenuEntry.Copy when CopyDiffLines():
+                break;
             // Edit > Copy with the rows under the keyboard: the files picked, as files, with
             // their paths as text.
             case MenuEntry.Copy:
@@ -754,6 +774,8 @@ sealed partial class Browser
                 break;
             case MenuEntry.Redo:
                 Redo();
+                break;
+            case MenuEntry.SelectAll when PickAllChanges():
                 break;
             case MenuEntry.SelectAll when !ShowingOptions && !ShowingDiff:
                 tab.Selected.UnionWith(tab.Entries.Select(_ => _.FullPath));
@@ -874,7 +896,7 @@ sealed partial class Browser
                 head.Reveal(Revealed(tab, picked));
                 break;
             case (int) Command.Terminal:
-                head.OpenTerminal(picked is [{ IsDirectory: true } folder] ? folder.FullPath : tab.Folder);
+                OpenTerminal(picked is [{ IsDirectory: true } folder] ? folder.FullPath : tab.Folder);
                 break;
             case (int) Command.NewFolder:
                 NewFolder();
@@ -994,6 +1016,21 @@ sealed partial class Browser
             case (int) Command.CheckForUpdates:
                 CheckForUpdates();
                 break;
+            case (int) Command.StagePicked:
+                StagePicked(tab, picked, true);
+                break;
+            case (int) Command.UnstagePicked:
+                StagePicked(tab, picked, false);
+                break;
+            case (int) Command.CommitPicked:
+                CommitPicked(tab, picked);
+                break;
+            case (int) Command.DiscardPicked:
+                DiscardPicked(tab, picked);
+                break;
+            case (int) Command.IgnorePicked:
+                IgnorePicked(tab, picked);
+                break;
             case (int) Command.Tag:
                 Tag();
                 break;
@@ -1066,7 +1103,8 @@ sealed partial class Browser
                 TabMenu(hit, input);
                 return;
             case HitKind.Place:
-                TreeMenu(hit, input);
+            case HitKind.Crumb when hit.Tab == tab:
+                FolderMenu(hit, input);
                 return;
             case HitKind.Header when hit.Tab == tab:
                 HeaderMenu(input);
@@ -1147,9 +1185,12 @@ sealed partial class Browser
                 items.Add(MenuEntry.Line());
                 AddArchiveMenu(items, picked);
                 items.Add(MenuEntry.Line());
+                AddGitMenu(items, tab, picked);
                 var promoted = picked.Any(_ => _.Promoted);
                 items.Add(new((int) Command.Rename, "Rename…", Disabled: !single || promoted));
                 items.Add(new((int) Command.Trash, "Move to Trash", Disabled: promoted));
+                items.Add(MenuEntry.Line());
+                items.Add(new((int) Command.Palette, "Command Palette…"));
             }
         }
         else if (hit.Kind == HitKind.List && tab.InZip)
@@ -1169,15 +1210,21 @@ sealed partial class Browser
                 new((int) Command.Reveal, "Reveal in Finder"),
                 new((int) Command.Terminal, "Open in Terminal"),
                 new((int) Command.CopyPath, "Copy Path"),
-                MenuEntry.Line(),
+                MenuEntry.Line()
+            ];
+            AddGitMenu(items, tab, []);
+            items.AddRange(
+            [
                 new((int) Command.ToggleHidden, "Show Hidden Files", Checked: settings.ShowHidden),
                 new((int) Command.Refresh, "Refresh"),
                 MenuEntry.Line(),
                 new((int) Command.ViewAsIcons, "as Icons", Checked: ShowsIcons(tab)),
                 new((int) Command.ViewAsList, "as List", Checked: !ShowsIcons(tab)),
                 MenuEntry.Line()
-            ];
+            ]);
             AddSortMenu(items, tab);
+            items.Add(MenuEntry.Line());
+            items.Add(new((int) Command.Palette, "Command Palette…"));
         }
         else
         {

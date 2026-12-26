@@ -21,6 +21,8 @@ sealed partial class Browser
     const int changeUseOurs = 8;
     const int changeUseTheirs = 9;
     const int changeResolved = 10;
+    const int changeStage = 11;
+    const int changeUnstage = 12;
     const int changeIgnoreFolder = 100;
 
     const int stashRestore = 1;
@@ -48,7 +50,7 @@ sealed partial class Browser
                 {
                     state.Changes = read.Changes;
                     var draft = CommitDrafts.Of(repo);
-                    draft.Keep(read.Changes.Files.Select(_ => _.Path));
+                    CommitDrafts.Keep(repo, read.Changes.Files, settings.ChangesStartUnticked);
 
                     // The commit being amended isn't the last any more, committed on or undone
                     // since, so there is nothing to amend.
@@ -69,10 +71,20 @@ sealed partial class Browser
 
                 state.Stashes = read.Stashes;
                 state.ChangesRead = true;
-                if (state.PickedPath is { } picked &&
-                    state.Changes.Files.All(_ => _.Path != picked))
+
+                // One committed or put back since is picked no more.
+                var paths = ChangePaths(state).ToHashSet(StringComparer.Ordinal);
+                state.PickedPaths.IntersectWith(paths);
+                if (state.FocusPath is { } focus &&
+                    !paths.Contains(focus))
                 {
-                    state.PickedPath = null;
+                    state.FocusPath = null;
+                }
+
+                if (state.AnchorPath is { } anchor &&
+                    !paths.Contains(anchor))
+                {
+                    state.AnchorPath = null;
                 }
 
                 ChangesRead(repo, state);
@@ -305,6 +317,7 @@ sealed partial class Browser
         var palette = Palette;
         var lines = ChangeLines(state);
         var shown = Math.Max(0, (int) (area.Height / paneRowHeight));
+        state.ChangesFit = shown;
         state.ChangesFirst = Math.Clamp(state.ChangesFirst, 0, Math.Max(0, lines.Count - shown));
         var scroller = lines.Count > shown ? head.ScrollerWidth : 0;
         var draft = CommitDrafts.Of(repo);
@@ -348,7 +361,7 @@ sealed partial class Browser
     void DrawChange(Canvas canvas, RepoPanes state, CommitDrafts.Draft draft, Change change, RectangleF row)
     {
         var palette = Palette;
-        var selected = state.PickedPath == change.Path;
+        var selected = state.PickedPaths.Contains(change.Path);
         var lit = RectangleF.Inflate(row, -4, -1);
         if (selected)
         {
@@ -437,7 +450,7 @@ sealed partial class Browser
         switch (hit.Kind)
         {
             case HitKind.PaneTick when hit.Item is Change change:
-                draft.SetTick(change.Path, draft.TickOf(change.Path) == false);
+                ClickTick(repo, state, change.Path);
                 return true;
             case HitKind.PaneTickAll:
                 if (state.Changes.Files.Count > 0 &&
@@ -451,14 +464,7 @@ sealed partial class Browser
                 return true;
             case HitKind.PaneLine when hit.Item is Change change:
                 // Picked, a file's diff is shown in place of the rows.
-                state.PickedPath = change.Path;
-                ShowDiff(repo, state, change, null);
-                if (input.Clicks >= 2 &&
-                    change.Kind != GitChange.Deleted)
-                {
-                    head.Open(Path.Combine(repo, change.Path));
-                }
-
+                ClickChange(repo, state, change, input);
                 return true;
             case HitKind.PaneLine when hit.Item is StashHeading:
                 state.StashesShown = !state.StashesShown;
@@ -502,7 +508,7 @@ sealed partial class Browser
 
         if (Pane != GitPane.Changes)
         {
-            Pane = GitPane.Changes;
+            AskForPane(GitPane.Changes);
             ShowingOptions = false;
         }
 
@@ -628,6 +634,7 @@ sealed partial class Browser
         }
 
         Change? stale = null;
+        CommitDrafts.Committing(repo, ticked.Select(_ => _.Path));
         GitIn(
             title,
             repo,
@@ -732,6 +739,10 @@ sealed partial class Browser
         }
         else
         {
+            // Git's own, for who goes between Lode and a terminal: the ticks are all Commit needs.
+            items.Add(new(changeStage, "Stage", Disabled: !change.Unstaged));
+            items.Add(new(changeUnstage, "Unstage", Disabled: !change.Staged));
+            items.Add(MenuEntry.Line());
             items.Add(new(changeDiscard, "Discard Changes…", Disabled: changes.Merging));
             items.Add(new(changeStash, "Stash All Changes…", Disabled: !CanStash(changes)));
             items.Add(MenuEntry.Line());
@@ -762,6 +773,12 @@ sealed partial class Browser
         {
             case changeDiscard:
                 DiscardChanges(repo, state, [change]);
+                break;
+            case changeStage:
+                StageChanges(repo, state, [change], true);
+                break;
+            case changeUnstage:
+                StageChanges(repo, state, [change], false);
                 break;
             case changeStash:
                 StashAll(repo, state);

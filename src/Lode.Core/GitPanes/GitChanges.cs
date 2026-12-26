@@ -6,6 +6,19 @@
 sealed record Change(string Path, string? OldPath, GitChange Kind, Conflict? Conflict = null)
 {
     /// <summary>
+    /// Whether anything of it is staged, git add run on it in a terminal say, whatever has been
+    /// changed since. One in conflict counts as staged, as git holds its commit until it is
+    /// settled.
+    /// </summary>
+    public bool Staged { get; init; }
+
+    /// <summary>
+    /// Whether anything of it is not staged: all of a file git doesn't track, and what was
+    /// changed since the rest was staged.
+    /// </summary>
+    public bool Unstaged { get; init; }
+
+    /// <summary>
     /// A file in conflict whose conflicts are all settled in its text, no markers left, so it can
     /// go in the commit of the merge as it is.
     /// </summary>
@@ -623,7 +636,12 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
             // "1 XY sub mH mI mW hH hI path", X what is staged, Y what isn't, "." for nothing.
             if (entry.StartsWith("1 ", StringComparison.Ordinal))
             {
-                files.Add(new(PathAfter(entry, 8), null, GitState.ChangeOf(entry[2], entry[3])));
+                files.Add(
+                    new(PathAfter(entry, 8), null, GitState.ChangeOf(entry[2], entry[3]))
+                    {
+                        Staged = entry[2] != '.',
+                        Unstaged = entry[3] != '.'
+                    });
                 continue;
             }
 
@@ -647,7 +665,12 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
                     kind = GitChange.Added;
                 }
 
-                files.Add(new(path, old, kind));
+                files.Add(
+                    new(path, old, kind)
+                    {
+                        Staged = entry[2] != '.',
+                        Unstaged = entry[3] != '.'
+                    });
                 continue;
             }
 
@@ -660,13 +683,22 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
                 // none there, which is a deletion as much as one it deleted.
                 var oursDeleted = entry[2] == 'D' || entry.Slice(2, 2) is "UA";
                 var theirsDeleted = entry[3] == 'D' || entry.Slice(2, 2) is "AU";
-                files.Add(new(PathAfter(entry, 10), null, GitChange.Conflicted, new(1, oursDeleted || theirsDeleted, oursDeleted, theirsDeleted)));
+                files.Add(
+                    new(PathAfter(entry, 10), null, GitChange.Conflicted, new(1, oursDeleted || theirsDeleted, oursDeleted, theirsDeleted))
+                    {
+                        Staged = true,
+                        Unstaged = true
+                    });
                 continue;
             }
 
             if (entry.StartsWith("? ", StringComparison.Ordinal))
             {
-                files.Add(new(entry[2..].ToString(), null, GitChange.Untracked));
+                files.Add(
+                    new(entry[2..].ToString(), null, GitChange.Untracked)
+                    {
+                        Unstaged = true
+                    });
             }
         }
 
@@ -1072,6 +1104,70 @@ sealed record GitChanges(string? Branch, bool HasCommits, bool Merging, IReadOnl
                         File.Exists(Path.Combine(repo, _.Replace('/', Path.DirectorySeparatorChar))))
             .Distinct(StringComparer.Ordinal)
             .ToList();
+    }
+
+    /// <summary>
+    /// Stages files as they are on disk, one deleted as gone, as git add does.
+    /// </summary>
+    public static CodeCommands.RepoResult Stage(string repo, IReadOnlyList<Change> changes, Cancel cancel)
+    {
+        // Only those with something left to stage: of one deleted, its deletion staged already,
+        // git knows nothing any more, and refuses the lot for it.
+        var paths = changes
+            .Where(_ => _.Unstaged)
+            .Select(_ => _.Path)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        return WithPaths(repo, paths, file => CodeCommands.GitToItsEnd(repo, cancel, "--literal-pathspecs", "add", "-A", $"--pathspec-from-file={file}", "--pathspec-file-nul"));
+    }
+
+    /// <summary>
+    /// Takes files back out of what is staged, left on disk as they are: as the last commit has
+    /// them, or, before the first, not known to git.
+    /// </summary>
+    public static CodeCommands.RepoResult Unstage(string repo, IReadOnlyList<Change> changes, bool hasCommits, Cancel cancel)
+    {
+        var paths = changes
+            .Where(_ => _.Staged)
+            .SelectMany(_ => _.Paths())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        string[] command = ["restore", "--staged"];
+        if (!hasCommits)
+        {
+            // Forced, as git won't take out one changed since it was staged. Only from the
+            // index: the file stays.
+            command = ["rm", "--cached", "--force", "--quiet"];
+        }
+
+        return WithPaths(repo, paths, file => CodeCommands.GitToItsEnd(repo, cancel, ["--literal-pathspecs", .. command, $"--pathspec-from-file={file}", "--pathspec-file-nul"]));
+    }
+
+    // Runs git with paths in a file, as a command line holds only so many. Not at all with none,
+    // which some commands take for every path.
+    static CodeCommands.RepoResult WithPaths(string repo, IReadOnlyList<string> paths, Func<string, CodeCommands.RepoResult> run)
+    {
+        if (paths.Count == 0)
+        {
+            return new(repo, true, "");
+        }
+
+        var folder = Path.Combine(Path.GetTempPath(), "Lode", "Commits", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            return run(PathsFile(folder, "paths", paths));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(folder, true);
+            }
+            catch (IOException)
+            {
+            }
+        }
     }
 
     // A file of paths, each ended by a NUL, for git's --pathspec-from-file.

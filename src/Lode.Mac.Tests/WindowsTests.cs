@@ -349,6 +349,9 @@ public class WindowsTests
     {
         using var several = new TestWindows(TestWindow.Open(name: "Home"));
         var first = several.First;
+
+        // The tabs and the rows, with Changes put away.
+        first.Settings.GitPanePutAway = true;
         var second = several.New();
         second.Browser.Open([Docs(first), Repo(first)]);
         first.Browser.Open([Docs(first)]);
