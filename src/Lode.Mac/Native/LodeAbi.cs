@@ -3,6 +3,7 @@
 // written down on either side. LodeAbiTests pins their sizes, which is what moves when a field
 // is added to one side only.
 
+// ReSharper disable RedundantUnsafeContext
 [StructLayout(LayoutKind.Sequential)]
 struct LodeString
 {

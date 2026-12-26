@@ -124,7 +124,7 @@ sealed partial class Browser
         }
 
         List<string> placed = [];
-        Action record = static () =>
+        var record = static () =>
         {
         };
         Act(
