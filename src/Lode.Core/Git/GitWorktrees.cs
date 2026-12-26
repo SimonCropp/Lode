@@ -71,7 +71,17 @@ static class GitWorktrees
             return new([], result.Output);
         }
 
-        return new(Parse(result.Output));
+        // Git has each folder with every link in its path followed: here each is as it is
+        // reached from this one, so the worktree shown is the one at the folder shown, and one
+        // gone to is under the folders this one is under.
+        var links = FolderLinks.To(repo);
+        return new(
+            Parse(result.Output)
+                .Select(_ => _ with
+                {
+                    Path = links.Reached(_.Path)
+                })
+                .ToList());
     }
 
     /// <summary>
@@ -404,13 +414,16 @@ static class GitWorktrees
             return null;
         }
 
+        // Git names the worktree with every link in its path followed, and the folder asked
+        // about is as it is reached.
+        var links = FolderLinks.To(main);
         var wanted = Normalize(folder);
         foreach (var own in Directory.EnumerateDirectories(worktrees))
         {
             var named = Path.Combine(own, "gitdir");
             if (File.Exists(named) &&
                 Path.GetDirectoryName(File.ReadAllText(named).Trim()) is { Length: > 0 } worktree &&
-                Normalize(worktree).Equals(wanted, StringComparison.OrdinalIgnoreCase))
+                links.Reached(Normalize(worktree)).Equals(wanted, StringComparison.OrdinalIgnoreCase))
             {
                 return own;
             }

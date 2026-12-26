@@ -114,6 +114,40 @@ public class GitWorktreesTests
         await Assert.That(fromMain.Main?.Name).IsEqualTo("Repo");
     }
 
+    // A repository reached through a link, a junction here, as a code folder kept on another
+    // drive is: git has each worktree's folder, and writes where a worktree's git folder is,
+    // with the link followed. Each is listed as it is reached, so the one asked from is among
+    // them, a worktree's main one is the repository as it is reached, the two share the one git
+    // folder by name, and a branch says the worktree it is in as that is reached.
+    [Test]
+    public async Task ThroughALinkEachIsAsItIsReached()
+    {
+        using var code = new Scratch();
+        using var links = new Scratch();
+        code.CreateRepo("Repo");
+        var link = await FolderLinksTests.Junction(links.At("Code"), code.Root);
+        var repo = Path.Combine(link, "Repo");
+        var feature = Path.Combine(link, "Feature");
+        Scratch.Git(repo, "worktree", "add", "-b", "feature", feature);
+
+        var fromMain = GitWorktrees.Read(repo, Cancel.None);
+        var fromFeature = GitWorktrees.Read(feature, Cancel.None);
+        var branches = GitBranches.Read(repo, Cancel.None).All.ToDictionary(_ => _.Name);
+
+        await Assert.That(fromMain.Worktrees.Select(_ => Path.GetRelativePath(link, _.Path)))
+            .IsEquivalentTo(["Repo", "Feature"], CollectionOrdering.Matching);
+        await Assert.That(fromFeature.Worktrees.Select(_ => Path.GetRelativePath(link, _.Path)))
+            .IsEquivalentTo(["Repo", "Feature"], CollectionOrdering.Matching);
+        await Assert.That(fromMain.At(repo)?.Main).IsTrue();
+        await Assert.That(fromFeature.At(feature)?.Branch).IsEqualTo("feature");
+        await Assert.That(Path.GetRelativePath(link, GitWorktrees.MainFolder(feature))).IsEqualTo("Repo");
+        await Assert.That(GitWorktrees.IsAdded(repo)).IsFalse();
+        await Assert.That(GitWorktrees.IsAdded(feature)).IsTrue();
+        await Assert.That(CodeCommands.SharedDirectory(feature)).IsEqualTo(CodeCommands.SharedDirectory(repo));
+        await Assert.That(CodeCommands.SharingRepository([repo, feature]).Select(_ => string.Join(',', _))).IsEquivalentTo(["0,1"]);
+        await Assert.That(Path.GetRelativePath(link, branches["feature"].Worktree!)).IsEqualTo("Feature");
+    }
+
     // Its folder deleted by hand, git still counts it, and its branch as checked out, till it is
     // removed.
     [Test]
@@ -589,6 +623,32 @@ public class GitWorktreesTests
         await Assert.That(removed.Succeeded).IsTrue();
         await Assert.That(GitWorktrees.Count(repo)).IsEqualTo(1);
         await Assert.That(Scratch.Git(code.At("Other"), "cat-file", "-t", commit)).IsEqualTo("commit");
+    }
+
+    // As the one before, its repository reached through a link: git names the worktree, in
+    // the files it keeps for it, with the link followed, and the one asked about is as it is
+    // reached, which is the same worktree, so its submodule's commit stays.
+    [Test]
+    public async Task KeepsAMissingOneReachedThroughALinkWhoseSubmoduleHasACommitNoRemoteHas()
+    {
+        using var code = new Scratch();
+        using var links = new Scratch();
+        var folder = WithASubmodule(code, out _);
+        var submodule = Path.Combine(folder, "sub");
+        await File.WriteAllTextAsync(Path.Combine(submodule, "new.txt"), "new");
+        Scratch.Git(submodule, "add", "new.txt");
+        Scratch.Git(submodule, "commit", "-m", "Only here");
+        Directory.Delete(folder, recursive: true);
+        var link = await FolderLinksTests.Junction(links.At("Code"), code.Root);
+        var repo = Path.Combine(link, "Repo");
+        var gone = GitWorktrees.Read(repo, Cancel.None).Worktrees.Single(_ => _.Missing);
+
+        var result = GitWorktrees.Remove(repo, gone.Path, force: false, Cancel.None);
+
+        await Assert.That(Path.GetRelativePath(link, gone.Path)).IsEqualTo("Feature");
+        await Assert.That(result.Succeeded).IsFalse();
+        await Assert.That(result.Output).Contains("Its submodule sub has commits, or a stash, that none of its remotes has");
+        await Assert.That(GitWorktrees.Count(repo)).IsEqualTo(2);
     }
 
     // Both readers count them, the main one and the one added alike.

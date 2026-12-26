@@ -189,31 +189,12 @@ sealed class TestWindow : IDisposable
     /// </param>
     /// <param name="under">
     /// Where the test's folder is made, for a test that shows a path whole and so needs it to be
-    /// the same on every machine. The temp folder where it is not given, by the path it has with
-    /// no link in it.
+    /// the same on every machine. The temp folder where it is not given, which on a Mac is
+    /// reached through a link, /var being one to /private/var: git says where a worktree is by
+    /// the path with the link followed, and the window has it as the folder is reached.
     /// </param>
     public static TestWindow Open(ITextMeasure? measure = null, string? name = null, Work? work = null, string? under = null, [CallerFilePath] string file = "", [CallerMemberName] string member = "") =>
-        new(Path.Combine(under ?? temp, "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"), name, measure, work);
-
-    // A Mac's temp folder is under /var, a link to /private/var, and git says where a worktree
-    // is by the path with no link in it: one a test went to was then no folder of the test's.
-    static readonly string temp = Unlinked(Path.GetTempPath());
-
-    static string Unlinked(string path)
-    {
-        var full = Path.GetFullPath(path);
-        var unlinked = Path.GetPathRoot(full)!;
-        foreach (var part in full[unlinked.Length..].Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
-        {
-            unlinked = Path.Combine(unlinked, part);
-            if (new DirectoryInfo(unlinked).ResolveLinkTarget(returnFinalTarget: true) is { } target)
-            {
-                unlinked = target.FullName;
-            }
-        }
-
-        return unlinked;
-    }
+        new(Path.Combine(under ?? Path.GetTempPath(), "LodeMacTests", $"{Path.GetFileNameWithoutExtension(file)}.{member}"), name, measure, work);
 
     /// <summary>
     /// Has the window read the log of commands the process shares, in place of

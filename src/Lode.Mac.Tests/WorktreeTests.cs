@@ -214,6 +214,60 @@ public class WorktreeTests
         await Assert.That(await repo.Git("worktree", "list", "--porcelain")).DoesNotContain("work-feature");
     }
 
+    // Git has a worktree's folder with every link in its path followed, which is no folder
+    // under the one the window was opened on: it is gone to as that one is reached.
+    [Test]
+    public async Task AWorktreeIsGoneToThroughALink()
+    {
+        using var linked = LinkedFolder.Make();
+        using var window = TestWindow.Open(under: linked.Link);
+        await WithWorktree(window);
+        window.Run(Browser.Command.Worktrees);
+        window.Key(KeyCodes.Down);
+
+        window.Key(KeyCodes.Return);
+
+        await Assert.That(window.Where).IsEqualTo("work-feature");
+
+        // And back from the worktree, with the keyboard on the main one, the first listed.
+        window.Run(Browser.Command.Worktrees);
+        window.Key(KeyCodes.Return);
+
+        await Assert.That(window.Where).IsEqualTo("work");
+    }
+
+    [Test]
+    public async Task OpenInNewTabOpensAWorktreeThroughALink()
+    {
+        using var linked = LinkedFolder.Make();
+        using var window = TestWindow.Open(under: linked.Link);
+        await WithWorktree(window);
+        window.Run(Browser.Command.Worktrees);
+        window.Head.MenuAnswers.Enqueue(1);
+
+        window.RightClickAt(window.Find("work-feature", last: true));
+
+        await Assert.That(window.Where).IsEqualTo("work-feature");
+    }
+
+    [Test]
+    public async Task ATabInAWorktreeDeletedThroughALinkGoesToTheMain()
+    {
+        using var linked = LinkedFolder.Make();
+        using var window = TestWindow.Open(under: linked.Link);
+        await WithWorktree(window);
+        window.Browser.Open([Path.Combine(window.Root, "work-feature")]);
+        window.Run(Browser.Command.Worktrees);
+        window.Head.MenuAnswers.Enqueue(5);
+        window.Head.AskAnswers.Enqueue(1);
+
+        window.RightClickAt(window.Find("work-feature", last: true));
+        await window.GitDone();
+
+        await Assert.That(window.Where).IsEqualTo("work");
+        await Assert.That(Directory.Exists(Path.Combine(window.Root, "work-feature"))).IsFalse();
+    }
+
     [Test]
     public async Task TheWorktreesOverTheWindow()
     {

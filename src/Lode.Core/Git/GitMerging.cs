@@ -260,7 +260,8 @@ static class GitMerging
             }
             else if (line == $"branch {reference}")
             {
-                return Path.GetFullPath(folder ?? repo);
+                // As it is reached from here, where git has every link in its path followed.
+                return FolderLinks.To(repo).Reached(Path.GetFullPath(folder ?? repo));
             }
         }
 

@@ -147,7 +147,8 @@ static class GitBranches
             CodeCommands.RecordedDefaultBranch(repo, cancel),
             OutputIfSucceeded(reflog),
             OutputIfSucceeded(stashes),
-            OutputIfSucceeded(gitFlow));
+            OutputIfSucceeded(gitFlow),
+            FolderLinks.To(repo));
     }
 
     static string OutputIfSucceeded(CodeCommands.RepoResult result)
@@ -169,9 +170,11 @@ static class GitBranches
     /// <paramref name="recordedDefault"/>, the branch origin's HEAD names, as clone recorded it;
     /// <paramref name="reflog"/>, HEAD's reflog subjects, newest first;
     /// <paramref name="stashes"/>, the stashes' subjects;
-    /// and <paramref name="gitFlow"/>, git config's lines of git flow's branches.
+    /// and <paramref name="gitFlow"/>, git config's lines of git flow's branches. A worktree's
+    /// folder, which git has with every link in its path followed, is given as it is reached
+    /// through <paramref name="links"/>, those on the way to the repository.
     /// </summary>
-    internal static Listing Parse(string refs, string? recordedDefault, string reflog, string stashes, string gitFlow = "")
+    internal static Listing Parse(string refs, string? recordedDefault, string reflog, string stashes, string gitFlow = "", FolderLinks? links = null)
     {
         const string localPrefix = "refs/heads/";
         const string remotePrefix = "refs/remotes/";
@@ -204,6 +207,10 @@ static class GitBranches
                          fields[4].Length > 0)
                 {
                     worktree = Path.TrimEndingDirectorySeparator(Path.GetFullPath(fields[4]));
+                    if (links != null)
+                    {
+                        worktree = links.Reached(worktree);
+                    }
                 }
 
                 string? upstream = null;

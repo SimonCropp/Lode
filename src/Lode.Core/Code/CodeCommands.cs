@@ -259,7 +259,11 @@ static class CodeCommands
         }
     }
 
-    // The .git folder, or, for a worktree or submodule, the folder its .git file names.
+    // The .git folder, or, for a worktree or submodule, the folder its .git file names. A
+    // worktree's names it in full, as git has it, with every link in the path followed: it is
+    // given as the worktree is reached, so that a repository reached through a link and a
+    // worktree of it share the one git folder by name too, for what takes turns on it, or
+    // watches it. A submodule's is named from its own folder, so is as that is reached already.
     internal static string? GitDirectory(string repo)
     {
         var git = Path.Combine(repo, ".git");
@@ -275,7 +279,14 @@ static class CodeCommands
             return null;
         }
 
-        return Path.GetFullPath(Path.Combine(repo, text[prefix.Length..]));
+        var named = text[prefix.Length..];
+        var folder = Path.GetFullPath(Path.Combine(repo, named));
+        if (Path.IsPathFullyQualified(named))
+        {
+            return FolderLinks.To(repo).Reached(folder);
+        }
+
+        return folder;
     }
 
     // Where a worktree's branches and config are: the repository it was added to, as its
