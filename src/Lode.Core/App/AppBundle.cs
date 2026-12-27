@@ -384,6 +384,14 @@ sealed class AppBundle(string path)
         Pair(builder, "LSMinimumSystemVersion", "12.0");
         Pair(builder, "LSApplicationCategoryType", "public.app-category.developer-tools");
         Pair(builder, "NSPrincipalClass", "NSApplication");
+
+        // What macOS adds, in smaller print, when it asks whether Lode can read one of these: it
+        // asks the first time each is gone to.
+        Pair(builder, "NSDesktopFolderUsageDescription", Reason("Desktop folder"));
+        Pair(builder, "NSDocumentsFolderUsageDescription", Reason("Documents folder"));
+        Pair(builder, "NSDownloadsFolderUsageDescription", Reason("Downloads folder"));
+        Pair(builder, "NSRemovableVolumesUsageDescription", Reason("removable volumes"));
+        Pair(builder, "NSNetworkVolumesUsageDescription", Reason("network volumes"));
         builder.Append("    <key>NSHighResolutionCapable</key>\n    <true/>\n");
         builder.Append(
             """
@@ -447,6 +455,9 @@ sealed class AppBundle(string path)
         builder.Append("</dict>\n</plist>\n");
         return builder.ToString().ReplaceLineEndings("\n");
     }
+
+    static string Reason(string place) =>
+        $"Lode is a file manager. It needs this to show what is in your {place}, and to work on the files there as you ask it to.";
 
     static void Pair(StringBuilder builder, string key, string value) =>
         builder.Append($"    <key>{key}</key>\n    <string>{Escaped(value)}</string>\n");

@@ -797,6 +797,8 @@ And as an app of macOS's, each a row on the **macOS** page of Settings:
 
 The switches need Lode.app, and make it once asked. Lode then starts again from it, with its windows and their tabs.
 
+macOS asks before an app first reads the Desktop, Documents or Downloads folder, or a removable or network volume. After a **Don't Allow**, Lode says what to turn on in System Settings, in place of the folder's rows and under the folder in the sidebar. Started without Lode.app, Lode is, to macOS, part of the terminal it was started from, and it is the terminal that is allowed or not.
+
 What it doesn't have yet:
 
  * **In the diff**: wrapping long lines, which are scrolled sideways, and a tab or a window of its own for it.

@@ -129,6 +129,12 @@ sealed partial class Browser
     public Action<BrowserTab>? Left { get; set; }
 
     /// <summary>
+    /// What lists a folder, for the rows and the sidebar: the file system, unless a test has a
+    /// folder that macOS keeps from Lode.
+    /// </summary>
+    public Func<string, IEnumerable<FileSystemInfo>> ListFolder { get; set; } = FolderListing.Everything;
+
+    /// <summary>
     /// Called for the window to be drawn as it stands, there and then, before the model waits on
     /// a menu: the loop that draws it is waiting on the menu too. Nothing in a test, unless it
     /// is one that looks at what is behind a menu.
@@ -374,7 +380,7 @@ sealed partial class Browser
         tab.Reading = 2;
         var promoted = Promoted;
         work.Run(
-            () => FolderListing.Read(folder, promoted),
+            () => FolderListing.Read(folder, ListFolder, promoted),
             _ =>
             {
                 if (tab.Asked == asked)
@@ -419,6 +425,11 @@ sealed partial class Browser
     {
         tab.Listed = listing.Entries;
         tab.Problem = listing.Problem;
+        if (listing.Refused)
+        {
+            tab.Problem = HowToAllow(tab.Folder);
+        }
+
         tab.IsRead = true;
         if (listing.Problem == null)
         {
@@ -434,6 +445,9 @@ sealed partial class Browser
 
         Dirty = true;
     }
+
+    string HowToAllow(string folder) =>
+        FolderRefusal.HowToAllow(folder, home, App is {Running: true});
 
     /// <summary>
     /// What is shown of what was read, in order: without the hidden files unless they are asked

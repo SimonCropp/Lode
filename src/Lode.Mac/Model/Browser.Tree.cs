@@ -31,10 +31,17 @@ sealed partial class Browser
         public List<TreeNode>? Children { get; set; }
 
         public bool Reading { get; set; }
+
+        /// <summary>
+        /// Whether macOS wouldn't let its folders be read, which is said under it while it is
+        /// open: see <see cref="FolderRefusal"/>.
+        /// </summary>
+        public bool Refused { get; set; }
     }
 
-    // A line of the sidebar: a section's heading, or a folder in one.
-    readonly record struct TreeRow(string Section, TreeNode? Node);
+    // A line of the sidebar: a section's heading, a folder in one, or under a folder macOS keeps
+    // from Lode, how to have it let Lode in.
+    readonly record struct TreeRow(string Section, TreeNode? Node, bool Refusal = false);
 
     // The folders at the top of each section, kept by section and path, so one stays open as
     // it was while others are pinned, unpinned or gone to around it.
@@ -149,6 +156,11 @@ sealed partial class Browser
             void Add(TreeNode node)
             {
                 rows.Add(new(name, node));
+                if (node is {Expanded: true, Refused: true})
+                {
+                    rows.Add(new(name, node, Refusal: true));
+                }
+
                 if (node is {Expanded: true, Children: { } children})
                 {
                     foreach (var child in children)
@@ -208,21 +220,23 @@ sealed partial class Browser
     }
 
     // A folder's folders, by name: not the hidden ones unless they are shown, nor apps, which
-    // to the file system are folders. None where it can't be read.
-    static List<string> Subfolders(string folder, bool hidden)
+    // to the file system are folders. None where it can't be read, and whether that is for macOS
+    // not letting Lode.
+    static (List<string> Folders, bool Refused) Subfolders(string folder, bool hidden, Func<string, IEnumerable<FileSystemInfo>> list)
     {
         try
         {
-            return new DirectoryInfo(folder)
-                .EnumerateDirectories()
+            var folders = list(folder)
+                .OfType<DirectoryInfo>()
                 .Where(_ => (hidden || (_.Attributes & FileAttributes.Hidden) == 0) && !IsBundle(_.Name))
                 .Select(_ => _.FullName)
                 .Order(Comparer<string>.Create(NaturalOrder.Compare))
                 .ToList();
+            return (folders, false);
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
-            return [];
+            return ([], FolderRefusal.Is(exception));
         }
     }
 
@@ -237,10 +251,12 @@ sealed partial class Browser
         var path = node.Path;
         var hidden = settings.ShowHidden;
         work.Run(
-            () => Subfolders(path, hidden),
+            () => Subfolders(path, hidden, ListFolder),
             _ =>
             {
-                SetChildren(node, _);
+                var (folders, refused) = _;
+                SetChildren(node, folders);
+                node.Refused = refused;
                 Dirty = true;
             },
             () => node.Reading = false);
@@ -274,6 +290,7 @@ sealed partial class Browser
                 .Order(Comparer<string>.Create(NaturalOrder.Compare))
                 .ToList();
             SetChildren(node, folders);
+            node.Refused = false;
         }
     }
 
@@ -456,7 +473,11 @@ sealed partial class Browser
             if (y + height > bounds.Y &&
                 y < bounds.Bottom)
             {
-                if (row.Node is { } node)
+                if (row is {Refusal: true, Node: { } refused})
+                {
+                    DrawRefusal(canvas, row, refused, new(6, y, width - 13 - scroller, rowHeight));
+                }
+                else if (row.Node is { } node)
                 {
                     DrawNode(canvas, row, node, new(6, y, width - 13 - scroller, rowHeight), node == current);
                 }
@@ -515,7 +536,8 @@ sealed partial class Browser
 
         // Nothing to open where it has been read and has no folders.
         var left = bounds.X + node.Depth * treeIndent;
-        if (node.Children is not {Count: 0})
+        if (node.Refused ||
+            node.Children is not {Count: 0})
         {
             var toggle = new RectangleF(left, bounds.Y + 4, 16, 16);
             var symbol = "chevron.forward";
@@ -534,10 +556,30 @@ sealed partial class Browser
         hits.Add(new(bounds, HitKind.Place, Path: node.Path, Item: row));
     }
 
+    // Under a folder macOS keeps from Lode, in place of the folders in it. There is no room here
+    // for how to have it let Lode in: resting on the line says it, and a click goes to the
+    // folder, whose rows give way to the same.
+    void DrawRefusal(Canvas canvas, TreeRow row, TreeNode node, RectangleF bounds)
+    {
+        var palette = Palette;
+        if (Hovered(bounds))
+        {
+            canvas.Fill(bounds, palette.Hover, 5);
+        }
+
+        var left = bounds.X + (node.Depth + 1) * treeIndent;
+        canvas.Symbol(new(left + 20, bounds.Y + 6, 12, 12), "lock", palette.Dim);
+        canvas.Text(new(left + 40, bounds.Y, bounds.Right - left - 44, rowHeight), "How to allow access", palette.Dim, FontRole.Small);
+        canvas.Tip(bounds, HowToAllow(node.Path));
+        hits.Add(new(bounds, HitKind.Place, Path: node.Path, Item: row));
+    }
+
+    // One macOS wouldn't let be read is read again each time it is opened: it may have been
+    // allowed since.
     void ToggleNode(TreeNode node)
     {
         node.Expanded = !node.Expanded;
-        if (node is {Expanded: true, Children: null})
+        if (node is {Expanded: true, Children: null} or {Expanded: true, Refused: true})
         {
             ReadChildren(node);
         }

@@ -253,6 +253,25 @@ public class ScreenshotTests
         await VerifyFile(Capture(window));
     }
 
+    // The Desktop once macOS has asked whether Lode can read it and been told Don't Allow: what
+    // to do about it in place of its rows, and in the sidebar, where it is open, the line that
+    // leads there.
+    [Test]
+    [Screenshot]
+    public async Task AFolderMacOSKeepsFromLode()
+    {
+        using var window = Open();
+        window.AddApp(made: true, running: true);
+        var desktop = window.Folder("Desktop");
+        window.Refused.Add(desktop);
+        window.Settings.PinnedFolders.Add(desktop);
+        var pinned = window.Find("Desktop", last: true);
+        window.Browser.Handle(new(InputKind.MouseDown, X: 14, Y: pinned.Y));
+        window.Browser.Navigate(desktop);
+
+        await VerifyFile(Capture(window));
+    }
+
     // Settings, in place of the folder's rows: a code folder set, which is read from home, the
     // two switches on, and Done to go back to the rows.
     [Test]

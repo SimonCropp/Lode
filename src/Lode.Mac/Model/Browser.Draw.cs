@@ -585,8 +585,9 @@ sealed partial class Browser
         hits.Add(new(body, HitKind.List, Tab: tab));
     }
 
-    // What is said where a folder has nothing to show: why it couldn't be read, that it is
-    // empty, or that nothing in it matches what is in the search box.
+    // What is said where a folder has nothing to show: why it couldn't be read, and what to do
+    // about that where macOS wouldn't let it be, that it is empty, or that nothing in it matches
+    // what is in the search box.
     void DrawEmpty(Canvas canvas, BrowserTab tab, RectangleF body)
     {
         if (tab.Entries.Count > 0)
@@ -605,7 +606,12 @@ sealed partial class Browser
             }
         }
 
-        canvas.Text(new(body.X + 20, body.Y + 30, body.Width - 40, 24), message, Palette.Dim, flags: ItemFlags.Center);
+        var y = body.Y + 30;
+        foreach (var line in message.Split('\n'))
+        {
+            canvas.Text(new(body.X + 20, y, body.Width - 40, 24), line, Palette.Dim, flags: ItemFlags.Center);
+            y += 22;
+        }
     }
 
     void DrawRow(Canvas canvas, BrowserTab tab, FileEntry entry, RectangleF row, List<Column> columns, bool selected)

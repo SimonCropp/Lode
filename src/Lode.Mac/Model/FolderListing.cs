@@ -1,13 +1,25 @@
 /// <summary>
 /// What a folder holds, or why it can't be read.
 /// </summary>
-sealed record FolderListing(List<FileEntry> Entries, string? Problem)
+/// <param name="Refused">Whether it can't be for macOS not letting Lode, which the user can
+/// change: see <see cref="FolderRefusal"/>.</param>
+sealed record FolderListing(List<FileEntry> Entries, string? Problem, bool Refused = false)
 {
+    /// <summary>
+    /// Everything in a folder, as it is listed for the rows and for the sidebar.
+    /// </summary>
+    public static IEnumerable<FileSystemInfo> Everything(string folder) =>
+        new DirectoryInfo(folder).EnumerateFileSystemInfos();
+
+    /// <param name="list">
+    /// What lists the folder: <see cref="Everything"/>, but for a test of one macOS keeps from
+    /// Lode, which a test can't make.
+    /// </param>
     /// <param name="promoted">
     /// The files to list at a repository's root too, from the folders just below it, as
     /// Settings names them. Null for none.
     /// </param>
-    public static FolderListing Read(string folder, PromotedFiles? promoted = null)
+    public static FolderListing Read(string folder, Func<string, IEnumerable<FileSystemInfo>> list, PromotedFiles? promoted = null)
     {
         // A zip, or a folder in one, as the zip lists it.
         if (Zip.Split(folder) is { } inZip)
@@ -25,7 +37,7 @@ sealed record FolderListing(List<FileEntry> Entries, string? Problem)
         var entries = new List<FileEntry>();
         try
         {
-            foreach (var info in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+            foreach (var info in list(folder))
             {
                 var directory = info is DirectoryInfo;
                 entries.Add(new(info.Name, info.FullName, directory, directory ? 0 : Length(info), Modified(info), info.Attributes));
@@ -33,7 +45,7 @@ sealed record FolderListing(List<FileEntry> Entries, string? Problem)
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or SecurityException)
         {
-            return new([], exception.Message);
+            return new([], exception.Message, FolderRefusal.Is(exception));
         }
 
         // The hidden ones too: the rows leave those out, or not, as they do the root's own.

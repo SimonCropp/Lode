@@ -26,6 +26,16 @@
     <string>public.app-category.developer-tools</string>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>NSDesktopFolderUsageDescription</key>
+    <string>Lode is a file manager. It needs this to show what is in your Desktop folder, and to work on the files there as you ask it to.</string>
+    <key>NSDocumentsFolderUsageDescription</key>
+    <string>Lode is a file manager. It needs this to show what is in your Documents folder, and to work on the files there as you ask it to.</string>
+    <key>NSDownloadsFolderUsageDescription</key>
+    <string>Lode is a file manager. It needs this to show what is in your Downloads folder, and to work on the files there as you ask it to.</string>
+    <key>NSRemovableVolumesUsageDescription</key>
+    <string>Lode is a file manager. It needs this to show what is in your removable volumes, and to work on the files there as you ask it to.</string>
+    <key>NSNetworkVolumesUsageDescription</key>
+    <string>Lode is a file manager. It needs this to show what is in your network volumes, and to work on the files there as you ask it to.</string>
     <key>NSHighResolutionCapable</key>
     <true/>
     <key>CFBundleDocumentTypes</key>

@@ -163,7 +163,8 @@ sealed class TestWindow : IDisposable
         {
             // No editor installed, whatever the machine the tests run on has: a test of them
             // says which there are.
-            Editors = new(["/Applications"], static _ => false)
+            Editors = new(["/Applications"], static _ => false),
+            ListFolder = List
         };
 
     /// <summary>
@@ -226,6 +227,23 @@ sealed class TestWindow : IDisposable
         }
 
         return State;
+    }
+
+    /// <summary>
+    /// The folders macOS is taken to keep from Lode, as it does the Desktop once asked about it
+    /// and told Don't Allow: listing one throws what .NET does for that. One taken out has since
+    /// been allowed.
+    /// </summary>
+    public HashSet<string> Refused { get; } = new(StringComparer.Ordinal);
+
+    IEnumerable<FileSystemInfo> List(string folder)
+    {
+        if (Refused.Contains(folder))
+        {
+            throw new UnauthorizedAccessException($"Access to the path '{folder}' is denied.", new IOException("Operation not permitted", 1));
+        }
+
+        return FolderListing.Everything(folder);
     }
 
     // Git's objects are read only, which on Windows is enough to stop a folder being deleted.
