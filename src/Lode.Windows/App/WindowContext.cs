@@ -81,6 +81,7 @@ sealed class WindowContext : ApplicationContext
         global::MainForm.WindowOpened += Track;
         global::MainForm.ExitRequested += Exit;
         global::MainForm.UpdateRequested += ApplyUpdate;
+        global::MainForm.StartOverRequested += OnStartOver;
         global::MainForm.AppActivated += backgroundCollection.Activated;
 
         // Each shown in turn, so the last ends up in front.
@@ -356,6 +357,63 @@ sealed class WindowContext : ApplicationContext
         CloseAll();
     }
 
+    /// <summary>
+    /// Whether Lode is to be started again once this one has gone: the caller's to do, once every
+    /// window has saved and it has let go of the single instance, which the Lode started would
+    /// otherwise hand itself over to.
+    /// </summary>
+    public bool StartsAgain { get; private set; }
+
+    // From Options, once it has closed.
+    void OnStartOver(StartOver how)
+    {
+        if (!MayStopActions("Restart Lode"))
+        {
+            return;
+        }
+
+        try
+        {
+            SetToStartOver(how, windows, settings);
+        }
+        catch (Exception exception)
+            when (
+                exception is
+                    IOException or
+                    UnauthorizedAccessException or
+                    SecurityException)
+        {
+            MessageBoxes.Show(
+                windows.FirstOrDefault(_ => _.Visible),
+                $"Lode couldn't purge its settings: {exception.Message}",
+                "Lode",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return;
+        }
+
+        StartsAgain = true;
+        CloseAll();
+    }
+
+    /// <summary>
+    /// Has the settings be what the next start is a first one from: as they are, with every
+    /// window to open again, or as a new install has them, which the windows then closing don't
+    /// save over. Throws what purging them does.
+    /// </summary>
+    /// <param name="windows">The one used most recently first.</param>
+    internal static void SetToStartOver(StartOver how, IReadOnlyList<MainForm> windows, Settings settings)
+    {
+        if (how == StartOver.Purge)
+        {
+            settings.Purge();
+            return;
+        }
+
+        settings.FirstStartNext = true;
+        SaveForRestart(windows, settings);
+    }
+
     // Asked first, as exiting stops what is running part way. True when nothing is running, or
     // the answer is to go anyway.
     bool MayStopActions(string doing)
@@ -434,6 +492,7 @@ sealed class WindowContext : ApplicationContext
             global::MainForm.WindowOpened -= Track;
             global::MainForm.ExitRequested -= Exit;
             global::MainForm.UpdateRequested -= ApplyUpdate;
+            global::MainForm.StartOverRequested -= OnStartOver;
             global::MainForm.AppActivated -= backgroundCollection.Activated;
             backgroundFetch.Dispose();
             backgroundCollection.Dispose();

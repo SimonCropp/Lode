@@ -72,6 +72,11 @@ sealed class ToolUpdate(string shim, string outcome) :
     public string Outcome => outcome;
 
     /// <summary>
+    /// Lode's command, which starts whichever version is installed.
+    /// </summary>
+    public string Shim => shim;
+
+    /// <summary>
     /// The folder the shim is in, which the update is told with <c>--tool-path</c>. That is the
     /// one argument whichever way the tool was installed: the folder of a global install is a tool
     /// path too, and <c>--tool-path</c> with it updates the global install as <c>--global</c>

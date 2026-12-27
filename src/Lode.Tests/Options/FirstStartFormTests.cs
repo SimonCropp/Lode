@@ -67,6 +67,64 @@ public class FirstStartFormTests
                 """);
     }
 
+    // Asked again once Options has started Lode over, each is as it was set, Lode in File
+    // Explorer's place too. Start with nothing changed changes nothing, and unticked, File
+    // Explorer opens folders again.
+    [Test]
+    public async Task AskedAgainEachIsAsItWasSet()
+    {
+        using var scratch = new RegistryScratch();
+        var replacement = scratch.Replacement();
+        replacement.Replace();
+        var settings = new Settings
+        {
+            CodeDirectory = @"D:\Code",
+            DefaultDirectory = @"D:\Documents",
+            Theme = Theme.Dark
+        };
+        using var form = Show(settings, replacement);
+        var folders = DescribeFolders(form);
+        var theme = ((ComboBox) form.Controls.Find("theme", true)[0]).SelectedItem;
+        var ticked = ((CheckBox) form.Controls.Find("replaceExplorer", true)[0]).Checked;
+        Click(form, "start");
+        var stillReplaced = replacement.IsComplete;
+
+        using var again = Show(settings, replacement);
+        ((CheckBox) again.Controls.Find("replaceExplorer", true)[0]).Checked = false;
+        Click(again, "start");
+
+        await Verify(
+                new
+                {
+                    folders,
+                    theme,
+                    ticked,
+                    stillReplaced,
+                    settings.CodeDirectory,
+                    settings.DefaultDirectory,
+                    settings.Theme,
+                    replacedOnceUnticked = replacement.RegisteredCommand != null
+                })
+            .Snapshot(
+                """
+                {
+                  folders: {
+                    code: D:\Code,
+                    clearEnabled: true,
+                    defaultFolder: D:\Documents,
+                    resetEnabled: true
+                  },
+                  theme: Dark,
+                  ticked: true,
+                  stillReplaced: true,
+                  CodeDirectory: D:\Code,
+                  DefaultDirectory: D:\Documents,
+                  Theme: Dark,
+                  replacedOnceUnticked: false
+                }
+                """);
+    }
+
     // Clear and Reset take back what Browse chose, and are off with nothing to take back.
     [Test]
     public async Task ClearAndReset()

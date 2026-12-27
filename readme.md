@@ -117,6 +117,11 @@ The first time Lode starts, before its window opens, it asks for:
 
 On a Mac it asks for the code folder and whether Lode is light or dark, over its first window. Both are in **Settings** too.
 
+To be asked again, on the **Advanced** page of **Options**, or at the end of **Settings** on a Mac:
+
+ * **Restart as first start** closes Lode and starts it again asking, with the settings, windows and tabs it had. **Skip** then leaves each as it is.
+ * **Purge settings and restart** asks first, then starts Lode as a new install: every setting, window and tab is gone for good, the backup of the settings too. Folders and links that open in Lode still do.
+
 
 ### Updating
 
@@ -614,7 +619,7 @@ In the ⋯ menu. Changes apply straight away.
  * **File Explorer**: replace it, or restore it.
  * **Links**: [Repository links](#repository-links).
  * **Updates**: [checking for a newer Lode, and updating to it](#updating).
- * **Advanced**: **Open settings folder** closes Options and opens the folder Lode keeps its settings in, `%APPDATA%\Lode`, in a tab.
+ * **Advanced**: **Open settings folder** closes Options and opens the folder Lode keeps its settings in, `%APPDATA%\Lode`, in a tab. **Restart as first start** and **Purge settings and restart** [start Lode over](#first-start).
 
 The ⋯ menu:
 
@@ -758,7 +763,7 @@ What it has, in the window:
  * [Zips and tars](#zips-and-tars): **Compress** makes a zip of what is picked, and **Extract All**, **Extract Here** and **Extract to…** take one apart, into a folder named for it, the folder it is in, or one picked. Each is a line of the Actions panel, with a cross to stop it. Double-click a zip or a tar to go into it as a folder, without changing it: what is opened or copied from it is extracted first, and nothing is made, pasted, renamed or put in the Trash there.
  * A right-click menu: open, **Open With** any app that can open the file or one picked from all of them, the text editor for text files, open in a new tab, reveal in Finder, open in Terminal, copy the path, compress and extract, rename, move to the Trash, pin, paste, move items here, a new folder, and icons or a list. **Git**, on files in a repository, stages, unstages, commits, discards or ignores them, and **Command Palette…** has the rest.
  * **Open in Terminal** opens macOS's Terminal, or the one chosen in Settings: Ghostty, iTerm, kitty or Warp where installed, or any app picked.
- * **Settings…** (Cmd+,), in the Lode menu, shown in place of the list, and scrolled where the window is too short for it: the code folder, light or dark, hidden files, what the sidebar and the search box do, the text editor, closing tabs not looked at, promoted files, the background fetch, the minimum age of a NuGet update, what Git Purge keeps, whether changes start unticked, and the terminal.
+ * **Settings…** (Cmd+,), in the Lode menu, shown in place of the list, and scrolled where the window is too short for it: the code folder, light or dark, hidden files, what the sidebar and the search box do, the text editor, closing tabs not looked at, promoted files, the background fetch, the minimum age of a NuGet update, what Git Purge keeps, whether changes start unticked, the terminal, and [starting Lode over](#first-start).
  * Light and dark, as macOS has it or as Settings says.
 
 For git:

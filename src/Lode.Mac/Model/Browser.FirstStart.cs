@@ -1,6 +1,8 @@
 // What a new install is asked once its first window is up, as the Windows head asks in a dialog
 // before it: the code folder, without which a git command in a folder of repositories is for none
 // of them and nothing is fetched in the background, and the appearance. Each is in Settings too.
+// And the two rows of Settings that have Lode start over, to be asked it again: with the settings
+// it has, or as a new install, with none.
 
 sealed partial class Browser
 {
@@ -36,5 +38,62 @@ sealed partial class Browser
         };
         settings.Save();
         Dirty = true;
+    }
+
+    void RestartAsFirstStart()
+    {
+        if (App is not { } app ||
+            head.Ask(
+                "Restart Lode as at its first start?",
+                "Lode closes and starts again, asking for the code folder and how it looks. The other settings, and the windows and tabs open, stay as they are.",
+                ["Restart", "Cancel"],
+                false) != 0 ||
+            !MayClose())
+        {
+            return;
+        }
+
+        settings.FirstStartNext = true;
+        StartAgain(app);
+    }
+
+    void PurgeSettings()
+    {
+        // Cancel first, as what a Return picks: there is no undoing it.
+        if (App is not { } app ||
+            head.Ask(
+                "Purge Lode’s settings?",
+                "Every setting goes back to how a new install has it, and Lode forgets the windows and tabs open. They can’t be brought back. Lode then starts again, asking what it asked the first time. Links and folders that open in Lode still do.",
+                ["Cancel", "Purge and Restart"],
+                true) != 1 ||
+            !MayClose())
+        {
+            return;
+        }
+
+        try
+        {
+            settings.Purge();
+        }
+        catch (Exception exception)
+            when (
+                exception is
+                    IOException or
+                    UnauthorizedAccessException or
+                    SecurityException)
+        {
+            head.Ask("Lode’s settings couldn’t be purged", exception.Message, ["OK"], true);
+            return;
+        }
+
+        StartAgain(app);
+    }
+
+    // Lode goes, and the shell that outlives it starts it again. The windows are saved as at any
+    // quit, though not where the settings were just purged, which nothing is saved over.
+    void StartAgain(LodeApp app)
+    {
+        app.AfterExit(app.StartCommand);
+        End();
     }
 }

@@ -77,6 +77,11 @@ class MainForm : Form
     public static event Action? UpdateRequested;
 
     /// <summary>
+    /// Lode is to close and start again as at its first start, one of the two ways Options has.
+    /// </summary>
+    public static event Action<StartOver>? StartOverRequested;
+
+    /// <summary>
     /// Lode has come to the front, true, or gone behind another app's window, false, as Windows
     /// tells each of Lode's windows: once for each.
     /// </summary>
@@ -1685,6 +1690,11 @@ class MainForm : Form
         if (options.UpdateAsked)
         {
             UpdateRequested?.Invoke();
+        }
+
+        if (options.StartOverAsked is { } how)
+        {
+            StartOverRequested?.Invoke(how);
         }
     }
 

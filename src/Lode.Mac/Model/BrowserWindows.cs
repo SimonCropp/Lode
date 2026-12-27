@@ -82,8 +82,21 @@ sealed class BrowserWindows
     /// update, with several open, and the launch gave nothing to open, every one of them, each
     /// in its place with its tabs, the one last in front last, so it opens in front. The
     /// settings then forget them, whichever this start was, so the start after opens one again.
+    /// A first start then asks, over the window in front.
     /// </summary>
     public void Start(IReadOnlyList<string> paths)
+    {
+        OpenAll(paths);
+
+        // A new install, or one Settings started over, asked once: what is answered is saved.
+        if (settings.FirstStart)
+        {
+            settings.FirstStart = false;
+            Front?.AskFirstSettings();
+        }
+    }
+
+    void OpenAll(IReadOnlyList<string> paths)
     {
         var restart = settings.RestartWindows;
         if (restart.Count > 0)
@@ -101,16 +114,7 @@ sealed class BrowserWindows
                 last = new(settings.Left, settings.Top, settings.Width, settings.Height);
             }
 
-            var first = Add(last);
-            first.Open(paths);
-
-            // A new install, asked once: there is a settings file from here on.
-            if (settings.FirstStart)
-            {
-                settings.FirstStart = false;
-                first.AskFirstSettings();
-            }
-
+            Add(last).Open(paths);
             return;
         }
 

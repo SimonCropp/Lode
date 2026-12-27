@@ -36,14 +36,31 @@ static class HeadStart
             return reporting.ExitCode;
         }
 
-        using var nothing = File.OpenNullHandle();
-        using var process = Process.Start(WindowsStart(started, arguments, shim, nothing))!;
+        StartAndLeave(started, arguments, shim);
+        return 0;
+    }
 
-        // Windows lets the program the user just started bring a window to the front, and that
-        // is this launcher, about to go: the head, which has the window, is let do so in its
+    /// <summary>
+    /// Starts Lode again on Windows, for a head about to end, once it has let go of the single
+    /// instance: the Lode started would otherwise hand itself over to it. By the tool's shim, as
+    /// an update does, so that it is the version installed, or for a build's output, which has
+    /// none, as itself. With nothing to open, so with the tabs saved. Throws what starting it
+    /// does.
+    /// </summary>
+    [SupportedOSPlatform("windows")]
+    public static void Again() =>
+        StartAndLeave(ToolUpdate.ForThisCopy()?.Shim ?? Environment.ProcessPath!, [], null);
+
+    [SupportedOSPlatform("windows")]
+    static void StartAndLeave(string program, IReadOnlyList<string> arguments, string? shim)
+    {
+        using var nothing = File.OpenNullHandle();
+        using var process = Process.Start(WindowsStart(program, arguments, shim, nothing))!;
+
+        // Windows lets the program the user just used bring a window to the front, and that is
+        // this one, about to go: the one started, which has the window, is let do so in its
         // place.
         AllowSetForegroundWindow(process.Id);
-        return 0;
     }
 
     /// <summary>

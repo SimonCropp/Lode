@@ -206,6 +206,7 @@ public class SettingsTests
                   "FoldersTakenFrom": null,
                   "LastUpdateCheck": null,
                   "AvailableUpdate": null,
+                  "FirstStartNext": false,
                   "Left": 10,
                   "Top": 20,
                   "Width": 1200,
@@ -324,6 +325,7 @@ public class SettingsTests
                   SearchIgnored: false,
                   CloseUnusedTabs: false,
                   UnusedTabHours: 24,
+                  FirstStartNext: false,
                   Maximized: true,
                   Tabs: [
                     D:\Work
@@ -657,6 +659,7 @@ public class SettingsTests
                   SearchIgnored: false,
                   CloseUnusedTabs: false,
                   UnusedTabHours: 24,
+                  FirstStartNext: false,
                   Maximized: false
                 }
                 """);
@@ -702,6 +705,132 @@ public class SettingsTests
         await Assert.That(first.FirstStart).IsTrue();
         await Assert.That(saved.FirstStart).IsFalse();
         await Assert.That(corrupt.FirstStart).IsFalse();
+    }
+
+    /// <summary>
+    /// Asked for from Options, the next start is a first one with the settings as they were, and
+    /// only that one is, once it has saved.
+    /// </summary>
+    [Test]
+    public async Task AFirstStartAskedForIsTheNextOneOnly()
+    {
+        using var fixture = Fixture.Create();
+        var path = fixture.At("settings.json");
+        var settings = Settings.Load(path);
+        settings.CodeDirectory = @"C:\Code";
+        settings.FirstStartNext = true;
+        settings.Save();
+
+        var next = Settings.Load(path);
+        next.Save();
+        var after = Settings.Load(path);
+
+        await Assert.That(next.FirstStart).IsTrue();
+        await Assert.That(next.CodeDirectory).IsEqualTo(@"C:\Code");
+        await Assert.That(after.FirstStart).IsFalse();
+        await Assert.That(after.CodeDirectory).IsEqualTo(@"C:\Code");
+    }
+
+    /// <summary>
+    /// Purged, nothing is left of the settings, in the file or any kept beside it, nor saved over
+    /// it by the windows that then close, and the next start is a first one, on the defaults.
+    /// What macOS is to be given back to is no setting, and is kept.
+    /// </summary>
+    [Test]
+    public async Task PurgedSettingsAreANewInstalls()
+    {
+        using var fixture = Fixture.Create();
+        var path = fixture.At("purged", "settings.json");
+        var settings = Settings.Load(path);
+        settings.CodeDirectory = @"C:\Code";
+        settings.Save();
+        settings.Theme = Theme.Dark;
+        settings.LinksTaken["x-github-client"] = "/Applications/GitHub Desktop.app";
+        settings.FoldersTakenFrom = "/Applications/Finder.app";
+        settings.Save();
+        var administrator = Settings.Load(path, administrator: true);
+        administrator.Save();
+        administrator.Tabs = [@"C:\Windows"];
+        administrator.Save();
+        await File.WriteAllTextAsync(Settings.UnreadablePath(path), "{ not json");
+        var before = Files();
+
+        settings.Purge();
+        settings.Tabs = [@"C:\Work"];
+        settings.Save();
+
+        var after = Files();
+        var next = Settings.Load(path);
+        next.Save();
+        await Verify(
+                new
+                {
+                    before,
+                    after,
+                    next.FirstStart,
+                    next.CodeDirectory,
+                    next.Theme,
+                    next.Tabs,
+                    next.LinksTaken,
+                    next.FoldersTakenFrom,
+                    administratorsTabs = Settings.Load(path, administrator: true).Tabs,
+                    startAfter = Settings.Load(path).FirstStart
+                })
+            .Snapshot(
+                """
+                {
+                  before: [
+                    settings.administrator.backup.json,
+                    settings.administrator.json,
+                    settings.backup.json,
+                    settings.json,
+                    settings.unreadable.json
+                  ],
+                  after: [
+                    settings.json
+                  ],
+                  FirstStart: true,
+                  LinksTaken: {
+                    x-github-client: /Applications/GitHub Desktop.app
+                  },
+                  FoldersTakenFrom: /Applications/Finder.app,
+                  startAfter: false
+                }
+                """);
+
+        List<string> Files() =>
+            Directory
+                .EnumerateFiles(Path.GetDirectoryName(path)!)
+                .Select(_ => Path.GetFileName(_))
+                .Order()
+                .ToList();
+    }
+
+    /// <summary>
+    /// A file another program holds can't be purged: that is thrown, for the user to be told, and
+    /// Lode goes on with the settings it has, and saving them.
+    /// </summary>
+    [Test]
+    public async Task SettingsThatCannotBePurgedAreKept()
+    {
+        using var fixture = Fixture.Create();
+        var path = fixture.At("settings.json");
+        var settings = Settings.Load(path);
+        settings.CodeDirectory = @"C:\Code";
+        settings.Save();
+
+        await using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            await Assert.That(settings.Purge).Throws<IOException>();
+        }
+
+        settings.Theme = Theme.Dark;
+        settings.Save();
+        var next = Settings.Load(path);
+
+        await Assert.That(next.FirstStart).IsFalse();
+        await Assert.That(next.CodeDirectory).IsEqualTo(@"C:\Code");
+        await Assert.That(next.Theme).IsEqualTo(Theme.Dark);
     }
 
     // Two copies of Lode on one file, as the one run as administrator and the one that isn't

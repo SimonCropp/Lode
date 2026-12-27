@@ -21,7 +21,7 @@ sealed class AppBundle(string path)
     public const string Name = "Lode.app";
 
     // The head's own program, which is the app's: CFBundleExecutable.
-    const string program = "Lode";
+    public const string Program = "Lode";
 
     // What tells one build of the head from another.
     const string assembly = "Lode.dll";
@@ -217,7 +217,7 @@ sealed class AppBundle(string path)
             return $"There is a {Name} at {path} already, which Lode didn’t make.";
         }
 
-        if (!File.Exists(Path.Combine(head, program)))
+        if (!File.Exists(Path.Combine(head, Program)))
         {
             return $"Lode’s program for this Mac isn’t in {head}.";
         }
@@ -373,7 +373,7 @@ sealed class AppBundle(string path)
         Pair(builder, "CFBundleIdentifier", Identifier);
         Pair(builder, "CFBundleName", "Lode");
         Pair(builder, "CFBundleDisplayName", "Lode");
-        Pair(builder, "CFBundleExecutable", program);
+        Pair(builder, "CFBundleExecutable", Program);
         Pair(builder, "CFBundleIconFile", "Lode");
         Pair(builder, "CFBundlePackageType", "APPL");
         Pair(builder, "CFBundleInfoDictionaryVersion", "6.0");

@@ -59,6 +59,10 @@ sealed class Settings
     // Null for settings that live only in memory, which is what tests use.
     string? filePath;
 
+    // The file these were loaded from, or would have been, where they are not saved over it too:
+    // the one Purge puts back as a new install has it. Null for settings only in memory.
+    string? loadedFrom;
+
     // For the copy run as administrator, the file its window's place and tabs are kept in, apart
     // from the other copy's. Null for the copy that isn't.
     string? windowPath;
@@ -669,6 +673,11 @@ sealed class Settings
     public DateTimeOffset? LastUpdateCheck { get; set; }
     public string? AvailableUpdate { get; set; }
 
+    // The next start is to ask what a new install is asked, though there are settings: Restart as
+    // first start, and Purge settings and restart, in Options. The start that reads it does, and
+    // has it off again. See FirstStart.
+    public bool FirstStartNext { get; set; }
+
     /// <summary>
     /// True when <paramref name="folder"/> is the code folder or inside it.
     /// </summary>
@@ -837,7 +846,8 @@ sealed class Settings
     /// <summary>
     /// There was no settings file when Lode started: a new install, which is asked for the code
     /// folder and the like before its first window. Not one that couldn't be read, which had
-    /// settings, nor a Debug build's first run seeded from the installed Lode's. Not saved.
+    /// settings, nor a Debug build's first run seeded from the installed Lode's. Or the start
+    /// before asked for this one to be as that is, <see cref="FirstStartNext"/>. Not saved.
     /// </summary>
     internal bool FirstStart;
 
@@ -926,14 +936,66 @@ sealed class Settings
             }
         }
 
+        settings.loadedFrom = path;
         settings.LoadProblem = problem;
         settings.LoadBug = bug;
-        settings.FirstStart = firstStart;
+        settings.FirstStart = firstStart || settings.FirstStartNext;
 
-        // Before what is carried over from older settings, which is then saved as changed.
+        // Before what is carried over from older settings, and a first start asked for no longer
+        // being, which are then saved as changed.
         settings.known = settings.AsJson();
+        settings.FirstStartNext = false;
         settings.SplitGit();
         return settings;
+    }
+
+    /// <summary>
+    /// Puts the settings saved back as a new install has them, for good, and has the next start
+    /// be a first one: what every save kept beside them goes too, the settings from before the
+    /// last, any set aside as unreadable, and the window of the copy run as administrator.
+    /// Nothing this copy saves from here on is written, each window's tabs as it closes say.
+    /// Throws what the disk does, and Lode then saves as it did.
+    /// </summary>
+    /// <remarks>
+    /// The defaults are left in a file, rather than none being left, as a Debug build without one
+    /// starts from a copy of the installed Lode's. What a Mac opened links and folders in before
+    /// Lode is kept: it isn't an option, but what Lode has them given back to, and Lode still has
+    /// them. On Windows that is in the registry, with what opens them.
+    /// </remarks>
+    public void Purge()
+    {
+        if (loadedFrom is { } path)
+        {
+            var fresh = new Settings
+            {
+                FirstStartNext = true,
+                LinksTaken = LinksTaken,
+                FoldersTakenFrom = FoldersTakenFrom
+            };
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            using (new Turn(path))
+            {
+                // The settings themselves last, so that one of the others that can't be deleted
+                // leaves them as they are.
+                var window = WindowPath(path);
+                foreach (var file in new[]
+                         {
+                             UnreadablePath(path),
+                             BackupPath(window),
+                             window,
+                             BackupPath(path),
+                             path
+                         })
+                {
+                    File.Delete(file);
+                }
+
+                Write(path, JsonSerializer.Serialize(fresh, serializerOptions));
+            }
+        }
+
+        filePath = null;
+        windowPath = null;
     }
 
     /// <summary>

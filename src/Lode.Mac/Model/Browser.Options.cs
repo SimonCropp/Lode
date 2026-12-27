@@ -37,6 +37,8 @@ sealed partial class Browser
         PurgeKeeps,
         ChangesStartUnticked,
         TerminalApp,
+        FirstStart,
+        PurgeSettings,
         LodeApp,
         GitHubDesktopLinks,
         VisualStudioLinks,
@@ -107,7 +109,7 @@ sealed partial class Browser
             code = FromHome(folder);
         }
 
-        return
+        List<OptionRow> rows =
         [
             new(Option.CodeFolder, "Code folder", "Where your git repositories are. A git command in a folder of them is for every one.", code),
             new(Option.Appearance, "Appearance", "Light, dark, or as macOS is.", settings.Theme.ToString()),
@@ -127,6 +129,15 @@ sealed partial class Browser
             new(Option.ChangesStartUnticked, "Changes start unticked", "No file goes in a commit until it is ticked, or staged. Otherwise all do until one is staged.", On: settings.ChangesStartUnticked),
             new(Option.TerminalApp, "Terminal", "The app Open in Terminal opens a folder in.", TerminalText())
         ];
+
+        // Which is what says how Lode is started again.
+        if (App != null)
+        {
+            rows.Add(new(Option.FirstStart, "Restart as first start", "Lode starts again asking what it asked the first time, with the settings and tabs it has.", "Restart…"));
+            rows.Add(new(Option.PurgeSettings, "Purge settings and restart", "Lode starts again as a new install: every setting, window and tab is forgotten.", "Purge…"));
+        }
+
+        return rows;
     }
 
     // A path as it is said from the home folder, where it is in it: ~/Code.
@@ -324,6 +335,12 @@ sealed partial class Browser
                 break;
             case Option.TerminalApp:
                 ChooseTerminal(input);
+                break;
+            case Option.FirstStart:
+                RestartAsFirstStart();
+                break;
+            case Option.PurgeSettings:
+                PurgeSettings();
                 break;
             case Option.LodeApp:
                 ClickApp();

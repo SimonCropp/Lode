@@ -81,11 +81,41 @@ static class Program
             return 0;
         }
 
+        if (Open(paths))
+        {
+            StartAgain();
+        }
+
+        return 0;
+    }
+
+    // Once the Lode Options asked to start over has saved what it does and let go of the single
+    // instance. With no window left to say it over, should it not start.
+    static void StartAgain()
+    {
+        try
+        {
+            HeadStart.Again();
+        }
+        catch (Exception exception)
+            when (
+                exception is
+                    Win32Exception or
+                    InvalidOperationException)
+        {
+            MessageBoxes.Show($"Lode couldn't start again: {exception.Message}", "Lode", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    // Hands the paths to the copy running, or is that copy until it exits. True for Lode to be
+    // started again, as Options asked.
+    static bool Open(IReadOnlyList<string> paths)
+    {
         using var instance = new SingleInstance();
         if (!instance.IsFirst &&
             instance.TryHandOff(paths))
         {
-            return 0;
+            return false;
         }
 
         instance.Listen();
@@ -136,9 +166,9 @@ static class Program
         // from then on.
         Assistants.Setting = () => settings.AiAssistant;
 
-        // A new install is asked for the code folder and the like before its first window,
-        // which opens in the default folder, shows the code folder's git, and takes on the theme
-        // chosen.
+        // A new install, or one Options started over, is asked for the code folder and the like
+        // before its first window, which opens in the default folder, shows the code folder's
+        // git, and takes on the theme chosen.
         if (settings.FirstStart)
         {
             AskFirstSettings(settings);
@@ -182,8 +212,9 @@ static class Program
         _ = Task.Run(ImageCopy.ClearOldTemp);
 
         JumpList.Follow(places, settings);
-        Application.Run(new WindowContext(MainForm.ForStart(paths.ToArray(), settings, places), settings, places, instance));
-        return 0;
+        var context = new WindowContext(MainForm.ForStart(paths.ToArray(), settings, places), settings, places, instance);
+        Application.Run(context);
+        return context.StartsAgain;
     }
 
     // Saved whether Start or Skip closed it, so it isn't asked again should Lode end before a

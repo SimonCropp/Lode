@@ -24,12 +24,29 @@ sealed class LodeApp(AppBundle bundle, string? head, IDefaultApps defaults)
     public string? Shim { get; init; }
 
     /// <summary>
-    /// Runs a shell command once this Lode has exited: starting it again from the app just
-    /// made, or removing the app it is running from. Exiting is the caller's.
+    /// Runs a shell command once this Lode has exited: starting it again, from the app just made
+    /// say, or removing the app it is running from. Exiting is the caller's.
     /// </summary>
     public Action<string> AfterExit { get; init; } = static _ =>
     {
     };
+
+    /// <summary>
+    /// The shell command that starts Lode again as it was started: from the app, by the tool's
+    /// command, or, for a build's head, which has neither, by its own program.
+    /// </summary>
+    public string StartCommand
+    {
+        get
+        {
+            if (head == null)
+            {
+                return AppStart.OpenCommand(bundle.Location);
+            }
+
+            return AppStart.StartCommand(Shim ?? Path.Combine(head, AppBundle.Program));
+        }
+    }
 
     /// <summary>
     /// What the app is made to say of itself, with <paramref name="schemes"/> the links it opens.

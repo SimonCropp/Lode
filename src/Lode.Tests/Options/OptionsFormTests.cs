@@ -1333,6 +1333,42 @@ public class OptionsFormTests
         await Assert.That(form.IsDisposed).IsTrue();
     }
 
+    // Restart as first start closes Options, for Lode to start over once it has, as an update
+    // does.
+    [Test]
+    public async Task RestartAsFirstStartClosesOptions()
+    {
+        using var scratch = new RegistryScratch();
+        using var form = Show(scratch.Replacement());
+        form.ShowPage("Advanced");
+        var before = form.StartOverAsked;
+
+        Click(form, "restartAsFirstStart");
+
+        await Assert.That(before).IsNull();
+        await Assert.That(form.StartOverAsked).IsEqualTo(StartOver.AsFirstStart);
+        await Assert.That(form.IsDisposed).IsTrue();
+    }
+
+    // Purging asks first, as nothing brings the settings back: cancelled, Options stays as it is.
+    [Test]
+    public async Task PurgingTheSettingsAsksFirst()
+    {
+        using var scratch = new RegistryScratch();
+        using var form = Show(scratch.Replacement());
+        form.ShowPage("Advanced");
+        form.ConfirmPurge = () => false;
+        Click(form, "purgeSettings");
+        var cancelled = (form.StartOverAsked, form.Visible);
+
+        form.ConfirmPurge = () => true;
+        Click(form, "purgeSettings");
+
+        await Assert.That(cancelled).IsEqualTo((null, true));
+        await Assert.That(form.StartOverAsked).IsEqualTo(StartOver.Purge);
+        await Assert.That(form.IsDisposed).IsTrue();
+    }
+
 #if DEBUG
     // Pixels depend on the Windows version, theme and fonts of the machine that captured them,
     // so, like MainFormTests, these only run in Debug builds. A capture of each page; File

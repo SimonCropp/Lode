@@ -147,6 +147,12 @@ static class AppStart
         $"/usr/bin/open -n -a {MacToolUpdate.Quote(bundle)}";
 
     /// <summary>
+    /// Starts a program, the tool's command say, with nothing of the shell's left open for it.
+    /// </summary>
+    public static string StartCommand(string program) =>
+        $"nohup {MacToolUpdate.Quote(program)} >/dev/null 2>&1 </dev/null &";
+
+    /// <summary>
     /// Deletes the app, which the Lode running from it can't do to itself, and starts Lode
     /// again by the tool's command, where the tool is still there.
     /// </summary>
@@ -164,6 +170,6 @@ static class AppStart
             return remove;
         }
 
-        return $"{remove}; nohup {MacToolUpdate.Quote(shim)} >/dev/null 2>&1 </dev/null &";
+        return $"{remove}; {StartCommand(shim)}";
     }
 }

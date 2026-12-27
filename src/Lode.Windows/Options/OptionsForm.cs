@@ -455,6 +455,33 @@ class OptionsForm : Form
         Padding = new(6, 0, 6, 0)
     };
 
+    Button restartAsFirstStart = new()
+    {
+        Name = "restartAsFirstStart",
+        Text = "Restart as first start",
+        AutoSize = true,
+        Padding = new(6, 0, 6, 0)
+    };
+
+    Button purgeSettings = new()
+    {
+        Name = "purgeSettings",
+        Text = "Purge settings and restart",
+        AutoSize = true,
+        Padding = new(6, 0, 6, 0)
+    };
+
+    /// <summary>
+    /// Asks before the settings are purged. Replaced in tests, which can't answer a dialog.
+    /// </summary>
+    internal Func<bool> ConfirmPurge;
+
+    /// <summary>
+    /// How Lode is to start over, where that was pressed: the caller's to do once this has
+    /// closed, as an update is, as this saves the settings as it closes.
+    /// </summary>
+    public StartOver? StartOverAsked { get; private set; }
+
     Button applyUpdate = new()
     {
         Name = "applyUpdate",
@@ -594,6 +621,15 @@ class OptionsForm : Form
         {
             FolderToOpen = Settings.Folder;
             Close();
+        };
+        ConfirmPurge = ShowPurgePrompt;
+        restartAsFirstStart.Click += (_, _) => OnStartOver(StartOver.AsFirstStart);
+        purgeSettings.Click += (_, _) =>
+        {
+            if (ConfirmPurge())
+            {
+                OnStartOver(StartOver.Purge);
+            }
         };
         checkForUpdates.Click += (_, _) => _ = updates.Check();
         updates.Changed += OnUpdatesChanged;
@@ -1445,8 +1481,43 @@ class OptionsForm : Form
             "Settings folder",
             @"Lode keeps its settings in %APPDATA%\Lode, with the settings as they were before " +
             "the last save beside them. Open settings folder closes Options and opens it in a tab.",
-            Row(openSettingsFolder))
+            Row(openSettingsFolder)),
+        .. Section(
+            "Start over",
+            "Restart as first start closes Lode and starts it again asking what it asked the " +
+            "first time, with the settings, windows and tabs it has. Purge settings and restart " +
+            "starts it as a new install, with none of them.",
+            Row(restartAsFirstStart, purgeSettings))
     ];
+
+    void OnStartOver(StartOver how)
+    {
+        StartOverAsked = how;
+        Close();
+    }
+
+    bool ShowPurgePrompt()
+    {
+        var purge = new TaskDialogButton("Purge and restart");
+        var page = new TaskDialogPage
+        {
+            Caption = "Lode",
+            Heading = "Purge Lode's settings?",
+            Text = "Every option goes back to how a new install has it, and Lode forgets the " +
+                   "windows and tabs open. They can't be brought back. Lode then starts again, " +
+                   "asking what it asked the first time.\n\n" +
+                   "Folders and links that open in Lode still do: the File Explorer and Links " +
+                   "pages of Options give those back.",
+            Icon = TaskDialogIcon.Warning,
+            Buttons =
+            {
+                purge,
+                TaskDialogButton.Cancel
+            },
+            DefaultButton = TaskDialogButton.Cancel
+        };
+        return MessageBoxes.ShowDialog(this, page) == purge;
+    }
 
     void OnUpdatesChanged()
     {

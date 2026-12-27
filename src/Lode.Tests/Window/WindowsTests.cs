@@ -281,6 +281,48 @@ public class WindowsTests
                 """);
     }
 
+    // Options has Lode start over in two ways, each a first start for the Lode started. As a
+    // first start, it has the settings and every window, as after an update. Purged, it has
+    // neither, though the windows closing save theirs after.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task StartingOverIsAFirstStart(bool purge)
+    {
+        var how = StartOver.AsFirstStart;
+        if (purge)
+        {
+            how = StartOver.Purge;
+        }
+
+        using var fixture = Fixture.Create();
+        var path = Path.Combine(Path.GetDirectoryName(fixture.Root)!, "settings.json");
+        var places = new Places([fixture.Root], [], ShowComputer: false, _ => "120 GB free of 500 GB");
+        var settings = Settings.Load(path);
+        settings.CodeDirectory = fixture.Root;
+        settings.Save();
+        var first = await Show(places, settings, fixture.At("Docs"));
+        var second = await Show(places, settings, fixture.At("Source"), fixture.At("Archive"));
+
+        WindowContext.SetToStartOver(how, [second, first], settings);
+        first.Close();
+        second.Close();
+
+        var started = Settings.Load(path);
+        await Assert.That(started.FirstStart).IsTrue();
+        if (purge)
+        {
+            await Assert.That(started.CodeDirectory).IsNull();
+            await Assert.That(started.Tabs).IsEmpty();
+            await Assert.That(started.RestartWindows).IsEmpty();
+            return;
+        }
+
+        await Assert.That(started.CodeDirectory).IsEqualTo(fixture.Root);
+        await Assert.That(started.RestartWindows.Select(_ => string.Join(", ", _.Tabs.Select(tab => Path.GetFileName(tab)))))
+            .IsEquivalentTo(["Docs", "Source, Archive"], CollectionOrdering.Matching);
+    }
+
     // The tree is kept as wide at 100% scale, as the columns are, so it is as wide for its names
     // on a monitor at any scale: closed at 150% and opened at 100%, it was half as wide again,
     // kept in the first monitor's pixels. The same for the windows an update brings back.

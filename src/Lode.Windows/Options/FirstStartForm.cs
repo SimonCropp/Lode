@@ -4,7 +4,8 @@ using static DialogLayout;
 /// Asks a new install for what matters most before its first window opens: the code folder,
 /// without which nothing gets a Git menu or state, the folder new tabs open in, the theme, and
 /// whether Lode opens folders in File Explorer's place. Start applies them; Skip, or closing it,
-/// leaves the defaults. Each is in Options too, where it says so.
+/// leaves the defaults. Each is in Options too, where it says so. Asked again when Options starts
+/// Lode over, each is as it was set, and Skip leaves it so.
 /// </summary>
 /// <remarks>
 /// Laid out as a page of Options is, its parts docked one under another so their text wraps at
@@ -128,6 +129,7 @@ sealed class FirstStartForm : Form
         codeFolder = settings.CodeDirectory;
         defaultFolder = settings.DefaultDirectory;
         theme.SelectedIndex = (int) settings.Theme;
+        replaceExplorer.Checked = explorerReplacement.IsComplete;
         BrowseForCodeDirectory = ShowCodeDirectoryDialog;
         BrowseForDefaultDirectory = ShowDefaultDirectoryDialog;
         browseCodeDirectory.Click += (_, _) =>
@@ -288,21 +290,35 @@ sealed class FirstStartForm : Form
         settings.CodeDirectory = codeFolder;
         settings.DefaultDirectory = defaultFolder;
         settings.Theme = (Theme) theme.SelectedIndex;
-        if (replaceExplorer.Checked)
+        // Only where that is a change: it was ticked already with Lode in its place.
+        if (replaceExplorer.Checked != explorerReplacement.IsComplete)
         {
-            ReplaceExplorer();
+            ChangeExplorer(replaceExplorer.Checked);
         }
 
         Close();
     }
 
-    // As the File Explorer page of Options replaces it: what stops it is said, and the rest
-    // applies regardless.
-    void ReplaceExplorer()
+    // As the File Explorer page of Options replaces and restores it: what stops it is said, and
+    // the rest applies regardless.
+    void ChangeExplorer(bool replace)
     {
+        var doing = "restore";
+        if (replace)
+        {
+            doing = "replace";
+        }
+
         try
         {
-            explorerReplacement.Replace();
+            if (replace)
+            {
+                explorerReplacement.Replace();
+            }
+            else
+            {
+                explorerReplacement.Restore();
+            }
         }
         catch (Exception exception)
             when (
@@ -313,7 +329,7 @@ sealed class FirstStartForm : Form
         {
             MessageBoxes.Show(
                 this,
-                $"Lode couldn't replace File Explorer: {exception.Message}{Environment.NewLine}{Environment.NewLine}" +
+                $"Lode couldn't {doing} File Explorer: {exception.Message}{Environment.NewLine}{Environment.NewLine}" +
                 "Try again from the File Explorer page of Options.",
                 "Lode",
                 MessageBoxButtons.OK,
