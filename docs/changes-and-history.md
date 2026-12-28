@@ -60,7 +60,9 @@ Right-click the row over the files, as in GitHub Desktop, to **Discard all chang
 
 A folder too long for its row is cut short at its start, as it is the end that tells apart files of one name. Hover a file's icon for what happened to it, or its row for its whole path.
 
-With nothing uncommitted, it says so in place of the files, and suggests what to do next, the commits to pull or push, or, in a fork, to sync, each button asking first as the status bar does.
+With nothing uncommitted, it says so in place of the files, and suggests what to do next, the commits to pull or push, or, in a fork, to sync, each button asking first as the status bar does. A [pull](git.md#pull) or sync that would conflict is undone, which leaves the commits still to pull, so it says that, and which files, till the branch moves on. **Pull and settle** pulls again and leaves the conflicts here, [to settle](#conflicts), then commit the merge or continue the rebase, or abort it, which puts the branch back. **Resolve with** hands them to the AI app picked in Options, as the pull's line in the **Actions** panel does:
+
+![A pull that would conflict](../src/Lode.Tests/GitPanes/GitPanesCaptureTests.ChangesPullUndone.verified.png)
 
 Where git can't read what is uncommitted, refusing a repository owned by another user say, as it does one on exFAT or a share until it is a `safe.directory`, what git said shows there instead, with nothing to commit. The files read last, and their ticks, are kept for when it can again.
 

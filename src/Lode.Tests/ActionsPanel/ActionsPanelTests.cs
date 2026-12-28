@@ -565,6 +565,41 @@ public class ActionsPanelTests
         await Assert.That(ActionLog.Entries).IsEmpty();
     }
 
+    // A pull that would conflict run again, to the same end, is one line, the latest, rather than
+    // one for each time it was tried. One of other folders, or once the branch has moved, is
+    // another line.
+    [Test]
+    [NotInParallel(["windows", nameof(Assistants)])]
+    public async Task APullThatWouldConflictAgainIsOneLine()
+    {
+        static Task<ActionLog.Entry> Pull(string repo, string commit) =>
+            ActionLog.Run(
+                "Git pull",
+                repo,
+                () => Task.FromResult(
+                    CodeCommands.GitOutcome(
+                    [
+                        new(repo, false, "Would conflict")
+                        {
+                            Conflict = new("git pull", "merge", ["tracked.txt"])
+                            {
+                                Part = GitState.PartKind.Behind,
+                                Branch = "main",
+                                Commit = commit
+                            }
+                        }
+                    ])));
+
+        var first = await Pull(@"C:\Code\Lode", "abc");
+        var again = await Pull(@"C:\Code\Lode", "abc");
+        await Assert.That(ActionLog.Entries).DoesNotContain(first);
+        await Assert.That(ActionLog.Entries).IsEquivalentTo([again]);
+
+        var other = await Pull(@"C:\Code\Verify", "abc");
+        var moved = await Pull(@"C:\Code\Lode", "def");
+        await Assert.That(ActionLog.Entries).IsEquivalentTo([again, other, moved]);
+    }
+
     // With nothing to be done about it, only what it reported.
     [Test]
     public async Task DetailsWithNothingToBeDone()

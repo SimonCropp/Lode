@@ -35,6 +35,17 @@ static class ActionLog
         /// nothing, as of one that went well.
         /// </summary>
         internal IReadOnlyList<Next> Nexts { get; init; } = [];
+
+        /// <summary>
+        /// The repositories a pull or merge would conflict in, and was undone, for Changes to say
+        /// so of its own. Empty for none.
+        /// </summary>
+        internal IReadOnlyList<CodeCommands.RepoResult> Conflicts { get; init; } = [];
+
+        /// <summary>
+        /// The one of <see cref="Nexts"/> that resolves the <see cref="Conflicts"/>. Null for none.
+        /// </summary>
+        internal Next? Resolve { get; init; }
     }
 
     /// <param name="folders">What it acts on: one folder, or several selected together.</param>
@@ -63,6 +74,31 @@ static class ActionLog
         /// while it is running.
         /// </summary>
         public IReadOnlyList<Next> Nexts { get; internal set; } = [];
+
+        /// <summary>
+        /// The repositories a pull or merge would conflict in, and was undone. Empty for none, and
+        /// while it is running.
+        /// </summary>
+        public IReadOnlyList<CodeCommands.RepoResult> Conflicts { get; internal set; } = [];
+
+        /// <summary>
+        /// The one of <see cref="Nexts"/> that resolves the <see cref="Conflicts"/>, till it is
+        /// started. Null for none.
+        /// </summary>
+        public Next? Resolve
+        {
+            get
+            {
+                if (field != null &&
+                    Nexts.Contains(field))
+                {
+                    return field;
+                }
+
+                return null;
+            }
+            internal set;
+        }
 
         /// <summary>
         /// Starts one of what can be done about how it ended. The last of them started, its own
@@ -277,6 +313,8 @@ static class ActionLog
         entry.Summary = outcome.Summary;
         entry.Details = outcome.Details;
         entry.Nexts = outcome.Nexts;
+        entry.Conflicts = outcome.Conflicts;
+        entry.Resolve = outcome.Resolve;
         entry.Finished = Time.GetUtcNow();
         entry.AgesOut = (outcome.Succeeded || cancelled) &&
                         !outcome.Stays;
@@ -285,9 +323,26 @@ static class ActionLog
             ageing.Start();
         }
 
+        entries.RemoveAll(_ => SaidAgain(_, entry));
         Changed?.Invoke();
         return entry;
     }
+
+    // Whether <paramref name="later"/> says all <paramref name="earlier"/> did: a pull that would
+    // conflict run again on the same folders, nothing having changed, to the same end. The later
+    // takes its place, rather than a line for each time, each offering to resolve the same
+    // conflicts, the rest offering it still once one was started.
+    static bool SaidAgain(Entry earlier, Entry later) =>
+        earlier != later &&
+        earlier.State == State.Failed &&
+        earlier.Conflicts.Count > 0 &&
+        earlier.Conflicts.Count == later.Conflicts.Count &&
+        earlier.Summary == later.Summary &&
+        earlier.Folders.SequenceEqual(later.Folders, StringComparer.OrdinalIgnoreCase) &&
+        earlier.Conflicts
+            .Zip(later.Conflicts)
+            .All(_ => Locations.Same(_.First.Repo, _.Second.Repo) &&
+                      _.First.Conflict!.Again(_.Second.Conflict!));
 
     // The work, noting it has ended as it ends, on the thread it ends on, rather than once this
     // thread takes the outcome, which waits its turn here. Started here, so what it reports

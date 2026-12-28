@@ -105,6 +105,33 @@ public partial class GitPanesCaptureTests
                 form.Reload();
             });
 
+    // A pull that would conflict, and so was undone: the commits are there to pull still, so it
+    // says why, and in which file, with a button to have it resolved.
+    [Test]
+    [NotInParallel(["windows", nameof(Assistants)])]
+    public async Task ChangesPullUndone()
+    {
+        try
+        {
+            await Capture(
+                PaneLayout.Medium,
+                arrange: form =>
+                {
+                    FolderView.ReadGit = (_, _) => new("main", PaneStubs.History[0].Sha, 1, 2, [])
+                    {
+                        UpstreamName = "origin/main"
+                    };
+                    ChangesPane.Read = (_, _) => new("main", true, false, []);
+                    form.Reload();
+                    _ = PaneStubs.PullUndone(form.GitPanes.Repo!, "src/Directory.Packages.props");
+                });
+        }
+        finally
+        {
+            ActionLog.Reset();
+        }
+    }
+
     // History's tab chosen, a commit picked, with the files it changed under it. How long ago
     // each commit was made, as GitHub Desktop says it, the button's stopwatch saying so, and the
     // commit picked its date.

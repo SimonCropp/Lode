@@ -92,6 +92,31 @@ static class GitStatusActions
         await Run(owner, answer.Choice, repo, settings);
     }
 
+    /// <summary>
+    /// Pulls <paramref name="repo"/> again, after the pull <paramref name="undone"/> is the line
+    /// of was undone, as it would conflict, this time leaving the conflicts to be settled in
+    /// Changes. Asked for there, so not asked about: Abort there puts the branch back. That line
+    /// goes, as it does once resolving it is started, unless it has something to say of others
+    /// too. Nothing while <see cref="Act"/> is underway for the repository.
+    /// </summary>
+    public static void Settle(string repo, ActionLog.Entry undone) =>
+        Underway.Start(
+            nameof(GitStatusActions),
+            [repo],
+            () =>
+            {
+                if (undone is
+                    {
+                        Conflicts.Count: 1,
+                        Nexts.Count: <= 1
+                    })
+                {
+                    ActionLog.Remove(undone);
+                }
+
+                return Start("Git pull", repo, CodeCommands.PullToSettle);
+            });
+
     // The branch of the repository a fork was made from that Sync fork brings in, upstream/main
     // say, or just upstream where it has no HEAD recorded. Null for a repository that isn't a
     // fork.

@@ -48,6 +48,14 @@ static class CodeCommands
         /// for anything else.
         /// </summary>
         public Conflict? Conflict { get; init; }
+
+        /// <summary>
+        /// Where a pull was to leave its conflicts to be settled in Changes, and did: what it is
+        /// part way through, a merge or a rebase. Not succeeded, as nothing is pulled till they
+        /// are settled, but not counted as failed either, that being what was asked for. Null for
+        /// anything else.
+        /// </summary>
+        public string? Left { get; init; }
     }
 
     /// <summary>
@@ -55,7 +63,35 @@ static class CodeCommands
     /// that does it again, <paramref name="Unfinished"/> what it leaves part way, a merge or a
     /// rebase, and <paramref name="Files"/> those that would conflict.
     /// </summary>
-    public sealed record Conflict(string Redo, string Unfinished, IReadOnlyList<string> Files);
+    public sealed record Conflict(string Redo, string Unfinished, IReadOnlyList<string> Files)
+    {
+        /// <summary>
+        /// The part of the repository's state it was bringing in: the commits behind, for a pull,
+        /// or those behind upstream, for Sync fork, which are there to bring in still. Null for
+        /// any other merge.
+        /// </summary>
+        public GitState.PartKind? Part { get; init; }
+
+        /// <summary>
+        /// The branch it was undone on, null when detached, and the commit it was put back at. It
+        /// would conflict still while that branch is there: moved on since, it may not.
+        /// </summary>
+        public string? Branch { get; init; }
+
+        /// <inheritdoc cref="Branch"/>
+        public string? Commit { get; init; }
+
+        /// <summary>
+        /// Whether it is <paramref name="other"/> come upon again, nothing here having changed
+        /// between them.
+        /// </summary>
+        public bool Again(Conflict other) =>
+            Redo == other.Redo &&
+            Part == other.Part &&
+            Branch == other.Branch &&
+            Commit == other.Commit &&
+            Files.SequenceEqual(other.Files);
+    }
 
     /// <summary>
     /// A branch a pull found the one it tracks gone from <paramref name="Remote"/>.
@@ -320,14 +356,24 @@ static class CodeCommands
     public static Task<List<RepoResult>> Pull(IReadOnlyList<string> repos, IProgress<string>? progress = null, Cancel cancel = default) =>
         ForEach(repos, progress, cancel, repo => Pull(repo, cancel, "nothing was pulled"));
 
+    /// <summary>
+    /// As <see cref="Pull(IReadOnlyList{string}, IProgress{string}?, Cancel)"/>, but one that
+    /// conflicts is left part way, for its conflicts to be settled in Changes: for the repository
+    /// Changes shows, asked for there, where being left so is seen at once.
+    /// </summary>
+    public static Task<List<RepoResult>> PullToSettle(IReadOnlyList<string> repos, IProgress<string>? progress = null, Cancel cancel = default) =>
+        ForEach(repos, progress, cancel, repo => Pull(repo, cancel, "nothing was pulled", settling: true));
+
     // A pull git refused before it began, as where it would have to overwrite an uncommitted
     // change, changed nothing, and is left as git said it; one that stopped part way, at a
     // conflict, is undone. Run on a folder of repositories, one left part way would be found only
     // later, its Push refused till it was settled. Part way through a merge or a rebase of the
     // user's own already, which git would refuse to pull into, nothing is pulled: undoing the pull
     // would undo that too, its conflicts settled perhaps, waiting to be committed. Submodules the
-    // pull moved on come along, once any undo is done: see GitSubmodules.KeepingInStep.
-    static RepoResult Pull(string repo, Cancel cancel, string notDone)
+    // pull moved on come along, once any undo is done: see GitSubmodules.KeepingInStep. With
+    // <paramref name="settling"/>, one stopped by conflicts is left at them, though not one
+    // stopped by anything else, which leaves nothing for Changes to settle.
+    static RepoResult Pull(string repo, Cancel cancel, string notDone, bool settling = false)
     {
         if (Unfinished(repo) is { } before)
         {
@@ -341,6 +387,14 @@ static class CodeCommands
             cancel,
             () =>
             {
+                // Named before it begins: left part way through a rebase, no branch is checked
+                // out to say what it tracks.
+                string? named = null;
+                if (settling)
+                {
+                    named = Pulling();
+                }
+
                 var pulled = GitPull.Run(repo, cancel);
                 if (pulled.Succeeded ||
                     Unfinished(repo) is not { } unfinished)
@@ -348,7 +402,17 @@ static class CodeCommands
                     return pulled;
                 }
 
-                var (undone, conflict) = Undo(repo, unfinished, Pulling, notDone, "pull it yourself", "git pull");
+                if (named != null &&
+                    LeftToSettle(repo, named, unfinished) is { } left)
+                {
+                    return pulled with
+                    {
+                        Output = $"{pulled.Output}\n{left}".Trim(),
+                        Left = unfinished
+                    };
+                }
+
+                var (undone, conflict) = Undo(repo, unfinished, Pulling, notDone, "pull it yourself", "git pull", GitState.PartKind.Behind);
                 return pulled with
                 {
                     Output = $"{pulled.Output}\n{undone}".Trim(),
@@ -376,6 +440,26 @@ static class CodeCommands
 
             return "Pulling";
         }
+    }
+
+    // What is said of a pull left at its conflicts, and how Changes settles them, as merging a
+    // branch says it. Null with no file in conflict, stopped by something else.
+    static string? LeftToSettle(string repo, string pulling, string unfinished)
+    {
+        var conflicted = ConflictedFiles(repo);
+        if (conflicted.Length == 0)
+        {
+            return null;
+        }
+
+        var count = conflicted.Split('\n', StringSplitOptions.RemoveEmptyEntries).Length;
+        var then = "commit the merge";
+        if (unfinished == "rebase")
+        {
+            then = "continue the rebase";
+        }
+
+        return $"{pulling} left {GitState.CountOf(count, "conflicted file")}, to settle in Changes: pick a side for each, or settle its markers in the editor, then {then}. Abort {unfinished} there puts the branch back.\nIn conflict:\n{conflicted}";
     }
 
     /// <summary>
@@ -676,7 +760,7 @@ static class CodeCommands
         var merge = Said(GitToItsEnd(repo, cancel, "merge", "--no-edit", $"refs/remotes/{from}"));
         if (!merge.Succeeded)
         {
-            return Said(UndoMerge(repo, from, merge));
+            return Said(UndoMerge(repo, from, merge, part: GitState.PartKind.ForkBehind));
         }
 
         return Said(PushToOrigin(repo, cancel));
@@ -746,7 +830,8 @@ static class CodeCommands
     // changed nothing, or stopped part way, by a conflict, which is undone, the branch and its
     // files as they were before it. Without <paramref name="pushing"/>, a merge that was never to
     // be pushed, it says nothing of pushing, and what git said of one refused.
-    internal static RepoResult UndoMerge(string repo, string from, RepoResult merge, bool pushing = true)
+    // <paramref name="part"/> is the part of the state it was bringing in, where it was one.
+    internal static RepoResult UndoMerge(string repo, string from, RepoResult merge, bool pushing = true, GitState.PartKind? part = null)
     {
         if (!Git(repo, "rev-parse", "--quiet", "--verify", "MERGE_HEAD").Succeeded)
         {
@@ -770,7 +855,7 @@ static class CodeCommands
             notPushed = "nothing was pushed";
         }
 
-        var (undone, conflict) = Undo(repo, "merge", () => $"Merging {from}", notPushed, "merge it yourself", $"git merge {from}");
+        var (undone, conflict) = Undo(repo, "merge", () => $"Merging {from}", notPushed, "merge it yourself", $"git merge {from}", part);
         return merge with
         {
             Succeeded = false,
@@ -784,8 +869,8 @@ static class CodeCommands
     // is undone, as part way through a rebase no branch is checked out to say what it tracks,
     // and what that leaves not done, where it leaves anything, and ends with the files that would
     // conflict. Undone, with files that would conflict, it is a Conflict too, which
-    // <paramref name="redo"/> does again.
-    static (string Said, Conflict? Conflict) Undo(string repo, string unfinished, Func<string> doing, string? notDone, string yourself, string redo)
+    // <paramref name="redo"/> does again, with where that left the repository.
+    static (string Said, Conflict? Conflict) Undo(string repo, string unfinished, Func<string> doing, string? notDone, string yourself, string redo, GitState.PartKind? part)
     {
         var conflicted = ConflictedFiles(repo);
         var abort = Git(repo, unfinished, "--abort");
@@ -812,10 +897,30 @@ static class CodeCommands
         Conflict? conflict = null;
         if (abort.Succeeded)
         {
-            conflict = new(redo, unfinished, conflicted.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+            conflict = new(redo, unfinished, conflicted.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                Part = part,
+                Branch = Said("symbolic-ref", "--quiet", "--short", "HEAD"),
+                Commit = Said("rev-parse", "--quiet", "--verify", "HEAD")
+            };
         }
 
         return ($"{action} would conflict{so}. {undone}\nIn conflict:\n{conflicted}", conflict);
+
+        string? Said(params string[] arguments)
+        {
+            var said = Git(repo, arguments);
+            if (said is
+                {
+                    Succeeded: true,
+                    Output.Length: > 0
+                })
+            {
+                return said.Output;
+            }
+
+            return null;
+        }
     }
 
     /// <summary>
@@ -2662,13 +2767,18 @@ static class CodeCommands
         var failed = results.Count(_ => _ is
         {
             Succeeded: false,
-            Gone: null
+            Gone: null,
+            Left: null
         });
         var gone = results.Count(_ => _.Gone != null);
         string summary;
         if (gone > 0)
         {
             summary = GoneSummary(results.Count, failed, gone);
+        }
+        else if (results is [{Left: not null}])
+        {
+            summary = "To settle in Changes";
         }
         else if (failed == 0)
         {
@@ -2682,6 +2792,7 @@ static class CodeCommands
         // Each offered beside the others, the most pressing first: a run on a folder can have a
         // push refused in one repository and a pull that would conflict in another.
         var nexts = new List<ActionLog.Next>();
+        ActionLog.Next? resolve = null;
         var refused = results
             .Where(_ => _.Refused != null)
             .ToList();
@@ -2703,7 +2814,8 @@ static class CodeCommands
 
         if (conflicts.Count > 0)
         {
-            nexts.Add(ResolveWithAi(conflicts));
+            resolve = ResolveWithAi(conflicts);
+            nexts.Add(resolve);
         }
 
         if (mergedWorktrees.Count > 0)
@@ -2729,6 +2841,8 @@ static class CodeCommands
         return new(failed == 0, summary, details.ToString().TrimEnd())
         {
             Nexts = nexts,
+            Conflicts = conflicts,
+            Resolve = resolve,
             Stays = gone > 0
         };
 
@@ -2753,6 +2867,11 @@ static class CodeCommands
             if (result.Gone != null)
             {
                 return "nothing to pull";
+            }
+
+            if (result.Left != null)
+            {
+                return "to settle";
             }
 
             if (result.Succeeded)

@@ -48,6 +48,29 @@ sealed class PaneStubs : IDisposable
         "feature",
         "Merge branch 'feature'");
 
+    /// <summary>
+    /// A pull of <paramref name="repo"/>, on main at the latest commit of <see cref="History"/>,
+    /// that would conflict in <paramref name="files"/>, so was undone, as a line in the Actions
+    /// panel.
+    /// </summary>
+    public static Task<ActionLog.Entry> PullUndone(string repo, params string[] files) =>
+        ActionLog.Run(
+            "Git pull",
+            repo,
+            () => Task.FromResult(
+                CodeCommands.GitOutcome(
+                [
+                    new(repo, false, "Pulling origin/main would conflict, so nothing was pulled.")
+                    {
+                        Conflict = new("git pull", "merge", files)
+                        {
+                            Part = GitState.PartKind.Behind,
+                            Branch = "main",
+                            Commit = History[0].Sha
+                        }
+                    }
+                ])));
+
     public static List<GitCommit> History { get; } =
     [
         Commit("e5f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9", "Rename several items at once", "Ada Lovelace", TimeSpan.FromHours(2)),

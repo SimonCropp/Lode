@@ -1414,7 +1414,7 @@ sealed class ChangesPane : UserControl
     /// The repository's state as last read, for what to do next with nothing uncommitted.
     /// </summary>
     public void ShowState(GitState? state) =>
-        noChanges.ShowState(state);
+        noChanges.ShowState(repo, state);
 
     /// <summary>
     /// What the bar over the files says part way through a merge. For tests.

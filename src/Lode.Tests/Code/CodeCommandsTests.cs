@@ -1646,7 +1646,7 @@ public class CodeCommandsTests
     // The repository and origin each changed the same line since they last agreed, as a
     // package bumped both here and on origin is: a pull would conflict, merging or rebasing as
     // pull.rebase says.
-    static string Conflicting(Scratch code, string pullRebase)
+    internal static string Conflicting(Scratch code, string pullRebase)
     {
         var repo = code.CreateRepo("Repo");
         var other = code.Clone("Repo", "Other");
@@ -1683,6 +1683,81 @@ public class CodeCommandsTests
         await Assert.That(conflict.Redo).IsEqualTo("git pull");
         await Assert.That(conflict.Unfinished).IsEqualTo(unfinished);
         await Assert.That(conflict.Files).IsEquivalentTo(["tracked.txt"]);
+        // Where it was put back, for Changes to say it would conflict till that moves on.
+        await Assert.That((conflict.Part, conflict.Branch, conflict.Commit)).IsEqualTo((GitState.PartKind.Behind, "main", ours));
+    }
+
+    // Pulled again with nothing here changed, it is the same conflict, though origin has more
+    // since; with a commit made since, it may not be.
+    [Test]
+    public async Task APullThatWouldConflictAgainIsTheSameConflict()
+    {
+        using var code = new Scratch();
+        var repo = Conflicting(code, "false");
+        var first = (await CodeCommands.Pull([repo])).Single().Conflict!;
+
+        var again = (await CodeCommands.Pull([repo])).Single().Conflict!;
+        await Assert.That(again.Again(first)).IsTrue();
+
+        Scratch.Git(repo, "commit", "--allow-empty", "-m", "More");
+        var moved = (await CodeCommands.Pull([repo])).Single().Conflict!;
+        await Assert.That(moved.Again(first)).IsFalse();
+    }
+
+    // Asked for in Changes, a pull that conflicts is left at its conflicts, merging or rebasing
+    // as the config says, for Changes to settle: there, it is committed, or gone on with, and has
+    // origin's commit too. That is what was asked for, so it isn't said to have failed.
+    [Test]
+    [Arguments("false", "merge", "commit the merge")]
+    [Arguments("true", "rebase", "continue the rebase")]
+    public async Task PullToSettleLeavesTheConflictsForChanges(string pullRebase, string unfinished, string then)
+    {
+        using var code = new Scratch();
+        var repo = Conflicting(code, pullRebase);
+
+        var results = await CodeCommands.PullToSettle([repo]);
+
+        var result = results.Single();
+        await Assert.That(result.Output).EndsWith($"Pulling origin/main left 1 conflicted file, to settle in Changes: pick a side for each, or settle its markers in the editor, then {then}. Abort {unfinished} there puts the branch back.\nIn conflict:\ntracked.txt");
+        await Assert.That((result.Succeeded, result.Left, result.Conflict)).IsEqualTo((false, unfinished, null));
+        await Assert.That(CodeCommands.Unfinished(repo)).IsEqualTo(unfinished);
+        var outcome = CodeCommands.GitOutcome(results);
+        await Assert.That((outcome.Succeeded, outcome.Summary, outcome.Nexts.Count)).IsEqualTo((true, "To settle in Changes", 0));
+        await Assert.That(outcome.Details).StartsWith("Repo: to settle");
+
+        // Settled as Changes does.
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "both");
+        Scratch.Git(repo, "add", "tracked.txt");
+        if (unfinished == "rebase")
+        {
+            await Assert.That(GitChanges.ContinueRebase(repo, Cancel.None).Succeeded).IsTrue();
+        }
+        else
+        {
+            Scratch.Git(repo, "commit", "--no-edit");
+        }
+
+        await Assert.That(CodeCommands.Unfinished(repo)).IsNull();
+        await Assert.That(Scratch.Git(repo, "branch", "--show-current")).IsEqualTo("main");
+        await Assert.That(Scratch.Git(repo, "rev-list", "--count", "HEAD..origin/main")).IsEqualTo("0");
+    }
+
+    // With nothing in conflict, a pull to settle is a pull.
+    [Test]
+    public async Task PullToSettleWithNoConflictPulls()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        var other = code.Clone("Repo", "Other");
+        await File.WriteAllTextAsync(Path.Combine(other, "tracked.txt"), "theirs");
+        Scratch.Git(other, "commit", "-am", "Theirs");
+        Scratch.Git(other, "push");
+
+        var results = await CodeCommands.PullToSettle([repo]);
+
+        await Assert.That((results.Single().Succeeded, results.Single().Left)).IsEqualTo((true, null));
+        await Assert.That(CodeCommands.GitOutcome(results).Summary).IsEqualTo("Done");
+        await Assert.That(await File.ReadAllTextAsync(Path.Combine(repo, "tracked.txt"))).IsEqualTo("theirs");
     }
 
     // A file in conflict whose name has letters beyond ASCII is named as it is, in what is said
@@ -1965,6 +2040,7 @@ public class CodeCommandsTests
                     result,
                     unfinished = CodeCommands.Unfinished(repo)
                 })
+            .ScrubMember<CodeCommands.Conflict>(_ => _.Commit)
             .ScrubLinesWithReplace(code.Scrub)
             .Snapshot(
                 """
@@ -1986,7 +2062,10 @@ public class CodeCommandsTests
                       Unfinished: merge,
                       Files: [
                         tracked.txt
-                      ]
+                      ],
+                      Part: Behind,
+                      Branch: main,
+                      Commit: {Scrubbed}
                     }
                   }
                 }
@@ -2637,6 +2716,7 @@ public class CodeCommandsTests
                     merging = File.Exists(Path.Combine(fork, ".git", "MERGE_HEAD")),
                     status = Scratch.Git(fork, "status", "--porcelain")
                 })
+            .ScrubMember<CodeCommands.Conflict>(_ => _.Commit)
             .ScrubLinesWithReplace(code.Scrub)
             .Snapshot(
                 """
@@ -2661,7 +2741,10 @@ public class CodeCommandsTests
                       Unfinished: merge,
                       Files: [
                         tracked.txt
-                      ]
+                      ],
+                      Part: ForkBehind,
+                      Branch: main,
+                      Commit: {Scrubbed}
                     }
                   },
                   merging: false,

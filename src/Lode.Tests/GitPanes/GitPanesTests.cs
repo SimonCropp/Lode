@@ -874,6 +874,183 @@ public partial class GitPanesTests
         await Assert.That(pane.List.Visible).IsTrue();
     }
 
+    // A pull that would conflict is undone, so the commits to pull are there still: it says so,
+    // and in which files, rather than only offering the same pull again, as if it had done
+    // nothing, however often it was pressed. Resolve takes the pull's line off the Actions panel,
+    // as it does started from there, and the suggestion is as it was.
+    [Test]
+    [NotInParallel(["windows", nameof(Assistants)])]
+    public async Task NoChangesSaysThePullWouldConflict()
+    {
+        const string plain = "2 commits to pull, and 1 commit here to push after them, as of the last fetch.";
+        using var stubs = new PaneStubs();
+        var head = PaneStubs.History[0].Sha;
+        FolderView.ReadGit = (_, _) => new("main", head, 1, 2, [])
+        {
+            UpstreamName = "origin/main"
+        };
+        ChangesPane.Read = (_, _) => new("main", true, false, []);
+        using var fixture = Repositories();
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        using var form = await Show(fixture.At("Docs"), settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.ChangesPane;
+        var noChanges = pane.NoChanges;
+        var startLink = Assistants.StartLink;
+        var opened = new List<string>();
+        Assistants.StartLink = opened.Add;
+        try
+        {
+            await Assert.That(noChanges.Suggested).IsEqualTo(new(plain, "Pull…", GitState.PartKind.Behind));
+            await Assert.That(noChanges.ResolveButton.Visible).IsFalse();
+
+            // Another repository's says nothing of this one.
+            await PaneStubs.PullUndone(fixture.At("Source"), "other.txt");
+            await Assert.That(noChanges.Suggested!.Text).IsEqualTo(plain);
+
+            await PaneStubs.PullUndone(form.GitPanes.Repo!, "src/Directory.Packages.props");
+            await Assert.That(noChanges.Suggested).IsEqualTo(
+                new($"{plain}\n\nThe last pull was undone, as it would conflict in:\nsrc/Directory.Packages.props", "Pull…", GitState.PartKind.Behind)
+                {
+                    Resolve = "Resolve with Claude",
+                    Settle = true
+                });
+            await Assert.That(noChanges.SuggestionButton.Visible).IsTrue();
+            await Assert.That(noChanges.SettleButton.Visible).IsTrue();
+            await Assert.That(noChanges.ResolveButton.Visible).IsTrue();
+
+            // Tried again, to the same end, it is resolved once, not once for each time.
+            await PaneStubs.PullUndone(form.GitPanes.Repo!, "src/Directory.Packages.props");
+            noChanges.ResolveButton.PerformClick();
+            await Assert.That(opened.Count).IsEqualTo(1);
+            await Assert.That(opened[0]).Contains(Uri.EscapeDataString("src/Directory.Packages.props"));
+            await Assert.That(noChanges.Suggested!.Text).IsEqualTo(plain);
+            await Assert.That(noChanges.ResolveButton.Visible).IsFalse();
+            await Assert.That(noChanges.SettleButton.Visible).IsFalse();
+
+            // The branch moved on since, it is no longer known to conflict.
+            await PaneStubs.PullUndone(form.GitPanes.Repo!, "src/Directory.Packages.props");
+            await Assert.That(noChanges.Suggested!.Resolve).IsNotNull();
+            head = PaneStubs.History[1].Sha;
+            form.Reload();
+            await Pump.Until(() => noChanges.Suggested is {Resolve: null});
+            await Assert.That(noChanges.Suggested!.Text).IsEqualTo(plain);
+        }
+        finally
+        {
+            Assistants.StartLink = startLink;
+            ActionLog.Reset();
+        }
+    }
+
+    // Pull and settle, in a repository a pull was undone in: pulled again, with git itself, the
+    // conflict is left for Changes, whose bar over the files offers to commit the merge or abort
+    // it. The undone pull's line goes from the Actions panel, for the new one's, which says there
+    // is something to settle rather than that it failed. Aborted, the branch is as it was.
+    [Test]
+    public async Task PullAndSettleLeavesTheConflictInChanges()
+    {
+        using var code = new CodeCommandsTests.Scratch();
+        var repo = CodeCommandsTests.Conflicting(code, "false");
+        var ours = CodeCommandsTests.Scratch.Git(repo, "rev-parse", "HEAD");
+        CodeCommandsTests.Scratch.Git(repo, "fetch");
+        var settings = new Settings
+        {
+            CodeDirectory = Path.GetDirectoryName(repo)
+        };
+        using var form = await Show(repo, settings);
+        var pane = form.GitPanes.ChangesPane;
+        var noChanges = pane.NoChanges;
+        var ask = GitStatusActions.Ask;
+        GitStatusActions.Ask = (_, question) => new(question.Options[0].Choice);
+        try
+        {
+            await Pump.Until(() => pane.NoneShown && noChanges.Suggested != null);
+
+            // Asked, and answered Pull, as the button does each time it is pressed.
+            noChanges.SuggestionButton.PerformClick();
+            await Pump.Until(() => noChanges.Suggested is {Settle: true});
+            await Assert.That(noChanges.Suggested!.Text).EndsWith("The last pull was undone, as it would conflict in:\ntracked.txt");
+            var undone = ActionLog.Entries.Single();
+            await Assert.That(undone.Summary).IsEqualTo("Would conflict");
+
+            noChanges.SettleButton.PerformClick();
+            await Pump.Until(() => pane.MergeBarShown);
+
+            await Assert.That(pane.NoneShown).IsFalse();
+            await Assert.That(pane.Changes.Files.Select(_ => (_.Path, _.Kind))).IsEquivalentTo([("tracked.txt", GitChange.Conflicted)]);
+            await Pump.Until(() => ActionLog.Entries.All(_ => _.State != ActionLog.State.Running));
+            var settling = ActionLog.Entries.Single();
+            await Assert.That(settling).IsNotEqualTo(undone);
+            await Assert.That((settling.State, settling.Summary)).IsEqualTo((ActionLog.State.Succeeded, "To settle in Changes"));
+
+            await Assert.That(GitChanges.Abort(repo, Cancel.None).Succeeded).IsTrue();
+            await Assert.That(CodeCommandsTests.Scratch.Git(repo, "rev-parse", "HEAD")).IsEqualTo(ours);
+            await Assert.That(CodeCommandsTests.Scratch.Git(repo, "status", "--porcelain")).IsEqualTo("");
+        }
+        finally
+        {
+            GitStatusActions.Ask = ask;
+            ActionLog.Reset();
+        }
+    }
+
+    // What the suggestion says of a pull, or a sync, that would conflict, the first few files
+    // named, with nothing to resolve them once that is started.
+    [Test]
+    public Task NoChangesConflicted()
+    {
+        static string Said(GitState.PartKind part, string? resolve, params string[] files)
+        {
+            var conflict = new CodeCommands.Conflict("", "merge", files)
+            {
+                Part = part
+            };
+            var suggestion = NoChanges.Conflicted(new("Commits to bring in.", "Do…", part), conflict, resolve);
+            var settle = suggestion.Settle ? "Pull and settle" : "none";
+            return $"{suggestion.Text}\n[{suggestion.Button}] [{settle}] [{suggestion.Resolve ?? "none"}]";
+        }
+
+        return Verify(
+                new
+                {
+                    pull = Said(GitState.PartKind.Behind, "Resolve with Claude", "a.cs"),
+                    sync = Said(GitState.PartKind.ForkBehind, null, "a.cs", "b.cs", "c.cs"),
+                    many = Said(GitState.PartKind.Behind, "Resolve with Claude", "a.cs", "b.cs", "c.cs", "d.cs", "e.cs")
+                })
+            .Snapshot(
+                """
+                {
+                  pull:
+                Commits to bring in.
+
+                The last pull was undone, as it would conflict in:
+                a.cs
+                [Do…] [Pull and settle] [Resolve with Claude],
+                  sync:
+                Commits to bring in.
+
+                The last sync was undone, as it would conflict in:
+                a.cs
+                b.cs
+                c.cs
+                [Do…] [none] [none],
+                  many:
+                Commits to bring in.
+
+                The last pull was undone, as it would conflict in:
+                a.cs
+                b.cs
+                c.cs
+                and 2 more
+                [Do…] [Pull and settle] [Resolve with Claude]
+                }
+                """);
+    }
+
     // Git failing to read what is uncommitted, refusing a repository owned by another user say,
     // as it does one on exFAT or a share, says what git said in place of the files, with nothing
     // to commit, rather than that nothing is uncommitted, which forgot every file left unticked:

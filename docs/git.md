@@ -45,7 +45,7 @@ Discard puts back every uncommitted change, staged ones too, and deletes new fil
 
 ### Pull
 
-A pull that would conflict, merging or rebasing as your git config says, is undone, saying which files would, so no repository is left part way through one. Its details offer **Resolve with** the AI app picked on the Code page of Options (the first found of the Claude app, Claude Code in a terminal and Cursor, by default): it opens in the repository with a prompt typed, for you to read and send, to pull again, settle the conflicts and finish the merge or rebase, pushing nothing. Of several that would conflict, the summary says how many, and the button too, **Resolve 3 with Claude**: one session opens, in the folder holding them all, with one prompt naming each, to work through in turn. With no app, Clipboard only picked, or a prompt too long for the app's link, the prompt is copied instead. Sync fork's merges that would conflict offer the same. Nor does Pull go into one part way through a merge or rebase already.
+A pull that would conflict, merging or rebasing as your git config says, is undone, saying which files would, so no repository is left part way through one. Its details offer **Resolve with** the AI app picked on the Code page of Options (the first found of the Claude app, Claude Code in a terminal and Cursor, by default): it opens in the repository with a prompt typed, for you to read and send, to pull again, settle the conflicts and finish the merge or rebase, pushing nothing. Of several that would conflict, the summary says how many, and the button too, **Resolve 3 with Claude**: one session opens, in the folder holding them all, with one prompt naming each, to work through in turn. With no app, Clipboard only picked, or a prompt too long for the app's link, the prompt is copied instead. Sync fork's merges that would conflict offer the same. Nor does Pull go into one part way through a merge or rebase already. To settle the conflicts yourself, **Pull and settle** in [Changes](changes-and-history.md#changes), on Windows, pulls again and leaves them there.
 
 Cancelling a pull stops its fetch, but a merge or rebase it has begun is left to finish, so none is left part way, the repository locked.
 
@@ -144,7 +144,7 @@ Each runs in the **Actions** panel under the tree, with progress.
 
  * Click a line for what it reported, and what can be done about it, **Pull, then push** where a push was refused say, which its right-click menu has too. Where more than one thing can be done, as with a push refused in one repository and a pull that would conflict in another, each has its button, and the line stays till the last is started.
  * Right-click to cancel or remove it. Cancelled, it says what it did till then; a Cancel that comes as it finishes, too late to stop anything, leaves it as it went.
- * A line that went well leaves after a minute. One that failed stays, as does a deleted branch's, which says the commit the branch was at.
+ * A line that went well leaves after a minute. One that failed stays, as does a deleted branch's, which says the commit the branch was at. A pull that would conflict, tried again with nothing here changed, takes the place of its last line.
 
 The **Actions** panel, with one action running, one that failed and one done:
 
