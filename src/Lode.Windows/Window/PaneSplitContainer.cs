@@ -1,11 +1,11 @@
 /// <summary>
-/// The line down a <see cref="PaneSplitContainer"/>'s splitter.
+/// The line down a <see cref="PaneSplitContainer"/>'s splitter, or the band it is filled with.
 /// </summary>
 enum SplitterLine
 {
     Faint,
     Plain,
-    None
+    Band
 }
 
 /// <summary>
@@ -22,6 +22,10 @@ sealed class PaneSplitContainer : SplitContainer
     const int clientArea = 1;
     const uint redrawAllChildren = 0x0080;
     const uint redrawUpdateNow = 0x0100;
+
+    // A band's grip, in pixels at 100% scale.
+    const int gripLength = 36;
+    const int gripThickness = 3;
 
     // While the splitter is being dragged, how far into it the mouse pressed it, and whether it
     // has moved it yet.
@@ -48,7 +52,9 @@ sealed class PaneSplitContainer : SplitContainer
     /// <summary>
     /// The line down the splitter: barely there, as between the tree and the list; plain, in the
     /// colour of the line under the command bar, as between the list and the Changes and History
-    /// panes beside it, and between those two; or none, where a pane draws its own.
+    /// panes beside it, and between those two; or a grey band with a grip in the middle of it, as
+    /// between History's commits and the one picked, where the rows either side have lines of
+    /// their own that a line alone was lost among.
     /// </summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     internal SplitterLine Line { get; set; }
@@ -56,12 +62,13 @@ sealed class PaneSplitContainer : SplitContainer
     protected override void OnPaint(PaintEventArgs args)
     {
         base.OnPaint(args);
-        if (Line == SplitterLine.None)
+        var bounds = SplitterRectangle;
+        if (Line == SplitterLine.Band)
         {
+            DrawBand(args.Graphics, bounds);
             return;
         }
 
-        var bounds = SplitterRectangle;
         var colour = ExplorerStyle.PaneDivider;
         if (Line == SplitterLine.Plain)
         {
@@ -78,6 +85,40 @@ sealed class PaneSplitContainer : SplitContainer
 
         var y = bounds.Top + bounds.Height / 2;
         args.Graphics.DrawLine(pen, bounds.Left, y, bounds.Right - 1, y);
+    }
+
+    // Filled, with a line along the edge the first pane ends at, and a grip in the middle of what
+    // is left.
+    void DrawBand(Graphics graphics, Rectangle bounds)
+    {
+        using (var fill = PaintWith.Brush(ExplorerStyle.SplitterBand))
+        {
+            graphics.FillRectangle(fill, bounds);
+        }
+
+        var length = LogicalToDeviceUnits(gripLength);
+        var thickness = LogicalToDeviceUnits(gripThickness);
+        using var edge = PaintWith.Pen(ExplorerStyle.Divider);
+        using var ink = PaintWith.Brush(ExplorerStyle.SplitterGrip);
+        if (Orientation == Orientation.Vertical)
+        {
+            graphics.DrawLine(edge, bounds.Left, bounds.Top, bounds.Left, bounds.Bottom - 1);
+            graphics.FillRectangle(
+                ink,
+                bounds.Left + 1 + (bounds.Width - 1 - thickness) / 2,
+                bounds.Top + (bounds.Height - length) / 2,
+                thickness,
+                length);
+            return;
+        }
+
+        graphics.DrawLine(edge, bounds.Left, bounds.Top, bounds.Right - 1, bounds.Top);
+        graphics.FillRectangle(
+            ink,
+            bounds.Left + (bounds.Width - length) / 2,
+            bounds.Top + 1 + (bounds.Height - 1 - thickness) / 2,
+            length,
+            thickness);
     }
 
     /// <summary>

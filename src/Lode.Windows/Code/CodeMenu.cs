@@ -3117,7 +3117,11 @@ static class CodeMenu
 
             // Only where some repository's changes can be: offered to one behind origin's branch,
             // the commit was made, and then refused the tag.
-            if (reads.Any(_ => _ is {State: {Changes: > 0}, CommitFirstRefused: null}))
+            if (reads.Any(_ => _ is
+                {
+                    State.Changes: > 0,
+                    CommitFirstRefused: null
+                }))
             {
                 commitFirst = new()
                 {

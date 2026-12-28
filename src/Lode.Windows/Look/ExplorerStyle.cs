@@ -111,6 +111,16 @@ static class ExplorerStyle
     public static Color PaneDivider => Pick(Color.FromArgb(0xF7, 0xF7, 0xF7), Color.FromArgb(0x1D, 0x1D, 0x1D), SystemColors.ControlDark);
 
     /// <summary>
+    /// A splitter drawn as a band, to stand out from the panes either side of it.
+    /// </summary>
+    public static Color SplitterBand => Pick(Color.FromArgb(0xE4, 0xE4, 0xE4), Color.FromArgb(0x3A, 0x3A, 0x3A), SystemColors.Control);
+
+    /// <summary>
+    /// The grip in the middle of <see cref="SplitterBand"/>, saying it can be dragged.
+    /// </summary>
+    public static Color SplitterGrip => Pick(Color.FromArgb(0x80, 0x80, 0x80), Color.FromArgb(0x9A, 0x9A, 0x9A), SystemColors.ControlText);
+
+    /// <summary>
     /// The selected tab's outline, the line the tabs sit on and the lines between tabs.
     /// </summary>
     public static Color TabBorder => Pick(Color.FromArgb(0xDA, 0xDA, 0xDA), Color.FromArgb(0x3A, 0x3A, 0x3A), SystemColors.ActiveBorder);

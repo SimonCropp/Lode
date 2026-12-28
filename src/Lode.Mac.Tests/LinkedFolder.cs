@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 /// <summary>
 /// A folder for a test with a link to it beside it: a symbolic link, or on Windows a junction,
 /// which needs no privilege. A window opened under <see cref="Link"/> has its folder reached

@@ -66,19 +66,19 @@ sealed partial class Browser
         return new(foot, summary, toggle, description, coAuthors, notice, new(summary.X, y + 7, wide, 27));
     }
 
-    // The authors suggested for what is being typed at the end of the co-authors box, and where
-    // in it that starts and ends: none once Escape put them away, until something more is typed.
-    (int Start, int End, IReadOnlyList<CoAuthors.Author> Matches) Suggesting(string repo, RepoPanes state)
+    // The authors suggested for what is being typed at the end of the co-authors box: none once
+    // Escape put them away, until something more is typed.
+    IReadOnlyList<CoAuthors.Author> Suggesting(string repo, RepoPanes state)
     {
         if (TypingIn != Typing.CoAuthors ||
             state.SuggestionsHidden ||
             state.Authors is not { } authors)
         {
-            return (0, 0, []);
+            return [];
         }
 
         var text = CommitDrafts.Of(repo).CoAuthors;
-        return CoAuthors.Suggest(authors, text, text.Length);
+        return CoAuthors.Suggest(authors, text, text.Length).Matches;
     }
 
     // The suggestions go up from the co-authors box, over the description and the summary:
@@ -92,7 +92,7 @@ sealed partial class Browser
             return rows;
         }
 
-        var (_, _, matches) = Suggesting(repo, state);
+        var matches = Suggesting(repo, state);
         var y = box.Y - 4;
         foreach (var author in matches)
         {
@@ -296,7 +296,7 @@ sealed partial class Browser
         }
 
         var state = PanesOf(repo);
-        var (_, _, matches) = Suggesting(repo, state);
+        var matches = Suggesting(repo, state);
         switch (input.Id)
         {
             case KeyCodes.Escape:

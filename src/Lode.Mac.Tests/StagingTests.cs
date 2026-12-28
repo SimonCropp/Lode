@@ -330,11 +330,11 @@ public class StagingTests
         await Assert.That(window.Browser.Pane).IsEqualTo(Browser.GitPane.Changes);
     }
 
-    static async Task Pick(TestWindow window, string file, Browser.Command command)
+    static Task Pick(TestWindow window, string file, Browser.Command command)
     {
         window.Head.MenuAnswers.Enqueue((int) command);
         window.RightClick(file);
-        await window.GitDone();
+        return window.GitDone();
     }
 
     // A repository with nothing committed, and three files made in it.

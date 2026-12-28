@@ -176,6 +176,46 @@ public class PaneSplitContainerTests
         await Assert.That(split.CursorAt(new(10, 10))).IsNull();
     }
 
+    // A band fills the splitter from end to end, with its grip only in the middle, whichever way
+    // the panes are split.
+    [Test]
+    [Arguments(Orientation.Horizontal)]
+    [Arguments(Orientation.Vertical)]
+    public async Task ABandFillsTheSplitterWithAGripInTheMiddle(Orientation orientation)
+    {
+        using var form = Create(out var split, out _);
+        split.Line = SplitterLine.Band;
+        split.Orientation = orientation;
+        split.SplitterWidth = 8;
+        using var bitmap = new Bitmap(split.Width, split.Height);
+        split.DrawToBitmap(bitmap, new(Point.Empty, split.Size));
+
+        var grip = Grip(split);
+        var start = grip with
+        {
+            X = 0
+        };
+        var end = grip with
+        {
+            X = split.Width - 1
+        };
+        if (orientation == Orientation.Vertical)
+        {
+            start = grip with
+            {
+                Y = 0
+            };
+            end = grip with
+            {
+                Y = split.Height - 1
+            };
+        }
+
+        await Assert.That(bitmap.GetPixel(grip.X, grip.Y).ToArgb()).IsEqualTo(ExplorerStyle.SplitterGrip.ToArgb());
+        await Assert.That(bitmap.GetPixel(start.X, start.Y).ToArgb()).IsEqualTo(ExplorerStyle.SplitterBand.ToArgb());
+        await Assert.That(bitmap.GetPixel(end.X, end.Y).ToArgb()).IsEqualTo(ExplorerStyle.SplitterBand.ToArgb());
+    }
+
     static Form Create(out PaneSplitContainer split, out TextBox box)
     {
         var form = new QuietForm

@@ -9,6 +9,7 @@ sealed class HistoryPane : UserControl
 {
     // Pixels at 100% scale.
     const int inset = DesktopStyle.Inset;
+    const int splitterHeight = 6;
 
     // How many rows from the end of those read has the next page read.
     const int nearEnd = 20;
@@ -262,9 +263,11 @@ sealed class HistoryPane : UserControl
         };
 
         split.Dock = DockStyle.Fill;
-        // No line of its own: the commit's heading draws one along its top, which always shows.
-        split.Line = SplitterLine.None;
+        // A band rather than a line, which was lost among the lines between the commits. The
+        // commit's heading draws the line along its foot, as its own top.
+        split.Line = SplitterLine.Band;
         split.Orientation = Orientation.Horizontal;
+        split.SplitterWidth = splitterHeight;
         split.Panel1.Controls.Add(commits);
         split.Panel2.Controls.Add(files);
         split.Panel2.Controls.Add(heading);

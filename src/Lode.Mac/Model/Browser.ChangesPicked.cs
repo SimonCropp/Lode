@@ -82,8 +82,11 @@ sealed partial class Browser
             ShowDiff(repo, state, change, null);
         }
 
-        if (input.Clicks >= 2 &&
-            input.Modifiers == InputModifiers.None &&
+        if (input is
+            {
+                Clicks: >= 2,
+                Modifiers: InputModifiers.None
+            } &&
             change.Kind != GitChange.Deleted)
         {
             head.Open(FullPath(repo, change.Path));

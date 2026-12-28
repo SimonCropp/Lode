@@ -545,9 +545,12 @@ sealed partial class Browser
             // over one still running has that one's rows dropped as they come in, so a folder
             // slower to read than to change showed none of them. What changed meanwhile is
             // still waiting once the read is in, and is read then.
-            if (tab.Reading == 0 &&
-                tab.ChangedAt is { } last &&
-                tab.ChangedSince is { } first &&
+            if (tab is
+                {
+                    Reading: 0,
+                    ChangedAt: { } last,
+                    ChangedSince: { } first
+                } &&
                 (time - last >= settle ||
                  time - first >= longestUnread))
             {

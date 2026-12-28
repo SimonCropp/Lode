@@ -334,8 +334,11 @@ static class ActionLog
     // conflicts, the rest offering it still once one was started.
     static bool SaidAgain(Entry earlier, Entry later) =>
         earlier != later &&
-        earlier.State == State.Failed &&
-        earlier.Conflicts.Count > 0 &&
+        earlier is
+        {
+            State: State.Failed,
+            Conflicts.Count: > 0
+        } &&
         earlier.Conflicts.Count == later.Conflicts.Count &&
         earlier.Summary == later.Summary &&
         earlier.Folders.SequenceEqual(later.Folders, StringComparer.OrdinalIgnoreCase) &&
