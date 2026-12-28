@@ -1750,11 +1750,13 @@ public class FolderViewTests
         view.Navigate(fixture.At("Source", "Deep"));
         await Pump.Loaded(view);
         view.IsRemote = _ => Locations.Same(_, fixture.At("Source"));
+        using var asking = new HeldFinds(view);
 
         view.GoBack();
+        var overtaken = view.Loading;
         view.Navigate(fixture.At("Docs"));
         await Pump.Loaded(view);
-        await Pump.For(TimeSpan.FromMilliseconds(300));
+        await asking.Answer(overtaken);
         view.GoBack();
         await Pump.Loaded(view);
 
@@ -1852,11 +1854,13 @@ public class FolderViewTests
         using var fixture = Fixture.Create();
         using var view = await Open(fixture.At("Source"));
         view.IsRemote = _ => Locations.Same(_, fixture.At("Docs"));
+        using var asking = new HeldFinds(view);
 
         view.Reveal(fixture.At("Docs", "guide.aleph"));
+        var overtaken = view.Loading;
         view.GoUp();
         await Pump.Loaded(view);
-        await Pump.For(TimeSpan.FromMilliseconds(300));
+        await asking.Answer(overtaken);
 
         await Assert.That(view.CurrentPath).IsEqualTo(fixture.Root);
         await Assert.That(Selected(view)).IsEquivalentTo(["Source"]);
@@ -2622,10 +2626,11 @@ public class FolderViewTests
         using var fixture = Fixture.Create();
         using var view = await Open(fixture.Root);
         view.IsRemote = _ => true;
+        using var asking = new HeldFinds(view);
 
         view.Navigate(fixture.At("Source"));
         var whileAsking = (view.CurrentPath, view.StatusText);
-        await Pump.Loaded(view);
+        await asking.Answer(view.Loading);
 
         await Assert.That(whileAsking.CurrentPath).IsEqualTo(fixture.Root);
         await Assert.That(whileAsking.StatusText).IsEqualTo($"Looking for {fixture.At("Source")}...");
@@ -2717,11 +2722,13 @@ public class FolderViewTests
         using var fixture = Fixture.Create();
         using var view = await Open(fixture.Root);
         view.IsRemote = _ => Locations.Same(_, fixture.At("Source"));
+        using var asking = new HeldFinds(view);
 
         view.Navigate(fixture.At("Source"));
+        var overtaken = view.Loading;
         view.Navigate(fixture.At("Docs"));
         await Pump.Loaded(view);
-        await Pump.For(TimeSpan.FromMilliseconds(300));
+        await asking.Answer(overtaken);
 
         await Assert.That(view.CurrentPath).IsEqualTo(fixture.At("Docs"));
         await Assert.That(Names(view)).Contains("guide.aleph");
@@ -6921,6 +6928,38 @@ public class FolderViewTests
                   ]
                 }
                 """);
+    }
+
+    // Holds back whether somewhere on the network is there, as a slow share would, until told to
+    // answer. Left to itself, the answer for a folder of the fixture's can have come by the time
+    // it is awaited, on a busy machine, and the view is there before Navigate returns: nothing
+    // then goes anywhere while it is still being asked after.
+    sealed class HeldFinds : IDisposable
+    {
+        readonly ManualResetEventSlim held = new();
+
+        public HeldFinds(FolderView view)
+        {
+            var find = view.FindAt;
+            view.FindAt = _ =>
+            {
+                held.Wait(TimeSpan.FromSeconds(30));
+                return find(_);
+            };
+        }
+
+        // Lets the answer come, and waits for the going it was for to have done all it will: what
+        // Loading was once that going started, whatever the view has gone on to load since.
+        public async Task Answer(Task going)
+        {
+            held.Set();
+            await Pump.Until(() => going.IsCompleted);
+            await going;
+        }
+
+        // Set, never disposed: a find may still be waiting on it, in a test that failed.
+        public void Dispose() =>
+            held.Set();
     }
 
     static List<string> Selected(FolderView view) =>
