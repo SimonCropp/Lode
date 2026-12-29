@@ -89,11 +89,11 @@ public class PinnedOrderTests
     [Test]
     public async Task MovingToEndGivesTheOrder()
     {
-        for (var from = 0; from < pinned.Length; from++)
+        foreach (var pin in pinned)
         {
             for (var to = 0; to < pinned.Length; to++)
             {
-                var desired = PinnedOrder.Move(pinned, pinned[from], to);
+                var desired = PinnedOrder.Move(pinned, pin, to);
                 var list = pinned.ToList();
                 foreach (var folder in PinnedOrder.ToMoveToEnd(pinned, desired))
                 {
