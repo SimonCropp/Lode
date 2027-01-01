@@ -314,6 +314,19 @@ public class GitCommandTests
     }
 
     [Test]
+    public async Task TagSaysUncommittedChangesArentInIt()
+    {
+        using var window = TestWindow.Open();
+        await TestRepo.In(window);
+        window.File("work/stray.txt", 10);
+
+        window.Run(Browser.Command.Tag);
+        await window.GitDone();
+
+        await Assert.That(window.Head.Messages[^1]).IsEqualTo("Tags the commit checked out in “work”, and pushes the tag to origin. Uncommitted changes aren’t in the tag.");
+    }
+
+    [Test]
     public async Task SyncForkIsForAFork()
     {
         using var window = TestWindow.Open();

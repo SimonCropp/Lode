@@ -106,7 +106,7 @@ Right-click a commit to:
  * Copy its SHA or message.
  * Make a branch at it and switch to it (**Create branch from commit**).
  * Check it out on no branch (**Checkout commit**).
- * Tag it, or delete one of its tags, from origin too.
+ * Tag it, or delete one of its tags, from origin too. Tagging the commit checked out with changes uncommitted, it says they won't be in the tag.
  * View it on GitHub, Azure DevOps, GitLab or Bitbucket.
 
 A commit whose subject names an issue or pull request, as a squash merge's `(#167)` does, also has **View #167 on** the site, a fork's on the repository it was made from, its upstream remote:

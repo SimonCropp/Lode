@@ -1038,22 +1038,25 @@ public class CodeMenuTests
     // commit was picked from the list, where its SHA and subject are, and said again, a
     // subject of a paragraph filled the dialog. It says only what else goes with the tag: the
     // commit, and those before it, where origin's branch hasn't got them, a branch origin
-    // hasn't got, or a branch diverged, left till pulled. With nothing to say, the text takes
-    // no room in the dialog.
+    // hasn't got, or a branch diverged, left till pulled. And what is uncommitted, which
+    // doesn't. With nothing to say, the text takes no room in the dialog.
     [Test]
     public async Task HistorysTagQuestionSaysOnlyWhatGoesWithTheTag()
     {
         var repo = @"C:\Code\Lode";
-        (string Tagging, CodeCommands.WithTag Goes)[] tagging =
+        (string Tagging, CodeCommands.WithTag Goes, int Changes)[] tagging =
         [
-            ("a commit pushed", new(null, false, null, "main")),
-            ("a commit not pushed", new("eaae4361234:refs/heads/main", false, null, "main", 1)),
-            ("a commit and 2 before it not pushed", new("eaae4361234:refs/heads/main", false, null, "main", 3)),
-            ("a commit of a branch origin hasn't got", new("eaae4361234:refs/heads/feature", true, null, "feature")),
-            ("a commit of a branch diverged from origin's", new(null, false, new(repo, false, "Pull first."), "main", 1))
+            ("a commit pushed", new(null, false, null, "main"), 0),
+            ("a commit not pushed", new("eaae4361234:refs/heads/main", false, null, "main", 1), 0),
+            ("a commit and 2 before it not pushed", new("eaae4361234:refs/heads/main", false, null, "main", 3), 0),
+            ("a commit of a branch origin hasn't got", new("eaae4361234:refs/heads/feature", true, null, "feature"), 0),
+            ("a commit of a branch diverged from origin's", new(null, false, new(repo, false, "Pull first."), "main", 1), 0),
+            ("a commit pushed, with a change", new(null, false, null, "main"), 1),
+            ("a commit not pushed, with changes", new("eaae4361234:refs/heads/main", false, null, "main", 1), 3),
+            ("a commit of a branch diverged, with changes", new(null, false, new(repo, false, "Pull first."), "main", 1), 3)
         ];
 
-        await Verify(tagging.ToDictionary(_ => _.Tagging, _ => CodeMenu.TagCommitQuestion(_.Goes)))
+        await Verify(tagging.ToDictionary(_ => _.Tagging, _ => CodeMenu.TagCommitQuestion(_.Goes, _.Changes)))
             .DontSortDictionaries()
             .Snapshot(
                 """
@@ -1062,7 +1065,13 @@ public class CodeMenuTests
                   a commit not pushed: This commit isn't pushed yet, so it goes with the tag, and origin's main has the commit tagged.,
                   a commit and 2 before it not pushed: This commit and the 2 commits before it not yet pushed go with the tag, so origin's main has the commit tagged.,
                   a commit of a branch origin hasn't got: feature goes to origin with the tag, up to this commit, as origin hasn't got it yet.,
-                  a commit of a branch diverged from origin's: main and origin's have each got commits the other hasn't, so this commit can't be tagged till pulled.
+                  a commit of a branch diverged from origin's: main and origin's have each got commits the other hasn't, so this commit can't be tagged till pulled.,
+                  a commit pushed, with a change: 1 uncommitted change won't be in the tag. To include it, commit first, then tag the new commit.,
+                  a commit not pushed, with changes:
+                This commit isn't pushed yet, so it goes with the tag, and origin's main has the commit tagged.
+
+                3 uncommitted changes won't be in the tag. To include them, commit first, then tag the new commit.,
+                  a commit of a branch diverged, with changes: main and origin's have each got commits the other hasn't, so this commit can't be tagged till pulled.
                 }
                 """);
 

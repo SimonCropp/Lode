@@ -1287,6 +1287,50 @@ public class CodeMenuActionsTests
                 """);
     }
 
+    // History's Tag of the commit checked out says what is uncommitted won't be in the tag, a file
+    // git doesn't track yet too. Of an older one it says nothing of it, nor with nothing
+    // uncommitted.
+    [Test]
+    [WindowThread]
+    [NotInParallel("windows")]
+    public async Task HistorysTagSaysWhatIsUncommitted()
+    {
+        using var code = new Scratch();
+        var repo = code.CreateRepo("Repo");
+        await CommitNew(repo, "second.txt", "Second");
+        Scratch.Git(repo, "push");
+        var newest = Last(repo);
+        var older = Last(repo, "HEAD~1");
+        using var owner = new Control();
+        var questions = new List<string>();
+        using var answers = new Answers
+        {
+            Form = form =>
+            {
+                questions.Add(form.Controls.Find("question", true).Single().Text);
+                return Task.FromResult(DialogResult.Cancel);
+            }
+        };
+
+        async Task<string> Asked(GitCommit commit)
+        {
+            var count = questions.Count;
+            CodeMenu.TagCommit(owner, repo, commit);
+            await Pump.Until(() => questions.Count > count);
+            return questions[^1];
+        }
+
+        var clean = await Asked(newest);
+        await File.WriteAllTextAsync(Path.Combine(repo, "tracked.txt"), "changed");
+        await File.WriteAllTextAsync(Path.Combine(repo, "untracked.txt"), "new");
+        var changed = await Asked(newest);
+        var changedOlder = await Asked(older);
+
+        await Assert.That(clean).IsEqualTo("");
+        await Assert.That(changed).IsEqualTo("2 uncommitted changes won't be in the tag. To include them, commit first, then tag the new commit.");
+        await Assert.That(changedOlder).IsEqualTo("");
+    }
+
     // Git discard… asks first, saying where, and cancelled, the changes stay. Answered, the files
     // as they were go to the Recycle Bin, which these leave alone: CodeCommandsTests discard into
     // a bin of their own.

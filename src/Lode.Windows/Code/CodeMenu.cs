@@ -1927,13 +1927,15 @@ static class CodeMenu
     /// <summary>
     /// History's Tag: asks for the tag's name, then tags the commit picked, rather than the one
     /// checked out, and pushes the tag, with the commit, and those before it, where origin's
-    /// branch hasn't got it yet. What goes is read off the UI thread first, for the question to
-    /// say. The repository is read again once it is done, for History to show the tag, and the
-    /// commits pushed as pushed.
+    /// branch hasn't got it yet. What goes, and what is uncommitted, is read off the UI thread
+    /// first, for the question to say. The repository is read again once it is done, for History
+    /// to show the tag, and the commits pushed as pushed.
     /// </summary>
     internal static async void TagCommit(Control owner, string repo, GitCommit commit)
     {
-        var goes = await Task.Run(() => CodeCommands.BranchToPushWithTag(repo, commit.Sha));
+        var (goes, changes) = await Task.Run(() => (
+            CodeCommands.BranchToPushWithTag(repo, commit.Sha),
+            ChangesSince(repo, commit.Sha)));
         if (owner.IsDisposed)
         {
             return;
@@ -1941,7 +1943,7 @@ static class CodeMenu
 
         using var form = new GitTextForm(
             "Git tag",
-            TagCommitQuestion(goes),
+            TagCommitQuestion(goes, changes),
             "Tag:",
             "",
             "Tag",
@@ -1970,33 +1972,56 @@ static class CodeMenu
     /// subject are, a subject that can run to a paragraph. Only what else goes with the tag,
     /// which the list doesn't say: the commit, and those before it, not yet on origin's branch;
     /// a branch origin hasn't got; or that a branch diverged from origin's is left till pulled.
-    /// Empty where the tag goes alone.
+    /// And what doesn't go: the <paramref name="changes"/> uncommitted, as
+    /// <see cref="ChangesSince"/> counts them. Empty where the tag goes alone, with none.
     /// </summary>
-    internal static string TagCommitQuestion(CodeCommands.WithTag goes = default)
+    internal static string TagCommitQuestion(CodeCommands.WithTag goes = default, int changes = 0)
     {
         var branch = goes.Branch;
         if (goes.Failed != null)
         {
+            // Nothing of the changes where it can't be tagged at all.
             return $"{branch} and origin's have each got commits the other hasn't, so this commit can't be tagged till pulled.";
         }
 
-        if (goes.BranchRef == null)
-        {
-            return "";
-        }
-
+        var lines = new List<string>();
         if (goes.NewBranch)
         {
-            return $"{branch} goes to origin with the tag, up to this commit, as origin hasn't got it yet.";
+            lines.Add($"{branch} goes to origin with the tag, up to this commit, as origin hasn't got it yet.");
         }
-
-        if (goes.Ahead > 1)
+        else if (goes is {BranchRef: not null, Ahead: > 1})
         {
             var before = goes.Ahead - 1;
-            return $"This commit and the {GitState.CountOf(before, "commit")} before it not yet pushed go with the tag, so origin's {branch} has the commit tagged.";
+            lines.Add($"This commit and the {GitState.CountOf(before, "commit")} before it not yet pushed go with the tag, so origin's {branch} has the commit tagged.");
+        }
+        else if (goes.BranchRef != null)
+        {
+            lines.Add($"This commit isn't pushed yet, so it goes with the tag, and origin's {branch} has the commit tagged.");
         }
 
-        return $"This commit isn't pushed yet, so it goes with the tag, and origin's {branch} has the commit tagged.";
+        if (changes > 0)
+        {
+            var them = changes == 1 ? "it" : "them";
+            lines.Add($"{GitState.CountOf(changes, "uncommitted change")} won't be in the tag. To include {them}, commit first, then tag the new commit.");
+        }
+
+        return string.Join("\n\n", lines);
+    }
+
+    /// <summary>
+    /// How many changes are uncommitted on top of the commit, where it is the one checked out: a
+    /// tag of that is of how the files stand now, but for those. None for any other, an older one
+    /// or another branch's, which nobody tags expecting them in it.
+    /// </summary>
+    internal static int ChangesSince(string repo, string sha)
+    {
+        if (InProcessState.FromFaster(repo, Cancel.None) is { } state &&
+            state.Commit == sha)
+        {
+            return state.Changes;
+        }
+
+        return 0;
     }
 
     /// <summary>
