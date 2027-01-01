@@ -18,6 +18,9 @@ sealed partial class Browser
     int actionsSeen;
     HashSet<ActionLog.Entry> settled = [];
 
+    // The actions in the log when it was last looked at, by which one started since is known.
+    HashSet<ActionLog.Entry> actionsListed = [];
+
     // How tall the panel is: a heading and a line for each action, up to as many as it shows at
     // once. Nothing while there are none.
     float ActionsHeight
@@ -75,6 +78,15 @@ sealed partial class Browser
 
         actionsSeen = seen;
         Dirty = true;
+
+        // An action just started is scrolled to, at the top. Otherwise, as when one finishes or
+        // leaves, the lines stay where they were scrolled to.
+        if (!actionsListed.IsSupersetOf(entries))
+        {
+            actionsScroll = 0;
+        }
+
+        actionsListed = [.. entries];
         foreach (var entry in entries)
         {
             if (entry.State != ActionLog.State.Running &&

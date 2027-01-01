@@ -237,6 +237,37 @@ public class ActionsPanelTests
         await Assert.That(after).Contains("data-scroller=\"2\"");
     }
 
+    // Scrolled down, the lines go back to the top as an action is started, to show it, and stay
+    // where they are as one finishes.
+    [Test]
+    public async Task AnActionStartedIsScrolledTo()
+    {
+        using var window = TestWindow.Open();
+        foreach (var number in Enumerable.Range(1, 7))
+        {
+            window.Actions.Add(Done(window, $"Fetch {number}", "docs"));
+        }
+
+        var running = Running(window, "Fetch 8", "docs");
+        window.Actions.Add(running);
+        window.Browser.Tick();
+        var newest = window.Find("Fetch 8 – docs");
+        window.Browser.Handle(new(InputKind.Wheel, X: newest.X, Y: newest.Y, Amount: 3));
+
+        running.State = ActionLog.State.Succeeded;
+        window.Browser.Tick();
+        var finished = window.Svg();
+
+        window.Actions.Add(Running(window, "Pull", "docs"));
+        window.Browser.Tick();
+        var started = window.Svg();
+
+        await Assert.That(finished).DoesNotContain("Fetch 8 – docs");
+        await Assert.That(finished).Contains("Fetch 1 – docs");
+        await Assert.That(started).Contains("Pull – docs");
+        await Assert.That(started).DoesNotContain("Fetch 1 – docs");
+    }
+
     // The folder's rows end where the panel begins: a click on the panel is not for a row that
     // would be under it.
     [Test]

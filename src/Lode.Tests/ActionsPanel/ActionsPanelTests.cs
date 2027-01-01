@@ -436,6 +436,44 @@ public class ActionsPanelTests
         await Assert.That((running, minimized, back)).IsEqualTo((true, false, true));
     }
 
+    // Scrolled down, the list goes back to the top as an action is started, to show it, though a
+    // line further down is selected. It stays where it is as one finishes, or leaves.
+    [Test]
+    [Arguments(false)]
+    [Arguments(true)]
+    public async Task AnActionStartedIsScrolledTo(bool select)
+    {
+        using var panel = CreatePanel();
+        var list = (ListBox) panel.Controls.Find("actions", true)[0];
+        for (var index = 1; index <= 10; index++)
+        {
+            await ActionLog.Run($"Git pull {index}", @"C:\Code\Lode", () => Task.FromResult(new ActionLog.Outcome(true, "Done", "")));
+        }
+
+        if (select)
+        {
+            list.SelectedIndex = 9;
+        }
+
+        list.TopIndex = 4;
+        var scrolled = list.TopIndex;
+
+        var finish = new TaskCompletionSource<ActionLog.Outcome>();
+        var run = ActionLog.Run("Git push", @"C:\Code\Lode", () => finish.Task);
+        var started = list.TopIndex;
+
+        finish.SetResult(new(true, "Done", ""));
+        await run;
+        var finished = list.TopIndex;
+
+        list.TopIndex = 3;
+        ActionLog.Remove(ActionLog.Entries[^1]);
+        var removed = list.TopIndex;
+
+        await Assert.That((scrolled, started, finished, removed)).IsEqualTo((4, 0, 0, 3));
+        await Assert.That(list.SelectedItem?.ToString()).IsEqualTo(select ? "Git pull 1 – Lode: Done" : null);
+    }
+
     static Task<ActionLog.Entry> RunRefused(Action start) =>
         ActionLog.Run(
             "Git push",

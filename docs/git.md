@@ -142,6 +142,7 @@ Each worktree is purged as a repository of its own, its build output being its o
 
 Each runs in the **Actions** panel under the tree, with progress.
 
+ * The newest is at the top, which the panel scrolls back to as an action starts.
  * Click a line for what it reported, and what can be done about it, **Pull, then push** where a push was refused say, which its right-click menu has too. Where more than one thing can be done, as with a push refused in one repository and a pull that would conflict in another, each has its button, and the line stays till the last is started.
  * Right-click to cancel or remove it. Cancelled, it says what it did till then; a Cancel that comes as it finishes, too late to stop anything, leaves it as it went.
  * A line that went well leaves after a minute. One that failed stays, as does a deleted branch's, which says the commit the branch was at. A pull that would conflict, tried again with nothing here changed, takes the place of its last line.

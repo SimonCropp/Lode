@@ -133,6 +133,16 @@ sealed class ActionsPanel : Panel
     void Refill()
     {
         var selected = list.SelectedItem;
+
+        // An action just started is scrolled to, at the top. Otherwise, as when one finishes or
+        // leaves, the list stays where it was scrolled to.
+        var top = list.TopIndex;
+        if (ActionLog.Entries is [.., var newest] &&
+            !list.Items.Contains(newest))
+        {
+            top = 0;
+        }
+
         using (list.SuspendPainting())
         {
             list.Items.Clear();
@@ -147,6 +157,12 @@ sealed class ActionsPanel : Panel
                 list.Items.Contains(selected))
             {
                 list.SelectedItem = selected;
+            }
+
+            // After the selection, which scrolls to the line selected.
+            if (list.Items.Count > 0)
+            {
+                list.TopIndex = Math.Min(top, list.Items.Count - 1);
             }
         }
 
