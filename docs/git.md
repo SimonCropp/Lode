@@ -165,7 +165,7 @@ The status bar says it of the repository, links to its page on GitHub, Azure Dev
  * Changes offer Commit and push or Discard.
  * Part way through a merge, it offers Abort merge.
 
-Each asks first, but **Push without asking from now on**, ticked under Push, or on the **Code** page of Options, has ahead push straight away. So do History's push arrow, Push… in Changes, and the Git menu's Push with nothing to commit. A branch that has diverged still asks, as it has to pull first.
+Each asks first, but **Push without asking from now on**, ticked under Push, or on the **Code** page of Options, has ahead push straight away. So do History's push arrow and its commits' Push…, Push… in Changes, and the Git menu's Push with nothing to commit. A branch that has diverged still asks, as it has to pull first.
 
 In dark, a repository on Azure DevOps, with a newer Lode out:
 

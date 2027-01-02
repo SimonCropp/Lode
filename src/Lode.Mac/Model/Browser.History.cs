@@ -12,6 +12,7 @@ sealed partial class Browser
     const int commitCheckout = 4;
     const int commitView = 5;
     const int commitAmend = 6;
+    const int commitPush = 7;
 
     void ReadHistory(string repo)
     {
@@ -296,6 +297,11 @@ sealed partial class Browser
             MenuEntry.Line()
         };
 
+        if (CanPush(state, commit))
+        {
+            items.Add(new(commitPush, "Push"));
+        }
+
         // The last commit, while it isn't pushed, can be made again.
         if (CanRewrite(state, commit))
         {
@@ -324,6 +330,9 @@ sealed partial class Browser
                     () => GitHistory.Message(repo, commit.Sha) ?? commit.Subject,
                     head.CopyText);
                 break;
+            case commitPush:
+                PushCommits(repo);
+                break;
             case commitAmend:
                 AmendCommit(repo, commit);
                 break;
@@ -338,6 +347,19 @@ sealed partial class Browser
                 break;
         }
     }
+
+    // One the branch tracked hasn't got, or, on a branch yet to be published, the last, the only
+    // one known to be on no remote's branch.
+    bool CanPush(RepoPanes state, GitCommit commit) =>
+        state.Unpushed.Contains(commit.Sha) ||
+        Tab.Git.State is {Unpublished: true} &&
+        CanRewrite(state, commit);
+
+    // What is committed, all of it, publishing a branch that tracks none. Nothing is asked, as
+    // the Git menu's Push asks nothing of one repository with nothing to commit: what is
+    // uncommitted stays so.
+    void PushCommits(string repo) =>
+        Git("Push", new([repo], repo), (progress, cancel) => CodeCommands.Push([repo], null, progress, cancel));
 
     void BranchAt(string repo, GitCommit commit)
     {

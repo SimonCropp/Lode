@@ -548,8 +548,8 @@ public partial class GitPanesTests
     }
 
     // A commit's menu offers to revert it, make a branch at it and tag it, and, for one with tags,
-    // to delete one of them. The last, not pushed yet, can be amended or undone too. Any but the
-    // one checked out can be checked out, on no branch.
+    // to delete one of them. The last, not pushed yet, can be pushed, amended or undone too. Any
+    // but the one checked out can be checked out, on no branch.
     [Test]
     public async Task CommitMenuTags()
     {
@@ -567,7 +567,7 @@ public partial class GitPanesTests
         string Entries(int index) =>
             string.Join(", ", pane.CommitCommands(fixture.At("Docs"), PaneStubs.History[index]).Select(_ => _?.Text ?? "----"));
 
-        await Assert.That(Entries(0)).IsEqualTo("Copy SHA, Copy message, ----, Amend commit…, Undo commit…, Revert commit…, Create branch from commit…, Tag…");
+        await Assert.That(Entries(0)).IsEqualTo("Copy SHA, Copy message, ----, Push…, Amend commit…, Undo commit…, Revert commit…, Create branch from commit…, Tag…");
         await Assert.That(Entries(1)).IsEqualTo("Copy SHA, Copy message, ----, Revert commit…, Create branch from commit…, Checkout commit…, Tag…, Delete tag…");
     }
 
@@ -649,7 +649,105 @@ public partial class GitPanesTests
         pane.Compare("feature");
         await Pump.Until(() => pane.Reading.IsCompleted && pane.Commits.Count > 0);
 
-        await Assert.That(Entries()).IsEqualTo("Copy SHA, Copy message, ----, Revert commit…, Create branch from commit…, Cherry-pick onto main…, Tag…");
+        await Assert.That(Entries()).IsEqualTo("Copy SHA, Copy message, ----, Push…, Revert commit…, Create branch from commit…, Cherry-pick onto main…, Tag…");
+    }
+
+    // Every commit the branch tracked hasn't got can be pushed, not only the last, which alone can
+    // be amended, and none it has. Push asks as the arrow does, of all the commits ahead.
+    [Test]
+    public async Task CommitMenuPushesWhatIsNotPushed()
+    {
+        using var stubs = new PaneStubs();
+        HistoryPane.ReadUnpushed = (_, _) => [PaneStubs.History[0].Sha, PaneStubs.History[1].Sha];
+        var readGit = FolderView.ReadGit;
+        FolderView.ReadGit = (repo, cancel) => readGit(repo, cancel)! with
+        {
+            Ahead = 2
+        };
+        using var fixture = Repositories();
+        var repo = fixture.At("Docs");
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        settings.SetPaneTab(repo, GitPane.History);
+        using var form = await Show(repo, settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.HistoryPane;
+
+        await Assert.That(PushOf(pane, repo, 0)).IsNotNull();
+        await Assert.That(PushOf(pane, repo, 2)).IsNull();
+
+        var asked = await AskedBy(PushOf(pane, repo, 1)!);
+
+        await Assert.That(asked.Caption).IsEqualTo("Git push");
+        await Assert.That(asked.Heading).StartsWith("main is 2 commits ahead of ");
+        await Assert.That(asked.Options.Select(_ => _.Choice)).IsEquivalentTo([GitStatusActions.Choice.Push]);
+    }
+
+    // On a branch not on origin yet no commit has an arrow, but the last, on no remote's branch,
+    // can be pushed, which asks to publish the branch. Not the one before, which may be on
+    // another's, nor the last where a remote's branch has it.
+    [Test]
+    public async Task CommitMenuPublishesABranchNotOnOrigin()
+    {
+        using var stubs = new PaneStubs();
+        HistoryPane.ReadUnpushed = (_, _) => [];
+        HistoryPane.ReadNeverPushed = (_, _) => true;
+        FolderView.ReadGit = (_, _) => new("feature", PaneStubs.History[0].Sha, 0, 0, [])
+        {
+            Unpublished = true
+        };
+        using var fixture = Repositories();
+        var repo = fixture.At("Docs");
+        var settings = new Settings
+        {
+            CodeDirectory = fixture.Root
+        };
+        settings.SetPaneTab(repo, GitPane.History);
+        using var form = await Show(repo, settings);
+        await PaneStubs.Settled(form);
+        var pane = form.GitPanes.HistoryPane;
+
+        await Assert.That(PushOf(pane, repo, 1)).IsNull();
+
+        var asked = await AskedBy(PushOf(pane, repo, 0)!);
+
+        await Assert.That(asked.Heading).IsEqualTo("feature isn't published yet");
+        await Assert.That(asked.Options.Select(_ => _.Choice)).IsEquivalentTo([GitStatusActions.Choice.Publish]);
+
+        HistoryPane.ReadNeverPushed = (_, _) => false;
+        pane.Reload();
+        await Pump.Until(() => pane.Reading.IsCompleted);
+
+        await Assert.That(PushOf(pane, repo, 0)).IsNull();
+    }
+
+    // Push, in the menu of a commit listed, or null where it isn't offered.
+    static QuickMenu.Command? PushOf(HistoryPane pane, string repo, int index) =>
+        pane.CommitCommands(repo, PaneStubs.History[index]).SingleOrDefault(_ => _?.Text == "Push…");
+
+    // What a command asks about the state of the repository, answered with Cancel.
+    static async Task<GitStatusActions.Question> AskedBy(QuickMenu.Command command)
+    {
+        var ask = GitStatusActions.Ask;
+        GitStatusActions.Question? asked = null;
+        GitStatusActions.Ask = (_, question) =>
+        {
+            asked = question;
+            return null;
+        };
+        try
+        {
+            command.Action();
+            await Pump.Until(() => asked != null);
+        }
+        finally
+        {
+            GitStatusActions.Ask = ask;
+        }
+
+        return asked!;
     }
 
     // A commit whose subject names an issue or pull request, as a squash merge's (#167) does, has

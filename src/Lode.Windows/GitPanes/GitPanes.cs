@@ -197,7 +197,7 @@ sealed class GitPanes : IDisposable
         changes.ShowInFolderRequested += _ => ShowInFolderRequested?.Invoke(_);
         history.ShowInFolderRequested += _ => ShowInFolderRequested?.Invoke(_);
         history.OpenSiteRequested += _ => OpenSiteRequested?.Invoke(_);
-        history.PushRequested += () => Act(GitState.PartKind.Ahead);
+        history.PushRequested += Act;
         history.AmendRequested += (amendRepo, commit, message) => TakeMessage(amendRepo, message, commit.Sha);
         history.CommitUndone += (undoRepo, message) => TakeMessage(undoRepo, message, null);
         history.AgesSwitched += () => AgesSwitched?.Invoke();
@@ -361,13 +361,14 @@ sealed class GitPanes : IDisposable
         history.Header.ChangesCount = count;
         history.Branch = state?.Branch;
         history.CheckedOut = state?.Commit;
+        history.Unpublished = state is {Unpublished: true};
         changes.ShowState(state);
     }
 
-    // History's arrow clicked, or what to do next in Changes with nothing uncommitted: asks what
-    // to do about that part of the state, as the status bar's part does, pull first say where
-    // the branch has diverged. With the state read again, which the panes may not have, and the
-    // arrows may be newer than.
+    // History's arrow clicked, or its Push, or what to do next in Changes with nothing
+    // uncommitted: asks what to do about that part of the state, as the status bar's part does,
+    // pull first say where the branch has diverged. With the state read again, which the panes may
+    // not have, and the arrows may be newer than.
     async void Act(GitState.PartKind part)
     {
         if (repo is not { } asked)
