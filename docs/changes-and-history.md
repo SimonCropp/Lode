@@ -104,6 +104,7 @@ A merge left part way by conflicts:
 Right-click a commit to:
 
  * Copy its SHA or message.
+ * **Push** it, one not pushed yet, as its arrow does: every commit not pushed goes, newer ones too. On a branch not on origin yet, the last commit has it, to publish the branch.
  * Make a branch at it and switch to it (**Create branch from commit**).
  * Check it out on no branch (**Checkout commit**).
  * Tag it, or delete one of its tags, from origin too. Tagging the commit checked out with changes uncommitted, it says they won't be in the tag.

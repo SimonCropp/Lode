@@ -138,9 +138,10 @@ sealed class HistoryPane : UserControl
     public event Action? EscapePressed;
 
     /// <summary>
-    /// The arrow of a commit not pushed clicked: for the commits ahead to be pushed, once asked.
+    /// The arrow of a commit not pushed clicked, or Push picked from its menu: for the commits
+    /// ahead to be pushed, or the branch published, once asked.
     /// </summary>
-    public event Action? PushRequested;
+    public event Action<GitState.PartKind>? PushRequested;
 
     /// <summary>
     /// Amend commit picked, with the repository, the commit and its whole message: for Changes to
@@ -183,6 +184,13 @@ sealed class HistoryPane : UserControl
     /// </summary>
     [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
     public string? CheckedOut { get; set; }
+
+    /// <summary>
+    /// Whether the branch checked out is yet to be published, as the repository's state was last
+    /// read, which Push does for its last commit.
+    /// </summary>
+    [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+    public bool Unpublished { get; set; }
 
     public bool MenuOpen { get; private set; }
 
@@ -946,11 +954,12 @@ sealed class HistoryPane : UserControl
     }
 
     /// <summary>
-    /// A commit's right-click menu: copy its SHA or message; amend or undo it, the last commit
-    /// where it isn't pushed yet; revert it; make a branch at it; check it out, one not checked
-    /// out; cherry-pick it onto the branch checked out, one that branch hasn't got; tag it, or
-    /// delete one of its tags, those it has offered; view it on the repository's site; and view
-    /// each issue or pull request its subject names, as #167, on the site those are on.
+    /// A commit's right-click menu: copy its SHA or message; push it, one not pushed yet; amend or
+    /// undo it, the last commit where it isn't pushed yet; revert it; make a branch at it; check
+    /// it out, one not checked out; cherry-pick it onto the branch checked out, one that branch
+    /// hasn't got; tag it, or delete one of its tags, those it has offered; view it on the
+    /// repository's site; and view each issue or pull request its subject names, as #167, on the
+    /// site those are on.
     /// </summary>
     internal List<QuickMenu.Command?> CommitCommands(string menuRepo, GitCommit commit)
     {
@@ -963,6 +972,15 @@ sealed class HistoryPane : UserControl
             new("Copy message", () => CopyMessage(menuRepo, commit)),
             null
         };
+        if (PushPart(commit) is { } part)
+        {
+            menu.Add(
+                new("Push…", () => PushRequested?.Invoke(part))
+                {
+                    Glyph = Icons.Push
+                });
+        }
+
         if (CanRewrite(commit))
         {
             menu.Add(
@@ -1044,6 +1062,25 @@ sealed class HistoryPane : UserControl
         }
 
         return menu;
+    }
+
+    // What pushing a commit acts on, or null where it is pushed: the commits ahead of the branch
+    // tracked, which all go, as its arrow sends them; or, tracking none, the branch, for origin
+    // to get. Of that one's commits, only the last is known not to be on a remote's branch.
+    GitState.PartKind? PushPart(GitCommit commit)
+    {
+        if (unpushed.Contains(commit.Sha))
+        {
+            return GitState.PartKind.Ahead;
+        }
+
+        if (Unpublished &&
+            CanRewrite(commit))
+        {
+            return GitState.PartKind.Unpublished;
+        }
+
+        return null;
     }
 
     // As GitHub Desktop has them: the last commit, the one checked out, can be amended or undone
@@ -1319,7 +1356,7 @@ sealed class HistoryPane : UserControl
     {
         if (IndicatorAt(point) is {Tag: null})
         {
-            return () => PushRequested?.Invoke();
+            return () => PushRequested?.Invoke(GitState.PartKind.Ahead);
         }
 
         return null;

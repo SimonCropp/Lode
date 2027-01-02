@@ -17,7 +17,7 @@ public class AmendTests
 
         await Assert.That(window.Head.Log).IsEquivalentTo(
         [
-            "menu: Copy SHA | Copy Message | - | Amend Commit… | Create Branch from Commit… | Checkout Commit…",
+            "menu: Copy SHA | Copy Message | - | Push | Amend Commit… | Create Branch from Commit… | Checkout Commit…",
             "menu: Copy SHA | Copy Message | - | Create Branch from Commit… | Checkout Commit…"
         ]);
     }

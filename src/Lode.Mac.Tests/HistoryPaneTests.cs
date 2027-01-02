@@ -115,6 +115,45 @@ public class HistoryPaneTests
     }
 
     [Test]
+    public async Task PushSendsTheCommitsNotPushedAndLeavesWhatIsUncommitted()
+    {
+        using var window = TestWindow.Open();
+        var repo = await Committed(window);
+        await repo.Commit("more.txt", "More", "One more");
+        await repo.Write("uncommitted.txt", "Uncommitted");
+        window.Run(Browser.Command.Refresh);
+        window.Run(Browser.Command.ShowHistory);
+        window.Head.MenuAnswers.Enqueue(7);
+
+        // Not the last, which goes too.
+        window.RightClickAt(window.Find("Keep notes"));
+        await window.GitDone();
+
+        await Assert.That(window.Head.Log).IsEquivalentTo(["menu: Copy SHA | Copy Message | - | Push | Create Branch from Commit… | Checkout Commit…"]);
+        await Assert.That(await repo.AtOrigin("log", "--format=%s", "-2", "main")).IsEqualTo("One more\nKeep notes");
+        await Assert.That(await repo.Git("status", "--porcelain")).IsEqualTo("?? uncommitted.txt");
+        await Assert.That(window.Pane()).DoesNotContain("[arrow.up]");
+    }
+
+    [Test]
+    public async Task PushOnABranchNotOnOriginPublishesIt()
+    {
+        using var window = TestWindow.Open();
+        var repo = await Committed(window);
+        await repo.Git("switch", "--quiet", "--create", "feature");
+        window.Run(Browser.Command.Refresh);
+        window.Run(Browser.Command.ShowHistory);
+        window.Head.MenuAnswers.Enqueue(7);
+
+        window.RightClickAt(window.Find("Keep notes"));
+        await window.GitDone();
+
+        await Assert.That(window.Head.Log).IsEquivalentTo(["menu: Copy SHA | Copy Message | - | Push | Amend Commit… | Create Branch from Commit… | Checkout Commit…"]);
+        await Assert.That(await repo.AtOrigin("log", "--format=%s", "-1", "feature")).IsEqualTo("Keep notes");
+        await Assert.That(await repo.Git("rev-parse", "--abbrev-ref", "feature@{upstream}")).IsEqualTo("origin/feature");
+    }
+
+    [Test]
     public async Task CopyShaCopiesTheCommitsWholeSha()
     {
         using var window = TestWindow.Open();
